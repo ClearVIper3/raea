@@ -234,7 +234,8 @@ flowchart LR
 **A project, start to end.** Its first request starts its VM and brings its home back from R2. Its footage arrives as
 proxies with their words and contact sheets, so the agent never waits for an original. A look at 12 stills or fewer
 draws in the VM, on its CPU, from proxies, and only those frames. A final cut goes to the farm, which fetches the
-originals it lacks, draws every frame on the GPU and encodes with libx264. Of a take it reads only the part of the
+originals it lacks, draws every frame on the GPU, and reads its takes and encodes the cut on Intel's video engines (a
+master is libx264's; `engine/io/media/src/ffmpeg/intel.rs` says which takes). Of a take it reads only the part of the
 picture each shot shows (`Part`, `engine/io/media/src/codec/mod.rs`), a few frames ahead of the drawing. A cut whose files
 haven't changed since its last render in the same turn isn't drawn again; any change draws that whole cut again. Finished
 files go to R2. After 3 idle minutes the VM ends and its home is saved.
@@ -259,7 +260,9 @@ agent may be looking for that file. A rerun's waits never count towards a second
 Measured on the first server, 24 and 25 December 2026: ten finished 1080x1920 ads, 6 minutes of video in all, took 14.6
 minutes with their checks (about 25 finished minutes an hour); indexing a minute of 4K took 108 s and its proxy 9.6 s;
 the network gave 280 Mbit/s in and about 200 out; seven projects at once ran as six and one that waited, with 27 GB of
-memory free. So a burst waits for renders first, new 4K footage waits for the network, and memory waits last.
+memory free. Since 26 December
+2026 it reads only the part of a take that shows, on the video engines: the same 34 s ad of 4K takes went from 70 s to
+29.5 alone, and from 96 to 55 beside another. So a burst waits for renders first, new 4K footage waits for the network, and memory waits last.
 
 **A second server** is due when people wait: projects queue for a VM, or finished cuts queue for the farm, for more
 than ten minutes on three of the last seven days. Each server keeps its waits and says when that is so

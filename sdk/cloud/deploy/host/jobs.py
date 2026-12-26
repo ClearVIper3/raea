@@ -47,6 +47,8 @@ MODELS = {"RAEA_MODELS": "/models/raea", "RAEA_SAO": "/models/sao"}
 ENV = {**MODELS, "WGPU_BACKEND": "vulkan", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "RAEA_CLIP_CHECK": "0",
        "RAEA_AUDIO_MUTE": "1", "RAEA_GOAL_RENDER": "0", "RAEA_PAGE_GOOGLE_FONTS": "1", "RAEA_LOCAL_AUTOSETUP": "0",
        "RAEA_MEDIA": "ffmpeg", "RAEA_RECORD": "off",
+       # takes decoded and cuts encoded on the GPU's video engines; and Mesa without sparse binding, which hung this GPU inside a VM
+       **({"RAEA_VIDEO_DEVICE": NODE} if os.path.exists(NODE) else {}), "ANV_SPARSE": "0",
        "HOME": "/tmp/home", "XDG_RUNTIME_DIR": "/tmp", "XDG_CACHE_HOME": "/cache/xdg", "MESA_SHADER_CACHE_DIR": "/cache/mesa",
        "RAEA_BUNDLE_CACHE": "/tmp/raea-bundles", "RAEA_HOME": "/opt/raea/share/raea", "PATH": "/opt/raea/bin:/usr/local/bin:/usr/bin:/bin"}
 
