@@ -3,7 +3,7 @@
 Reader: whoever decides how much of the GPU layer raea owns. The question (Shane, 11-10): Vork and Rune each built
 their own Metal layer; should raea write its own Metal shaders or GPU kernels, and render as fast as possible? His
 follow-up the same day: plan for Mac and Windows users (and Linux), not the iPhone first. The companion note
-`docs/rerender.md` covers why agents re-render less than they should. Its finding comes first: the biggest render
+`docs/research/rerender.md` covers why agents re-render less than they should. Its finding comes first: the biggest render
 costs today are features (looks held for a whole render, no partial re-render), not the GPU layer.
 
 **Verdict: keep wgpu as the base on every platform (Metal on Mac, DX12 or Vulkan on Windows, Vulkan on Linux), and own
@@ -44,7 +44,7 @@ backend stays an option for the Mac only, on a measured trigger.
 | Left out | Depth and stencil, MSAA, indirect draws, render bundles, binding arrays: all panic and name the wgpu fallback | Volumes; iOS; GPUs without ray queries |
 
 Rune's win is ~0.14-0.5 ms of CPU a frame on light UI frames. Vork's win is offline ray-traced quality on desktop and
-datacenter GPUs. A raea film frame costs about 1.6 s per render process (`docs/rerender.md`), so neither win is where
+datacenter GPUs. A raea film frame costs about 1.6 s per render process (`docs/research/rerender.md`), so neither win is where
 raea's time goes. Rune also tested the claim that its Metal backend used 330 MB against wgpu's 1.5 GB, and it didn't
 hold. In paired runs the two were within a few MB; the gap came from an unpaced headless loop.
 
@@ -92,7 +92,7 @@ The route both Vork and Rune took is to keep wgpu and go native underneath it wh
 
 ## Plan, with gates
 
-**G0. Profile a heavy film frame on the Mac and on the Windows PC (NVIDIA).** This is `docs/rerender.md` S0: a few
+**G0. Profile a heavy film frame on the Mac and on the Windows PC (NVIDIA).** This is `docs/research/rerender.md` S0: a few
 hundred frames with `RAEA_FRAME_LOG` and `RAEA_TIMES`, split into start-up, React/JS, Bevy CPU, wgpu, GPU per pass,
 readback and encode. Everything below is ordered by that table.
 

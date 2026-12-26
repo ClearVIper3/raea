@@ -16,7 +16,6 @@ apps/dashboard/emojidata.js	the emoji picker's data: each emoji's Unicode name a
 apps/dashboard/test/workread.test.ts	the steps an older agent ran, as the dashboard's working view reads them back (its verdict was a raea goal seen call)
 docs/decisions/one-js-engine.md	says which JS engines were removed
 docs/manual/whats-new/**	the changelogs
-docs/system/baseline.md	a dated record
 docs/system/broken.tsv	a dated record
 docs/system/glossary.tsv	names each retired name with the one to use
 docs/system/retired.skip.tsv	this gate and its lists, which name every gone name

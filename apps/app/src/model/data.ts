@@ -12,7 +12,7 @@ export const FIXTURES: boolean = __RAEA_FIXTURES__
 export const world = (demo?.world ?? (FIXTURES ? fixtures : { projects: [], feeds: [], agents: [], connections: [], libraries: [], items: [] })) as unknown as World
 // the fixtures' own cards below, in a build that has them
 const sample = FIXTURES && !demo
-// an agent is working only while a turn runs in this page (src/agent/activity.ts): a world file's `working` is stale
+// an agent is working only while a turn runs in this page: a world file's `working` is stale
 for (const c of world.connections) delete c.working
 // the fixtures' whiteboard (a demo folder's world has its own items)
 if (sample) world.items.unshift({

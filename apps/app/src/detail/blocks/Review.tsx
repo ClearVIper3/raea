@@ -160,7 +160,7 @@ function Thread({ c, item, agent, onReply, replying }: { c: Comment; item: Item;
         {!editing && <CommentDo item={item} c={c} agent={agent} act={act} onEdit={() => setEditing(true)} testid="comment" />}
         {agent && (c.sent || c.task) && (
           <span className="ml-auto flex items-center gap-1.5">
-            <TaskBadge c={c} agent={agent} answer={answer} conn={item.connection} />
+            <TaskBadge c={c} agent={agent} answer={answer} />
           </span>
         )}
       </div>

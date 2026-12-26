@@ -10,7 +10,8 @@ const html = (el: React.ReactElement) => renderFrame(el, { frame: 0, width: 320,
 describe("FC2a: a Material of your own", () => {
   test("a Material is its fragment file over the standard base, uniforms and all, as the shader row reads it", () => {
     const own = html(<Mesh3d><Cuboid /><Material fragment="shaders/a.wesl" uniforms={{ steps: 3 }} /></Mesh3d>);
-    expect(own).toBe(html(<Mesh3d><Cuboid /><ExtendedMaterial base={<StandardMaterial />} extension={<ShaderExtension fragment="shaders/a.wesl" uniforms={{ steps: 3 }} />} /></Mesh3d>));
+    // (`own` marks a material that is its file alone: the engine reads it, look/parts.rs)
+    expect(own.replace(",&quot;own&quot;:{}", "")).toBe(html(<Mesh3d><Cuboid /><ExtendedMaterial base={<StandardMaterial />} extension={<ShaderExtension fragment="shaders/a.wesl" uniforms={{ steps: 3 }} />} /></Mesh3d>));
     expect(own).toContain("shaders/a.wesl");
     expect(own).not.toBe(html(<Mesh3d><Cuboid /><Material fragment="shaders/b.wesl" uniforms={{ steps: 3 }} /></Mesh3d>));
   });

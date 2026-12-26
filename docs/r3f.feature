@@ -697,12 +697,12 @@ Feature: React Three Fiber both ways: an R3F scene drawn by raea, a raea composi
         barycentrics, handed to the material's own three_surface)
       And on primary hits the two agree pixel for pixel: the same pixels covered, and every surface value but
         roughness within a little over one 8-bit step
-      Status (12-10): done, as a spike for the renderer (sdk/r3f src/input/tsl-trace.ts; the engine binds it in R4).
+      Status (12-10): done, as a spike for the renderer (experiments/tsl-trace; nothing in the engine binds it).
         traceOf turns a lit material's raster WGSL into trace_prepass and trace_surface(hit: TraceHit) -> ThreeSurface;
         computeSafe makes fragment code legal in compute (textureSample takes the hit's level, trace_lod, nested samples
-        too; dpdx, dpdy and fwidth are zero; textureSampleBias and Compare refuse loudly). test/tsl-trace.test.ts 5/5,
+        too; dpdx, dpdy and fwidth are zero; textureSampleBias and Compare refuse loudly). trace.test.ts 5/5,
         both materials' four modules (pre-pass, surface, raster vertex and fragment) valid under naga 30.
-        tools/bench/dual draws each both ways on the GPU (test/dual-fixtures.ts writes its inputs) (320 x 180, Apple M5 Pro): coverage identical (6734 and 6080
+        its draw/ draws each both ways on the GPU (fixtures.ts writes its inputs) (320 x 180, Apple M5 Pro): coverage identical (6734 and 6080
         pixels, none on one side only); the noise blob's base colour within 6.5e-4 (rms 1.7e-5), its normal 1.7e-3,
         world position 1.9e-3, emission exact; the tiled picture's base within 4.0e-3 (rms 2.9e-4, at a hard texel
         edge). Roughness differs by three's geometric specular AA, which adds the screen derivatives of the normal a
@@ -711,7 +711,7 @@ Feature: React Three Fiber both ways: an R3F scene drawn by raea, a raea composi
         cone's width over |cos| as log2, plus half the log2 of the triangle's uv area over its world area, plus each
         sampled texture's own size term: Akenine-Moller et al. 2019); an unlit material (MeshBasicNodeMaterial, or its
         own fragmentNode) traces as what it draws, its colour emitted with no base colour; an InstancedMesh's copies
-        compile to the same two modules (the tracer counts each copy's vertices). test/tsl-trace.test.ts 7/7, each
+        compile to the same two modules (the tracer counts each copy's vertices). trace.test.ts 7/7, each
         module valid (wgsl-contract's validator now falls back to wgsl-check, so the check no longer skips where naga
         isn't on PATH). Not yet: textureSampleBias/Compare
 

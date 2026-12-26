@@ -13580,6 +13580,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "raea-experiments-tsl-trace-draw"
+version = "0.2.0"
+dependencies = [
+ "bytemuck",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "raea-forma"
 version = "0.2.0"
 dependencies = [
@@ -14981,15 +14990,6 @@ dependencies = [
  "raea-io-home",
  "raea-sys-parity",
  "rand 0.10.3",
-]
-
-[[package]]
-name = "raea-tool-bench-dual"
-version = "0.2.0"
-dependencies = [
- "bytemuck",
- "pollster",
- "wgpu",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 [package]
-name = "raea-tool-bench-dual"
+name = "raea-experiments-tsl-trace-draw"
 version.workspace = true
 edition = "2024"
 license = "FSL-1.1-ALv2"
@@ -7,7 +7,7 @@ publish = false
 description = "One TSL material drawn both ways, rasterized and traced (its pre-pass, primary hits, trace_surface), compared pixel for pixel (docs/r3f.feature R3F28)"
 
 [[bin]]
-name = "dual"
+name = "tsl-trace-draw"
 path = "src/main.rs"
 
 [dependencies]

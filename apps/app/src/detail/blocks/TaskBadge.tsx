@@ -1,10 +1,8 @@
 // A sent edit comment as a task (docs/review.feature R3): sent and waiting, an agent (or one of its subagents) on it, or
 // done with the version that settled it. The comment list and the pin's thread on the picture show the same badge.
-import { type KeyboardEvent, useCallback, useState, useSyncExternalStore } from "react"
+import { type KeyboardEvent, useState } from "react"
 import Check from "~icons/solar/check-circle-linear"
 import Sent from "~icons/solar/check-read-linear"
-import Clock from "~icons/solar/clock-circle-linear"
-import { sessionOf } from "@/acp/session"
 import { cn } from "@/lib/cn"
 import { useNav } from "@/nav"
 import type { Agent, AskClip, Comment, Item, NoteStatus } from "@/model/types"
@@ -24,31 +22,10 @@ const STATUS: Record<NoteStatus, { label: string; tone: string }> = {
 /** Who's on it, as the feed says it: the agent, and its subagent when several split the comments. */
 export const workerOf = (t: NonNullable<Comment["task"]>) => (t.sub ? `${t.by} · ${t.sub}` : t.by)
 
-/** A sent comment waiting in its session's queue for the running turn to end (acp/session Outbox): what was sent
- *  carries the comment's words. Nothing once it has gone to the agent. */
-function useQueued(conn: string | undefined, text: string) {
-  const subscribe = useCallback((fn: () => void) => (conn && sessionOf(conn)?.subscribe(fn)) || (() => {}), [conn])
-  return useSyncExternalStore(subscribe, () => (conn && text ? sessionOf(conn)?.queued.find((q) => q.text.includes(text)) : undefined))
-}
-
-/** `conn`: the session the comment went to (its item's), for whether it's still waiting there. */
-export function TaskBadge({ c, agent, answer, conn }: { c: Comment; agent: Agent; answer?: string; conn?: string }) {
+export function TaskBadge({ c, agent, answer }: { c: Comment; agent: Agent; answer?: string }) {
   const { byId } = useStore()
   const { open } = useNav()
-  const queued = useQueued(conn, c.text)
   const t = c.task
-  // sent while the agent was on another turn: it waits for that turn, said so, and can go now (Shane 11-15: "so we
-  // always know that its just waiting ... or i can immediately interrupt and send")
-  if (queued && !t)
-    return (
-      <span className="flex min-w-0 items-center gap-1 text-2xs whitespace-nowrap text-ink-4" data-testid="comment-sent" data-state="waiting" title={`Sent: it waits for ${agent.name} to finish what it's on`}>
-        <Clock className="size-3 shrink-0" aria-hidden />
-        Waiting
-        <button type="button" onClick={() => conn && sessionOf(conn)?.sendNow(queued.id)} className="rounded-md px-1 text-ink-2 hover:bg-hover hover:text-ink" title={`Stops what ${agent.name} is doing and sends this`} data-testid="comment-send-now">
-          Send now
-        </button>
-      </span>
-    )
   if (t?.state === "working")
     return (
       <span className="flex items-center gap-1.5 text-2xs text-ink-2" data-testid="comment-task" data-state="working" data-status={t.status}>

@@ -37,10 +37,10 @@ export type SessionUpdate =
   | { sessionUpdate: "plan"; entries: PlanEntry[] }
   /** the slash commands the agent offers (ACP): what the composer's / suggests */
   | { sessionUpdate: "available_commands_update"; availableCommands: AgentCommand[] }
-  /** raea's own, never from an agent: the items a turn posted to the feed, added as the turn ends (src/acp/session.ts),
+  /** raea's own, never from an agent: the items a turn posted to the feed, added as the turn ends,
    *  shown as cards at the end of the turn */
   | { sessionUpdate: "raea_posted"; items: string[] }
-  /** raea's own, never kept on disk: the agent's process started (its connection's ready, src/acp/session.ts), or what
+  /** raea's own, never kept on disk: the agent's process started (its connection's ready), or what
    *  comes before is from one that's gone (it exited; the history read back after a reload). Background work stops
    *  with its process, so nothing from before the last of these is running (src/agent/running.ts). */
   | { sessionUpdate: "raea_process"; state: "started" | "ended" }

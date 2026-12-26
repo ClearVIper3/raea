@@ -1,15 +1,15 @@
-// The materials tools/bench/dual draws both ways, and both paths' modules for one (docs/r3f.feature R3F28): the noise
+// The materials draw/ draws both ways, and both paths' modules for one (docs/r3f.feature R3F28): the noise
 // blob, displaced by its positionNode, and a tiled picture, each put together with the tracer's prelude as the engine
 // will (models from a storage buffer, view and projection identity) and with the raster path's camera, its uniforms
-// packed into slots and its vertices into buffers. tsl-trace.test.ts validates them; dual-fixtures.ts writes them.
+// packed into slots and its vertices into buffers. trace.test.ts validates them; fixtures.ts writes them.
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 // untyped: @types/three's chained TSL types make tsc take minutes and gigabytes
 const { color, float, mix, mx_noise_float, normalLocal, positionLocal, texture, time, uv } = TSLTyped as unknown as Record<string, any>;
-import { materialOf } from "../src/input/material";
-import { traceOf } from "../src/input/tsl-trace";
-import { CLOCK, IDENTITY, THREE_VERTEX, accessors, loaded, slotsOf, textures, type Uniform } from "./wgsl-contract";
+import { materialOf } from "../../sdk/r3f/src/input/material";
+import { traceOf } from "./trace";
+import { CLOCK, IDENTITY, THREE_VERTEX, accessors, loaded, slotsOf, textures, type Uniform } from "../../sdk/r3f/test/wgsl-contract";
 
 export interface Wgsl {
   vertex: string;
@@ -63,7 +63,7 @@ function prelude(w: Wgsl, camera: boolean): string {
   return THREE_VERTEX + model + view + CLOCK + accessors(w.uniforms) + textures(texs);
 }
 
-/** both paths' four modules for one material, as tools/bench/dual binds them */
+/** both paths' four modules for one material, as draw/ binds them */
 export function modules(w: Wgsl) {
   const t = traceOf(w.vertex, w.fragment);
   const trace = prelude(w, false);

@@ -397,9 +397,9 @@ describe("S2a's last Bevy names: Mesh2d with a primitive and a ColorMaterial, an
   });
   test("a ColorMaterial's texture and AlphaMode2d reach the Shape2D; an Srgba's alpha is its opacity (mesh2d_alpha_mode)", () => {
     expect(html(<Mesh2d><Rectangle half_size={[128, 128]} /><ColorMaterial color={new Srgba(0, 0, 1, 0.7)} texture="branding/icon.png" alpha_mode="Blend" /></Mesh2d>))
-      .toBe(html(<Shape2D shape="rect" size={[256, 256]} color="#0000FF" opacity={0.7} texture="branding/icon.png" alpha_mode="Blend" x={160} y={120} z={0} rotation={0} scale={1} />));
+      .toBe(html(<Shape2D shape="rect" size={[256, 256]} color="#0000FF" srgb={[0, 0, 1]} opacity={0.7} texture="branding/icon.png" alpha_mode="Blend" x={160} y={120} z={0} rotation={0} scale={1} />));
     expect(html(<Mesh2d><Rectangle /><ColorMaterial color={new LinearRgba(0.2, 0, 0, 1)} alpha_mode={{ Mask: 0.5 }} /></Mesh2d>))
-      .toBe(html(<Shape2D shape="rect" size={[1, 1]} color="#7C0000" opacity={1} alpha_mode={{ Mask: 0.5 }} x={160} y={120} z={0} rotation={0} scale={1} />));
+      .toBe(html(<Shape2D shape="rect" size={[1, 1]} color="#7C0000" srgb={[0.48452919721603394, 0, 0]} opacity={1} alpha_mode={{ Mask: 0.5 }} x={160} y={120} z={0} rotation={0} scale={1} />));
     expect(html(<Mesh2d opacity={0.5}><Rectangle /><ColorMaterial color={new Srgba(1, 1, 1, 0.5)} /></Mesh2d>)).toContain("&quot;opacity&quot;:0.25");
     expect(() => html(<Shape2D alpha_mode={"Mask" as never} />)).toThrow(/alpha_mode/);
     expect(() => html(<Shape2D texture="" />)).toThrow(/texture/);

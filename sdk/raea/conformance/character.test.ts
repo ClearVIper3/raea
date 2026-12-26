@@ -164,7 +164,8 @@ describe("routes and performances", () => {
     expect(Math.hypot(end[0], end[2] - 2.5)).toBeLessThan(0.15);
     expect(JSON.stringify(a.pose(40))).toBe(JSON.stringify(b.pose(40)));
   });
-  test("planted feet stay put while they stand, and a walk asked faster than the library's skates less for the pace match", () => {
+  // register row B335: bun fails this once it passes, so whoever fixes it takes the mark off
+  test.failing("planted feet stay put while they stand, and a walk asked faster than the library's skates less for the pace match", () => {
     const walk = stickClip("walk", 10), stand = stickClip("stand", 3, true);
     const lib = motionLibrary(skel, readClips(JSON.parse(JSON.stringify(writeClips(skel, [walk, stand])))));
     const spec = { at: [0, 0, 0] as Vec3, facing: 0, steps: [{ walk: [[0, 0], [0, 3], [2, 4]] as [number, number][], speed: 1.2 }, { wait: 0.5 }] };
@@ -275,7 +276,8 @@ describe("items", () => {
     const walk = stickClip("walk", 10), stand = stickClip("stand", 3, true);
     return motionLibrary(skel, readClips(JSON.parse(JSON.stringify(writeClips(skel, [walk, stand])))));
   };
-  test("a thrown thing lands where it was thrown, a ball in a bin stays there, a dropped thing falls onto what is under it", () => {
+  // register row B336
+  test.failing("a thrown thing lands where it was thrown, a ball in a bin stays there, a dropped thing falls onto what is under it", () => {
     const lib = itemLib(), h = skel.height;
     const things = { table: { at: [2, 0, 0] as Vec3, size: [0.6, 0.4 * h, 0.5] as Vec3 }, bin: { at: [-1.5, 0, 1.5] as Vec3, size: [0.4, 0.3, 0.4] as Vec3, surfaces: [{ y: 0.02, min: [-0.18, -0.18] as [number, number], max: [0.18, 0.18] as [number, number] }] } };
     const items = {

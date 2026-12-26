@@ -39,7 +39,8 @@ raea render title.tsx -o title.mp4
   package that holds its code (sdk/tsconfig.base.json maps each name); `native-calls.ts` is generated.
 - `bench/`: fixtures and their checks (`bench/bevy/` holds the 3D fixtures and their render-against-play check).
 - `library/components/`: the component library `raea make component` searches and copies.
-- `docs/`: notes on the plugin catalog (`bevy-plugins.md`), speech, ML, views, clips and grasp guides. What of Bevy a
+- `docs/`: [the Bevy plugin catalog](docs/bevy-plugins.md), [live speech](docs/speech.md), [models in a
+  composition](docs/ml.md) and [pictures of an edit](docs/views.md). What of Bevy a
   composition reaches is docs/sdk-coverage.md, made by `tools/sdk-coverage`.
 - `tools/`: golden-frame checks (`golden.sh`, `golden-av.sh`) and `media-vs-ffmpeg.sh`.
 

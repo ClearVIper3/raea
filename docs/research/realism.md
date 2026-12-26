@@ -1,6 +1,6 @@
 # raea Light: what real-time renderers do, and what raea should take from them
 
-Research for [realism.feature](realism.feature) (LT2-LT14), written 2026-11-17. The target is this Mac's M5 Pro on
+Research for [realism.feature](../realism.feature) (LT2-LT14), written 2026-11-17. The target is this Mac's M5 Pro on
 Metal, through wgpu 30 and Bevy 0.20. Windows and Linux RTX and RDNA cards come second. raea draws live games and
 offline films with the same renderer, and gambit's 1917 Berlin street is the main scene.
 
@@ -62,7 +62,7 @@ claims they support, and claims about the repo cite a path and line.
      ([wgpu][wgpu-rt-types]).
    - Metal itself can refit an acceleration structure ([Apple][mtl-refit]) and store per-primitive data in it
      ([Apple][mtl-rt]).
-   - So the two or three hottest trace kernels should be raea's own MSL, through passthrough, the way docs/gpu.md
+   - So the two or three hottest trace kernels should be raea's own MSL, through passthrough, the way docs/research/gpu.md
      already runs MetalFX.
 
 7. **engine/systems/rt rebuilds its whole ray scene every frame, and its instances carry no data.**
@@ -760,7 +760,7 @@ cheap, and no skeleton is evaluated.
   ([Apple][tbdr]).
 - **Measured gain.** A Slang port measured single-pass deferred at 1.6x faster with no lights and 1.08-1.3x with
   lights, at 3600x2368, saving about 100 bytes per pixel of G-buffer traffic ([slang-metal-tbdr][slang-tbdr]).
-- **In wgpu.** wgpu 30 has TRANSIENT_ATTACHMENT, which maps to memoryless, but Bevy doesn't set it (docs/gpu.md).
+- **In wgpu.** wgpu 30 has TRANSIENT_ATTACHMENT, which maps to memoryless, but Bevy doesn't set it (docs/research/gpu.md).
 - **The catch for raea.** Screen probes, short-range AO and MetalFX read the G-buffer from compute. So raea's
   G-buffer must be stored, and the lever is to keep it thin, not memoryless (inference).
 

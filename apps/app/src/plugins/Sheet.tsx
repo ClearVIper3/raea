@@ -570,18 +570,15 @@ export function AcpBody({ plugin, found, run, agents, onConnect, onRestart, onNe
       ) : (
         <Box>
           {agents.map((a) => {
-            const st = agentStanding(a)
             return (
               <AccountRow
                 key={a.id}
                 name={a.name}
-                sub={st.line}
-                tone={st.fail ? "fail" : undefined}
+                sub={agentStanding(a)}
                 testid={`plugin-agent-${a.id}`}
                 avatar={<AgentMark agent={a} size={14} />}
                 actions={
                   <>
-                    {st.login?.code && <CopyButton text={st.login.code} label="Copy code" />}
                     <Button onClick={() => openAgent(a.id)}>Open</Button>
                   </>
                 }

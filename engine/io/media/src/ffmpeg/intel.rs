@@ -1,7 +1,8 @@
 //! Intel's video engines (Quick Sync), as a workspace's server names them in RAEA_VIDEO_DEVICE: takes decoded there and
-//! cuts encoded there, which leaves the CPU's share of the machine's power to the GPU. A take is decoded through VA-API and only the part of it that's drawn comes back to memory: a 4K frame
-//! for a vertical ad is a third of its pixels. Never h264_qsv or hevc_qsv, the same engines through Intel's own library:
-//! after a seek they give frames up to 5 too early (B321), where VA-API gives software's own, byte for byte.
+//! cuts encoded there, which leaves the CPU's share of the machine's power to the GPU. A take is decoded through VA-API,
+//! and only the part of it that's drawn comes back to memory: of a 4K frame in a vertical ad, a third. Never through the
+//! h264_qsv or hevc_qsv decoders, the same engines behind Intel's own library: after a seek they give frames up to 5 too
+//! early, where VA-API gives software's own, byte for byte.
 use crate::codec::{EncodeOpts, Part};
 
 /// The render node to decode and encode on (RAEA_VIDEO_DEVICE); None: in software. A machine that names one and can't use it

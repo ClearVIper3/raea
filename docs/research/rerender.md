@@ -110,7 +110,7 @@ NVIDIA, AMD and Intel GPUs through one API. On Linux, VAAPI or NVENC. Feed them 
 L2 (lightspeed) wants on the Mac.
 - Done when: a Windows 1080p render is no longer encoder-bound, at the Mac's export quality.
 
-**S6. Raw frame speed, after S0.** The GPU work in `docs/gpu.md`, ordered by S0's split. A proposed target to set
+**S6. Raw frame speed, after S0.** The GPU work in `docs/research/gpu.md`, ordered by S0's split. A proposed target to set
 after measuring: a 5 s shot of a heavy scene re-renders in under 30 s on an M-series Mac and on a mid-range NVIDIA PC,
 and a half-resolution preview with upscaling in a few seconds.
 

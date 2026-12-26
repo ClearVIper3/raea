@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { labelOf } from "./costs"
+import { labelOf } from "../src/matching/costs"
 
 test("a clip's style is its capitalised prefix, and Kimodo's own lowercase names are neutral", () => {
   expect(labelOf("Old_walk")).toBe("Old")

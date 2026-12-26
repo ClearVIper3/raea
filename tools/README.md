@@ -5,6 +5,8 @@ Build helpers shared by every crate.
 - `check` (`check.py`): the repo's one check. Every gate is a moon task of the root project, kept once in
   `.moon/tasks/check.yml`; `tools/check` runs the gates a change touches (`--all` every gate, `--json` for machines)
   and prints each finding as `raea check` does. CI's gates job and agents before a pull request run it.
+- `docs.py`: holds `docs/README.md`'s documentation standard: every page linked, one short `AGENTS.md`, and each
+  experiment with a question, an owner and a day it's decided by.
 - `system.sh` (`system.py`): checks `docs/system/` (map.md says what it holds): `check` runs every probe in
   `docs/system/broken.tsv` and the special-case census, `drift` compares what every service says it runs with main,
   `list` prints the register.

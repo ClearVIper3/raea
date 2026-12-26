@@ -35,6 +35,7 @@ if a[0] == "rm":
         try: os.kill(int(p.read_text()), signal.SIGKILL)
         except ProcessLookupError: pass
     raise SystemExit
+if "late" in a: time.sleep(0.6)  # Docker takes a moment to make a container: none to stop yet
 (pids / a[a.index("--name") + 1]).write_text(str(os.getpid()))
 os.chdir(a[a.index("-w") + 1])
 raea = a[a.index("raea-host:1") + 2:]
@@ -108,6 +109,12 @@ assert ended(f, send(f, CUT, {"edit.tsx": b"y"}, build="a" * 10 + "0" * 30)).met
 j = ended(f, send(f, ["render", "fail"], {"edit.tsx": b"x"}))
 assert j.exit == 3 and {"err": "no such font\n"} in j.log()
 
+# one dropped after it was asked for and before its container is there is still stopped, and its folder goes
+j = send(f, ["render", "hang", "late"], {"edit.tsx": b"late"})
+until(lambda: "raea host: raea render hang late" in str(f.get(j).log()), "never began")
+f.drop(j)
+until(lambda: not (f.dir / j).exists(), "a job dropped as it started ran on")
+
 # the same bytes sent twice are one job, kept until both have dropped it
 one, two = send(f, CUT, {"edit.tsx": b"twice"}), send(f, CUT, {"edit.tsx": b"twice"})
 assert one == two
@@ -139,13 +146,13 @@ calls = tmp / "calls"
 def said():
     return calls.read_text().split("\n") if calls.exists() else []
 id = send(f4, ["render", "hang", "test"], {"edit.tsx": b"t"}, test=True)
-until(lambda: f4.testing == id and {"out": "drawing\n"} in f4.get(id).log(), "the test never drew")
+until(lambda: f4.those("running", test=True) == [id] and {"out": "drawing\n"} in f4.get(id).log(), "the test never drew")
 second = send(f4, CUT, {"edit.tsx": b"t2"}, test=True)
-assert not f4.client() and f4.tests == [second]
+assert not f4.client() and f4.those("waiting", test=True) == [second]
 client = send(f4, ["render", "hang"], {"edit.tsx": b"c"})
 until(lambda: f"pause raea-job-{id}" in said(), "the test wasn't paused")
 until(lambda: {"out": "drawing\n"} in f4.get(client).log(), "the client's never drew")
-assert f4.tests == [second] and f"unpause raea-job-{id}" not in said()
+assert f4.those("waiting", test=True) == [second] and f"unpause raea-job-{id}" not in said()
 assert f4.get(second).kind == "test" and f4.load()["tests"] == 2
 f4.drop(client)
 until(lambda: f"unpause raea-job-{id}" in said(), "the test was never let on")
@@ -158,7 +165,7 @@ f3 = farm("alone")
 left = [send(f3, ["render", "hang"], {"edit.tsx": b"%d" % i}) for i in range(host.AT_ONCE + 1)]
 kept = left.pop(0)
 until(lambda: f3.followed.update({kept: time.time()}) or not any((f3.dir / id).exists() for id in left), "jobs nobody follows stayed")
-assert f3.get(kept) and kept in f3.running
+assert f3.get(kept) and kept in f3.those("running")
 f3.drop(kept)
 host.ALONE_S = alone
 

@@ -3,8 +3,8 @@
 //!           normal and roughness, emission and metalness, world position) written to four targets
 //!   trace   trace_prepass (three_vertex with view and projection identity: world positions and varyings a vertex),
 //!           primary rays cast on the CPU against those world triangles, each hit shaded by trace_surface in compute
-//! The modules, uniforms and vertices are sdk/r3f's: `bun test/dual-fixtures.ts <dir>` in sdk/r3f.
-//!   dual <dir> <name>...   exits 1 when a material's coverage differs or a value beyond roughness differs by more
+//! The modules, uniforms and vertices come from `bun fixtures.ts <dir>` in the folder above.
+//!   tsl-trace-draw <dir> <name>...   exits 1 when a material's coverage differs or a value beyond roughness differs by more
 //!                          than TOLERANCE; roughness differs by three's geometric specular AA (screen derivatives,
 //!                          which a ray has none of) and is reported, not held to it
 use wgpu::util::DeviceExt;

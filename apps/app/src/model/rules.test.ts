@@ -104,7 +104,7 @@ describe("feed", () => {
 
 describe("agent state", () => {
   it("is working while its connection has a run, waiting while its question is unanswered, else idle", () => {
-    // a run is live state (src/agent/activity.ts): the world loads with none, whatever its file said
+    // a run is live state: the world loads with none, whatever its file said
     expect(agentState(world, world.items, "a-grade")).toBe("idle")
     const running = { ...world, connections: world.connections.map((c) => (c.agent === "a-grade" ? { ...c, working: { since: "now", on: "Regrading" } } : c)) }
     expect(agentState(running, world.items, "a-grade")).toBe("working")

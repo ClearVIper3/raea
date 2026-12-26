@@ -48,18 +48,18 @@ describe("raea make clothes", () => {
   test("what doesn't fit is said before anything is drawn", () => {
     const refused = (args: string[], says: string) => expect(() => run(args)).toThrow(says);
     refused(["make", "tee"], "say what tee is, or make it from the plain base");
-    refused(["make", "tee", "a white tee", "and more"], 'raea make clothes make NAME ["WHAT IT IS"]');
+    refused(["make", "tee", "a white tee", "and more"], 'raea make clothes [make NAME ["WHAT IT IS"]');
     refused(["make", "../tee", "a white tee"], "a garment's name is letters, digits, - and _");
     refused(["make", "tee", "a white tee", "--set", "sleeve length 3"], "--set sleeve length 3: a setting is PATH=VALUE");
     refused(["make", "tee", "a white tee", "--colour", "white"], "--colour white: a colour is #RRGGBB");
     refused(["settings", "tee"], "raea make clothes settings takes nothing after it");
-    refused(["cover", "tee", "--parts", "chest"], "raea make clothes cover NAME --parts");
+    refused(["cover", "tee", "--parts", "chest"], "cover NAME --parts");
     refused(["cover", "tee", "--parts", "belly", "--colour", "#ffffff"], "--parts: no part belly");
     refused(["cover", "tee", "--parts", "shin:1.5", "--colour", "#ffffff"], "a share is how far along the limb");
     refused(["cover", "tee", "--parts", "chest", "--colour", "white"], "--colour white: a colour is #RRGGBB");
     refused(["cover", "tee", "--parts", "chest", "--colour", "#ffffff", "--stand", "200"], "--stand takes how far the cloth stands off");
-    refused(["wear", "out"], "raea make clothes wear OUT_DIR GARMENT...");
-    refused(["dress"], "raea make clothes make NAME");
+    refused(["wear", "out"], "wear OUT_DIR GARMENT...");
+    refused(["dress"], "raea make clothes [make NAME");
   });
 
   test("every script the host runs is in the tree, by a helper the host has", () => {

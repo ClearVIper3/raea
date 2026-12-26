@@ -2,7 +2,7 @@
 // itself"): its own words coming back through the microphone are no barge-in and no turn of the person's; the
 // person's own words still are, even when they're made of the agent's words.
 import { afterEach, expect, test } from "bun:test"
-import { echoOf, isBargeIn, isEcho, theirsOf, voice, wordsOf } from "../voicelive.js"
+import { echoOf, isBargeIn, isEcho, theirsOf, voice, voiceState, wordsOf } from "../voicelive.js"
 
 const SAID = wordsOf("Do you want the warm look, or the cool one? I can also try it at night.")
 
@@ -70,9 +70,9 @@ async function session() {
   g.navigator = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } }
   g.WebSocket = FakeWs
   g.AudioWorkletNode = class { port = { onmessage: null }; connect() { return { connect() {} } }; disconnect() {} }
-  const turns: string[] = [], barged: number[] = [], hearing: string[] = []
+  const turns: string[] = [], barged: number[] = [], hearing: string[] = [], states: string[] = []
   const config = { stt: { url: "wss://stt" }, tts: { url: "wss://tts", model: "sonic", voice: "v", encoding: "pcm_f32le", sample_rate: 24000 } }
-  const v = voice({ config, onTurn: (t: string) => turns.push(t), onBargeIn: () => barged.push(1), onHearing: (t: string) => hearing.push(t) })
+  const v = voice({ config, onTurn: (t: string) => turns.push(t), onBargeIn: () => barged.push(1), onHearing: (t: string) => hearing.push(t), onState: (s: string) => states.push(s) })
   await v.start()
   const [tts, stt] = [sockets.find((s) => s.url === "wss://tts")!, sockets.find((s) => s.url === "wss://stt")!]
   // its sentence goes to Sonic, and a second of it plays
@@ -80,7 +80,7 @@ async function session() {
   v.end()
   const ctx = JSON.parse(String(tts.sent[0])).context_id
   tts.hear({ type: "chunk", context_id: ctx, data: btoa(String.fromCharCode(...new Uint8Array(new Float32Array(24000).buffer))) })
-  return { v, stt, audio: audio!, turns, barged, hearing }
+  return { v, stt, tts, ctx, audio: audio!, turns, barged, hearing, states }
 }
 
 test("speaking, its own voice in the microphone neither stops it nor answers it; the person still does both", async () => {
@@ -126,4 +126,37 @@ test("leaving during microphone permission releases a late stream before attachi
     expect(stopped).toBe(1)
     expect(attached).toBe(false)
   } finally { v.close() }
+})
+
+test("the voice's state is worked out from what is so, every combination of it", () => {
+  for (let n = 0; n < 32; n++) {
+    const [open, failed, speaking, ready, muted] = [16, 8, 4, 2, 1].map((b) => !!(n & b))
+    expect(voiceState({ open, failed, speaking, ready, muted }))
+      .toBe(!open ? "off" : failed ? "error" : speaking ? "speaking" : !ready ? "connecting" : muted ? "muted" : "listening")
+  }
+})
+
+test("closing goes straight to off, and a sound still on its way plays nothing", async () => {
+  const { v, tts, ctx, states } = await session()
+  expect(states).toEqual(["connecting", "listening", "speaking"])
+  v.close()
+  tts.hear({ type: "chunk", context_id: "another", data: btoa("\0\0\0\0") })
+  tts.hear({ type: "chunk", context_id: ctx, data: btoa("\0\0\0\0") })
+  expect(states).toEqual(["connecting", "listening", "speaking", "off"])
+})
+
+test("muted and unmuted while the hearing socket waits to reopen, there is one hearing socket, and only it is heard", async () => {
+  const { v, stt, turns } = await session()
+  v.stop()
+  const hearing = () => sockets.filter((s) => s.url === "wss://stt")
+  stt.readyState = 3
+  stt.onclose?.() // dropped: it reopens in 400 ms
+  v.mute(true)
+  v.mute(false)
+  await new Promise((r) => setTimeout(r, 600))
+  expect(hearing()).toHaveLength(2)
+  stt.hear({ type: "turn.end", transcript: "said to the one that closed" })
+  hearing()[1].hear({ type: "turn.end", transcript: "make it brighter" })
+  expect(turns).toEqual(["make it brighter"])
+  v.close()
 })

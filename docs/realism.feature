@@ -20,7 +20,7 @@ Feature: raealism: raea's own real-time realism renderer, measured against raea'
   Solari; the second (ypl) planned surface-cache cards and probe grids; this one follows the research.
 
   The design is the one hardware Lumen (Unreal 5.9), AMD's GI-1.0 and Snowdrop ship to get ray-traced light at game
-  frame rates (docs/realism-research.md, 11-17). Raster draws what the camera sees and its direct light. The light
+  frame rates (docs/research/realism.md, 11-17). Raster draws what the camera sees and its direct light. The light
   that bounces is gathered in three stages: a ray marched on the screen first, which sees every material exactly as
   raster drew it; then a hardware ray against a coarser ray scene; ending in a world-space cache that keeps what it
   learned and is refreshed a little each frame, at a cost set by a ray budget, not by the screen. Solari instead
@@ -84,7 +84,7 @@ Feature: raealism: raea's own real-time realism renderer, measured against raea'
         ray-traced at half size), not a game's frame.
 
   Decisions:
-    D1. The engine stays Bevy 0.20 on wgpu (docs/gpu.md): no backend of our own. Bevy's raster draws what the camera
+    D1. The engine stays Bevy 0.20 on wgpu (docs/research/gpu.md): no backend of our own. Bevy's raster draws what the camera
         sees and direct light (sun, point, spot, rect lights, shadow maps), as it does today. raealism adds what
         raster fakes: bounce light, occlusion, reflections, and the reference.
     D2. No Solari renderer. It goes from every live, render and reference path once raea's replaces each use (LT13),
@@ -144,7 +144,7 @@ Feature: raealism: raea's own real-time realism renderer, measured against raea'
         below, and the G-buffer stays thin (on a tile-based GPU it can't be memoryless).
     D18. On Metal, wgpu's ray queries become `intersection_query`, the slower of Apple's two paths, and wgpu can't
         refit an acceleration structure (ALLOW_UPDATE builds as normal). Once LT2 measures the gap, the hottest trace
-        kernels may be raea's own Metal (`intersector`, refit) through passthrough, as docs/gpu.md already runs
+        kernels may be raea's own Metal (`intersector`, refit) through passthrough, as docs/research/gpu.md already runs
         MetalFX, with wgpu's path kept for Windows and Linux: nothing in raealism is Mac-only.
     D19. A dropped effect says so. A render or play that drops or substitutes a requested light effect warns with a
         code in its report, and every render reports its exposure (clipped, near black, mean) and GPU ms per pass.
@@ -250,7 +250,7 @@ Feature: raealism: raea's own real-time realism renderer, measured against raea'
         season's photos beside their renders
 
   Rule: What rays cost first, then the ray scene and the world cache
-    The order the steps are built in (docs/realism-research.md, ranked): LT2; LT3; LT4's first tier; LT8's screen
+    The order the steps are built in (docs/research/realism.md, ranked): LT2; LT3; LT4's first tier; LT8's screen
     traces and probes; LT10; LT6; LT7; LT9; LT5; LT4's later tiers; LT11; LT13. LT12's targets and LT14 hold from
     LT2 on.
 

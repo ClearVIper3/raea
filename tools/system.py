@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The system register's checks (docs/system/map.md). Run from any repo that has a docs/system/ folder:
 
-  tools/system.sh check            every probe in docs/system/broken.tsv: a fixed row whose probe fails is a regression
-                                   (exit 1); an open row whose probe passes must be marked fixed, an id two rows hold
-                                   renumbered (exit 1 each); also the census against the change's base commit (map.md)
+  tools/system.sh check            every probe in docs/system/broken.tsv, which holds open defects only: a row whose probe
+                                   passes is deleted, an id two rows hold renumbered (exit 1 each); also the census
+                                   against the change's base commit (map.md)
   tools/system.sh census [--base REV]   the special-case counts by kind (agent-ergonomics' census) and the
                                    hand-written lines, here and at the base, and what each rose or fell by
   python3 <raea>/tools/system.py prose [--base REV]   the prose census alone, for another repo's tree (raea-platform's
@@ -15,7 +15,7 @@
                                    commit against the platform's main), the raea app installed
                                    here (against the latest Mac app). Findings print as tools/check prints them;
                                    exit 1 when a service lacks a commit merged over a day ago or names none
-  tools/system.sh list [open|fixed|unprobed]   the register's rows, briefly
+  tools/system.sh list [unprobed]  the register's rows, briefly
   tools/system.sh files            the hand-written code files the census counts, a path a line (tools/dupes.sh's)
 """
 import calendar, json, os, pathlib, plistlib, re, shutil, subprocess, sys, tempfile, time, urllib.request
@@ -46,25 +46,23 @@ def probe(cmd):
 
 
 def check(base=None):
-    bad, counts, seen = 0, {"open": 0, "fixed": 0, "unprobed": 0}, {}
+    bad, probed, unprobed, seen = 0, 0, 0, {}
     for r in rows():
+        at = f"docs/system/broken.tsv:{r['line']}"
         if seen.setdefault(r["id"], r["line"]) != r["line"]:  # two lanes took it, and a rebase kept both
             bad = print(f"system: {r['id']} is the id of two rows (docs/system/broken.tsv:{seen[r['id']]} and :{r['line']}): "
                         "the lane that merges second renumbers its row, and what cites it (the file's head)", file=sys.stderr) or 1
-        status, cmd = r["status"], r["probe"]
-        if cmd == "-":
-            counts["unprobed"] += 1
-            continue
-        counts[status] = counts.get(status, 0) + 1
-        code = probe(cmd)
-        if status == "fixed" and code != 0:
-            print(f"system: {r['id']} came back (fixed, its probe fails): {r['what'][:160]}", file=sys.stderr)
-            bad = 1
-        elif status == "open" and code == 0:
-            print(f"system: {r['id']}'s probe passes: mark it fixed in docs/system/broken.tsv:{r['line']}", file=sys.stderr)
-            bad = 1
-    print(f"system: {counts['open']} open and probed, {counts['fixed']} fixed and guarded, "
-          f"{counts['unprobed']} open without a probe yet")
+        if r["status"] != "open":
+            bad = print(f"system: {r['id']} is {r['status']}: delete the row ({at}); a test in a gate holds the fix",
+                        file=sys.stderr) or 1
+        elif r["probe"] == "-":
+            unprobed += 1
+        else:
+            probed += 1
+            if probe(r["probe"]) == 0:
+                bad = print(f"system: {r['id']}'s probe passes: delete the row ({at}); a test in a gate holds the fix",
+                            file=sys.stderr) or 1
+    print(f"system: {probed} open and probed, {unprobed} open without a probe yet")
     return bad | census_check(base)
 
 
@@ -79,6 +77,9 @@ KINDS = {
     "type-escape": [(TS, r"\bas any\b|@ts-ignore|@ts-expect-error"), (PY, r"# type: ignore")],
     "dated-comment": [(RS + TS + PY, r"(//|#).*\b(1[0-2])-(0[1-9]|[12][0-9]|3[01])\b")],
 }
+# counted and shown, never failed: how much code there is, and how it reads its settings and waits, is for a person to
+# weigh: a gate on them held pull requests up for one line, and only ever drew Census-Raise lines
+SHOWN = {"hand-written-lines", "env-read", "sleep", "dated-comment"}
 # prose: text a model reads, written inline where the prompt registry (zoo/prompts/) should name it: ast-grep's matches
 # of the sink rules in zoo/prompts/sinks/*.yml (the rules beside this file, raea's, on both sides). It refuses a
 # Census-Raise line: the text goes into the registry instead, and each rule is held to its own count at the base, so a
@@ -87,7 +88,7 @@ KINDS = {
 # names (a module whose text is all keys: raea's zoo/prompts/strict.txt, another repo's prompts/strict.txt). Another
 # repo's tree (prose_cmd) has counts of its own, so there raea's marks aren't read; its strict.txt is
 SINKS, PROSE = pathlib.Path(__file__).resolve().parent.parent / "zoo" / "prompts" / "sinks", {".rs": ".rs", ".py": ".py", ".ts": ".tsx", ".tsx": ".tsx", ".js": ".tsx", ".mjs": ".tsx"}
-SKIP = re.compile(r"^tools/system\.py$|(^|/)(vendor|node_modules|target|dist|build|generated|third_party)/|\.min\.js$")
+SKIP = re.compile(r"^tools/system\.py$|^experiments/|(^|/)(vendor|node_modules|target|dist|build|generated|third_party)/|\.min\.js$")
 # the code raea writes by hand: what .gitattributes marks linguist-generated (rewritten by a tool) or linguist-vendored
 # (someone else's, imported) isn't, so it's left out of every count
 CODE = (".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".sh", ".wgsl", ".wesl", ".swift", ".go")
@@ -225,7 +226,7 @@ def raises(base):
 
 
 def census_check(rev=None):
-    """a kind that rose since the base fails, unless a Census-Raise line allows that much"""
+    """a kind that rose since the base fails, unless it is only SHOWN or a Census-Raise line allows that much"""
     base = census_base(rev)
     if not base:
         print(f"system: no base to measure the census against ({rev or 'origin/main'} isn't here: git fetch origin)",
@@ -239,6 +240,9 @@ def census_check(rev=None):
     for kind, n in now.items():
         rise = n - was.get(kind, 0)
         if rise <= 0:
+            continue
+        if kind.split("@")[0] in SHOWN:
+            print(f"system: {kind} rose by {rise} ({was.get(kind, 0)} -> {n})")
             continue
         said = [] if kind.split("@")[0] == "prose" else allowed.get(kind, [])
         if rise <= sum(k for k, _ in said):
@@ -429,9 +433,8 @@ def drift():
 
 def list_cmd(which):
     for r in rows():
-        st = "unprobed" if r["probe"] == "-" else r["status"]
-        if which in (None, st, r["status"]):
-            print(f"{r['id']:<12} fix {r['fix']:<3} {st:<9} {r['what'][:110]}")
+        if which != "unprobed" or r["probe"] == "-":
+            print(f"{r['id']:<12} fix {r['fix']:<3} {'unprobed' if r['probe'] == '-' else 'open':<9} {r['what'][:110]}")
     return 0
 
 

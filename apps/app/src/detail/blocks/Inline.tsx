@@ -243,7 +243,7 @@ export function PinThread({ item, c, at, open, onClose }: { item: Item; c: Comme
               {!editing && <CommentDo item={item} c={c} agent={agent} act={act} onEdit={() => setEditing(true)} testid="pin" />}
               {agent && (c.sent || c.task) && (
                 <span className="ml-auto">
-                  <TaskBadge c={c} agent={agent} answer={c.sent ? item.notes.find((n) => n.id === c.sent)?.answeredBy : undefined} conn={item.connection} />
+                  <TaskBadge c={c} agent={agent} answer={c.sent ? item.notes.find((n) => n.id === c.sent)?.answeredBy : undefined} />
                 </span>
               )}
             </div>

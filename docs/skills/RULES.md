@@ -1,6 +1,6 @@
 # The Rules
 
-The non-negotiables for every skill in this library. `just check` enforces the
+The non-negotiables for every skill in this library. `tools/check` enforces the
 ones a machine can; reviewers enforce the rest.
 
 ## Why these rules exist
@@ -54,7 +54,8 @@ calm. Take it from taste.ts, or ask."
 
 - `metadata.raea-tested-against` = the raea version you last tested with.
 - `metadata.raea-verbs` = every `raea` command the skill uses.
-- After raea updates: `just drift`, re-test the stale skills, bump the version.
+- After raea updates: re-test the skills whose verbs changed (`tools/skills.sh check` says which generated parts
+  drifted), and bump the version.
 
 ## 6. Escape hatch
 

@@ -10,7 +10,7 @@ Memory notes, prompts and other docs point here instead of restating it. `tools/
 | `glossary.tsv` | the concepts and the word for each, for people to read |
 | `retired.tsv` | the patterns `tools/retired.sh` (the retired gate) refuses, each the enforcement of a glossary row, with what to say instead; the same gate fails a spec or doc cited by a path that is nowhere |
 | `retired.skip.tsv` | the files that gate doesn't hold, and why; a spec's scenarios tagged `@history` (what it replaced) aren't held either |
-| `broken.tsv` | what is broken now and what was fixed: each row's probe exits 0 when the defect is gone |
+| `broken.tsv` | what is broken now, and nothing else: each row's probe exits 0 when the defect is gone, and then the row goes |
 | `census.scopes` | the folders the census counts on their own (an imported app), so neither side pays for the other; the census itself is below |
 
 ## When something goes wrong (the procedure)
@@ -19,7 +19,8 @@ Memory notes, prompts and other docs point here instead of restating it. `tools/
    now. The probe is a shell command run from the repo's root; it exits 0 once the defect is gone.
 2. Fix it where `facts.tsv` and this map say it is owned: never by adding a sentence to a prompt, a guide or a memory
    note.
-3. When the probe passes, mark the row `fixed`. From then on, CI fails if the probe fires again.
+3. Hold the fix with a test in a gate (`.moon/tasks/check.yml`), and delete the row: `git log -S'ID'` has it afterwards. A
+   test of what the code does outlives a refactor; a search of the source for a word fails on one, and holds nothing.
 4. Write a memory note only for what no probe can check, such as taste and direction.
 5. Before merging, ask of the diff: does this make one fact, name or rule in a second place? Does one change now land
    in one place? `tools/system.sh check` asks the parts a script can.
@@ -30,16 +31,29 @@ on the lesson and never a row here. Someone does step 1 with it, probe and all, 
 
 ## The census
 
-`tools/system.sh check` counts the special cases of each kind (swallowed errors, sleeps, env reads, disabled tests, type
-escapes, dated comments) and the hand-written lines, here and at the change's base commit (where the branch left
-origin/main; on main, the last commit's parent), with the same code on both sides. A kind that rose fails, as does
-`KIND@FOLDER` for a folder `census.scopes` names. No count is committed, so no two pull requests edit the same line.
-A rise the change means is said in a commit message, which a squash merge keeps (or in the pull request's body):
+`tools/system.sh check` counts what tends to hide a mistake, here and at the change's base commit (where the branch left
+origin/main; on main, the last commit's parent), with the same code on both sides. No count is committed.
 
-    Census-Raise: KIND[@FOLDER] +N: why it can't be paid for
+- **Swallowed errors, disabled tests, type escapes**: a kind that rose fails, as does `KIND@FOLDER` for a folder
+  `census.scopes` names. A rise the change means is said in a commit message, which a squash merge keeps, or in the pull
+  request's body: `Census-Raise: KIND[@FOLDER] +N: why it can't be paid for`.
+- **Prose a model reads, written in code**: a rise fails, and no line allows it. It goes in the prompt registry.
+- **Hand-written lines, env reads, sleeps, dated comments**: shown, never failed. A person decides what they mean.
 
-The check prints each rise and the line that allows it, or the line to add. `tools/system.sh census` shows each count
-here, at the base and the change. A folder joins `census.scopes` only with code that enters by a move.
+`tools/system.sh census` shows each count here, at the base and the change. A folder joins `census.scopes` only with code
+that enters by a move.
+
+## What CI runs
+
+| When | What | Where it says so |
+|---|---|---|
+| a pull request | the gates its change touches; every crate's tests on Linux and sdk/cloud's tests, unless the change can't reach them | `ci.yml`, its `changes` job |
+| a push to main | the secrets and names guard, and the Linux build the servers take. Main takes only a pull request brought up to date with it, so what lands was tested as it lands | `ci.yml`, `main.yml` |
+| every night, and by hand | every gate and every test, on Linux and on a Mac | `ci.yml` |
+| by hand | a Mac build of a commit | `main-macos.yml` |
+
+A test earns its place by failing when behaviour breaks. What scores work, or says how much of something there is, is an
+evaluation: it lives in `pretty-please/optimize`, and never holds up a merge.
 
 ## The layers
 
@@ -86,10 +100,11 @@ Each top folder holds one kind of thing. `tools/layers.sh` fails a project whose
 | `skills/` | every skill and craft guide agents read, one copy each | a second copy of a guide |
 | `zoo/` | every model and how it runs: the registry, the hosted vendors' clients, the Modal apps, and `local/`, what raea installs on first use and runs on this machine | a vendor host, key variable or model id written elsewhere (`zoo/check.sh --code`) |
 | `pretty-please/` | how raea learns: notes, lessons, the prompts built from them and the runs that prove them (`README.md` is the spec), and `optimize/`, GEPA and the evals | storage, a person's notes or lessons (this repo is public), a prompt (those are in `zoo/`) |
-| `docs/` | specs, the manual, and `system/` (this map, facts, glossary, the broken register); a spec of one app sits beside it in its `docs/` (`apps/app/docs`, `apps/dashboard/docs`), one of an integration in its `specs/` | code |
+| `docs/` | the documentation standard (`README.md`: what goes where), specs, the manual, and `system/` (this map, facts, glossary, the broken register); a spec of one app sits beside it in its `docs/` (`apps/app/docs`, `apps/dashboard/docs`), one of an integration in its `specs/` | code |
 | `tools/` | the repo's gates, scripts and benches, for developing raea | what a release ships or runs (B111: `ensure.sh` still does) |
 | `vendor/` | copies of third-party crates (`vendor.toml` says why each is here and what drops it), each with its licence | raea's own code |
 | `examples/` | small projects that show one feature each | anything raea itself imports (B112: the app host still does) |
+| `experiments/` | code that asks a question, one folder each, with an owner and a day it's decided by (`experiments/README.md`, `tools/docs.py`) | anything raea ships or uses; a feature a person can reach |
 | `LICENSES/` | written by `tools/licenses.sh`, never by hand: the licence files of the crates.io crates the plugin catalog builds in, which the release ships; vendor/ keeps its own | a licence of raea's own |
 
 ### How raea learns
@@ -159,6 +174,7 @@ the names register row B126 still owes (the renderer lane's crates, renamed in i
 | `apps/<path>` | `raea-app-<path>`, or the name of what it ships: its binary, or the library or wasm module the release copies by name (`tools/release.sh`, `tools/release-web.sh`) | raea-app-game; raea (`apps/cli`), raea-app (`apps/app/src-tauri`), raea-page-host, raea-perceive, raea-bundle, raea-web, raea-shape-web |
 | `integrations/<name>/<kind>/<part>` | `raea-<name>-<part>`, or `raea-<name>` when the part is the integration itself | raea-character-motion, raea-forma |
 | `tools/<path>` | `raea-tool-<path>` | raea-tool-bench-notice |
+| `experiments/<path>` | `raea-experiments-<path>` | raea-experiments-tsl-trace-draw |
 | `zoo/<path>` | `raea-zoo-<path>`, less a last `rs/` (the Rust folder of a polyglot one) | raea-zoo, raea-zoo-prompts |
 
 A folder name that two layers both use names a different concept in each, which the layer in the name tells apart
@@ -218,10 +234,10 @@ flowchart LR
 **A project, start to end.** Its first request starts its VM and brings its home back from R2. Its footage arrives as
 proxies with their words and contact sheets, so the agent never waits for an original. A look at 12 stills or fewer
 draws in the VM, on its CPU, from proxies, and only those frames. A final cut goes to the farm, which fetches the
-originals it lacks, draws every frame on the GPU and encodes on Intel's video engine (a master with libx264). Of a take it reads only the part of the picture
-each shot shows (`Part`, `engine/io/media/src/codec/mod.rs`), a few frames ahead of the drawing. A cut whose files haven't changed since its
-last render in the same turn isn't drawn again; any change draws that whole cut again. Finished files go to R2. After 3
-idle minutes the VM ends and its home is saved.
+originals it lacks, draws every frame on the GPU and encodes with libx264. Of a take it reads only the part of the
+picture each shot shows (`Part`, `engine/io/media/src/codec/mod.rs`), a few frames ahead of the drawing. A cut whose files
+haven't changed since its last render in the same turn isn't drawn again; any change draws that whole cut again. Finished
+files go to R2. After 3 idle minutes the VM ends and its home is saved.
 
 **Who goes first.** Clients' work does. raea cloud says when it wakes a project's machine that the project is one of raea's
 own reruns (`x-raea-test`), and the server keeps that with the project (`agents.py` `testing`). Reruns hold at most half
@@ -266,7 +282,7 @@ raea-platform builds against one raea commit, the one its `raea.pin` names, and 
 | Service | Source | Built today | Target |
 |---|---|---|---|
 | raea's Linux build of each main commit | raea `.github/workflows/main.yml` (`tools/release.sh`, `RAEA_MAIN_BUILD=1`) | CI, every push to main | done: kept 90 days as the run's `raea-linux` artifact, never published |
-| raea's macOS (Apple Silicon) build of each main commit | raea `.github/workflows/main-macos.yml` (`tools/release.sh`, `RAEA_MAIN_BUILD=1`; not in `main.yml`, so `roll.yml` never waits on it) | CI, every push to main and by hand | done: kept 90 days as the run's `raea-macos` artifact, unsigned, never published |
+| raea's macOS (Apple Silicon) build of a commit | raea `.github/workflows/main-macos.yml` (`tools/release.sh`, `RAEA_MAIN_BUILD=1`; not in `main.yml`, so `roll.yml` never waits on it) | CI, by hand | done: kept 90 days as the run's `raea-macos` artifact, unsigned, never published |
 | a workspace's own server (Intel GPU: its agents, renders, checks, media, scene, proxies, frames, index, search words) | raea `sdk/cloud/deploy/host/`: `farm_host.py` answers, `agents.py` runs each project's agent in a virtual machine that is there only while it works, `jobs.py` renders, `library.py` and `indexer/` the library. Reached only through `door.ts` (Worker `raea-host-door`) and a tunnel the server opens, its SSH too (`ssh.sh NUMBER`). Which workspace has which: raea-platform `harness/servers.ts` (`/v1/admin/servers`). Its disk is a cache: footage and finished files are the library's in R2, a project's folder is kept in R2 `raea-server-homes` | raea itself: CI `roll.yml` after each main build and hourly (`sdk/cloud/deploy/roll.sh`), used from the next job and the next agent. Its own code and images: it takes them from main itself within the hour, builds them, and puts back what it had if they don't answer (`update.sh`, `raea-update.timer`); its models by hand (`host.sh models`). Drift says when any is behind | done |
 | raea-cloud (API), its dashboard and site | raea-platform `apps/site/cloud/deploy.sh`; the dashboard's source is raea `apps/dashboard` (`build.ts`), built at `raea.pin` | by hand, only main's head, from a clean tree, with raea at `raea.pin`; each says `commit` and `pin` (`/v1/health`, `/version.json`); `raea.pin` moved by the pull request raea's `pin.yml` opens after each green main build, merged once the platform's gate (its `gate.yml`) passes | CI from main on a `raea.pin` bump, after the platform gate |
 | raea-api, admin, hits Workers | raea-platform `apps/site/*` | `wrangler deploy` by hand | CI from main, after the platform gate |

@@ -1,4 +1,4 @@
-# raea's macOS build of each main commit (Apple Silicon), by release.yml's own Mac steps and checks (tools/release.sh with
+# raea's macOS build of a commit (Apple Silicon), when someone asks for one (gh workflow run main-macos), by release.yml's own Mac steps and checks (tools/release.sh with
 # RAEA_MAIN_BUILD=1), kept 90 days as the run's raea-macos artifact: unsigned, never published, no tag, no release.
 # For trying main on a Mac without building it there: gh run download RUN -R shinyobjectz/raea -n raea-macos.
 # A workflow of its own, not a job in main.yml: roll.sh takes main.yml's newest successful run, so a
@@ -6,16 +6,12 @@
 name: main-macos
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # a Mac build runs to its end and the newest commit waits behind it (GitHub keeps one waiting run): stopped by each
-  # merge, a build longer than the gap between merges would never finish
   group: main-macos
   cancel-in-progress: false
 

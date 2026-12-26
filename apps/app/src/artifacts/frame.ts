@@ -1,4 +1,4 @@
-// The artifact frame's own page (artifact.html; on the Blitz page, blitz/frame.tsx): sandboxed (scripts only, no same
+// The artifact frame's own page (artifact.html): sandboxed (scripts only, no same
 // origin), it fetches no code. The feed hands it the artifact's build (host/artifact.ts) as text with raea:load, and
 // each new version with raea:hmr; the frame runs it with its own copies of the packages an artifact imports and mounts
 // its default export, unmounting the version before, so an edit shows without the frame reopening. A compile error

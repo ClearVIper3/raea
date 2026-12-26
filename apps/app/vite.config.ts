@@ -29,9 +29,7 @@ function host(): Plugin {
 }
 
 // Excalidraw's fonts served by the app (src/whiteboard/assets.ts points it at excalidraw-assets/): copied from the package
-// when they're missing, so 13 MB of woff2 stays out of git. Always into the app's own public/: the
-// Blitz build's publicDir is blitz/static, but the host serves the app's public/ in raea's window and in a release, so
-// a release built from a clean tree (0.1.7's Windows and Linux apps) shipped without them.
+// when they're missing, so 13 MB of woff2 stays out of git.
 function excalidrawFonts(): Plugin {
   return {
     name: "raea-excalidraw-fonts",
@@ -165,7 +163,7 @@ export default defineConfig({
   server: { cors: true },
   preview: { cors: true },
   publicDir: "public",
-  build: { outDir: "dist", rollupOptions: { input: { main: "index.html", artifact: "artifact.html" } } },
+  build: { outDir: "dist", rollupOptions: { input: { artifact: "artifact.html" } } },
   // the page's and the host's words as a Mac's, on whichever computer the tests run (src/lib/machine.ts)
   // 20 s a test, the one ceiling (a poll waits for it, never a count): one that runs git or starts a process passes 5 s on a busy machine
   test: { testTimeout: 20_000, env: { VITE_RAEA_OS: "mac" }, include: ["src/**/*.test.ts", "host/**/*.test.ts", "v3/**/*.test.ts"] },
