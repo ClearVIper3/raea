@@ -30,15 +30,16 @@ export interface Rerun {
 }
 
 /** Whether the lesson made the reruns worse. `unknown` when either side wasn't measured or nothing was rerun, which
- *  holds a lesson back as "worse" does. */
+ *  holds a lesson back as "worse" does. A brief that only finished with the lesson isn't worse with it, and has no other
+ *  side to count against. */
 export function worse(rows: Rerun[]): { answer: "no" | "yes" | "unknown"; why: string } {
   if (!rows.length) return { answer: "unknown", why: "nothing has been rerun" }
   for (const r of rows) {
-    if (!r.without.finished) return { answer: "unknown", why: `${r.brief} didn't finish without the lesson, so there is nothing to compare` }
+    if (!r.without.finished && !r.with.finished) return { answer: "unknown", why: `${r.brief} didn't finish with the lesson or without it, so there is nothing to compare` }
     if (!r.with.finished) return { answer: "yes", why: `${r.brief} didn't finish with the lesson` }
-    for (const k of ["errors", "failed"] as const) if (r.with[k] === null || r.without[k] === null) return { answer: "unknown", why: `${r.brief} has no ${k === "errors" ? "raea check" : "run audit"} on one side` }
+    for (const k of ["errors", "failed"] as const) if (r.without.finished && (r.with[k] === null || r.without[k] === null)) return { answer: "unknown", why: `${r.brief} has no ${k === "errors" ? "raea check" : "run audit"} on one side` }
   }
-  const sum = (side: "with" | "without", k: "errors" | "failed") => rows.reduce((t, r) => t + (r[side][k] ?? 0), 0)
+  const sum = (side: "with" | "without", k: "errors" | "failed") => rows.reduce((t, r) => t + (r.without.finished ? (r[side][k] ?? 0) : 0), 0)
   const e = [sum("without", "errors"), sum("with", "errors")], f = [sum("without", "failed"), sum("with", "failed")]
   const said = `errors ${e[0]} to ${e[1]}, failed audits ${f[0]} to ${f[1]}, over ${rows.length} brief${rows.length === 1 ? "" : "s"}`
   return { answer: e[1] > e[0] || f[1] > f[0] ? "yes" : "no", why: said }

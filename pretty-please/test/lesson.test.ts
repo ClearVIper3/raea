@@ -42,6 +42,11 @@ describe("one space, no approval", () => {
     expect(step(tried(t, [{ brief: "b", without: fine, with: { ...fine, finished: false } }])).status).toBe("dropped");
     expect(step(tried(t, [{ brief: "b", without: { ...fine, errors: null }, with: fine }])).status).toBe("trying");
     expect(worse([]).answer).toBe("unknown");
+    // finished only with the lesson: for it; on neither side: nothing to compare
+    const not = { ...fine, finished: false, errors: 7 };
+    expect(worse([{ brief: "b", without: not, with: fine }]).answer).toBe("no");
+    expect(worse([{ brief: "b", without: not, with: { ...fine, finished: false } }]).answer).toBe("unknown");
+    expect(worse([{ brief: "a", without: not, with: fine }, { brief: "b", without: fine, with: { ...fine, errors: 2 } }]).answer).toBe("yes");
   });
   test("not clearly 'always' waits until it's said twice, by two notes", () => {
     const l = one({ item: { lasts: "unclear" } });

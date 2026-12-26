@@ -24,6 +24,9 @@ Checks{{by}}: {{checks}}
 ## expected
 The finished work the brief asks for, made and rendered: for a video, the video file itself, not a plan, script or shot list of it.
 
+## rerun
+raea is running this brief again to test itself, and nobody will answer a question in this run. Where you would ask a person, go on with the default you would have offered and list the question as open, with no answer written for anyone. Make every cut that what you have allows, and come to the first review with those files finished.
+
 ## last_files
 The files from the last stop (the delivery named none):
 

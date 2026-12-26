@@ -2210,6 +2210,7 @@ export const PROMPTS = {
   "run.turns.first.checks": {"version": "run.turns.first.checks@48d3080531be", "text": "Checks{{by}}: {{checks}}"},
   "run.turns.first.signs_off": {"version": "run.turns.first.signs_off@78c9bdb5fe48", "text": "({{who}} signs them off)"},
   "run.turns.expected": {"version": "run.turns.expected@8dc94605ea31", "text": "The finished work the brief asks for, made and rendered: for a video, the video file itself, not a plan, script or shot list of it."},
+  "run.turns.rerun": {"version": "run.turns.rerun@7a1fb421c80b", "text": "raea is running this brief again to test itself, and nobody will answer a question in this run. Where you would ask a person, go on with the default you would have offered and list the question as open, with no answer written for anyone. Make every cut that what you have allows, and come to the first review with those files finished."},
   "run.turns.last_files": {"version": "run.turns.last_files@9604927a3614", "text": "The files from the last stop (the delivery named none):"},
   "run.turns.starting_over": {"version": "run.turns.starting_over@bb3ebadeb77c", "text": "This project is starting over from its brief: an earlier go at it stopped and couldn't be picked up. Its repo still holds what that go made. What the team said along the way still stands: take it into account from the start."},
   "run.turns.earlier.at": {"version": "run.turns.earlier.at@d4c6039fe524", "text": "- At {{step}} ({{how}}{{by}}){{note}}{{answers}}"},
@@ -2661,7 +2662,7 @@ export const PROMPTS = {
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "88ff3002ea5b";
+export const BUNDLE = "ec833d966e53";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say(key, ...vars) {
