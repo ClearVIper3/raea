@@ -59,7 +59,7 @@ describe("raea make clothes", () => {
     refused(["cover", "tee", "--parts", "chest", "--colour", "white"], "--colour white: a colour is #RRGGBB");
     refused(["cover", "tee", "--parts", "chest", "--colour", "#ffffff", "--stand", "200"], "--stand takes how far the cloth stands off");
     refused(["wear", "out"], "wear OUT_DIR GARMENT...");
-    refused(["dress"], "raea make clothes make NAME");
+    refused(["dress"], "raea make clothes [make NAME");
   });
 
   test("every script the host runs is in the tree, by a helper the host has", () => {
