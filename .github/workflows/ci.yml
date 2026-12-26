@@ -48,9 +48,9 @@ jobs:
           # (a file moved counts at both its names)
           if [ -n "$PR" ]; then gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > files; test -s files; fi
           # no crate reads these
-          reach engine '^(apps/dashboard|apps/app/(src|host|v3|blitz|docs|starters)|pretty-please|sdk/cloud|docs/(system|decisions|manual|skills)|\.moon)/|^docs/[^/]+\.(md|feature)$|^[^/]+\.md$|^tools/(system|test_system|check)\.(py|sh)$'
+          reach engine '^(apps/dashboard|apps/app/(src|host|v3|docs|starters)|pretty-please|sdk/cloud|docs/(system|decisions|manual|research|skills)|\.moon)/|^docs/[^/]+\.(md|feature)$|^[^/]+\.md$|^tools/(system|test_system|docs|test_docs|check)\.(py|sh)$'
           # sdk/cloud's tests read none of these
-          reach cloud '^(engine|apps|vendor|pretty-please|docs|examples|content|tools|\.moon)/|^[^/]+\.md$|^sdk/raea/conformance/'
+          reach cloud '^(engine|apps|vendor|pretty-please|docs|examples|experiments|content|tools|\.moon)/|^[^/]+\.md$|^sdk/raea/conformance/'
 
   guard:
     if: github.event_name != 'schedule'
