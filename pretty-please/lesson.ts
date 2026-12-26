@@ -44,8 +44,10 @@ export interface Lesson {
   shared: string;
   /** what raea can measure to know it was kept, as the host keeps it; null when none of its measures fits */
   check: string | null;
-  /** words can't fix it: raea can't do it yet */
+  /** words can't fix it: what raea can't do yet, or the model call of its own that answers wrong */
   build: string | null;
+  /** the pull request or commit that did a developer's task; null while it's open */
+  built: string | null;
   where: Where;
   status: Status;
   level: Level;
@@ -130,9 +132,10 @@ export function hear(n: Note, items: Heard[], lessons: Lesson[], o: { read: Read
       continue;
     }
     // raea can't do it yet: no words would help an agent, so it has none and goes to a developer
-    if (!i.says.trim() || (i.fix !== "build" && !i.words.trim())) continue;
+    const build = i.fix === "build" ? i.target.trim() || i.says.trim() : i.fix === "function" ? `the ${i.target.trim()} function` : null;
+    if (!i.says.trim() || (!build && !i.words.trim())) continue;
     const fresh: Lesson = {
-      id: o.id(), version: 0, says: i.says.trim(), words: i.fix === "build" ? "" : i.words.trim(), shared: i.shared.trim(), check: measure(i, o.checks), build: i.fix === "build" ? i.target.trim() || i.says.trim() : null,
+      id: o.id(), version: 0, says: i.says.trim(), words: build ? "" : i.words.trim(), shared: i.shared.trim(), check: measure(i, o.checks), build, built: null,
       where: { in: "space", ...here, step: i.step }, status: "heard", level: 1, why: [w], proof: [], rerun: [], changed: n.at, events: [],
     };
     const no = forbidden(`${fresh.says} ${fresh.words}`) ?? (i.touches === "nothing" ? null : i.touches);
@@ -143,7 +146,7 @@ export function hear(n: Note, items: Heard[], lessons: Lesson[], o: { read: Read
 const measure = (i: Heard, checks?: (check: string) => string | undefined) => (i.check && checks?.(i.check)) || null;
 
 /** What should happen to a lesson now. The host does it and comes back with what it found. */
-export type Next = { do: "wait" | "rerun" | "live" | "drop" | "stronger" | "undo" | "hold"; why: string };
+export type Next = { do: "wait" | "rerun" | "live" | "drop" | "stronger" | "reopen" | "undo" | "hold"; why: string };
 export function next(l: Lesson): Next {
   if (l.status === "dropped") return { do: "wait", why: "dropped" };
   if (!l.why.length) return { do: "drop", why: "the notes behind it were withdrawn" };
@@ -159,6 +162,7 @@ export function next(l: Lesson): Next {
   }
   const seen = since(l);
   if (seen.filter((p) => p.broke).length >= BREAKS) return { do: "undo", why: `${BREAKS} runs never reached a person since it was put this way` };
+  if (l.level === 4 && l.built && l.proof.some((p) => p.again && p.at > l.changed)) return { do: "reopen", why: `it had to be said again after ${l.built}` };
   if (seen.some((p) => p.again)) return l.level < 4 ? { do: "stronger", why: "it had to be said again" } : { do: "wait", why: "a developer has it" };
   if (l.status === "live" && seen.filter((p) => !p.broke).length >= HOLDS) return { do: "hold", why: `${HOLDS} reviewed runs since, and nobody had to say it again` };
   return { do: "wait", why: "it's live" };
@@ -179,9 +183,12 @@ export function make(l: Lesson, n: Next, at: number): Lesson {
     case "drop": return move(l, { status: "dropped" }, "dropped", n.why, at);
     case "hold": return move(l, { status: "holding" }, "holding", n.why, at);
     case "stronger": { const level = above(l); return move(l, { level, status: "live" }, level === 4 ? "built" : "stronger", n.why, at); }
+    case "reopen": return move(l, { built: null }, "again", n.why, at);
     case "undo": return undo(l, n.why, at);
   }
 }
+/** A developer's task done, by the pull request or commit that did it. Proof counts from here. */
+export const done = (l: Lesson, by: string, at: number): Lesson => ({ ...move(l, { built: by }, "built", `Done in ${by}`, at), changed: at });
 /** What a rerun found, kept on the lesson for `next` to read. */
 export const tried = (l: Lesson, rows: Rerun[]): Lesson => ({ ...l, rerun: rows });
 

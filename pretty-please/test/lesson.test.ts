@@ -1,6 +1,6 @@
 // The README's rules, held: what a note may teach, what it never may, and how a lesson moves.
 import { describe, expect, test } from "bun:test";
-import { above, BREAKS, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson } from "../lesson.ts";
+import { above, BREAKS, done, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson } from "../lesson.ts";
 import { NOWHERE, placeText, speaker, type Note } from "../note.ts";
 import { build } from "../prompt.ts";
 import { worse, type Read, type Rerun, type Side } from "../run.ts";
@@ -138,6 +138,12 @@ describe("stronger, and back", () => {
     const l = step(one({ item: { fix: "build", target: "sound in playables" } }));
     expect(l.level).toBe(4);
     expect(build([l], run, { steps: ["Edit"] }).read).toEqual([]);
+    expect(step(one({ item: { fix: "function", target: "library.tag" } }))).toMatchObject({ level: 4, words: "", build: "the library.tag function" });
+    // done, then said again: it's open again
+    const d = done(l, "#12", ++n);
+    expect([d.built, next(d).do]).toEqual(["#12", "wait"]);
+    const twice = { ...d, proof: [{ run: "z", project: "p", at: ++n, level: 4 as const, again: true, broke: false }] };
+    expect(step(twice)).toMatchObject({ built: null, level: 4 });
   });
   const see = (l: Lesson, o: { broke?: boolean } = {}) => reviewed(l, { run: `s${++n}`, project: "p", at: ++n, level: l.level, again: false, broke: !!o.broke });
   test("holding after enough reviewed runs without it said again, and live again when it is", () => {
