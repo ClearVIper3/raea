@@ -291,7 +291,7 @@ impl Decoder {
         }
         let pipe = self.pipe.as_mut().ok_or("no ffmpeg")?;
         loop {
-            let rgba = pipe.frames.recv().map_err(|e| format!("ffmpeg read: {e}"))??;
+            let rgba = pipe.frames.recv().map_err(|e| e.to_string())??;
             pipe.next += 1;
             if pipe.next - 1 == want {
                 let (width, height) = self.size();
