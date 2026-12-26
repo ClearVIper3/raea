@@ -88,7 +88,7 @@ SHOWN = {"hand-written-lines", "env-read", "sleep", "dated-comment"}
 # names (a module whose text is all keys: raea's zoo/prompts/strict.txt, another repo's prompts/strict.txt). Another
 # repo's tree (prose_cmd) has counts of its own, so there raea's marks aren't read; its strict.txt is
 SINKS, PROSE = pathlib.Path(__file__).resolve().parent.parent / "zoo" / "prompts" / "sinks", {".rs": ".rs", ".py": ".py", ".ts": ".tsx", ".tsx": ".tsx", ".js": ".tsx", ".mjs": ".tsx"}
-SKIP = re.compile(r"^tools/system\.py$|(^|/)(vendor|node_modules|target|dist|build|generated|third_party)/|\.min\.js$")
+SKIP = re.compile(r"^tools/system\.py$|^experiments/|(^|/)(vendor|node_modules|target|dist|build|generated|third_party)/|\.min\.js$")
 # the code raea writes by hand: what .gitattributes marks linguist-generated (rewritten by a tool) or linguist-vendored
 # (someone else's, imported) isn't, so it's left out of every count
 CODE = (".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".sh", ".wgsl", ".wesl", ".swift", ".go")
