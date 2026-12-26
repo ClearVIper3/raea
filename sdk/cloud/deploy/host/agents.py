@@ -40,6 +40,8 @@ FREE_GB = float(os.environ.get("RAEA_HOST_FREE_GB", "40"))
 IMAGE, RUNTIME, NETWORK = "raea-agent:1", os.environ.get("RAEA_HOST_AGENT_RUNTIME", "io.containerd.kata.v2"), "raea-agents"
 GATEWAY, FARM_PORT = "172.30.0.1", 8092
 START_S = 120
+TESTS = MOST // 2  # the places raea's own test projects may hold between them
+WANTED_S = 20  # a client's project that found no place asks again within this
 QUIET_S = 30  # asked nothing for this long and doing nothing: its place may go to a project that waits
 PART = 64 << 20  # a home goes to the door in parts: a Worker takes no larger body than 100 MB
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{2,63}")
@@ -73,6 +75,7 @@ class Agents:
         self.asking: dict[str, int] = {}  # requests and sockets open to each now
         self.asked: dict[str, float] = {}  # when each was last asked something
         self.refused: dict[str, float] = {}  # when each that waits for a place first found none
+        self.wanted: dict[str, float] = {}  # when each client's project that waits for one last asked
 
     # who may ask what
 
@@ -80,9 +83,13 @@ class Agents:
         """`agent`: a project's machine is asked with it; `farm`: the machine asks the farm with it"""
         return hmac.new(self.token.encode(), f"{what}:{id}".encode(), "sha256").hexdigest()
 
-    def farm_pass(self, given: str) -> bool:
-        """whether this is the farm pass of a machine that is up"""
-        return any(hmac.compare_digest(self.pass_("farm", id), given) for id in [*self.at, *self.starting])
+    def farm_pass(self, given: str) -> str | None:
+        """the machine that is up whose farm pass this is"""
+        return next((id for id in [*self.at, *self.starting] if hmac.compare_digest(self.pass_("farm", id), given)), None)
+
+    def testing(self, id: str) -> bool:
+        """whether it's raea's own test run (raea cloud says so as it first asks, x-raea-test): it gives way to clients' work"""
+        return bool(self.meta(id).get("test"))
 
     # one project's machine
 
@@ -114,7 +121,7 @@ class Agents:
         r = subprocess.run([*self.docker, "port", f"raea-agent-{id}", "8080/tcp"], capture_output=True, text=True)
         return f"http://{r.stdout.split()[0]}" if r.returncode == 0 and r.stdout.strip() else None
 
-    def up(self, id: str, homes: str) -> str:
+    def up(self, id: str, homes: str, test=False) -> str:
         """the address of the project's machine, started now when there is none"""
         if not ID.fullmatch(id) or not HOMES.fullmatch(homes):
             raise ValueError("no such project")
@@ -129,24 +136,36 @@ class Agents:
                 return at
             self.at.pop(id, None)
             with self.lock:
+                test = test or self.testing(id)
+                if test and self.crowded():
+                    self.refused.setdefault(id, time.time())
+                    raise Full
                 while not self.room():
                     idle = self.idle()
                     if self.jobs.full() or not idle:
                         self.refused.setdefault(id, time.time())
+                        if not test:
+                            self.wanted[id] = time.time()
                         raise Full
-                    self.end(idle[0])
+                    self.end(next((x for x in idle if self.testing(x)), idle[0]))  # a test's first
+                self.wanted.pop(id, None)
                 self.starting.add(id)
             try:
                 since = self.refused.pop(id, None)
                 if since:
-                    self.jobs.waits.began(id, "agent", time.time() - since)
-                self.at[id] = self.begin(id, homes)
+                    self.jobs.waits.began(id, "test" if test else "agent", time.time() - since)
+                self.at[id] = self.begin(id, homes, test)
                 return self.at[id]
             finally:
                 self.starting.discard(id)
 
     def whose(self, id: str, homes: str) -> bool:
         return self.meta(id).get("homes", homes) == homes
+
+    def crowded(self) -> bool:
+        """no place for another test now: a client's project waits for one, or tests hold all of theirs"""
+        now = time.time()
+        return any(now - t < WANTED_S for t in self.wanted.values()) or sum(self.testing(x) for x in set(self.at) | self.starting) >= TESTS
 
     def room(self) -> bool:
         return len(set(self.at) | self.starting) < MOST and self.memory() >= ROOM_GB and not self.jobs.full()
@@ -178,7 +197,7 @@ class Agents:
         subprocess.run([*self.docker, "stop", "-t", "20", f"raea-agent-{id}"], capture_output=True)
         self.kill(id)
 
-    def begin(self, id: str, homes: str) -> str:
+    def begin(self, id: str, homes: str, test=False) -> str:
         self.kill(id)
         home = self.dir / id / "home"
         if not self.whose(id, homes):
@@ -188,7 +207,7 @@ class Agents:
                 raise RuntimeError(f"what was here isn't put away: {e}")
             self.forget(id)
         home.parent.mkdir(exist_ok=True)
-        self.note(id, homes=homes)
+        self.note(id, homes=homes, **({"test": True} if test else {}))
         if home.exists() and not self.meta(id).get("dirty") and self.newer(id):  # it has been on another server since
             self.as_root(home.parent, "rm", "-rf", "home")
         if not home.exists():

@@ -211,7 +211,7 @@ fn placeholder(doc: &mut BaseDocument, n: blitz_dom::NodeId, px: UVec2) -> vello
     if let Some(node) = doc.get_node_mut(n)
         && let Some(el) = node.element_data_mut()
     {
-        el.special_data = SpecialElementData::Image(Box::new(ImageData::Raster(RasterImageData { width: px.x, height: px.y, data: blob.clone() })));
+        el.special_data = SpecialElementData::Image(Box::new(ImageData::Raster(RasterImageData { width: px.x, height: px.y, data: blob.clone(), part: None })));
         node.insert_damage(crate::ALL_DAMAGE);
         node.mark_ancestors_dirty();
     }

@@ -224,4 +224,19 @@ web.get("/agents/t-one/x")
 assert web.delete("/agents/t-one").json()["dropped"] and "t-one" not in kept and not (a.dir / "t-one").exists()
 for id in ("t-one", "t-two"):
     a.kill(id)
+
+# raea's own test runs hold half the places at most, and none a client's project waits for
+b = vms.Agents(jobs.root, jobs, token, f"http://127.0.0.1:{door.server_port}", [str(fake)], lambda: 50.0)
+web = TestClient(served.app(jobs, token, None, b), headers={"authorization": f"Bearer {token}", "x-raea-homes": MINE})
+test = {"x-raea-test": "1"}
+assert (vms.MOST, vms.TESTS) == (2, 1)
+assert web.get("/agents/t-test/x", headers=test).status_code == 200 and b.testing("t-test")
+assert web.get("/agents/t-again/x", headers=test).status_code == 503 and web.get("/agents/t-ours/x").status_code == 200
+assert not b.testing("t-ours")
+assert web.get("/agents/t-waits/x").status_code == 503  # both places are at work
+b.kill("t-test"); b.at.pop("t-test")
+assert web.get("/agents/t-again/x", headers=test).status_code == 503  # the free place is the client's
+assert web.get("/agents/t-waits/x").status_code == 200
+for id in ("t-ours", "t-waits"):
+    b.kill(id)
 print("host-agents: ok")

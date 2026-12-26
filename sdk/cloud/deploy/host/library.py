@@ -30,6 +30,7 @@ AT_ONCE = int(os.environ.get("RAEA_HOST_LIBRARY_AT_ONCE", "2"))
 MOST_S = 3600
 KEEP_S = 86400
 TRIES = 2
+GIVE_WAY_S = 300  # a file waits this long at most for clients' renders: an agent may be looking for it
 FRAME_MOST = 2 << 30  # the largest file fetched for a frame alone: a phone's minute of 4K is about 400 MB
 INDEXER = "raea-library:1"
 SEARCH_PORT = int(os.environ.get("RAEA_HOST_SEARCH_PORT", "8091"))
@@ -43,7 +44,8 @@ RUNS = {
 
 
 class Library:
-    def __init__(self, root: Path, docker=("docker",), waits: Waits | None = None, blobs: Blobs | None = None):
+    def __init__(self, root: Path, docker=("docker",), waits: Waits | None = None, blobs: Blobs | None = None, busy=lambda: False):
+        self.busy = busy  # whether a client's render waits or draws (jobs.py `client`)
         self.dir, self.docker, self.waits = root / "library", list(docker), waits or Waits(root)
         self.blobs = blobs or Blobs(root / "blobs")
         self.originals = Originals(root, self.blobs)
@@ -113,6 +115,8 @@ class Library:
             d = self.dir / id
             try:
                 job = json.loads((d / "job.json").read_text())
+                while self.busy() and time.time() - job.get("at", 0) < GIVE_WAY_S:
+                    threading.Event().wait(1)
                 if job["tries"] >= TRIES:
                     out = {"error": f"cut off {TRIES} times"}
                 else:

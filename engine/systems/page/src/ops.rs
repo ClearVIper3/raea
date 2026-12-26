@@ -323,7 +323,7 @@ pub fn apply(doc: &mut BaseDocument, nodes: &mut Nodes, ops: Vec<Op>) {
         let Some(node) = doc.get_node_mut(n) else { continue };
         let Some(el) = node.element_data_mut() else { continue };
         let data = vello::peniko::Blob::new(std::sync::Arc::new(px));
-        el.special_data = blitz_dom::node::SpecialElementData::Image(Box::new(blitz_dom::node::ImageData::Raster(blitz_dom::node::RasterImageData { width: w, height: h, data })));
+        el.special_data = blitz_dom::node::SpecialElementData::Image(Box::new(blitz_dom::node::ImageData::Raster(blitz_dom::node::RasterImageData { width: w, height: h, data, part: None })));
         node.clear_layout_cache();
         node.insert_damage(ALL_DAMAGE);
         node.mark_ancestors_dirty();

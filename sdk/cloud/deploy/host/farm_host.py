@@ -63,10 +63,11 @@ def farm_only(web, agents: vms.Agents, token: str):
         if scope["type"] != "http":
             return
         given = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1").removeprefix("Bearer ")
-        no = 401 if not agents.farm_pass(given) else 404 if not FARM_ROUTES.fullmatch(scope["path"]) else 0
+        who = agents.farm_pass(given)
+        no = 401 if not who else 404 if not FARM_ROUTES.fullmatch(scope["path"]) else 0
         if no:
             return await JSONResponse({"error": "token" if no == 401 else "route"}, status_code=no)(scope, receive, send)
-        headers = [(k, v) for k, v in scope["headers"] if k != b"authorization"] + [(b"authorization", f"Bearer {token}".encode())]
+        headers = [(k, v) for k, v in scope["headers"] if k not in (b"authorization", b"x-raea-project")] + [(b"authorization", f"Bearer {token}".encode()), (b"x-raea-project", who.encode())]
         await web({**scope, "headers": headers}, receive, send)
 
     return asgi
@@ -139,13 +140,15 @@ def app(jobs: Jobs, token: str, library: Library | None = None, agents: vms.Agen
         if jobs.full():
             raise HTTPException(503, "disk full")
         id, media = str(uuid.uuid4()), q.get("media") == "1"
-        tar, h = jobs.incoming(id), hashlib.sha256(json.dumps([args, media]).encode())
+        # a test's job is never the one a client's shares
+        test = bool(agents and agents.testing(req.headers.get("x-raea-project", "")))
+        tar, h = jobs.incoming(id), hashlib.sha256(json.dumps([args, media, *(["test"] if test else [])]).encode())
         try:
             with open(tar, "wb") as f:
                 async for chunk in req.stream():
                     h.update(chunk)
                     f.write(chunk)
-            return {"id": await asyncio.to_thread(jobs.add, id, args, media, h.hexdigest(), req.headers.get("x-raea-build"))}
+            return {"id": await asyncio.to_thread(jobs.add, id, args, media, h.hexdigest(), req.headers.get("x-raea-build"), test)}
         except ValueError as e:
             raise HTTPException(400, str(e))
         finally:
@@ -295,9 +298,9 @@ def app(jobs: Jobs, token: str, library: Library | None = None, agents: vms.Agen
 
     client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10), limits=httpx.Limits(max_connections=200))
 
-    async def machine(id: str, homes: str) -> str:
+    async def machine(id: str, given) -> str:
         try:
-            return await asyncio.to_thread(agents.up, id, homes)
+            return await asyncio.to_thread(agents.up, id, given.get("x-raea-homes", ""), given.get("x-raea-test") == "1")
         except vms.Full:
             raise HTTPException(503, "full")
         except ValueError as e:
@@ -324,7 +327,7 @@ def app(jobs: Jobs, token: str, library: Library | None = None, agents: vms.Agen
             raise
 
     async def passed_on(id: str, req: Request, use):
-        at = await machine(id, req.headers.get("x-raea-homes", ""))
+        at = await machine(id, req.headers)
         headers = [(k, v) for k, v in req.headers.raw if k.decode().lower() not in HOP] + [(b"authorization", f"Bearer {agents.pass_('agent', id)}".encode())]
         # the path as it was asked: a name with an escaped slash or question mark in it stays one name
         raw = req.scope["raw_path"].split(b"/", 3)[3] + (b"?" + req.scope["query_string"] if req.scope["query_string"] else b"")
@@ -356,7 +359,7 @@ def app(jobs: Jobs, token: str, library: Library | None = None, agents: vms.Agen
 
     async def socket_on(ws: WebSocket, id: str, path: str):
         try:
-            at = await machine(id, ws.headers.get("x-raea-homes", ""))
+            at = await machine(id, ws.headers)
         except HTTPException as e:
             await ws.accept()
             return await ws.close(4503 if e.detail == "full" else 4502, str(e.detail)[:120])
@@ -450,7 +453,7 @@ def main():
     os.environ["RAEA_LIBRARY_WORDS_PASS"] = hmac.new(token.encode(), b"words", "sha256").hexdigest()
     jobs = Jobs(ROOT)
     jobs.start()
-    library = Library(ROOT, waits=jobs.waits, blobs=jobs.blobs)
+    library = Library(ROOT, waits=jobs.waits, blobs=jobs.blobs, busy=jobs.client)
     library.start()
     agents = vms.Agents(ROOT, jobs, token, os.environ.get("RAEA_HOST_DOOR", ""))
     agents.start()

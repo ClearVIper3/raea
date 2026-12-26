@@ -2509,7 +2509,9 @@ impl ElementCx<'_, '_> {
             // are each a new picture, so one is drawn from the halvings it came with (preload_mips), as it comes
             // when it came with none
             let outer = self.transform.determinant().abs().sqrt();
-            let level = if self.element.name.local == local_name!("video") {
+            let level = if let Some(p) = image.part {
+                RasterImageData { width: p.size.0, height: p.size.1, data: image.data.clone(), part: None }
+            } else if self.element.name.local == local_name!("video") {
                 video_level(image, x_scale.min(y_scale) * outer)
             } else if quality != peniko::ImageQuality::Low && self.element.name.local == local_name!("img") {
                 mip_level(image, x_scale.min(y_scale) * outer)
@@ -2520,11 +2522,13 @@ impl ElementCx<'_, '_> {
             if level.data.data().len() < level.width as usize * level.height as usize * 4 {
                 return;
             }
-            let (lx, ly) = (image.width as f64 / level.width as f64, image.height as f64 / level.height as f64);
+            // raea: pixels that are a part of the picture are drawn in the box they fill in it (RasterPart)
+            let [px, py, pw, ph] = image.part.map_or([0, 0, image.width, image.height], |p| p.at).map(f64::from);
+            let (lx, ly) = (pw / level.width as f64, ph / level.height as f64);
             let image = &level;
             let transform = self
                 .transform
-                .pre_translate(Vec2 { x, y })
+                .pre_translate(Vec2 { x: x + px * x_scale, y: y + py * y_scale })
                 .pre_scale_non_uniform(x_scale * lx, y_scale * ly);
 
             self.with_replaced_content_clip(

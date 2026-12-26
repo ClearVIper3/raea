@@ -21,7 +21,7 @@ pub use custom_widget::{
 };
 pub use element::{
     CanvasData, DocumentData, ElementData, ImageData, ImageResourceData, LayoutData,
-    ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
+    ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, RasterPart, SpecialElementData,
     SpecialElementType, Status,
 };
 pub use node::*;

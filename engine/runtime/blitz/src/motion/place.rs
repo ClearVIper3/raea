@@ -77,17 +77,26 @@ impl BlitzPage {
                 }
             }
         }
+        // what each element shows of its picture is read from its style and box at this frame, not the last one's
+        if let Some((now, _, _)) = self.clock.filter(|_| !videos.is_empty()) {
+            let mut docs = self.app.world_mut().non_send_mut::<Docs>();
+            if let Some(doc) = docs.0.get_mut(&self.page) {
+                doc.resolve(now);
+            }
+        }
         for v in videos {
-            match self.videos.frame(&v)? {
-                Some(f) => {
+            let whole = self.videos.size(&v.file)?;
+            let want = self.part_shown(&v, whole);
+            match self.videos.frame(&v, want)? {
+                Some((f, part)) => {
                     // RAEA_PAGE_VIDEOS=1: each video element's frame as placed (its mean, a black one stands out), or kept
                     if trace {
                         let mean = f.rgba.chunks_exact(4).map(|p| p[0] as u64 + p[1] as u64 + p[2] as u64).sum::<u64>() as f64 / (f.rgba.len() as f64 / 4.0 * 3.0);
                         eprintln!("raea-runtime-blitz: video {} {} at {:.3} s: {}x{}, mean {mean:.1}{}", v.id, v.file.display(), v.at, f.width, f.height, if self.locate(v.id).is_none() { " (no element)" } else { "" });
                     }
-                    let crop = v.fit.and_then(|fit| self.box_of(v.id).and_then(|b| fit_rect(b[2], b[3], f.width, f.height, &fit)));
-                    self.place_frame_in(v.id, f.width, f.height, &f.rgba, crop);
-                    self.videos.shows(v);
+                    let crop = v.fit.and_then(|fit| self.box_of(v.id).and_then(|b| fit_rect(b[2], b[3], whole.0, whole.1, &fit)));
+                    self.place_frame_in(v.id, whole, &f, part, crop);
+                    self.videos.shows(v, part);
                 }
                 None if trace => eprintln!("raea-runtime-blitz: video {} {} at {:.3} s: kept", v.id, v.file.display(), v.at),
                 None => {}
@@ -100,8 +109,10 @@ impl BlitzPage {
     /// device, written again each frame it changes. Its placeholder keeps one slot in Vello's image atlas: a new blob a
     /// frame (place_picture) leaves the last frame's in the atlas until it's two draws old, and a page of many 1080p
     /// videos (P26 reel/v/platform/cli's strip, 19 of them) then fills its 8192 x 8192 and draws some of them blank.
-    /// The element shows only `crop` ([x, y, w, h] in the frame's pixels: a framed video's `fit_rect`); None: all of it.
-    pub fn place_frame_in(&mut self, id: u64, w: u32, h: u32, rgba: &[u8], crop: Option<[u32; 4]>) {
+    /// The frame holds `part` of a picture `whole` large (None: all of it). The element shows only `crop` ([x, y, w, h] in
+    /// the picture's pixels: a framed video's `fit_rect`); None: all of it.
+    pub fn place_frame_in(&mut self, id: u64, whole: (u32, u32), frame: &raea_io_media::Frame, part: Option<Part>, crop: Option<[u32; 4]>) {
+        let (w, h, rgba) = (frame.width, frame.height, &frame.rgba);
         let Some(render) = self.app.get_sub_app(bevy::render::RenderApp) else { return };
         let device = render.world().resource::<bevy::render::renderer::RenderDevice>();
         let queue = render.world().resource::<bevy::render::renderer::RenderQueue>();
@@ -125,15 +136,56 @@ impl BlitzPage {
             bevy::render::render_resource::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
         self.frames.insert(id, tex.clone());
-        let [x, y, cw, ch] = crop.unwrap_or([0, 0, w, h]);
-        self.place_texture_at(id, &tex, (x, y), cw, ch, false);
+        // a framed video's part is never made smaller (part_shown), so its crop is a box of the texture
+        let ([x, y, cw, ch], held) = match (crop, part) {
+            (Some([x, y, cw, ch]), p) => ([x - p.map_or(0, |p| p.at[0]), y - p.map_or(0, |p| p.at[1]), cw, ch], None),
+            (None, p) => ([0, 0, w, h], p.map(|p| (whole, p))),
+        };
+        if self.parts.get(&id) != held.as_ref() {
+            self.views.remove(&id).into_iter().for_each(|old| raea_sys_page::view(&mut self.app, old, None));
+            match held {
+                Some(p) => self.parts.insert(id, p),
+                None => self.parts.remove(&id),
+            };
+        }
+        self.placed(id, &tex, (x, y), cw, ch, (false, false));
+    }
+
+    /// The part of `v`'s picture (`whole` large) its element shows, as the document is laid out now: a framed take's crop, or
+    /// what object-fit: cover leaves in its box. None: all of it, or it can't be told (no box yet, another object-fit).
+    fn part_shown(&mut self, v: &raea_core_wire::tree::VideoAt, whole: (u32, u32)) -> Option<Part> {
+        let (fw, fh) = whole;
+        if let Some(fit) = v.fit {
+            let b = self.box_of(v.id)?;
+            let [x, y, w, h] = fit_rect(b[2], b[3], fw, fh, &fit)?;
+            let (x1, y1) = ((x + w).next_multiple_of(2), (y + h).next_multiple_of(2));
+            let (x, y) = (x & !1, y & !1);
+            let (x, across) = sixteens((x, x1 - x), fw, 1);
+            let x1 = x + across;
+            let fits = x1 <= fw && y1 <= fh && (x1 - x) as u64 * (y1 - y) as u64 * 10 <= fw as u64 * fh as u64 * 9;
+            return fits.then_some(Part { at: [x, y, x1 - x, y1 - y], size: (x1 - x, y1 - y) });
+        }
+        let zoom = self.client_box(v.id).zip(self.box_of(v.id)).map_or(1.0, |(c, b)| (c[2] / b[2].max(1.0)).max(c[3] / b[3].max(1.0)));
+        let (page, n) = self.locate(v.id)?;
+        let docs = self.app.world().non_send::<Docs>();
+        let node = docs.0.get(&page)?.get_node(n).filter(|n| n.is_element())?;
+        let css = node.primary_styles()?;
+        if css.clone_object_fit() != style::properties::generated::longhands::object_fit::computed_value::T::Cover {
+            return None;
+        }
+        let l = node.final_layout();
+        let (bw, bh) = (l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right, l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom);
+        let at = css.clone_object_position();
+        let px = style::values::computed::CSSPixelLength::new;
+        cover_part(bw.floor(), bh.floor(), fw, fh, zoom, |x, y| (at.horizontal.resolve(px(x)).px(), at.vertical.resolve(px(y)).px()))
     }
 
     /// Element `id`'s picture: `rgba` straight, `w` x `h` (a video's frame, a layered 3D scene's), uploaded by Vello
     /// when the page is drawn, and drawn by blitz-paint as an image's (object-fit and object-position hold).
     pub fn place_picture(&mut self, id: u64, w: u32, h: u32, rgba: Vec<u8>) {
         self.videos.forget(id);
-        self.set_image(id, w, h, vello::peniko::Blob::new(Arc::new(rgba)));
+        self.parts.remove(&id);
+        self.set_image(id, w, h, vello::peniko::Blob::new(Arc::new(rgba)), None);
         if let Some(old) = self.views.remove(&id) {
             raea_sys_page::view(&mut self.app, old, None);
         }
@@ -143,6 +195,7 @@ impl BlitzPage {
     /// camera's holder once the camera has left it, which kept the view an earlier frame set).
     pub fn unplace(&mut self, id: u64) {
         self.videos.forget(id);
+        self.parts.remove(&id);
         self.frames.remove(&id);
         if let Some(old) = self.views.remove(&id) {
             raea_sys_page::view(&mut self.app, old, None);
@@ -161,6 +214,7 @@ impl BlitzPage {
     /// `place_texture_at`'s top left `w` x `h`, drawn opaque: the 3D under a whole page (live play's), whose alpha a
     /// window would ignore (a Material's own shader may write any, shader/shader_prepass's custom_material 0.5).
     pub fn place_under(&mut self, id: u64, src: &bevy::render::render_resource::Texture, w: u32, h: u32) {
+        self.parts.remove(&id);
         self.placed(id, src, (0, 0), w, h, (false, true))
     }
 
@@ -169,6 +223,7 @@ impl BlitzPage {
     /// (H7). A camera's picture, premultiplied in its stored values, is made straight on the way as raea_runtime_blitz::js's
     /// page makes it (B5: `place_premultiplied`). The box is kept inside the texture.
     pub fn place_texture_at(&mut self, id: u64, src: &bevy::render::render_resource::Texture, origin: (u32, u32), w: u32, h: u32, premultiplied: bool) {
+        self.parts.remove(&id);
         self.placed(id, src, origin, w, h, (premultiplied, false))
     }
 
@@ -178,9 +233,11 @@ impl BlitzPage {
         let image = match self.views.get(&id) {
             Some(i) if (i.width, i.height) == (w, h) => i.clone(),
             _ => {
+                let held = self.parts.get(&id).copied();
+                let (nw, nh) = held.map_or((w, h), |(whole, _)| whole);
                 // the element holds a placeholder of the texture's size, whose blob is Vello's key for the override
                 let blob = vello::peniko::Blob::new(Arc::new(vec![0u8; (w * h * 4) as usize]));
-                self.set_image(id, w, h, blob.clone());
+                self.set_image(id, nw, nh, blob.clone(), held.map(|(_, p)| p));
                 vello::peniko::ImageData { data: blob, format: vello::peniko::ImageFormat::Rgba8, alpha_type: vello::peniko::ImageAlphaType::Alpha, width: w, height: h }
             }
         };
@@ -189,11 +246,11 @@ impl BlitzPage {
     }
 
     /// Element `id` drawn as an image: `data` (RGBA8) as its raster, its layout made again for the picture's size.
-    pub(crate) fn set_image(&mut self, id: u64, w: u32, h: u32, data: vello::peniko::Blob<u8>) {
+    pub(crate) fn set_image(&mut self, id: u64, w: u32, h: u32, data: vello::peniko::Blob<u8>, part: Option<Part>) {
         let Some((page, n)) = self.locate(id) else { return };
         let mut docs = self.app.world_mut().non_send_mut::<Docs>();
         if let Some(doc) = docs.0.get_mut(&page) {
-            picture(doc, n, w, h, data);
+            picture_of(doc, n, w, h, data, part);
         }
     }
 

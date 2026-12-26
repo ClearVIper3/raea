@@ -218,9 +218,16 @@ flowchart LR
 **A project, start to end.** Its first request starts its VM and brings its home back from R2. Its footage arrives as
 proxies with their words and contact sheets, so the agent never waits for an original. A look at 12 stills or fewer
 draws in the VM, on its CPU, from proxies, and only those frames. A final cut goes to the farm, which fetches the
-originals it lacks, draws every frame on the GPU and encodes on Quick Sync. A cut whose files haven't changed since its
+originals it lacks, draws every frame on the GPU and encodes on Intel's video engine (a master with libx264). Of a take it reads only the part of the picture
+each shot shows (`Part`, `engine/io/media/src/codec/mod.rs`), a few frames ahead of the drawing. A cut whose files haven't changed since its
 last render in the same turn isn't drawn again; any change draws that whole cut again. Finished files go to R2. After 3
 idle minutes the VM ends and its home is saved.
+
+**Who goes first.** Clients' work does. raea cloud says when it wakes a project's machine that the project is one of raea's
+own reruns (`x-raea-test`), and the server keeps that with the project (`agents.py` `testing`). Reruns hold at most half
+the places and none a client's project waits for; their renders go one at a time, and one is paused where it is while a
+client's render waits or draws (`jobs.py` `way`). A library job waits for clients' renders too, five minutes at most, as an
+agent may be looking for that file. A rerun's waits never count towards a second server.
 
 **What one server takes** (an i5-13500 with 64 GB; `sdk/cloud/test/host-map.py` holds the limits to the code):
 

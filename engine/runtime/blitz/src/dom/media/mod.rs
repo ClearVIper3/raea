@@ -318,7 +318,7 @@ fn set_image(doc: &mut BaseDocument, n: blitz_dom::NodeId, w: u32, h: u32, rgba:
     let Some(node) = doc.get_node_mut(n) else { return };
     let Some(el) = node.element_data_mut() else { return };
     let same = matches!(&el.special_data, SpecialElementData::Image(i) if matches!(&**i, ImageData::Raster(r) if (r.width, r.height) == (w, h)));
-    let image = RasterImageData { width: w, height: h, data: vello::peniko::Blob::new(rgba) };
+    let image = RasterImageData { width: w, height: h, data: vello::peniko::Blob::new(rgba), part: None };
     if !halves.is_empty() {
         raea_sys_page::preload_mips(&image, halves);
     }

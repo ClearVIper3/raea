@@ -166,4 +166,16 @@ assert until(again, a)["state"] == "done" and "cut off" in until(again, b)["erro
 for bad in ("fc-01ABC", "../later", "00000000-0000-4000-8000-000000000000"):
     assert again.answer(bad)["state"] == "failed"
 assert again.waits.week()["days"].popitem()[1]["index"]["n"] == 1  # the one that ran; its restart counts no second wait
+
+# a file waits while a client's render draws, though never past its limit
+drawing = [True]
+gives = host.Library(tmp / "gives", [str(fake)], busy=lambda: drawing[0])
+gives.start()
+c = gives.add("index", {"url": f"{at}/clip.mp4", "name": "c", "kind": "doc"})
+time.sleep(1.5)
+assert gives.answer(c)["state"] == "running" and gives.waits.rows == []
+drawing[0] = False
+assert until(gives, c)["state"] == "done"
+drawing[0], host.GIVE_WAY_S = True, 1
+assert until(gives, gives.add("index", {"url": f"{at}/clip.mp4", "name": "d", "kind": "doc"}))["state"] == "done"
 print("host-library: ok")

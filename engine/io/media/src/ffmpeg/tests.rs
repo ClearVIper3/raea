@@ -55,6 +55,9 @@ fn a_system_encoder_takes_the_bitrate() {
     let o = |quality| EncodeOpts { width: 256, height: 256, fps: 30.0, kbps: 900, quality, nv12: false, realtime: false };
     assert_eq!(video_args("libx264", &o(Some(0.85))), ["-c:v", "libx264", "-preset", "medium", "-crf", "13"]);
     assert_eq!(video_args("libx264", &o(None)), ["-c:v", "libx264", "-preset", "medium", "-b:v", "900k", "-maxrate", "1350k", "-bufsize", "1800k"]);
+    let intel = video_args("h264_qsv", &o(None));
+    assert_eq!((&intel[..4], &intel[8..10]), (&["-c:v", "h264_qsv", "-low_power", "1"].map(String::from)[..], &["-b:v", "900k"].map(String::from)[..]));
+    assert!(!intel::encodes(&o(Some(0.95))), "a master is libx264's");
     let args = video_args("h264_videotoolbox", &o(Some(0.85)));
     assert_eq!(args, ["-c:v", "h264_videotoolbox", "-b:v", "900k", "-maxrate", "1350k", "-bufsize", "1800k"]);
     if !lists("-encoders", "h264_videotoolbox") {
@@ -122,4 +125,44 @@ fn a_masters_sound_comes_back_through_aac() {
     assert!((back.len() as i64 - a.len() as i64).abs() <= 2048, "{} samples of {}", back.len(), a.len());
     let (was, is) = (crate::audio::true_peak_db(&a), crate::audio::true_peak_db(&back));
     assert!((is - was).abs() < 1.5 && (crate::audio::lufs(&a) - crate::audio::lufs(&back)).abs() < 0.3, "peak {was:.2} came back {is:.2}");
+}
+
+/// A decoder asked for a part of its picture gives that box of the whole frame, at the same times, reading on and after
+/// a jump back; and a part made smaller at its own size
+#[test]
+fn a_part_is_that_box_of_the_whole_frame() {
+    let p = std::env::temp_dir().join(format!("raea-ffmpeg-part-{}.mp4", std::process::id()));
+    let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2", "-pix_fmt", "yuv420p", "-c:v", "libx264"]).arg(&p).status().is_ok_and(|s| s.success());
+    if !made {
+        return eprintln!("skipped: no ffmpeg with libx264 here");
+    }
+    let ([x, y, w, h], times) = ([200u32, 40, 160, 280], [0.0, 0.034, 0.1, 1.5, 0.5]);
+    let (mut whole, mut part) = (Ffmpeg.open_video(&p).unwrap(), Ffmpeg.open_video(&p).unwrap());
+    assert!(part.part(Some(Part { at: [x, y, w, h], size: (w, h) })), "ffmpeg reads parts");
+    for t in times {
+        let (a, b) = (whole.frame_at(t).unwrap(), part.frame_at(t).unwrap());
+        assert_eq!((b.width, b.height, b.pts), (w, h, a.pts));
+        // inside the box's edge, where colour is shared between neighbours
+        for (r, c) in (2..h - 2).flat_map(|r| (2..w - 2).map(move |c| (r, c))) {
+            let (i, j) = ((((y + r) * a.width + x + c) * 4) as usize, ((r * w + c) * 4) as usize);
+            assert_eq!(a.rgba[i..i + 4], b.rgba[j..j + 4], "{t} s, {c},{r}");
+        }
+    }
+    part.part(Some(Part { at: [x, y, w, h], size: (w / 2, h / 2) }));
+    let f = part.frame_at(1.0).unwrap();
+    assert_eq!((f.width, f.height, f.rgba.len()), (w / 2, h / 2, (w * h) as usize));
+    let _ = std::fs::remove_file(&p);
+}
+
+/// What the hardware is asked: its scaler's size is always said, 10 bits stay 10, and streams it reads otherwise than
+/// software aren't its
+#[test]
+fn the_hardware_hands_over_only_the_part() {
+    let part = Part { at: [1304, 0, 1232, 2160], size: (1232, 2160) };
+    let (eight, ten) = (intel::reads("h264", "yuv420p", "tv").unwrap(), intel::reads("hevc", "yuv420p10le", "unknown").unwrap());
+    assert_eq!(intel::handed_over(Some(part), (3840, 2160), eight), "crop=1232:2160:1304:0:exact=1,scale_vaapi=w=1232:h=2160:format=nv12,hwdownload,format=nv12,format=yuv420p");
+    assert_eq!(intel::handed_over(None, (1080, 1920), ten), "crop=1080:1920:0:0:exact=1,scale_vaapi=w=1080:h=1920:format=p010,hwdownload,format=p010,format=yuv420p10le");
+    for (codec, pix_fmt, range) in [("h264", "yuv420p", "pc"), ("h264", "yuv422p10le", "tv"), ("vp9", "yuv420p", "tv")] {
+        assert!(intel::reads(codec, pix_fmt, range).is_none(), "{codec} {pix_fmt} {range}");
+    }
 }

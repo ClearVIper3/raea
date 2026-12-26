@@ -389,3 +389,16 @@ fn a_moving_text_is_read_where_it_is() {
     assert_eq!(still.middle(30.0), (4.0, [40.0, 1000.0, 60.0, 40.0]));
 }
 
+
+/// An encode's patches count where the picture's own darks are clean, and not where it blotches by itself and a person
+/// couldn't tell them apart; much more than that counts there too
+#[test]
+fn patches_nobody_sees_are_the_pictures_own() {
+    let by_encode = |out: f64, before: f64| {
+        let (o, b) = (vec![Some(out); 10], vec![Some(before); 10]);
+        cause::against(&less_unseen(&o, &b), &b, BLOTCHY, BLOTCH_NOISE).by_encode(BLOTCH_NOISE)
+    };
+    assert!(!by_encode(0.075, 0.05) && !by_encode(0.10, 0.061), "a take's own patches, a few more of them");
+    assert!(by_encode(0.02, 0.0) && by_encode(0.03, 0.005), "clean darks an encoder smeared");
+    assert!(by_encode(0.15, 0.05), "far more than its own");
+}

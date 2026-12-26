@@ -1,11 +1,14 @@
 """The host farm's jobs (farm_host.py), kept on its disk so a restart loses none:
 
-    jobs/ID/job.json      {args, media, key, build, tries, refs, at}
+    jobs/ID/job.json      {args, media, key, build, tries, refs, at, test}
     jobs/ID/work, named   the project, and its takes by name (hard links into blobs/, farm_media.named)
     jobs/ID/log.ndjson    its output; exit: its code, written last
     blobs/OID             media by hash, the oldest unused let go over CACHE_GB
     builds/COMMIT         raea's main builds, unpacked; the newest runs a job whose agent VM names none
     floors/CALL           a finished cut's floor, measured beside the job's end
+
+A test project's jobs (raea's own reruns, agents.py `testing`) give way: one at a time, only while no client's render
+waits or draws, and one already drawing is paused where it is until they're done.
 
 A job runs in a container with no way to this machine but its own folder: no token, no Docker, no other job. One cut
 off by a restart runs again, twice at most."""
@@ -129,6 +132,15 @@ class Job:
         put(self.dir / "job.json", self.meta)
 
     @property
+    def test(self) -> bool:
+        return bool(self.meta.get("test"))
+
+    @property
+    def kind(self) -> str:
+        """as waits.py counts it: a test's wait is nobody's"""
+        return "test" if self.test else self.meta["args"][0]
+
+    @property
     def exit(self):
         return self.read("exit")
 
@@ -163,7 +175,10 @@ class Jobs:
         self.blobs, self.waits = Blobs(root / "blobs"), Waits(root)
         self.lock, self.wake = threading.Lock(), threading.Condition()
         self.queue: list[str] = []
+        self.tests: list[str] = []  # test projects' jobs, waiting
         self.running: set[str] = set()
+        self.testing: str | None = None  # the test job running
+        self.paused = False
         self.dropped: set[str] = set()
         self.followed: dict[str, float] = {}
 
@@ -186,14 +201,14 @@ class Jobs:
 
     def load(self) -> dict:
         waits = [time.time() - j.meta["at"] for i in list(self.queue) if (j := self.get(i))]
-        return {"running": len(self.running), "waiting": len(self.queue), "oldest_wait_s": round(max(waits, default=0)), "free_gb": round(shutil.disk_usage(self.root).free / 1e9)}
+        return {"running": len(self.running), "waiting": len(self.queue), "tests": len(self.tests) + bool(self.testing), "oldest_wait_s": round(max(waits, default=0)), "free_gb": round(shutil.disk_usage(self.root).free / 1e9)}
 
     def incoming(self, id: str) -> Path:
         d = self.root / "incoming"
         d.mkdir(exist_ok=True)
         return d / id
 
-    def add(self, id: str, args: list, media: bool, key: str, build) -> str:
+    def add(self, id: str, args: list, media: bool, key: str, build, test=False) -> str:
         """the job for this folder: the one already here when an agent VM sends the same bytes again (its answer was lost)"""
         with self.lock:
             for d in self.dir.iterdir():
@@ -211,13 +226,17 @@ class Jobs:
                 shutil.rmtree(d, ignore_errors=True)
                 raise ValueError(x.stderr.strip()[-300:])
             j = Job(d)
-            j.meta = {"args": args, "media": media, "key": key, "build": self.build(build).name, "tries": 0, "refs": 1, "at": time.time()}
+            j.meta = {"args": args, "media": media, "key": key, "build": self.build(build).name, "tries": 0, "refs": 1, "at": time.time(), "test": test}
             j.save()
         self.followed[id] = time.time()
         with self.wake:
-            self.queue.append(id)
-            self.wake.notify()
+            (self.tests if test else self.queue).append(id)
+            self.wake.notify_all()
         return id
+
+    def client(self) -> bool:
+        """whether a client's render waits or draws now: what test runs and the library give way to"""
+        return bool(self.queue or self.running - {self.testing})
 
     def drop(self, id: str, all=False):
         """one agent VM done with it (or `all`): a job still running is stopped, and the last one's folder goes"""
@@ -230,9 +249,11 @@ class Jobs:
                 return j.save()
             self.dropped.add(id)
         with self.wake:
-            if id in self.queue:
-                self.queue.remove(id)
-                self.waits.began(id, j.meta["args"][0], time.time() - j.meta["at"])  # given up on, but it waited
+            for q in (self.queue, self.tests):
+                if id in q:
+                    q.remove(id)
+                    self.waits.began(id, j.kind, time.time() - j.meta["at"])  # given up on, but it waited
+            self.wake.notify_all()
         if id in self.running:
             self.kill(id)  # its worker removes the folder
         else:
@@ -260,13 +281,15 @@ class Jobs:
             elif j.exit is None:
                 self.kill(j.id)
                 self.followed[j.id] = time.time()
-                self.queue.append(j.id)
+                (self.tests if j.test else self.queue).append(j.id)
         for d in self.floors.iterdir():
             if d.is_dir():
                 put(self.floors / f"{d.name}.json", {"refused": "restarted"})
                 shutil.rmtree(d, ignore_errors=True)
         for _ in range(AT_ONCE):
             threading.Thread(target=self.worker, daemon=True).start()
+        threading.Thread(target=self.tester, daemon=True).start()
+        threading.Thread(target=self.way, daemon=True).start()
         threading.Thread(target=self.keeper, daemon=True).start()
         threading.Thread(target=self.alone, daemon=True).start()
 
@@ -276,22 +299,55 @@ class Jobs:
                 self.wake.wait_for(lambda: self.queue)
                 id = self.queue.pop(0)
                 self.running.add(id)
-            try:
-                self.one(self.get(id))
-            except Exception as e:  # this job's own failure
-                j = self.get(id)
-                if j and j.exit is None:
-                    j.say(f"raea host: {e!r}", err=True)
-                    self.end(j, 1, [])
-            finally:
+                self.wake.notify_all()
+            self.work(id)
+
+    def tester(self):
+        """the test projects' jobs, one at a time: two at once take as long as one after the other"""
+        while True:
+            with self.wake:
+                self.wake.wait_for(lambda: self.tests and not self.client())
+                id = self.testing = self.tests.pop(0)
+                self.running.add(id)
+            self.work(id)
+
+    def work(self, id: str):
+        try:
+            self.one(self.get(id))
+        except Exception as e:  # this job's own failure
+            j = self.get(id)
+            if j and j.exit is None:
+                j.say(f"raea host: {e!r}", err=True)
+                self.end(j, 1, [])
+        finally:
+            with self.wake:
                 self.running.discard(id)
-                if id in self.dropped:
-                    self.forget(id)
+                if self.testing == id:
+                    self.testing, self.paused = None, False
+                self.wake.notify_all()
+            if id in self.dropped:
+                self.forget(id)
+
+    def way(self):
+        """a test's container paused while a client's render waits or draws, and let on after"""
+        while True:
+            with self.wake:
+                # looked at again each second too: a container isn't there yet as its job begins
+                self.wake.wait_for(lambda: self.testing and self.client() != self.paused, 1)
+                id, pause = self.testing, self.client()
+                if not id or pause == self.paused:
+                    continue
+            r = subprocess.run([*self.docker, "pause" if pause else "unpause", f"raea-job-{id}"], capture_output=True)
+            with self.wake:
+                if self.testing == id and r.returncode == 0:
+                    self.paused = pause
+                elif self.testing == id:
+                    self.wake.wait(0.5)
 
     def alone(self):
         while True:
             threading.Event().wait(min(10, ALONE_S / 4))
-            for id in [*self.queue, *self.running]:
+            for id in [*self.queue, *self.tests, *self.running]:
                 if time.time() - self.followed.get(id, 0) > ALONE_S and id not in self.dropped:
                     self.drop(id, all=True)
 
@@ -343,7 +399,7 @@ class Jobs:
         if j.meta["tries"] == 1:
             waited = time.time() - j.meta["at"]
             j.say(f"raea host: raea {' '.join(args)} ({build.version}); waited {waited:.1f} s")
-            self.waits.began(j.id, args[0], waited)
+            self.waits.began(j.id, j.kind, waited)
         else:
             j.say("raea host: restarted, so this runs again")
         if not (j.dir / "before.json").exists():

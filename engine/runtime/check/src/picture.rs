@@ -113,6 +113,16 @@ pub(crate) const X264_KEEPS: f64 = 16.0;
 
 /// How far a clean encode moves a sample's blotching (x264 crf 12 over the walkaround's unencoded frames, 11-19: at most 0.005)
 pub(crate) const BLOTCH_NOISE: f64 = 0.005;
+/// How much more an encode may add where the picture blotches by itself (past BLOTCHED), as nobody sees it there: a take whose
+/// own darks step in 3 to 6% of blocks looked the same to Shane at 7 to 10 (Intel's encoder at libx264's size, 26 December
+/// 2026). Clean darks are held to BLOTCH_NOISE as before.
+pub(crate) const BLOTCH_UNSEEN: f64 = 0.04;
+
+/// The export's samples less what nobody sees there: one no more than BLOTCH_UNSEEN past a picture that blotches is the picture's
+pub(crate) fn less_unseen(scores: &[Option<f64>], before: &[Option<f64>]) -> Vec<Option<f64>> {
+    let own = |k: usize| before.get(k).copied().flatten().filter(|b| *b >= BLOTCHED);
+    scores.iter().enumerate().map(|(k, s)| s.map(|s| own(k).filter(|b| s > *b && s - b <= BLOTCH_UNSEEN).unwrap_or(s))).collect()
+}
 
 /// Blotching's samples against the same frames of the composition drawn without encoding (raea_runtime_check::cause): None
 /// when the video isn't a render in a raea project's record
@@ -125,7 +135,7 @@ fn blotching_cause(video: &str, probe: &Probe, scores: &[Option<f64>], w: usize,
         let frames = cause::sampled(scores.len(), 2.0, probe.fps, (probe.picture * probe.fps).round() as i64 - 1);
         let me = std::env::current_exe().map_err(|e| e.to_string())?;
         let before: Vec<Option<f64>> = cause::unencoded(&me, &project, &comp, &frames, w, h)?.iter().map(|y| blotch_score(y, w, h)).collect();
-        Ok((cause::against(scores, &before, BLOTCHY, BLOTCH_NOISE), before))
+        Ok((cause::against(&less_unseen(scores, &before), &before, BLOTCHY, BLOTCH_NOISE), before))
     })())
 }
 
@@ -196,7 +206,7 @@ pub(crate) fn blotching_from(video: &str, probe: &Probe, scores: &[Option<f64>],
             // setting removes it, so it's said, not worked on
             Some(Ok(a)) if !a.0.by_encode(BLOTCH_NOISE) => (3, Some(at), format!("{found}: the picture's own, there as the composition draws them before any encoding (the footage's compression); the encode added none, so no render setting removes them")),
             Some(Ok(a)) => {
-                let first = cause::Against::first(scores, &a.1, BLOTCHY, BLOTCH_NOISE).map(|i| i as f64 * 2.0);
+                let first = cause::Against::first(&less_unseen(scores, &a.1), &a.1, BLOTCHY, BLOTCH_NOISE).map(|i| i as f64 * 2.0);
                 let own = if a.0.before > 0 { format!("; {} of the samples show the footage's own too, which stays", a.0.before) } else { String::new() };
                 (if a.0.worse as f64 / a.0.of.max(1) as f64 > 0.2 { 1 } else { 2 }, first.or(Some(at)), format!("the encode added blocky patches in dark areas: {} of {} samples are blotchier than the composition draws them unencoded; render with --quality master, which gives the darks the bits they need{own}", a.0.worse, a.0.of))
             }

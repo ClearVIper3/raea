@@ -26,6 +26,9 @@ import os, signal, sys, time
 from pathlib import Path
 a, pids = sys.argv[1:], Path({str(tmp)!r}) / "pids"
 pids.mkdir(exist_ok=True)
+if a[0] in ("pause", "unpause"):
+    with open(Path({str(tmp)!r}) / "calls", "a") as f: f.write(" ".join(a) + "\\n")
+    raise SystemExit
 if a[0] == "rm":
     p = pids / a[2]
     if p.exists():
@@ -63,7 +66,7 @@ def farm(name, start=True):
     return f
 
 
-def send(f, args, files, media=False, build=None):
+def send(f, args, files, media=False, build=None, test=False):
     b = io.BytesIO()
     with tarfile.open(fileobj=b, mode="w") as t:
         for n, data in files.items():
@@ -72,7 +75,7 @@ def send(f, args, files, media=False, build=None):
             t.addfile(i, io.BytesIO(data))
     id = str(uuid.uuid4())
     f.incoming(id).write_bytes(b.getvalue())
-    return f.add(id, args, media, hashlib.sha256(json.dumps(args).encode() + b.getvalue()).hexdigest(), build)
+    return f.add(id, args, media, hashlib.sha256(json.dumps(args).encode() + b.getvalue()).hexdigest(), build, test)
 
 
 def until(ready, what):
@@ -128,6 +131,26 @@ until(lambda: {"out": "drawing\n"} in f.get(id).log(), "never drew")
 f.drop(id)
 until(lambda: not (f.dir / id).exists(), "a cancelled job stayed")
 assert ended(f, send(f, CUT, {"edit.tsx": b"after"})).exit == 0
+
+# a test project's renders give way: one at a time, paused where it is while a client's waits or draws, then let on; its
+# job is never shared with a client's, and what a client waits for never counts it
+f4 = farm("way")
+calls = tmp / "calls"
+def said():
+    return calls.read_text().split("\n") if calls.exists() else []
+id = send(f4, ["render", "hang", "test"], {"edit.tsx": b"t"}, test=True)
+until(lambda: f4.testing == id and {"out": "drawing\n"} in f4.get(id).log(), "the test never drew")
+second = send(f4, CUT, {"edit.tsx": b"t2"}, test=True)
+assert not f4.client() and f4.tests == [second]
+client = send(f4, ["render", "hang"], {"edit.tsx": b"c"})
+until(lambda: f"pause raea-job-{id}" in said(), "the test wasn't paused")
+until(lambda: {"out": "drawing\n"} in f4.get(client).log(), "the client's never drew")
+assert f4.tests == [second] and f"unpause raea-job-{id}" not in said()
+assert f4.get(second).kind == "test" and f4.load()["tests"] == 2
+f4.drop(client)
+until(lambda: f"unpause raea-job-{id}" in said(), "the test was never let on")
+f4.drop(id)
+assert ended(f4, second).exit == 0
 
 # nobody follows it any more (its agent was stopped, or its machine): stopped too, drawing or waiting; one followed goes on
 alone, host.ALONE_S = host.ALONE_S, 1.0

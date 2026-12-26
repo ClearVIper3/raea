@@ -11,6 +11,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::window::ExitCondition;
 use raea_core_wire::tree::{Tree, Want};
+use raea_io_media::Part;
 use blitz_dom::LocalName;
 
 use raea_sys_page::ops::{self, Nodes};
@@ -39,6 +40,9 @@ pub struct BlitzPage {
     videos: Videos,
     /// elements whose picture is a texture (place_texture_at): the placeholder each holds
     views: HashMap<u64, vello::peniko::ImageData>,
+    /// what of its picture an element's texture is (a video's frame decoded only where it's drawn): the picture's size, and
+    /// the part
+    parts: HashMap<u64, ((u32, u32), Part)>,
     /// each video element's frame texture (place_frame_in), written again as its frame changes
     frames: HashMap<u64, bevy::render::render_resource::Texture>,
     /// each <Screen>'s nested composition: a document of its own, drawn into its own Image
@@ -67,18 +71,25 @@ struct Sub {
 /// Node `n` drawn as an image: `data` (RGBA8, straight) its raster, `w` x `h`, its layout made again for the picture's
 /// size.
 pub fn picture(doc: &mut blitz_dom::BaseDocument, n: blitz_dom::NodeId, w: u32, h: u32, data: vello::peniko::Blob<u8>) {
+    picture_of(doc, n, w, h, data, None)
+}
+
+/// `picture`, `data` holding only `part` of it
+fn picture_of(doc: &mut blitz_dom::BaseDocument, n: blitz_dom::NodeId, w: u32, h: u32, data: vello::peniko::Blob<u8>, part: Option<Part>) {
     let Some(node) = doc.get_node_mut(n) else { return };
     let Some(el) = node.element_data_mut() else { return };
-    el.special_data = blitz_dom::node::SpecialElementData::Image(Box::new(blitz_dom::node::ImageData::Raster(blitz_dom::node::RasterImageData { width: w, height: h, data })));
+    el.special_data = blitz_dom::node::SpecialElementData::Image(Box::new(blitz_dom::node::ImageData::Raster(blitz_dom::node::RasterImageData { width: w, height: h, data, part: part.map(|p| blitz_dom::node::RasterPart { at: p.at, size: p.size }) })));
     node.clear_layout_cache();
     node.insert_damage(raea_sys_page::ALL_DAMAGE);
     node.mark_ancestors_dirty();
 }
 
-/// One reader of a file: its decoder, the frame it gave last (its index and picture), and when it was last asked.
+/// One reader of a file: its decoder, what of the picture its frames hold, the frame it gave last (its index and
+/// picture), and when it was last asked.
 struct Reader {
     dec: Box<dyn raea_io_media::VideoDecoder>,
-    last: Option<(i64, raea_io_media::Frame)>,
+    part: Option<Part>,
+    last: Option<(i64, Arc<raea_io_media::Frame>)>,
     used: u64,
 }
 
@@ -97,8 +108,18 @@ const AHEAD: i64 = 60;
 #[derive(Default)]
 pub struct Videos {
     readers: HashMap<std::path::PathBuf, Vec<Reader>>,
-    shown: HashMap<u64, (std::path::PathBuf, i64)>,
+    shown: HashMap<u64, Shown>,
+    /// elements whose view of a file moved as it played: they're given its whole picture (a decoder starts again for
+    /// each part it's asked)
+    moved: std::collections::HashSet<(u64, std::path::PathBuf)>,
     tick: u64,
+}
+
+/// What an element shows: the file, its frame's index, and what of the picture it was given
+struct Shown {
+    file: std::path::PathBuf,
+    key: i64,
+    part: Option<Part>,
 }
 
 /// Which of a file's readers gives frame `key`: (the reader, whether its last frame is that one). The one that gave
@@ -113,35 +134,66 @@ fn pick(last: &[Option<i64>], key: i64) -> Option<(usize, bool)> {
 }
 
 impl Videos {
-    /// `v`'s frame at its time, or None when its element shows that frame already. A time past the source's last
-    /// frame (a looped or held clip run long) gives its last frame, as raea_runtime_blitz::js's page does.
-    pub fn frame(&mut self, v: &raea_core_wire::tree::VideoAt) -> R<Option<raea_io_media::Frame>> {
-        if !self.readers.contains_key(&v.file) {
-            self.readers.insert(v.file.clone(), vec![Reader { dec: raea_io_media::open_video(&v.file)?, last: None, used: 0 }]);
+    /// A file's first reader, opened when there's none.
+    fn first(&mut self, file: &Path) -> R<&mut Reader> {
+        if !self.readers.contains_key(file) {
+            self.readers.insert(file.to_path_buf(), vec![Reader { dec: raea_io_media::open_video(file)?, part: None, last: None, used: 0 }]);
         }
-        let rs = self.readers.get_mut(&v.file).unwrap();
-        let index = rs[0].dec.index_at(v.at).map(|i| i as i64);
+        self.readers.get_mut(file).and_then(|rs| rs.first_mut()).ok_or_else(|| format!("{}: no reader", file.display()))
+    }
+
+    /// The size of a file's picture.
+    pub fn size(&mut self, file: &Path) -> R<(u32, u32)> {
+        let i = self.first(file)?.dec.info();
+        Ok((i.width, i.height))
+    }
+
+    /// `v`'s frame at its time and what of the picture it holds (at least `want`; None: all of it), or None when its
+    /// element shows that frame already. A time past the source's last
+    /// frame (a looped or held clip run long) gives its last frame, as raea_runtime_blitz::js's page does.
+    pub fn frame(&mut self, v: &raea_core_wire::tree::VideoAt, want: Option<Part>) -> R<Option<(Arc<raea_io_media::Frame>, Option<Part>)>> {
+        let index = self.first(&v.file)?.dec.index_at(v.at).map(|i| i as i64);
         let key = index.unwrap_or((v.at * 1e6) as i64 + (1 << 40));
-        if self.shown.get(&v.id).is_some_and(|k| k.0 == v.file && k.1 == key) {
-            return Ok(None);
+        let mut want = want;
+        if let Some(s) = self.shown.get(&v.id).filter(|s| s.file == v.file) {
+            let covered = Part::covers(s.part, want);
+            if s.key == key && covered {
+                return Ok(None);
+            }
+            // the shot goes on and its view has moved past what it was given
+            if !covered && (0..=AHEAD).contains(&(key - s.key)) {
+                self.moved.insert((v.id, v.file.clone()));
+            }
+        }
+        if want.is_some() && self.moved.contains(&(v.id, v.file.clone())) {
+            want = None;
         }
         self.tick += 1;
+        let tick = self.tick;
+        let rs = self.readers.get_mut(&v.file).ok_or("no reader")?;
+        // a reader whose frames don't hold what's wanted is no reader of it, whatever it read last
+        let last: Vec<Option<i64>> = rs.iter().map(|r| r.last.as_ref().map(|l| if Part::covers(r.part, want) { l.0 } else { i64::MAX })).collect();
         // a source with no frame times has one reader, asked for whatever comes
-        let i = match index.map(|_| pick(&rs.iter().map(|r| r.last.as_ref().map(|l| l.0)).collect::<Vec<_>>(), key)) {
+        let i = match index.map(|_| pick(&last, key)) {
             None => 0,
             Some(Some((i, true))) => {
-                rs[i].used = self.tick;
-                return Ok(rs[i].last.as_ref().map(|l| l.1.clone()));
+                rs[i].used = tick;
+                return Ok(rs[i].last.as_ref().map(|l| (l.1.clone(), rs[i].part)));
             }
             Some(Some((i, false))) => i,
             Some(None) if rs.len() < READERS => {
-                rs.push(Reader { dec: raea_io_media::open_video(&v.file)?, last: None, used: 0 });
+                rs.push(Reader { dec: raea_io_media::open_video(&v.file)?, part: None, last: None, used: 0 });
                 rs.len() - 1
             }
             Some(None) => rs.iter().enumerate().min_by_key(|(_, r)| r.used).map_or(0, |(i, _)| i),
         };
         let r = &mut rs[i];
-        r.used = self.tick;
+        // it starts anew here (its first frame, or another place in the file), so it reads what's wanted now
+        let goes_on = r.last.as_ref().is_some_and(|l| (0..=AHEAD).contains(&(key - l.0))) && Part::covers(r.part, want);
+        if !goes_on && r.part != want {
+            r.part = if r.dec.part(want) { want } else { None };
+        }
+        r.used = tick;
         let f = match r.dec.frame_at(v.at) {
             Ok(f) => f,
             Err(e) => {
@@ -150,15 +202,16 @@ impl Videos {
                 if v.at > end { r.dec.frame_at(end).map_err(|e2| format!("{}: {e2} (asked for {:.3} s: {e})", v.file.display(), v.at))? } else { return Err(format!("{}: {e}", v.file.display())) }
             }
         };
+        let f = Arc::new(f);
         r.last = Some((key, f.clone()));
-        Ok(Some(f))
+        Ok(Some((f, r.part)))
     }
 
-    /// `v`'s frame is now its element's picture.
-    pub fn shows(&mut self, v: raea_core_wire::tree::VideoAt) {
+    /// `v`'s frame, holding `part` of the picture, is now its element's.
+    pub fn shows(&mut self, v: raea_core_wire::tree::VideoAt, part: Option<Part>) {
         let Some(d) = self.readers.get_mut(&v.file).and_then(|rs| rs.first_mut()).map(|r| &mut r.dec) else { return };
         let key = d.index_at(v.at).map(|i| i as i64).unwrap_or((v.at * 1e6) as i64 + (1 << 40));
-        self.shown.insert(v.id, (v.file, key));
+        self.shown.insert(v.id, Shown { file: v.file, key, part });
     }
 
     /// Each video element of one document (`nodes`'s) shown at its time: what a page with no nested documents or
@@ -166,7 +219,7 @@ impl Videos {
     pub fn place(&mut self, doc: &mut blitz_dom::BaseDocument, nodes: &Nodes, videos: Vec<raea_core_wire::tree::VideoAt>) -> R<()> {
         for v in videos {
             let Some(n) = ops::node(nodes, v.id) else { continue };
-            if let Some(f) = self.frame(&v)? {
+            if let Some((f, _)) = self.frame(&v, None)? {
                 // a framed video's crop, as BlitzPage::place_videos takes it (its box as last laid out)
                 let crop = v.fit.and_then(|fit| {
                     let size = doc.get_node(n).filter(|n| n.is_element())?.final_layout().size;
@@ -182,9 +235,9 @@ impl Videos {
                         }
                         picture(doc, n, w, h, vello::peniko::Blob::new(Arc::new(px)));
                     }
-                    None => picture(doc, n, f.width, f.height, vello::peniko::Blob::new(Arc::new(f.rgba))),
+                    None => picture(doc, n, f.width, f.height, vello::peniko::Blob::new(Arc::new(f.rgba.clone()))),
                 }
-                self.shows(v);
+                self.shows(v, None);
             }
         }
         Ok(())
@@ -210,6 +263,39 @@ pub fn fit_rect(bw: f32, bh: f32, fw: u32, fh: u32, fit: &raea_core_wire::tree::
     let x = (fit.at.0 * fw as f32 - fit.to.0 * w as f32).round().clamp(0.0, (fw - w) as f32) as u32;
     let y = (fit.at.1 * fh as f32 - fit.to.1 * h as f32).round().clamp(0.0, (fh - h) as f32) as u32;
     Some([x, y, w, h])
+}
+
+/// A part's left and width, made wide enough for its rows to be 16s of pixels where the picture (`f` wide) has room, once
+/// divided by `by`: ffmpeg converts the colours of other widths by a coarser path, up to 4 levels off a whole frame's.
+pub(crate) fn sixteens((x, w): (u32, u32), f: u32, by: u32) -> (u32, u32) {
+    let wide = w.next_multiple_of(16 * by);
+    if wide > f { (x, w) } else { (x.min(f - wide), wide) }
+}
+
+/// What of a `fw` x `fh` picture a `bw` x `bh` box shows with object-fit: cover, `at` its object-position (the offsets, in
+/// the box's px, given the room left over), drawn `zoom` times its laid-out size: the part to decode, a few pixels past
+/// what shows so its edges are sampled as the whole picture's would be, and halved while it's drawn at half its size or
+/// less. None: the whole picture (it nearly all shows, or its sizes aren't even).
+pub(crate) fn cover_part(bw: f32, bh: f32, fw: u32, fh: u32, zoom: f32, at: impl Fn(f32, f32) -> (f32, f32)) -> Option<Part> {
+    if !(bw >= 1.0 && bh >= 1.0) || !fw.is_multiple_of(2) || !fh.is_multiple_of(2) || fw < 64 || fh < 64 {
+        return None;
+    }
+    let s = (bw / fw as f32).max(bh / fh as f32);
+    let (ox, oy) = at(bw - fw as f32 * s, bh - fh as f32 * s);
+    let drawn = s * zoom.max(f32::MIN_POSITIVE);
+    let halves = (0..4u32).take_while(|n| drawn * (1u32 << (n + 1)) as f32 <= 1.0).count() as u32;
+    // the box on a grid whose cells halve to even sizes; a picture that isn't whole cells is halved less
+    (0..=halves).rev().find_map(|n| {
+        let cell = 2u32 << n;
+        let span = |o: f32, b: f32, f: u32| {
+            let (lo, hi) = ((-o / s - 4.0 * cell as f32).max(0.0) as u32, (((b - o) / s + 4.0 * cell as f32).ceil() as u32).min(f));
+            let (lo, hi) = (lo / cell * cell, hi.div_ceil(cell) * cell);
+            (hi <= f && lo < hi).then_some((lo, hi - lo))
+        };
+        let ((x, w), (y, h)) = (sixteens(span(ox, bw, fw)?, fw, 1 << n), span(oy, bh, fh)?);
+        let size = (w >> n, h >> n);
+        (size.0 as u64 * size.1 as u64 * 10 <= fw as u64 * fh as u64 * 9).then_some(Part { at: [x, y, w, h], size })
+    })
 }
 
 /// RAEA_PAGE_TIMES: the frames' CPU cost said as the page goes (raea_sys_page::TIMES)
@@ -251,7 +337,7 @@ impl BlitzPage {
         let (page, nodes) = raea_sys_page::open_doc(app.world_mut(), w, h, config_fonts.clone());
         // the image is made by the first update
         app.update();
-        Ok(BlitzPage { app, page, w, h, tree: Tree::default(), nodes, fonts: config_fonts, videos: Videos::default(), views: HashMap::new(), frames: HashMap::new(), subs: HashMap::new(), clock: None, dumps: true })
+        Ok(BlitzPage { app, page, w, h, tree: Tree::default(), nodes, fonts: config_fonts, videos: Videos::default(), views: HashMap::new(), parts: HashMap::new(), frames: HashMap::new(), subs: HashMap::new(), clock: None, dumps: true })
     }
 
     /// The page's document replaced by an HTML file, parsed by Blitz (an HTML page, a WPT test); its URLs resolve
@@ -292,6 +378,7 @@ impl BlitzPage {
             _ => None,
         })) {
             self.videos.forget(id);
+            self.parts.remove(&id);
             self.frames.remove(&id);
             // its Vello override let go too, as place_picture and unplace do (a <Screen>'s 3D-under element is remade each frame)
             self.views.remove(&id).into_iter().for_each(|old| raea_sys_page::view(&mut self.app, old, None));
@@ -419,7 +506,32 @@ impl BlitzPage {
 
 #[cfg(test)]
 mod readers {
-    use super::pick;
+    use super::{Part, cover_part, pick, sixteens};
+
+    #[test]
+    fn a_part_is_what_the_box_shows() {
+        let middle = |x: f32, y: f32| (x * 0.5, y * 0.5);
+        // 4K in a vertical ad: a third of its width, all its height, its own pixels
+        assert_eq!(cover_part(1080.0, 1920.0, 3840, 2160, 1.0, middle), Some(Part { at: [1304, 0, 1232, 2160], size: (1232, 2160) }));
+        // hard left and hard right stay inside the picture
+        let left = cover_part(1080.0, 1920.0, 3840, 2160, 1.0, |_, y| (0.0, y)).unwrap();
+        let right = cover_part(1080.0, 1920.0, 3840, 2160, 1.0, |x, y| (x, y)).unwrap();
+        assert_eq!((left.at[0], right.at[0] + right.at[2]), (0, 3840));
+        // a picture the size of its box is read whole; one drawn at half its size or less is halved, zoomed in it isn't
+        assert_eq!(cover_part(1080.0, 1920.0, 1080, 1920, 1.0, middle), None);
+        assert_eq!(cover_part(1080.0, 1920.0, 2160, 3840, 1.0, middle), Some(Part { at: [0, 0, 2160, 3840], size: (1080, 1920) }));
+        assert_eq!(cover_part(1080.0, 1920.0, 2160, 3840, 1.1, middle), None);
+        assert_eq!(cover_part(0.0, 0.0, 3840, 2160, 1.0, middle), None);
+        for at in [0.0, 0.3, 1.0] {
+            let p = cover_part(1080.0, 1920.0, 3840, 2160, 1.0, |x, y| (x * at, y)).unwrap();
+            assert!(p.size.0.is_multiple_of(16) && p.at[0] + p.at[2] <= 3840, "{p:?}");
+        }
+        assert_eq!((sixteens((0, 1224), 3840, 1), sixteens((3000, 840), 3840, 1), sixteens((0, 1080), 1080, 1)), ((0, 1232), (2992, 848), (0, 1080)));
+        // what covers what
+        let (small, big) = (Part { at: [100, 0, 200, 200], size: (200, 200) }, Part { at: [0, 0, 400, 400], size: (400, 400) });
+        assert!(Part::covers(Some(big), Some(small)) && !Part::covers(Some(small), Some(big)) && Part::covers(None, None));
+        assert!(!Part::covers(Some(big), None) && !Part::covers(Some(Part { size: (200, 200), ..big }), Some(small)));
+    }
 
     #[test]
     fn a_frame_just_given_is_given_again_and_another_place_gets_its_own_reader() {

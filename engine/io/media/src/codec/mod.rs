@@ -65,6 +65,24 @@ pub struct Frame {
     pub rgba: Vec<u8>,
 }
 
+/// The part of a source's picture its caller draws: the box `at` ([x, y, w, h] in the picture's display pixels, all
+/// even), given `size` large (even too; smaller than the box where it's drawn much smaller).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub at: [u32; 4],
+    pub size: (u32, u32),
+}
+
+impl Part {
+    /// Whether frames holding `have` of a picture (None: all of it) show what `want` asks at no less than its size
+    pub fn covers(have: Option<Part>, want: Option<Part>) -> bool {
+        let Some(h) = have else { return true };
+        let Some(w) = want else { return false };
+        let inside = |k: usize| h.at[k] <= w.at[k] && h.at[k] + h.at[k + 2] >= w.at[k] + w.at[k + 2];
+        inside(0) && inside(1) && h.size.0 as u64 * w.at[2] as u64 >= w.size.0 as u64 * h.at[2] as u64
+    }
+}
+
 /// Audio as columns: one f32 column per channel at `rate`.
 #[derive(Debug, Clone, Default)]
 pub struct Audio {
@@ -100,6 +118,11 @@ pub trait VideoDecoder {
     /// presentation times. A cache keyed by it can skip decoding frames it already holds. None if not known.
     fn index_at(&mut self, _t: f64) -> Option<usize> {
         None
+    }
+    /// Frames from now on hold only `part` of the picture (None: all of it), so what isn't drawn is never converted or
+    /// copied. False: this decoder gives whole pictures whatever is asked.
+    fn part(&mut self, _part: Option<Part>) -> bool {
+        false
     }
     /// The keyframes' indices (presentation order), where a decoder can start without anything before it: lets a
     /// render decode groups of pictures in parallel (raea-runtime-render cpuview). None where the backend doesn't know them.

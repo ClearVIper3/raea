@@ -855,13 +855,25 @@ pub struct RasterImageData {
     pub height: u32,
     /// The raw image data in RGBA8 format
     pub data: Blob<u8>,
+    /// raea: `data` holds only a part of the picture, whose size stays `width` x `height`; None: all of it
+    pub part: Option<RasterPart>,
 }
+
+/// raea: what of a picture its pixels are: the box they fill in it ([x, y, w, h], in the picture's pixels) and how many
+/// there are across and down (a video's frame, decoded only where it's drawn).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RasterPart {
+    pub at: [u32; 4],
+    pub size: (u32, u32),
+}
+
 impl RasterImageData {
     pub fn new(width: u32, height: u32, data: Arc<Vec<u8>>) -> Self {
         Self {
             width,
             height,
             data: Blob::new(data),
+            part: None,
         }
     }
 }

@@ -6,11 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use crate::codec::{
-    Audio, Backend, EncodeOpts, EncodeStats, Frame, Info, R, VideoDecoder, VideoEncoder, as_of,
+    Audio, Backend, EncodeOpts, EncodeStats, Frame, Info, Part, R, VideoDecoder, VideoEncoder, as_of,
 };
 
 mod mov;
+mod intel;
 mod nvidia;
+
 use nvidia::{nv, NVENC};
 
 pub struct Ffmpeg;
@@ -82,6 +84,7 @@ fn video_args(enc: &str, o: &EncodeOpts) -> Vec<String> {
     match (enc, o.quality) {
         ("h264_nvenc", Some(v)) => [nvenc, vec!["-rc".into(), "constqp".into(), "-qp".into(), q(v)]].concat(),
         ("h264_nvenc", None) => [nvenc, rate()].concat(),
+        ("h264_qsv", _) => [intel::ENCODER.map(String::from).to_vec(), rate()].concat(),
         ("libx264", Some(v)) => [x264, vec!["-crf".into(), q(v)]].concat(),
         ("libx264", None) => [x264, rate()].concat(),
         _ => [vec!["-c:v".into(), enc.to_string()], rate()].concat(),
@@ -89,14 +92,17 @@ fn video_args(enc: &str, o: &EncodeOpts) -> Vec<String> {
 }
 
 /// The facts, the presentation times, whether the colour matrix is untagged, and the decoder a VP8 or VP9 stream with
-/// alpha needs (libvpx: ffmpeg's own VP9 decoder drops the alpha WebM keeps beside the picture, #113).
-fn probe(path: &Path) -> R<(Info, Vec<f64>, bool, Option<&'static str>)> {
+/// alpha needs (libvpx: ffmpeg's own VP9 decoder drops the alpha WebM keeps beside the picture, #113), and whether Intel's
+/// video hardware may read it (intel::reads).
+type Probed = (Info, Vec<f64>, bool, Option<&'static str>, Option<[&'static str; 2]>);
+
+fn probe(path: &Path) -> R<Probed> {
     probe_with(path, mov::frame_times(path))
 }
 
 /// `tabled`: the frame times the file's own tables state (mov.rs). Without them ffprobe is asked for every packet's
 /// time, which reads the whole file.
-fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<(Info, Vec<f64>, bool, Option<&'static str>)> {
+fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<Probed> {
     let out = cli("ffprobe", named_video(path))?
         .args([
             "-v",
@@ -104,7 +110,7 @@ fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<(Info, Vec<f64>, bool,
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=codec_name,width,height,r_frame_rate,color_space:stream_tags=alpha_mode:stream_side_data=rotation:format=duration",
+            "stream=codec_name,width,height,r_frame_rate,color_space,color_range,pix_fmt:stream_tags=alpha_mode:stream_side_data=rotation:format=duration",
         ])
         .args(if tabled.is_none() { &["-show_entries", "packet=pts_time"][..] } else { &[] })
         .args(["-of", "json"])
@@ -155,6 +161,8 @@ fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<(Info, Vec<f64>, bool,
     };
     // an ffmpeg built without libvpx decodes the picture alone, as before
     let alpha = alpha.filter(|c| lists("-decoders", c));
+    let text = |k: &str| s[k].as_str().unwrap_or("");
+    let hardware = intel::reads(text("codec_name"), text("pix_fmt"), text("color_range")).filter(|_| rot == 0 && alpha.is_none());
     Ok((
         Info {
             codec: s["codec_name"].as_str().unwrap_or("?").into(),
@@ -167,14 +175,60 @@ fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<(Info, Vec<f64>, bool,
         pts,
         untagged,
         alpha,
+        hardware,
     ))
+}
+
+/// How many frames an ffmpeg's reader keeps ready past the one last asked for, so the next is decoded while this is drawn
+const READY: usize = 2;
+
+/// One ffmpeg decoding forward, its frames read as they come by a thread of its own
+struct Pipe {
+    child: Child,
+    frames: std::sync::mpsc::Receiver<R<Vec<u8>>>,
+    /// the index of the next frame it gives
+    next: usize,
+}
+
+impl Pipe {
+    fn new(mut child: Child, next: usize, size: usize) -> R<Pipe> {
+        let (mut out, mut said) = (child.stdout.take().ok_or("ffmpeg stdout")?, child.stderr.take().ok_or("ffmpeg stderr")?);
+        let (tx, frames) = std::sync::mpsc::sync_channel(READY);
+        std::thread::spawn(move || {
+            loop {
+                let mut buf = vec![0u8; size];
+                let read = out.read_exact(&mut buf);
+                let end = read.is_err();
+                let sent = tx.send(read.map(|()| buf).map_err(|e| {
+                    let mut why = String::new();
+                    let _ = said.read_to_string(&mut why);
+                    format!("ffmpeg read: {e} {}", why.trim())
+                }));
+                if end || sent.is_err() {
+                    break; // its file's end, or nobody reads it any more
+                }
+            }
+        });
+        Ok(Pipe { child, frames, next })
+    }
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 struct Decoder {
     path: PathBuf,
     info: Info,
     pts: Vec<f64>,
-    pipe: Option<(Child, usize)>, // the child, and the index of the next frame it will give
+    pipe: Option<Pipe>,
+    /// what of the picture its frames hold (None: all)
+    part: Option<Part>,
+    /// how the machine's video hardware hands it over, when it can read it (intel.rs)
+    hardware: Option<[&'static str; 2]>,
     /// untagged HD (720 lines or more) is read as BT.709, as Apple, browsers and our own decoders read it (swscale
     /// would assume BT.601)
     bt709: bool,
@@ -186,10 +240,7 @@ struct Decoder {
 
 impl Decoder {
     fn stop(&mut self) {
-        if let Some((mut c, _)) = self.pipe.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        self.pipe = None;
     }
     /// Switch between RGBA and NV12 (a change ends the pipe, so the next read starts one in the new format)
     fn mode(&mut self, nv12: bool) {
@@ -204,12 +255,25 @@ impl Decoder {
         cmd.args(["-v", "error"]).args(self.vpx.map(|c| ["-c:v", c]).into_iter().flatten());
         // (a VP8/VP9 with alpha keeps libvpx: NVDEC drops the alpha as ffmpeg's own VP9 decoder does)
         // In software, four threads: ffmpeg's own count held 2 GB a paused 4K HEVC, and drew an ad no sooner
-        cmd.args(if self.vpx.is_none() && nv(false) { ["-hwaccel", "cuda"] } else { ["-threads", "4"] });
+        let nvidia = self.vpx.is_none() && nv(false);
+        let chip = intel::device().zip(self.hardware).filter(|_| !nvidia);
+        match chip {
+            Some((d, _)) => cmd.args(intel::decode(d)),
+            None if nvidia => cmd.args(["-hwaccel", "cuda"]),
+            None => cmd.args(["-threads", "4"]),
+        };
         cmd.args(["-filter_threads", "2"]);
         cmd.args(["-ss", &format!("{start:.6}"), "-i"]).arg(&self.path);
+        let mut filters = match chip {
+            Some((_, formats)) => vec![intel::handed_over(self.part, (self.info.width, self.info.height), formats)],
+            None => self.part.map(cut).into_iter().collect(),
+        };
         // NV12 is the source's own planes, so no colour matrix applies to it
         if self.bt709 && !self.nv12 {
-            cmd.args(["-vf", "scale=in_color_matrix=bt709:in_range=tv"]);
+            filters.push("scale=in_color_matrix=bt709:in_range=tv".into());
+        }
+        if !filters.is_empty() {
+            cmd.args(["-vf", &filters.join(",")]);
         }
         let child = cmd
             .args([
@@ -226,7 +290,7 @@ impl Decoder {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("ffmpeg: {e}"))?;
-        self.pipe = Some((child, at));
+        self.pipe = Some(Pipe::new(child, at, self.bytes())?);
         Ok(())
     }
 }
@@ -242,33 +306,43 @@ impl VideoDecoder for Decoder {
         self.mode(nv12);
         self.read(t)
     }
+    fn part(&mut self, part: Option<Part>) -> bool {
+        if std::mem::replace(&mut self.part, part) != part {
+            self.stop();
+        }
+        true
+    }
+}
+
+/// `part` of a picture in memory, as ffmpeg's filters: the box, and its pixels averaged where it's given smaller
+fn cut(part: Part) -> String {
+    let ([x, y, w, h], (sw, sh)) = (part.at, part.size);
+    let crop = format!("crop={w}:{h}:{x}:{y}:exact=1");
+    if (sw, sh) == (w, h) { crop } else { format!("{crop},scale={sw}:{sh}:flags=area") }
 }
 
 impl Decoder {
+    /// Its frames' size, and one's bytes
+    fn size(&self) -> (u32, u32) {
+        self.part.map_or((self.info.width, self.info.height), |p| p.size)
+    }
+    fn bytes(&self) -> usize {
+        let (w, h) = (self.size().0 as usize, self.size().1 as usize);
+        if self.nv12 { w * h + 2 * w.div_ceil(2) * h.div_ceil(2) } else { w * h * 4 }
+    }
     fn read(&mut self, t: f64) -> R<Frame> {
         let want = as_of(&self.pts, t + self.pts[0]);
         match &self.pipe {
-            Some((_, next)) if *next <= want && want - *next < 60 => {}
+            Some(p) if p.next <= want && want - p.next < 60 => {}
             _ => self.start(want)?,
         }
-        let (w, h) = (self.info.width as usize, self.info.height as usize);
-        let size = if self.nv12 { w * h + 2 * w.div_ceil(2) * h.div_ceil(2) } else { w * h * 4 };
-        let mut buf = vec![0u8; size];
+        let pipe = self.pipe.as_mut().ok_or("ffmpeg isn't running")?;
         loop {
-            let (child, next) = self.pipe.as_mut().unwrap();
-            if let Err(e) = child.stdout.as_mut().unwrap().read_exact(&mut buf) {
-                let mut said = String::new();
-                let _ = child.stderr.as_mut().map(|s| s.read_to_string(&mut said));
-                return Err(format!("ffmpeg read: {e} {}", said.trim()));
-            }
-            *next += 1;
-            if *next - 1 == want {
-                return Ok(Frame {
-                    pts: self.pts[want] - self.pts[0],
-                    width: self.info.width,
-                    height: self.info.height,
-                    rgba: buf,
-                });
+            let rgba = pipe.frames.recv().map_err(|_| "ffmpeg read: it gave its last frame")??;
+            pipe.next += 1;
+            if pipe.next - 1 == want {
+                let (width, height) = self.size();
+                return Ok(Frame { pts: self.pts[want] - self.pts[0], width, height, rgba });
             }
         }
     }
@@ -344,7 +418,7 @@ impl Backend for Ffmpeg {
         "ffmpeg"
     }
     fn open_video(&self, path: &Path) -> R<Box<dyn VideoDecoder>> {
-        let (info, pts, untagged, vpx) = probe(path)?;
+        let (info, pts, untagged, vpx, hardware) = probe(path)?;
         let bt709 = untagged && info.width.min(info.height) >= 720;
         if pts.is_empty() {
             return Err(format!("{}: no video frames", path.display()));
@@ -356,6 +430,8 @@ impl Backend for Ffmpeg {
             pipe: None,
             bt709,
             vpx,
+            part: None,
+            hardware,
             nv12: false,
         }))
     }
@@ -400,12 +476,16 @@ impl Backend for Ffmpeg {
     }
     fn encoder(&self, out: &Path, o: &EncodeOpts) -> R<Box<dyn VideoEncoder>> {
         let video = out.with_extension("video.mp4");
-        let enc = if nv(true) { "h264_nvenc" } else { listed().ok_or("this machine's ffmpeg has no H.264 encoder (libx264, h264_mf or h264_videotoolbox)")? };
+        let intel = intel::device().filter(|_| intel::encodes(o));
+        let enc = if nv(true) { "h264_nvenc" } else if intel.is_some() { "h264_qsv" } else { listed().ok_or("this machine's ffmpeg has no H.264 encoder (libx264, h264_mf or h264_videotoolbox)")? };
         let child = cli("ffmpeg", false)?
             .args([
                 "-v",
                 "error",
                 "-y",
+            ])
+            .args(intel.filter(|_| enc == "h264_qsv").map(intel::encoding).unwrap_or_default())
+            .args([
                 "-f",
                 "rawvideo",
                 "-pix_fmt",
@@ -420,7 +500,7 @@ impl Backend for Ffmpeg {
             .args(video_args(enc, o))
             .args([
                 "-pix_fmt",
-                "yuv420p",
+                if enc == "h264_qsv" { "nv12" } else { "yuv420p" },
                 "-movflags",
                 "+faststart",
             ])
