@@ -4,7 +4,6 @@
 // (avatars/objects). 16 px in the sidebar's rows, where a row's icon goes, flat in its material's colour with two dark
 // eyes; from 25 px the rendered object, its light and eyes showing its state: a chat's pane, Settings and onboarding.
 // `icon` is for types that draw a flat look and a lit one (a head: icon={false} asks for the lit one).
-import { sessionState as acpState } from "@/acp/session"
 import type { HeadState } from "@/avatars"
 import { world } from "@/model/data"
 import { emojiOfLook, lookOf, providerOfAgent } from "@/model/looks"
@@ -21,7 +20,6 @@ export type { HeadState }
 export function headStateOf(agent: string, items: Parameters<typeof agentState>[1]): HeadState {
   const s = agentState(world, items, agent)
   if (s === "working") return "working"
-  if (world.connections.some((c) => c.agent === agent && acpState(c.id)?.kind === "login")) return "needs"
   return s
 }
 

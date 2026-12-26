@@ -459,9 +459,9 @@ Feature: Onboarding: a new person's first session, from download or sign-in to t
         `ok the loop: {"hints":["open","note","versions","find"],"seconds":{"open":718,"note":718,"versions":719,
         "find":821}}`, then `ok` (13m52s). Gaps found and built properly on the way (not page workarounds): a note on an
         outside AI's item never reached it (agent/notes.ts sends it as the session's next turn, naming the item to
-        replace; acp/session.ts promptSession, notes.test.ts); a note sent mid-turn was lost (sessions now hold it until
+        replace; notes.test.ts); a note sent mid-turn was lost (sessions now hold it until
         the turn ends); a permission ask showed only inside the conversation, so an AI sat stopped while the person read
-        the item (agent/Waiting.tsx brings it anywhere, also behind onboarding's steps); App moved pages with
+        the item (it came anywhere, also behind onboarding's steps); App moved pages with
         replaceState and no event, so neither that card nor "opened" (from a feed card) followed the person
         (lib/place.ts PLACE_EVENT); Getting started covered the sidebar's Settings button; sdk/ui clicks under a
         pointer-events-none dock (raea 0f85e6747); safe look-around commands, and output thrown to /dev/null, no

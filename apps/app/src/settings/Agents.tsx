@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import People from "~icons/solar/users-group-rounded-linear"
 import UserPlus from "~icons/solar/user-plus-linear"
 import { AgentDialog } from "@/shell/forms/AgentDialog"
 import { AgentEditor } from "@/agent/AgentEditor"
 import type { Agent } from "@/model/types"
-import { sessionState } from "@/acp/session"
 import { agentsIn, membersIn } from "@/model/agents"
-import { world } from "@/model/data"
 import { useSettings } from "./store"
 import { useStore } from "@/store"
 import { lookOf, PRIMARY_LOOK, providerOfAgent } from "@/model/looks"
@@ -15,40 +13,16 @@ import { AgentHead } from "@/ui/Head"
 import { memberOf, primaryOf, providerNamed } from "@/chat/provider"
 import { RunsOn, runsOnLine } from "@/chat/RunsOn"
 import { AIOptions } from "./AIOptions"
-import { CopyButton, Empty, Group, Row, SectionHead } from "./ui"
+import { Empty, Group, Row, SectionHead } from "./ui"
 
-// Each agent's own login, as its connection reports it (host/acp/bridge.ts, src/acp/session.ts). An agent signs in
-// with its own CLI (kimi, Claude over ACP, ...); the feed never reads or keeps those credentials, so this only says
-// where each one stands, and when one asks for a login, its link and code.
-
-type State = ReturnType<typeof sessionState>
+// An agent signs in with its own CLI (kimi, Claude over ACP, ...); raea never reads or keeps those credentials.
 
 /** Where an agent's own login stands, in a line (Settings → Agents and Plugins share it). */
-export function standing(launch: { registry?: string; command: string; args: string[] } | undefined, s: State): { line: string; fail?: boolean; login?: { url: string; code?: string } } {
-  if (!launch) return { line: "A recorded sample: it doesn't run or sign in." }
-  if (!s) return { line: "Not started yet. It connects on its first prompt, signed in with its own login." }
-  if (s.kind === "login") return { line: s.code ? `Needs its own login: enter ${s.code} at ${s.url}` : `Needs its own login at ${s.url}`, login: s }
-  if (s.kind === "opening") return { line: "Connecting…" }
-  if (s.kind === "closed") return { line: s.error ? `Stopped: ${s.error}` : "Stopped.", fail: !!s.error }
-  return { line: `Connected${s.agent ? ` as ${s.agent}` : ""}, signed in with its own login.` }
-}
-
-/** Sessions change outside React (the bridge's events): read them again every second while this is shown. */
-export function useSessionTick() {
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
-}
-
-/** An agent's login standing: the first of its sessions that has started says where it stands. */
-export const agentStanding = (a: Agent) =>
-  standing(a.launch, world.connections.filter((c) => c.agent === a.id).map((c) => sessionState(c.id)).find(Boolean))
+export const agentStanding = (a: Agent): string =>
+  a.launch ? "It connects on its first prompt, signed in with its own login." : "A recorded sample: it doesn't run or sign in."
 
 export function Agents() {
   const { updateAgent } = useStore() // and re-read the world when agents change
-  useSessionTick()
   // agents belong to the workspace; an agent signs in once, whichever channel calls it
   const { settings, set } = useSettings()
   const primary = primaryOf(settings.workspace, settings)
@@ -129,7 +103,7 @@ export function Agents() {
         <Group label="Your agents" testid="agents-workspace">
           {agents
             .map((a) => {
-              const st = agentStanding(a)
+              const standing = agentStanding(a)
               const how = runsOnLine(a) || null
               return (
                 <Row
@@ -141,13 +115,10 @@ export function Agents() {
                       {how && <span className="truncate text-2xs text-ink-4">on {how}</span>}
                     </span>
                   }
-                  hint={st.line}
-                  tone={st.fail ? "fail" : undefined}
+                  hint={standing}
                   testid={`agent-auth-${a.id}`}
-                  text={st.line}
+                  text={standing}
                 >
-                  {st.login?.code && <CopyButton text={st.login.code} label="Copy code" testid={`agent-auth-code-${a.id}`} />}
-                  {st.login && <CopyButton text={st.login.url} label="Copy link" />}
                   <button type="button" onClick={() => setEditing(a.id)} className="h-7 rounded-md px-2 text-xs text-ink-3 hover:bg-hover hover:text-ink" data-testid={`agent-edit-${a.id}`}>
                     Edit
                   </button>

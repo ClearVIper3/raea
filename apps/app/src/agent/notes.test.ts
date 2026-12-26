@@ -55,7 +55,6 @@ describe("routeNote without an open session", () => {
     const { routeNote } = await import("./notes")
     const { world } = await import("@/model/data")
     const { firstPrompts } = await import("@/chat/sessions")
-    const { sessionOf } = await import("@/acp/session")
     const agent = { id: "a-test-reopen", name: "Reopen", role: "", provider: "claude" }
     const conn = { id: "c-test-reopen", agent: agent.id, project: "p-test" }
     world.agents.push(agent as never)
@@ -66,7 +65,6 @@ describe("routeNote without an open session", () => {
     const fetched = globalThis.fetch
     globalThis.fetch = (() => Promise.reject(new Error("no host"))) as typeof fetch
     try {
-      expect(sessionOf(conn.id)).toBeUndefined()
       await routeNote({ item: () => item as never, updateItem: () => {}, setWorking: () => {}, brief: () => "" } as never, note as never).catch(() => {})
       expect(firstPrompts.get(conn.id)).toContain('A note on "Cut one" (item i-test-reopen)')
       expect(firstPrompts.get(conn.id)).toContain("Warmer, please")

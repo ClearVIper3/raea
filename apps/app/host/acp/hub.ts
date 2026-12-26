@@ -369,7 +369,7 @@ export async function act(b: { op: string; agent: string; project?: string; laun
   const link = await links.get(b.agent)
   if (!link) throw new Error("no connection for that agent: open it first")
   if (b.op === "prompt") {
-    // its agent has exited: the page opens it again (src/acp/session.ts), which starts it and takes up its session
+    // its agent has exited: the page opens it again, which starts it and takes up its session
     if (!link.bridge.alive) throw new Error("the agent has stopped: open it again")
     // the turn's end comes as an event; the request answers once it is sent
     // usage statistics name the AI's kind, never b.agent (its id names the workspace and project), and how the turn

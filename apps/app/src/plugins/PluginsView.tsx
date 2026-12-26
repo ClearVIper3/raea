@@ -7,7 +7,6 @@ import { cn } from "@/lib/cn"
 import { copy, ObjectMenu, type Acts } from "@/menus/ObjectMenu"
 import type { Connection, Provider } from "@/publish/client"
 import { useConnections } from "@/settings/Connections"
-import { useSessionTick } from "@/settings/Agents"
 import { useSettings } from "@/settings/store"
 import { AgentDialog } from "@/shell/forms/AgentDialog"
 import { LAUNCH_PRESETS } from "@/acp/protocol"
@@ -50,7 +49,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 export function PluginsView() {
   useStore() // the world's agents change
-  useSessionTick()
   const { settings } = useSettings()
   const desk = useInDesk()
   // v3's agents are raea cloud's: v2's own (the world's) aren't counted, and an ACP command of your own has no runner

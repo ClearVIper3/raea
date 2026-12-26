@@ -197,7 +197,7 @@ Feature: Plans: a project's plan, the brief's `plan`, kept by its agents
 
     @done
     Scenario: PL5b. Every turn carries the plan
-      Given an agent's turn in a project (src/acp/session.ts prompt)
+      Given an agent's turn in a project
       Then the prompt carries raea://plan/<project>: the rule to keep the plan, the task this message is (by FROM),
         and the open tasks by id under their stages (planDigest)
       And the rule: plan work of more than one step first, mark a task MAKING as you start it and REVIEW when it waits

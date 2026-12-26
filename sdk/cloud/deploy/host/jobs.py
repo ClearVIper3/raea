@@ -412,10 +412,8 @@ class Jobs:
             self.wake.wait_for(lambda: self.state.get(id) != "running" or p.poll() is not None, MOST_S)
         while p.poll() is None:
             self.kill(id)
-            try:
-                p.wait(1)
-            except subprocess.TimeoutExpired:
-                pass
+            with self.wake:
+                self.wake.wait_for(lambda: p.poll() is not None, 1)
 
     def end(self, j: Job, code: int, changed: list):
         """its files listed and its media hashed, then its exit: an agent VM that sees the exit finds all of them"""

@@ -1,3 +1,0 @@
-# vite build -c blitz/vite.config.ts
-out/
-out-dev/

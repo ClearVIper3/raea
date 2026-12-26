@@ -2,7 +2,6 @@
 // verb they ask for (on its host: the zoo's note.classify, on the person's OpenRouter key) and hands the agent
 // `{verb, part, moment, words}` over ACP; the agent answers with the verb's guide in hand and posts the next version,
 // which answers the note. The person never sees the verb.
-import { deliver, promptSession, sessionOf } from "@/acp/session"
 import { sentTo } from "@/chat/fromItem"
 import { continueTask } from "@/feed/tasks"
 import { critiqueItem, polish, polishPlay } from "@/agent/critique"
@@ -81,7 +80,6 @@ export async function routeNote(d: NoteDeps, note: Note) {
   const agent = conn && world.agents.find((a) => a.id === conn.agent)
   if (!item || !agent || note.author.kind !== "person") return
   const part = note.pin?.kind === "place" ? note.pin.part : undefined
-  const moment = note.pin?.kind === "time" ? note.pin.t : note.pin?.t
   // the picture each comment was written on, with what was drawn on it (noteFrames.ts): its path goes with the note,
   // and the comment keeps it so settling the comment removes it (store.tsx)
   const ids = note.comments?.length ? note.comments : [note.id]
@@ -89,24 +87,15 @@ export async function routeNote(d: NoteDeps, note: Note) {
   const kept = Object.keys(pics).filter((id) => id !== note.id)
   if (kept.length) d.updateItem(item.id, (i) => ({ ...i, comments: (i.comments ?? []).map((c) => (pics[c.id] ? { ...c, frame: pics[c.id].path } : c)) }))
   const refs = frameRefs(pics)
-  // an outside AI (Claude, Codex, Gemini over ACP) answers the note as its next turn and posts the version that replaces
-  // the item, before any classifying, so the note reaches it even when the host can't classify
-  let outside = promptSession(item.connection, notePrompt(item, note, refs))
-  // the chat it went to is the one the shell shows: the note there at once, sending, delivered or waiting (fromItem.ts)
-  if (outside && item.connection) sentTo(item.connection)
-  // its session isn't open in this page (the window was closed since, or the session ended): the feed's runner opens
-  // it again and sends the note as its first message, so the note reaches the agent and the agent is seen at work
-  // (Shane 11-13: "reestablish connection to the agent if not already established ... we should see the agent running")
-  if (!outside && !sessionOf(item.connection) && conn && (agent.launch || agent.provider)) {
-    continueTask(item.connection, item.project, note.text, agent.name, notePrompt(item, note, refs))
-    outside = true
-  }
+  // an outside AI (Claude, Codex, Gemini over ACP) is handed the note before any classifying, so it isn't lost when the
+  // host can't classify (nothing opens that session yet: register row B337)
+  const outside = !!(conn && (agent.launch || agent.provider))
+  if (outside) continueTask(item.connection, item.project, note.text, agent.name, notePrompt(item, note, refs))
   const said = await host<{ verb: string; part?: string }>({ op: "classify", words: note.text, part, item: `${item.title} (${item.type})` })
   d.updateItem(item.id, (i) => ({ ...i, notes: i.notes.map((n) => (n.id === note.id ? { ...n, verb: said.verb } : n)) }))
   // a note is a correction unless it only asks for a review: the taste loop reads it against the earlier ones
   if (said.verb !== "critique") void correct(d, item, { by: "note", said: note.text, verb: said.verb, part: said.part }).catch((e: Error) => console.warn("the taste loop didn't run:", e.message))
   if (outside) return
-  deliver(item.connection, { sessionUpdate: "user_message_chunk", content: { type: "text", text: note.text, _meta: { raea: { note: { verb: said.verb, item: item.id, part: said.part, moment, words: note.text } } } } })
   if (item.connection) sentTo(item.connection)
 
   // a render an agent made answers "is it good?" with a critique, and "polish it" from the latest one
@@ -145,13 +134,6 @@ export async function routeNote(d: NoteDeps, note: Note) {
     const version: Item = { ...item, id, title: out.title || item.title, status: "posted", replaces: item.id, when: new Date().toISOString(), notes: [], component: { ...item.component, values: next } }
     d.addItem(version)
     d.updateItem(item.id, (i) => ({ ...i, notes: i.notes.map((n) => (n.id === note.id ? { ...n, answeredBy: id } : n)) }))
-    // to the session the note went to (its connection), not the agent's id: one agent has a session per project
-    deliver(
-      item.connection,
-      ...(out.thought ? [{ sessionUpdate: "agent_thought_chunk" as const, content: { type: "text" as const, text: out.thought } }] : []),
-      { sessionUpdate: "tool_call", toolCallId: `post-${id}`, title: `feed_post ${version.title}`, kind: "other", status: "completed", rawInput: { type: item.type, replaces: item.id, values: next }, rawOutput: { item: id } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: out.reply ?? `Posted the next version of ${item.title}.` } },
-    )
   } finally {
     d.setWorking(busy)
   }

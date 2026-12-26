@@ -164,5 +164,4 @@ Feature: Whiteboards: feed items you can draw on
         plan owns its elements (customData.plan) and every one has an id from the plan (labels ID-label, arrows
         FROM->TO), so laying out again replaces rather than adds; a write's elements go one version past the
         file's, plan elements it dropped are deleted, people's drawing is kept. Refs went one poster to a row
-        with wrapped captions after Kimi's sentence-long captions overlapped. src/whiteboard/patch.test.ts (6),
-        plan.test.ts (3). Limit: a person's move of a plan card is undone by the agent's next write to that board.
+        with wrapped captions after Kimi's sentence-long captions overlapped. plan.test.ts (3). Limit: a person's move of a plan card is undone by the agent's next write to that board.

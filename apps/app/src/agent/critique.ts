@@ -3,11 +3,9 @@
 // item whose checks are the findings ranked P0-P3. Each new critique of the same piece replaces the last, so a gate
 // linked to it follows the newest. Polish revises the composition from the latest critique's open issues
 // (POST /host/make), posts the next version and critiques that.
-import { deliver } from "@/acp/session"
 import type { PlanEdit } from "@raea/task"
 import { latest } from "@/brief/format"
 import { world } from "@/model/data"
-import { passes } from "@/model/rules"
 import type { Agent, Check, Comment, Item, PlayItem, TestItem, WatchItem } from "@/model/types"
 import { editPlan, planOf } from "@/plan/plans"
 
@@ -98,8 +96,6 @@ export async function critiqueItem(d: CritiqueDeps, item: WatchItem | PlayItem, 
     console.warn(`no gate for ${item.title}: ${(e as Error).message}`)
   }
   d.setWorking(agent.id, `Critiquing ${item.title}`)
-  const what = game ? `raea play ${game}` : `raea check ${video!.path}`
-  deliver(item.connection, { sessionUpdate: "tool_call", toolCallId: `check-${id}`, title: what, kind: "execute", status: "in_progress", rawInput: game ? { game } : { video: video!.path } })
   try {
     const out = await host<{ findings: Check[]; strongest?: string; note?: string }>("/host/critique", {
       project: item.project,
@@ -126,16 +122,9 @@ export async function critiqueItem(d: CritiqueDeps, item: WatchItem | PlayItem, 
       // a new critique of the same render replaces the reviewer's open comments; resolved ones and people's stay
       d.updateItem(item.id, (i) => ({ ...i, comments: [...(i.comments ?? []).filter((x) => x.author.kind !== "agent" || x.author.agent !== reviewer.id || x.resolved), ...comments] }))
     }
-    deliver(
-      item.connection,
-      { sessionUpdate: "tool_call_update", toolCallId: `check-${id}`, status: "completed", rawOutput: { findings: open.map((c) => `${c.rank} ${c.name}`) } },
-      { sessionUpdate: "tool_call", toolCallId: `post-${id}`, title: `feed_post ${test.title}`, kind: "other", status: "completed", rawInput: { type: "test", of: item.id }, rawOutput: { item: id } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: out.note ?? (passes(done) ? `${item.title} passes.` : `${item.title} has ${open.length} things to fix.`) } },
-    )
     return done
   } catch (e) {
     d.updateItem(id, (i) => ({ ...i, status: "seen", checks: [{ id: "error", name: `The critique didn't run: ${(e as Error).message.slice(0, 200)}`, pass: false }] }) as Item)
-    deliver(item.connection, { sessionUpdate: "tool_call_update", toolCallId: `check-${id}`, status: "failed" })
   } finally {
     d.setWorking(agent.id)
   }
@@ -172,12 +161,6 @@ export async function polish(d: CritiqueDeps, item: WatchItem): Promise<WatchIte
       media: [{ ...item.media.find((m) => m.kind === "video")!, path: out.render.media }],
     }
     d.addItem(next)
-    deliver(
-      item.connection,
-      ...(out.thought ? [{ sessionUpdate: "agent_thought_chunk" as const, content: { type: "text" as const, text: out.thought } }] : []),
-      { sessionUpdate: "tool_call", toolCallId: `post-${next.id}`, title: `feed_post ${next.title}`, kind: "other", status: "completed", rawInput: { type: "watch", replaces: item.id, fixed: out.fixed, kept: out.kept }, rawOutput: { item: next.id } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: out.reply ?? `Posted ${next.title}.` } },
-    )
   } finally {
     d.setWorking(agent.id)
   }
@@ -218,12 +201,6 @@ export async function polishPlay(d: CritiqueDeps, item: PlayItem): Promise<PlayI
     }
     gamed = out.gamed
     d.addItem(next)
-    deliver(
-      item.connection,
-      ...(out.thought ? [{ sessionUpdate: "agent_thought_chunk" as const, content: { type: "text" as const, text: out.thought } }] : []),
-      { sessionUpdate: "tool_call", toolCallId: `post-${next.id}`, title: `feed_post ${next.title}`, kind: "other", status: "completed", rawInput: { type: "play", replaces: item.id, fixed: out.fixed }, rawOutput: { item: next.id } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: out.reply ?? `Posted ${next.title}.` } },
-    )
   } finally {
     d.setWorking(agent.id)
   }

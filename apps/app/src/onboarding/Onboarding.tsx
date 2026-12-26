@@ -15,7 +15,6 @@ import { reasons } from "./offer"
 import { FirstSession } from "./FirstSession"
 import { ProMoment } from "./ProMoment"
 import { welcome } from "./Tour"
-import { Waiting } from "@/agent/Waiting"
 import { openLink } from "@/lib/native"
 import { Frame } from "./Frame"
 import { gated as gatedOf, phaseName, phaseOf, type Phase } from "./phase"
@@ -200,7 +199,6 @@ export function Onboarding({ children, v3 = false }: { children: ReactNode; v3?:
           {linked && <Linked />}
           {!v3 && answers.current.channel && <FirstSession answers={answers.current} footage={footage.current} posted={false} />}
           <ProMoment />
-          {!v3 && <Waiting />}
         </>
       )
 
@@ -212,8 +210,6 @@ export function Onboarding({ children, v3 = false }: { children: ReactNode; v3?:
         <>
           <div className="hidden" aria-hidden>{children}</div>
           {step}
-          {/* the AI is at work behind these steps: a permission it asks for comes to the person here */}
-          <Waiting anywhere />
         </>
       ) : (
         step

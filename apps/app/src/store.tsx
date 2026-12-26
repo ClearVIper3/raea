@@ -8,9 +8,6 @@ import { answerTaste, type TasteDeps } from "@/agent/taste"
 import { routeNote, toInbox, toPoster, notePrompt } from "@/agent/notes"
 import { forgetFrames } from "@/agent/noteFrames"
 import { myName, signedInName } from "@/lib/me"
-import { promptSession } from "@/acp/session"
-import { resultPrompt } from "@/artifacts/result"
-import { trackTurns } from "@/agent/activity"
 import { addAgentLine } from "@/brief/format"
 import { agentsIn, channelWorkspace, openSession, raeaAgent, sessionIn } from "@/model/agents"
 import { DEFAULT_WORKSPACE, HAS_DEFAULT, rememberProjects, rememberWorkspaces, workspaceNameOf, workspaceOf } from "@/model/workspace"
@@ -473,10 +470,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (item.by.inbox) void toInbox(item, { kind: "result", text: result }).catch((e: Error) => console.warn("the result didn't reach its poster:", e.message))
         return
       }
-      // the result goes to the agent that made the artifact as its next message, over its ACP session
-      const relayed = !!item && promptSession(item.connection, resultPrompt(item, result))
       // the sample world's agents have no session: a stand-in answers as the connection would carry it back
-      if (agent && !relayed)
+      if (agent)
         window.setTimeout(
           () =>
             update(itemId, (i) => ({
@@ -602,8 +597,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return agent
   }, [])
-  // an ACP session's turn is its agent working, for as long as it runs (src/agent/activity.ts)
-  useEffect(() => trackTurns(() => world.connections, () => setWorldRev((r) => r + 1)), [])
 
   const [briefs, setBriefs] = useState<Record<string, string>>(BRIEFS)
   latestBriefs.current = briefs

@@ -7,7 +7,6 @@ import type { Agent } from "@/model/types"
 import type { Thread } from "@/settings/store"
 import { sentTo } from "@/chat/fromItem"
 import { firstMessages, firstPrompts, startChat } from "@/chat/sessions"
-import { sessionOf } from "@/acp/session"
 import { say } from "../../../../zoo/prompts.ts"
 
 export interface Started {
@@ -39,15 +38,11 @@ export function startTask(ws: string, member: Agent, project: string, text: stri
   return conn
 }
 
-/** Sends a feed message on to a session already started (the chat the feed's conversation is in): at once when it's
- *  open in the page, else held as its first message and opened by the runner, which sends it. */
+/** Sends a feed message on to a session already started (the chat the feed's conversation is in), held
+ *  as its first message. */
 export function continueTask(conn: string, project: string, text: string, by: string, prompt: string, message?: string) {
-  const s = sessionOf(conn)
-  if (s) s.prompt(prompt, message)
-  else {
-    firstPrompts.set(conn, prompt)
-    if (message) firstMessages.set(conn, message)
-  }
+  firstPrompts.set(conn, prompt)
+  if (message) firstMessages.set(conn, message)
   started.set(conn, { conn, project, text, by })
   changed()
   sentTo(conn)
