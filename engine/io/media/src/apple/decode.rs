@@ -27,6 +27,8 @@ pub(crate) struct Decoder {
 /// How long one read may block before the watch cancels it.
 pub(crate) const STALL_MS: u64 = 15_000;
 pub(crate) const STALLED: &str = "the video decoder stalled (AVAssetReader stopped answering)";
+/// The reader gave no more frames because it failed, not because the film ended: it says nil for both.
+pub(crate) const FAILED: &str = "the video decoder failed";
 
 /// A stalled read's way out: copyNextSampleBuffer on a composition output sometimes blocks forever on long iPhone takes
 /// (2026-10-17: a render 2 h, scene detection 37 min, both at 0% CPU in FigSemaphoreWaitRelative). Nothing on the
@@ -141,7 +143,7 @@ impl Decoder {
     }
 
     pub(crate) fn read(&mut self) -> R<Option<Frame>> {
-        let Some((_, out)) = &self.reader else {
+        let Some((reader, out)) = &self.reader else {
             return Ok(None);
         };
         unsafe {
@@ -152,6 +154,9 @@ impl Decoder {
             let Some(sb) = sb else {
                 if self.watch.fired.swap(false, SeqCst) {
                     return Err(STALLED.into());
+                }
+                if reader.status() == AVAssetReaderStatus::Failed {
+                    return Err(reader.error().map_or(FAILED.into(), |e| format!("{FAILED}: {}", e.localizedDescription())));
                 }
                 return Ok(None);
             };
@@ -268,15 +273,15 @@ impl Decoder {
         }
     }
 
-    /// The frame at `t`; a stalled reader is cancelled by the watch, and the frame is tried once more on a fresh one.
+    /// The frame at `t`; a reader that stalled (the watch cancels it) or failed is let go, and the frame is tried once more on a fresh one.
     pub(crate) fn frame_at_pooled(&mut self, t: f64) -> R<Frame> {
         match self.frame_at_once(t) {
-            Err(e) if e == STALLED => {
+            Err(e) if e == STALLED || e.starts_with(FAILED) => {
                 self.watch.set(None);
                 self.reader = None;
                 self.cur = None;
                 self.next = None;
-                self.frame_at_once(t).map_err(|e| if e == STALLED { format!("{STALLED} twice at {t:.3} s") } else { e })
+                self.frame_at_once(t).map_err(|e| if e == STALLED || e.starts_with(FAILED) { format!("{e}, twice at {t:.3} s") } else { e })
             }
             r => r,
         }
