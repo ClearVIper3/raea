@@ -1,7 +1,7 @@
 //! (a) The ffmpeg CLI: the baseline every other backend is measured against. Decoding keeps one rawvideo pipe open
 //! while requests move forward and restarts it with an accurate seek otherwise; frame times come from ffprobe.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -11,6 +11,7 @@ use crate::codec::{
 
 mod mov;
 mod intel;
+mod pipe;
 mod nvidia;
 
 use nvidia::{nv, NVENC};
@@ -179,52 +180,11 @@ fn probe_with(path: &Path, tabled: Option<Vec<f64>>) -> R<Probed> {
     ))
 }
 
-/// How many frames an ffmpeg's reader keeps ready past the one last asked for, so the next is decoded while this is drawn
-const READY: usize = 2;
-
-/// One ffmpeg decoding forward, its frames read as they come by a thread of its own
-struct Pipe {
-    child: Child,
-    frames: std::sync::mpsc::Receiver<R<Vec<u8>>>,
-    /// the index of the next frame it gives
-    next: usize,
-}
-
-impl Pipe {
-    fn new(mut child: Child, next: usize, size: usize) -> R<Pipe> {
-        let (mut out, mut said) = (child.stdout.take().ok_or("ffmpeg stdout")?, child.stderr.take().ok_or("ffmpeg stderr")?);
-        let (tx, frames) = std::sync::mpsc::sync_channel(READY);
-        std::thread::spawn(move || {
-            loop {
-                let mut buf = vec![0u8; size];
-                let read = out.read_exact(&mut buf);
-                let end = read.is_err();
-                let sent = tx.send(read.map(|()| buf).map_err(|e| {
-                    let mut why = String::new();
-                    let _ = said.read_to_string(&mut why);
-                    format!("ffmpeg read: {e} {}", why.trim())
-                }));
-                if end || sent.is_err() {
-                    break; // its file's end, or nobody reads it any more
-                }
-            }
-        });
-        Ok(Pipe { child, frames, next })
-    }
-}
-
-impl Drop for Pipe {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 struct Decoder {
     path: PathBuf,
     info: Info,
     pts: Vec<f64>,
-    pipe: Option<Pipe>,
+    pipe: Option<pipe::Pipe>,
     /// what of the picture its frames hold (None: all)
     part: Option<Part>,
     /// how the machine's video hardware hands it over, when it can read it (intel.rs)
@@ -266,7 +226,7 @@ impl Decoder {
         cmd.args(["-ss", &format!("{start:.6}"), "-i"]).arg(&self.path);
         let mut filters = match chip {
             Some((_, formats)) => vec![intel::handed_over(self.part, (self.info.width, self.info.height), formats)],
-            None => self.part.map(cut).into_iter().collect(),
+            None => self.part.map(pipe::cut).into_iter().collect(),
         };
         // NV12 is the source's own planes, so no colour matrix applies to it
         if self.bt709 && !self.nv12 {
@@ -290,7 +250,7 @@ impl Decoder {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("ffmpeg: {e}"))?;
-        self.pipe = Some(Pipe::new(child, at, self.bytes())?);
+        self.pipe = Some(pipe::Pipe::new(child, at, self.bytes())?);
         Ok(())
     }
 }
@@ -314,13 +274,6 @@ impl VideoDecoder for Decoder {
     }
 }
 
-/// `part` of a picture in memory, as ffmpeg's filters: the box, and its pixels averaged where it's given smaller
-fn cut(part: Part) -> String {
-    let ([x, y, w, h], (sw, sh)) = (part.at, part.size);
-    let crop = format!("crop={w}:{h}:{x}:{y}:exact=1");
-    if (sw, sh) == (w, h) { crop } else { format!("{crop},scale={sw}:{sh}:flags=area") }
-}
-
 impl Decoder {
     /// Its frames' size, and one's bytes
     fn size(&self) -> (u32, u32) {
@@ -336,9 +289,9 @@ impl Decoder {
             Some(p) if p.next <= want && want - p.next < 60 => {}
             _ => self.start(want)?,
         }
-        let pipe = self.pipe.as_mut().ok_or("ffmpeg isn't running")?;
+        let pipe = self.pipe.as_mut().ok_or("no ffmpeg")?;
         loop {
-            let rgba = pipe.frames.recv().map_err(|_| "ffmpeg read: it gave its last frame")??;
+            let rgba = pipe.frames.recv().map_err(|e| format!("ffmpeg read: {e}"))??;
             pipe.next += 1;
             if pipe.next - 1 == want {
                 let (width, height) = self.size();

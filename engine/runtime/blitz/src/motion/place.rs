@@ -1,6 +1,7 @@
 //! What the page shows that isn't its own DOM: sub-pages, videos, frames, pictures and textures placed on elements.
 
 use super::*;
+use super::part::{cover_part, sixteens};
 
 impl BlitzPage {
     /// A <Screen>'s nested composition in a document of its own at the screen's size, drawn into its own Image (made
