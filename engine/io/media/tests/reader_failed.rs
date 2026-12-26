@@ -27,5 +27,5 @@ fn a_reader_that_fails_is_not_the_end_of_the_film() {
     assert!(read(0.5).is_ok(), "what comes before is still read");
     let e = read(3.9).expect_err("a frame that can't be decoded isn't there");
     assert!(e.contains("the video decoder failed"), "{e}");
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
