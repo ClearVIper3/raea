@@ -11,7 +11,7 @@
 //     refresh()   a fresh config, when a socket has to reopen (POST …/token)
 //     onSpoken(w) each word as it's heard (Sonic's word timestamps against the playback clock), for a caption that
 //                 keeps pace with the voice rather than running ahead of it
-//   -> { start(), say(delta), end(), stop(), mute(on), heard(), close() }
+//   -> { start(), say(delta), end(), stop(), mute(on), heard(), close(), state, muted }
 //     say(delta)  words to speak: sent to Sonic a sentence at a time, so it starts before the agent has finished
 //     end()       the agent's turn is over: whatever is left is spoken
 //     stop()      stop speaking now (a barge-in)
@@ -108,10 +108,15 @@ function cut(buf, final) {
   return m ? [m[0], buf.slice(m[0].length)] : ["", buf]
 }
 
+/** the voice's state, from what is so: the one place it's worked out. The agent heard speaking shows over a muted
+ *  microphone (the button says it's muted); closed, nothing else matters */
+export const voiceState = ({ open, failed, speaking, ready, muted }) =>
+  !open ? "off" : failed ? "error" : speaking ? "speaking" : !ready ? "connecting" : muted ? "muted" : "listening"
+
 export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, refresh, onSpoken }) {
   let cfg = config
   let ac = null, mic = null, node = null, src = null, stt = null, tts = null
-  let muted = false, closed = false, state = "off"
+  let started = false, closed = false, failed = false, ready = false, muted = false, state = "off"
   let heardSamples = 0
   let ctxId = null, lastCtx = null, pending = "", nextAt = 0
   const playing = new Set()
@@ -132,11 +137,16 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
   }
   /** its voice may be in the microphone now: speaking, or just finished */
   const echoing = () => speaking() || (ac != null && ac.currentTime < lastSound + ECHO_TAIL)
-  const set = (s) => { if (s !== state) { state = s; onState?.(s) } }
   const speaking = () => playing.size > 0 || !!pending.trim()
+  /** the state after whatever just changed. It speaks from its first sound, and through a gap with words still to come */
+  const show = () => {
+    const s = voiceState({ open: started && !closed, failed, speaking: playing.size > 0 || (state === "speaking" && speaking()), ready, muted })
+    if (s !== state) { state = s; onState?.(s) }
+  }
 
   async function start() {
-    set("connecting")
+    started = true
+    show()
     ac = new (window.AudioContext || window.webkitAudioContext)()
     if (ac.state === "suspended") await ac.resume().catch(() => {})
     if (closed) return
@@ -148,7 +158,8 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
     } catch (e) {
       if (closed) return
-      set("error")
+      failed = true
+      show()
       throw Object.assign(new Error("The microphone isn't allowed here: allow it in the browser, or type instead"), { code: "mic" })
     }
     if (closed) return releaseMic()
@@ -175,19 +186,20 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
       outLevel = Math.min(1, p * 1.4)
       onLevel?.(muted ? 0 : micLevel, outLevel)
       micLevel *= 0.6
-      if (state === "speaking" && !speaking()) set(muted ? "muted" : "listening")
+      show()
     }, 80)
   }
 
   /* ---------- hearing ---------- */
   let sttTries = 0
   function openStt() {
-    if (closed || muted) return
+    if (closed || muted || stt) return // one hearing socket, whoever asks
     const ws = new WebSocket(cfg.stt.url)
     stt = ws
     ws.binaryType = "arraybuffer"
-    ws.onopen = () => { sttTries = 0; if (state === "connecting") set("listening") }
+    ws.onopen = () => { sttTries = 0; ready = true; show() }
     ws.onmessage = (e) => {
+      if (stt !== ws) return // one closed since: what it still says is nobody's
       let m
       try { m = JSON.parse(e.data) } catch { return }
       if (m.type === "turn.update" || m.type === "turn.eager_end") {
@@ -209,7 +221,7 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
       if (stt !== ws || closed || muted) return
       stt = null
       // dropped (a network change, an expired token): reopen, with a fresh token after the first try
-      if (sttTries++ > 4) return set("error")
+      if (sttTries++ > 4) { failed = true; return show() }
       setTimeout(async () => { if (sttTries > 1 && refresh) cfg = await refresh().catch(() => cfg); openStt() }, 400 * sttTries)
     }
   }
@@ -269,6 +281,7 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
     else tts?.addEventListener("open", go, { once: true })
   }
   function play(b64, ctx) {
+    if (closed) return
     const bin = atob(b64)
     const bytes = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
@@ -290,7 +303,7 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
     lastSound = Math.max(lastSound, nextAt)
     playing.add(s)
     s.onended = () => playing.delete(s)
-    set("speaking")
+    show()
   }
   function say(delta) {
     pending += delta
@@ -320,21 +333,20 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
     nextAt = 0
     // cut off: nothing more of it comes out after now (what's already in the room still might, for the tail)
     if (ac) lastSound = Math.min(lastSound, ac.currentTime)
-    set(muted ? "muted" : "listening")
+    show()
   }
 
   function mute(on) {
     muted = on
+    ready = true
+    failed = false
     if (on) {
       const ws = stt
       stt = null
       if (ws?.readyState === 1) { try { ws.send(JSON.stringify({ type: "close" })) } catch {} }
       ws?.close()
-      set("muted")
-    } else {
-      set("listening")
-      openStt()
-    }
+    } else openStt()
+    show()
   }
 
   function releaseMic() {
@@ -351,10 +363,10 @@ export function voice({ config, onTurn, onHearing, onBargeIn, onState, onLevel, 
     releaseMic()
     try { node?.disconnect(); src?.disconnect() } catch {}
     ac?.close().catch(() => {})
-    set("off")
+    show()
   }
 
-  return { start, say, end, stop, mute, close, heard: () => heardSamples / 16000, speaking, get muted() { return muted } }
+  return { start, say, end, stop, mute, close, heard: () => heardSamples / 16000, speaking, get muted() { return muted }, get state() { return state } }
 }
 
 /** one turn of the agent from the API, as its events (POST …/turn answers server-sent events) */

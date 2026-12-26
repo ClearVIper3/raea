@@ -77,6 +77,11 @@ def snapshot(d: Path) -> dict:
     return out
 
 
+# Where a job is, in this process: waiting for a place, running, or leaving (dropped: its container stops, its folder goes).
+# One not named here has ended, and its `exit` file says so. Each state's row is the states it may come from.
+MOVES = {"waiting": {None}, "running": {"waiting"}, "leaving": {None, "waiting", "running"}, None: {"running", "leaving"}}
+
+
 class Build:
     def __init__(self, dir: Path):
         self.dir, self.name = dir, dir.name
@@ -161,11 +166,26 @@ class Jobs:
         for d in (self.dir, self.floors, self.cache / "xdg", self.cache / "mesa", root / "builds"):
             d.mkdir(parents=True, exist_ok=True)
         self.blobs, self.waits = Blobs(root / "blobs"), Waits(root)
-        self.lock, self.wake = threading.Lock(), threading.Condition()
-        self.queue: list[str] = []
-        self.running: set[str] = set()
-        self.dropped: set[str] = set()
+        self.lock, self.wake = threading.Lock(), threading.Condition()  # files and refs; states. lock is taken first
+        self.state: dict[str, str] = {}  # MOVES, in the order they came; changed by move alone
         self.followed: dict[str, float] = {}
+
+    def move(self, id: str, to: str | None) -> str | None:
+        """the job's next state, and the one it was in"""
+        with self.wake:
+            was = self.state.get(id)
+            if was not in MOVES[to]:
+                raise RuntimeError(f"job {id}: {was} to {to}")
+            if to:
+                self.state[id] = to
+            else:
+                del self.state[id]
+            self.wake.notify_all()
+            return was
+
+    def those(self, *states) -> list[str]:
+        with self.wake:
+            return [i for i, s in self.state.items() if s in states]
 
     # what a request asks
 
@@ -185,8 +205,8 @@ class Jobs:
         return shutil.disk_usage(self.root).free - more < FREE_GB * 1e9 / 2
 
     def load(self) -> dict:
-        waits = [time.time() - j.meta["at"] for i in list(self.queue) if (j := self.get(i))]
-        return {"running": len(self.running), "waiting": len(self.queue), "oldest_wait_s": round(max(waits, default=0)), "free_gb": round(shutil.disk_usage(self.root).free / 1e9)}
+        waits = [time.time() - j.meta["at"] for i in self.those("waiting") if (j := self.get(i))]
+        return {"running": len(self.those("running")), "waiting": len(waits), "oldest_wait_s": round(max(waits, default=0)), "free_gb": round(shutil.disk_usage(self.root).free / 1e9)}
 
     def incoming(self, id: str) -> Path:
         d = self.root / "incoming"
@@ -198,7 +218,7 @@ class Jobs:
         with self.lock:
             for d in self.dir.iterdir():
                 j = Job(d)
-                if j.meta.get("key") == key and j.id not in self.dropped:
+                if j.meta.get("key") == key and self.state.get(j.id) != "leaving":
                     j.meta["refs"] += 1
                     j.save()
                     self.followed[j.id] = time.time()
@@ -214,34 +234,30 @@ class Jobs:
             j.meta = {"args": args, "media": media, "key": key, "build": self.build(build).name, "tries": 0, "refs": 1, "at": time.time()}
             j.save()
         self.followed[id] = time.time()
-        with self.wake:
-            self.queue.append(id)
-            self.wake.notify()
+        self.move(id, "waiting")
         return id
 
     def drop(self, id: str, all=False):
         """one agent VM done with it (or `all`): a job still running is stopped, and the last one's folder goes"""
         with self.lock:
             j = self.get(id)
-            if not j or id in self.dropped:
+            if not j or self.state.get(id) == "leaving":
                 return
             j.meta["refs"] = 0 if all else j.meta["refs"] - 1
             if j.meta["refs"] > 0:
                 return j.save()
-            self.dropped.add(id)
-        with self.wake:
-            if id in self.queue:
-                self.queue.remove(id)
-                self.waits.began(id, j.meta["args"][0], time.time() - j.meta["at"])  # given up on, but it waited
-        if id in self.running:
-            self.kill(id)  # its worker removes the folder
-        else:
+            was = self.move(id, "leaving")
+        if was == "waiting":
+            self.waits.began(id, j.meta["args"][0], time.time() - j.meta["at"])  # given up on, but it waited
+        if was != "running":  # one running is stopped (watch), and its worker removes the folder
             self.forget(id)
 
     def forget(self, id: str):
+        """a job that has left: its folder first, so the same bytes sent meanwhile never join it"""
         shutil.rmtree(self.dir / id, ignore_errors=True)
-        self.dropped.discard(id)
         self.followed.pop(id, None)
+        if self.state.get(id):
+            self.move(id, None)
 
     def floor(self, call: str):
         """a floor's answer, {} while it's measured, None for a call that isn't one"""
@@ -260,7 +276,7 @@ class Jobs:
             elif j.exit is None:
                 self.kill(j.id)
                 self.followed[j.id] = time.time()
-                self.queue.append(j.id)
+                self.move(j.id, "waiting")
         for d in self.floors.iterdir():
             if d.is_dir():
                 put(self.floors / f"{d.name}.json", {"refused": "restarted"})
@@ -273,9 +289,9 @@ class Jobs:
     def worker(self):
         while True:
             with self.wake:
-                self.wake.wait_for(lambda: self.queue)
-                id = self.queue.pop(0)
-                self.running.add(id)
+                self.wake.wait_for(lambda: self.those("waiting"))
+                id = self.those("waiting")[0]
+                self.move(id, "running")
             try:
                 self.one(self.get(id))
             except Exception as e:  # this job's own failure
@@ -284,15 +300,18 @@ class Jobs:
                     j.say(f"raea host: {e!r}", err=True)
                     self.end(j, 1, [])
             finally:
-                self.running.discard(id)
-                if id in self.dropped:
+                with self.wake:
+                    left = self.state[id] == "leaving"
+                    if not left:
+                        self.move(id, None)
+                if left:
                     self.forget(id)
 
     def alone(self):
         while True:
             threading.Event().wait(min(10, ALONE_S / 4))
-            for id in [*self.queue, *self.running]:
-                if time.time() - self.followed.get(id, 0) > ALONE_S and id not in self.dropped:
+            for id in self.those("waiting", "running"):
+                if time.time() - self.followed.get(id, 0) > ALONE_S:
                     self.drop(id, all=True)
 
     def keeper(self):
@@ -301,7 +320,7 @@ class Jobs:
             for d in self.dir.iterdir():
                 try:
                     if now - (d / "exit").stat().st_mtime > KEEP_S:
-                        self.forget(d.name)
+                        self.drop(d.name, all=True)
                 except OSError:
                     pass
             for p in self.floors.glob("*.json"):
@@ -348,13 +367,13 @@ class Jobs:
             j.say("raea host: restarted, so this runs again")
         if not (j.dir / "before.json").exists():
             self.media(j)
-        if j.id in self.dropped:
+        if self.state[j.id] == "leaving":
             return
         t = time.time()
         code = self.run(j, self.container(f"raea-job-{j.id}", build, j.work, ["raea", *args], j.dir / "named"))
         j.say(f"raea host: rendered in {time.time() - t:.1f} s, exit {code}")
         self.waits.ended(j.id, time.time() - t)
-        if j.id in self.dropped:
+        if self.state[j.id] == "leaving":
             return
         if code == 0:
             self.measure(j, build)
@@ -375,16 +394,28 @@ class Jobs:
 
     def run(self, j: Job, cmd: list) -> int:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
-        late = threading.Timer(MOST_S, self.kill, [j.id])
-        late.start()
+        threading.Thread(target=self.watch, args=[j.id, p], daemon=True).start()
         err = threading.Thread(target=lambda: [j.say(x, err=True) for x in p.stderr])
         err.start()
         for line in p.stdout:
             j.say(line)
         err.join()
         code = p.wait()
-        late.cancel()
+        with self.wake:
+            self.wake.notify_all()  # watch has nothing left to stop
         return code
+
+    def watch(self, id: str, p: subprocess.Popen):
+        """stops a job once it is leaving, or has run MOST_S: asked again until it ends, since a container Docker is
+        still making isn't there to stop"""
+        with self.wake:
+            self.wake.wait_for(lambda: self.state.get(id) != "running" or p.poll() is not None, MOST_S)
+        while p.poll() is None:
+            self.kill(id)
+            try:
+                p.wait(1)
+            except subprocess.TimeoutExpired:
+                pass
 
     def end(self, j: Job, code: int, changed: list):
         """its files listed and its media hashed, then its exit: an agent VM that sees the exit finds all of them"""

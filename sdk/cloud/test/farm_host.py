@@ -32,6 +32,7 @@ if a[0] == "rm":
         try: os.kill(int(p.read_text()), signal.SIGKILL)
         except ProcessLookupError: pass
     raise SystemExit
+if "late" in a: time.sleep(0.6)  # Docker takes a moment to make a container: none to stop yet
 (pids / a[a.index("--name") + 1]).write_text(str(os.getpid()))
 os.chdir(a[a.index("-w") + 1])
 raea = a[a.index("raea-host:1") + 2:]
@@ -105,6 +106,12 @@ assert ended(f, send(f, CUT, {"edit.tsx": b"y"}, build="a" * 10 + "0" * 30)).met
 j = ended(f, send(f, ["render", "fail"], {"edit.tsx": b"x"}))
 assert j.exit == 3 and {"err": "no such font\n"} in j.log()
 
+# one dropped after it was asked for and before its container is there is still stopped, and its folder goes
+j = send(f, ["render", "hang", "late"], {"edit.tsx": b"late"})
+until(lambda: "raea host: raea render hang late" in str(f.get(j).log()), "never began")
+f.drop(j)
+until(lambda: not (f.dir / j).exists(), "a job dropped as it started ran on")
+
 # the same bytes sent twice are one job, kept until both have dropped it
 one, two = send(f, CUT, {"edit.tsx": b"twice"}), send(f, CUT, {"edit.tsx": b"twice"})
 assert one == two
@@ -135,7 +142,7 @@ f3 = farm("alone")
 left = [send(f3, ["render", "hang"], {"edit.tsx": b"%d" % i}) for i in range(host.AT_ONCE + 1)]
 kept = left.pop(0)
 until(lambda: f3.followed.update({kept: time.time()}) or not any((f3.dir / id).exists() for id in left), "jobs nobody follows stayed")
-assert f3.get(kept) and kept in f3.running
+assert f3.get(kept) and kept in f3.those("running")
 f3.drop(kept)
 host.ALONE_S = alone
 

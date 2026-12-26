@@ -1049,7 +1049,7 @@ export function openVoicebox({ board, prefill = "", keep = null, resolveWorkflow
       if (!answered) snd.idle()
       if (running === ctl) {
         running = null
-        if (d.dataset.state === "thinking") setState(live ? (live.muted ? "muted" : live.speaking() ? "speaking" : "listening") : "typing")
+        if (d.dataset.state === "thinking") setState(live ? live.state : "typing")
         // background work that landed mid-turn is heard now
         if (waiting.length) setTimeout(() => { if (!running && waiting.length) turn(waiting.shift(), { quiet: true }) }, 400)
       }
@@ -1773,17 +1773,16 @@ export function openVoicebox({ board, prefill = "", keep = null, resolveWorkflow
       // the page opens on its composer: nothing is heard or said until the microphone is tapped. The agent speaks
       // first only when the voice starts a session nobody has typed in yet
       setState("typing")
-      let starting = false
+      let starting = null
       showMinutes(session.minutes)
-      startVoice = async () => {
-        if (live || starting) return
-        starting = true
+      // one start at a time; one that failed may be tried again
+      startVoice = () => (live ? undefined : (starting ??= beginVoice().finally(() => { starting = null })))
+      const beginVoice = async () => {
         // the voice is asked for now, against the month's minutes: refused, the note says what it takes
         let config
         try {
           config = await api(`/v1/voicebox/sessions/${session.id}/token`, { method: "POST", body: "{}" })
         } catch (e) {
-          starting = false
           if (e.code === "plan_required" || e.code === "voice_spent") return planNote(e.code)
           return caption(`The voice couldn't start: ${e.message}`, "err")
         }
@@ -1811,7 +1810,6 @@ export function openVoicebox({ board, prefill = "", keep = null, resolveWorkflow
           setState("muted")
           caption(e.message, "err")
         }
-        starting = false
         if (!history.length) turn(opening, { quiet: true })
       }
       // voice first (12-02, Shane: "focus on it being this voice-assisted format"): with minutes on the plan, it opens
