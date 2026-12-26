@@ -156,7 +156,7 @@ impl Decoder {
                     return Err(STALLED.into());
                 }
                 if reader.status() == AVAssetReaderStatus::Failed {
-                    return Err(format!("{FAILED}: {}", reader.error().map(|e| e.localizedDescription().to_string()).unwrap_or_default()));
+                    return Err(reader.error().map_or(FAILED.into(), |e| format!("{FAILED}: {}", e.localizedDescription())));
                 }
                 return Ok(None);
             };
