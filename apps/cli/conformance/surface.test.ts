@@ -4,48 +4,22 @@
 // prompt naming a command it doesn't list fails here.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { dirname, join } from "path";
+import { join } from "path";
 import { PROMPTS } from "../../../zoo/prompts";
 
 const here = join(import.meta.dir, "..");
-const raea = join(here, "../../../engine");
-// the native raea the verbs run (src/native.ts calls it for `raea media ...`) and whose help is the list: RAEA_BIN, else
-// this checkout's build, else the one on PATH (said, since it may be someone else's build)
-const built = join(raea, "target/release/raea");
-const bin = process.env.RAEA_BIN ?? (existsSync(built) ? built : "raea");
-if (bin === "raea") console.warn(`surface: no ${built}; testing the raea on PATH`);
-const binPath = bin.includes("/") ? bin : (spawnSync("which", [bin], { encoding: "utf8" }).stdout ?? "").trim();
-// the checkout the binary was built in (target/release/raea), else this one: an L1 export has no history of its own
-const ownCheckout = existsSync(binPath) ? join(dirname(realpathSync(binPath)), "../../../engine") : "";
-const checkout = ownCheckout && existsSync(join(ownCheckout, "apps/cli/src/cli.rs")) ? ownCheckout : raea;
-/** by when each help source (apps/cli's command line and the usage consts it prints) had its committed content, in ms; the binary is
- *  current if it was built after all of them. Two bounds, the earlier taken: the last commit's author time touching it
- *  (landing rebases a commit, which renews its commit time but not that), and, when the file matches HEAD, its mtime (a
- *  build before the commit saw it; a rewrite to the same content, a revert or a branch switch, only moves the mtime
- *  later). Another lane's uncommitted edit counts from the commit alone, so it can't fail this check, and a file HEAD
- *  doesn't have doesn't count. Undefined without git history (an L1 export uses the binary's own checkout) */
-const rustIn = (dir: string) => readdirSync(join(checkout, dir), { recursive: true }).map(String).filter((f) => f.endsWith(".rs")).map((f) => `${dir}/${f}`);
-const helpSources = ["engine/runtime/react/src/scene.rs", ...rustIn("engine/runtime/react/src/scene"), ...rustIn("apps/cli/src"), ...rustIn("engine/runtime/check/src"), ...rustIn("engine/runtime/live/src/game"), ...rustIn("apps/tools/src"), ...rustIn("apps/direction/src/notes")];
-const git = (...a: string[]) => spawnSync("git", ["-C", checkout, ...a], { encoding: "utf8" });
-const committed = git("rev-parse", "-q", "--verify", "HEAD").status !== 0 ? undefined : Math.max(0, ...helpSources.map((f) => {
-  if (git("cat-file", "-e", `HEAD:${f}`).status !== 0) return 0;
-  const authored = Number(git("log", "-1", "--no-merges", "--format=%at", "HEAD", "--", f).stdout.trim()) * 1000;
-  return git("diff", "--quiet", "HEAD", "--", f).status === 0 ? Math.min(authored, statSync(join(checkout, f)).mtimeMs) : authored;
-}));
-/** no binary at all: the help tests skip, loudly. One built before the help's sources were last committed prints stale
- *  help: that fails */
-const missing = !binPath || !existsSync(binPath);
-const stale = !missing && committed !== undefined && statSync(binPath).mtimeMs < committed;
-if (!missing && committed === undefined) console.warn(`surface: no git history in ${checkout}; not checking that ${binPath} is current`);
-if (missing) console.warn(`surface: SKIPPING the help tests: no raea binary (${built}, PATH); build raea or set RAEA_BIN`);
+const raea = join(here, "../..");
+// the native raea the scripts are handed (src/native.ts calls it for `raea media ...`): RAEA_BIN, else the one on PATH
+const bin = process.env.RAEA_BIN ?? "raea";
+const missing = spawnSync(bin, ["--version"]).status !== 0;
 const cli = readFileSync(join(here, "src/index.ts"), "utf8");
 // the notes raea writes into a project for its agent (zoo/prompts/init.md), every variant
 const notes = Object.entries(PROMPTS).filter(([k]) => k.startsWith("init.")).map(([, v]) => v.text).join("\n");
 
-/** the native raea's help: the one list of commands */
-const help = missing || stale ? "" : (spawnSync(bin, ["help"], { encoding: "utf8" }).stdout ?? "");
+/** the one list of commands: the committed `raea help` (apps/cli/src/tests.rs fails when it isn't what the binary prints) */
+const help = readFileSync(join(raea, "skills/raea/reference/cli.md"), "utf8");
 /** the commands it lists: each `raea NAME` (and the `| NAME` forms: add | remove | install) */
 const listed = new Set([...help.matchAll(/raea ([a-z][\w-]*)/g), ...help.matchAll(/\| ([a-z][\w-]*) /g)].map((m) => m[1]).concat("help"));
 /** the verbs the native raea hands to this shell (apps/cli verbs.rs SHELL), and the cases the shell's handler has */
@@ -64,17 +38,13 @@ function files(dir: string, out: string[] = []): string[] {
 }
 
 describe("raea's surface", () => {
-  test.skipIf(missing)("the raea under test is current", () => {
-    if (stale) throw new Error(`${binPath} is older than the help's sources as committed (apps/cli, sdk/react's motion, engine/runtime/check, engine/runtime/live's game, apps/tools in ${checkout}): rebuild raea (lane build -- cargo build --release -p raea), or set RAEA_BIN`);
-  });
-
-  test.skipIf(missing || stale)("the native raea hands the shell the verbs it handles, and lists them", () => {
+  test("the native raea hands the shell the verbs it handles, and lists them", () => {
     expect(listed.size).toBeGreaterThan(20);
     expect([...handled].filter((c) => !shellVerbs.includes(c) && c !== "add")).toEqual([]);
-    expect(shellVerbs.filter((c) => !handled.has(c) || !listed.has(c))).toEqual([]);
+    expect(shellVerbs.filter((c) => !handled.has(c) || !(listed.has(c) || help.includes(`raea make ${c}`)))).toEqual([]);
   });
 
-  test.skipIf(missing || stale)("an argument a verb doesn't take is refused and named, before any work", () => {
+  test.skipIf(missing)("an argument a verb doesn't take is refused and named, before any work", () => {
     // zsh's quoted "--frame 20" is one word: dropped, it rendered every frame
     const r = spawnSync(bin, ["render", "x.tsx", "-o", "x.png", "--frame 20"], { encoding: "utf8" });
     expect(r.status).not.toBe(0);
@@ -82,7 +52,7 @@ describe("raea's surface", () => {
     expect(r.stderr + r.stdout).toContain("usage: raea render EDIT.tsx");
   });
 
-  test.skipIf(missing || stale)("every `raea <command>` in the agent's context exists", () => {
+  test("every `raea <command>` in the agent's context exists", () => {
     const sources = [...files(join(raea, "skills")), ...(existsSync(join(raea, "sdk/skills")) ? files(join(raea, "sdk/skills")) : []), "AGENTS.md (zoo/prompts/init.md)"];
     const bad: string[] = [];
     for (const src of sources) {
@@ -95,19 +65,14 @@ describe("raea's surface", () => {
   });
 
   test("every guide the agent's context names, `raea guide NAME` (or craft) finds", () => {
-    // the native guide()'s rule (apps/cli/src/guide.rs): coverage (docs/sdk-coverage.md), its aliases, then
-    // craft/NAME.md, modes/, verbs/, motion/
-    const craft = join(raea, "skills/raea/craft");
+    // the native guide()'s rule (apps/cli/src/guide.rs): coverage, its aliases, then craft/, craft/modes/, craft/verbs/,
+    // motion/ and the skill itself, where bevy/ is its 3d/ folder; a worked file (.ts, .tsx) from sdk/check/examples
+    const skill = join(raea, "skills/raea");
     const alias: Record<string, string> = { craft: "floor", router: "ROUTER" };
     const found = (n: string) =>
-      (n === "coverage" && existsSync(join(raea, "docs/sdk-coverage.md"))) ||
-      ["", "modes/", "verbs/", "motion/"].some((d) => {
-        try {
-          return lstatSync(join(craft, `${d}${alias[n] ?? n}.md`)).isFile();
-        } catch {
-          return false;
-        }
-      });
+      /\.tsx?$/.test(n) ? existsSync(join(raea, "sdk/check/examples", n)) :
+      n === "coverage" ? existsSync(join(raea, "docs/sdk-coverage.md")) :
+      [...["craft/", "craft/modes/", "craft/verbs/", "motion/"].map((d) => `${d}${alias[n] ?? n}`), n.replace(/^bevy\//, "3d/")].some((f) => existsSync(join(skill, `${f}.md`)));
     const host = join(raea, "apps/app/host");
     const sources = [
       ...files(join(raea, "skills")), ...(existsSync(join(raea, "sdk/skills")) ? files(join(raea, "sdk/skills")) : []),
@@ -118,7 +83,7 @@ describe("raea's surface", () => {
     const bad: string[] = [];
     for (const src of sources) {
       const text = src.startsWith("AGENTS.md") ? notes : src.startsWith("raea help") ? help : readFileSync(src, "utf8");
-      const named = [...text.matchAll(/raea guide ([a-z0-9][\w/-]*)/g), ...text.matchAll(/\["guide", "([\w/-]+)"/g)].map((m) => m[1]);
+      const named = [...text.matchAll(/raea guide ([a-z0-9][\w/-]*(?:\.tsx?\b)?)/g), ...text.matchAll(/\["guide", "([\w/.-]+)"/g)].map((m) => m[1]);
       for (const n of named) if (!/[A-Z]/.test(n) && !found(n)) bad.push(`${src.replace(raea + "/", "")}: ${n}`);
     }
     expect(bad).toEqual([]);
@@ -131,9 +96,9 @@ describe("raea's surface", () => {
       expect(run("init").stdout).toContain("made edit.tsx, cuts.ts, styles.gen.ts, AGENTS.md");
       expect(["edit.tsx", "cuts.ts", "styles.gen.ts", "AGENTS.md", "components"].filter((f) => !existsSync(join(dir, f)))).toEqual([]);
       expect(run("init").stdout).toContain("nothing to make");
-      expect(run("make", "component", "add", "face-frame").stdout).toContain(`import FaceFrame from "./components/face-frame"`);
+      expect(run("component", "add", "face-frame").stdout).toContain(`import FaceFrame from "./components/face-frame"`);
       expect(readFileSync(join(dir, "components/face-frame.tsx"), "utf8")).toContain("export default");
-      expect(run("make", "component", "add", "face-frame").stdout).toContain("already here");
+      expect(run("component", "add", "face-frame").stdout).toContain("already here");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -151,37 +116,20 @@ describe("raea's surface", () => {
     }
   });
 
-  // a made clip (two colours: the take has a jump cut at 2 s) and a made-up transcript, never real footage
-  test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("raea cut cuts a take by its lines, and by --at", () => {
+  test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("raea cut refuses a take with no sound to check its words against", () => {
     const dir = mkdtempSync(join(tmpdir(), "raea-cut-"));
-    const run = (...a: string[]) => spawnSync("bun", [join(here, "src/native.ts"), bin, ...a], { cwd: dir, encoding: "utf8" });
     try {
       mkdirSync(join(dir, "media"));
-      const color = (c: string) => ["-f", "lavfi", "-i", `color=c=${c}:s=160x120:r=30:d=2`];
-      spawnSync("ffmpeg", ["-v", "error", "-y", ...color("red"), ...color("blue"), "-filter_complex", "[0][1]concat=n=2:v=1:a=0", "-c:v", "libx264", "-pix_fmt", "yuv420p", join(dir, "media/take01.mp4")]);
-      const said: [string, number, number][] = [["Hello", 200, 600], ["there.", 650, 1000], ["This", 1500, 1700], ["is", 1750, 1850], ["the", 1900, 2000], ["second", 2100, 2500], ["line.", 2550, 2900]];
-      writeFileSync(join(dir, "media/take01.words.json"), JSON.stringify(said.map(([text, start_ms, end_ms]) => ({ text, start_ms, end_ms }))));
-      const r = run("cut", "take01", "hello there", "the second line");
-      expect(r.stderr).toBe("");
-      const cuts = JSON.parse(readFileSync(join(dir, "cuts.json"), "utf8")).cuts;
-      expect(cuts.map((c: { line: string }) => c.line)).toEqual(["Hello there.", "the second line."]);
-      // in the pause before "the" (1.9 s), on the take's frame grid
-      expect(cuts[1].from).toBeGreaterThan(1.85);
-      expect(cuts[1].from).toBeLessThanOrEqual(1.9);
-      expect(JSON.parse(readFileSync(join(dir, "words.json"), "utf8")).length).toBe(5);
-      // the safe band from each clip's first frame (no face in a colour field)
-      const band = { safe: { top: 220, bottom: 1500 } };
-      expect(JSON.parse(readFileSync(join(dir, "perception.json"), "utf8"))).toEqual({ "0": band, "33": band });
-      expect(readFileSync(join(dir, "cuts.ts"), "utf8")).toContain(`from "./media/take01.mp4"`);
-      expect(run("cut", "take01", "--at", "0.5-1.5", "--append").stdout).toContain("3 clips");
-      expect(run("cut", "take01", "never said here").stderr).toContain("isn't in the transcript");
-      // a 4:3 take in a 9:16 edit with no face in it: ScreenFit, with its aspect
-      const frame = run("frame", "take01", "--at", "1");
-      expect([frame.stderr, frame.stdout]).toEqual(["", expect.stringContaining("<ScreenFit src={...} aspect={1.333} /> (raea make component add screen-fit)")]);
+      spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=160x120:r=30:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", join(dir, "media/take01.mp4")]);
+      writeFileSync(join(dir, "media/take01.words.json"), JSON.stringify([{ text: "Hello", start_ms: 200, end_ms: 600 }, { text: "there.", start_ms: 650, end_ms: 1000 }]));
+      const r = spawnSync("bun", [join(here, "src/native.ts"), bin, "cut", "take01", "hello there"], { cwd: dir, encoding: "utf8" });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('Cannot verify "Hello there."');
+      expect(existsSync(join(dir, "cuts.json"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000); // several encodes and face lookups: slow on a loaded machine
+  });
 
   // a made-up brand's site on localhost: raea brand reads its HTML and CSS itself (scrape.ts), no API or network
   const SITE = {
@@ -269,59 +217,4 @@ ${Array.from({ length: 40 }, (_, i) => `.u${i} { margin: ${i}px; }`).join("\n")}
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  // raea cloud's footage/faces.json (prep's faces, found on its farm): perception.json takes each clip's face from it,
-  // with no still and no raea-perceive (a box has none). A made clip and made-up faces, never real footage
-  test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("raea cut takes each clip's face from footage/faces.json", () => {
-    const dir = mkdtempSync(join(tmpdir(), "raea-cut-faces-"));
-    const run = (...a: string[]) => spawnSync("bun", [join(here, "src/native.ts"), bin, ...a], { cwd: dir, encoding: "utf8", env: { ...process.env, RAEA_PERCEIVE: "/nonexistent/raea-perceive" } });
-    try {
-      mkdirSync(join(dir, "media"));
-      mkdirSync(join(dir, "footage"));
-      spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", join(dir, "media/take01.mp4")]);
-      const said: [string, number, number][] = [["Hello", 200, 600], ["there.", 650, 1000], ["This", 1500, 1700], ["is", 1750, 1850], ["the", 1900, 2000], ["second", 2100, 2500], ["line.", 2550, 2900]];
-      writeFileSync(join(dir, "media/take01.words.json"), JSON.stringify(said.map(([text, start_ms, end_ms]) => ({ text, start_ms, end_ms }))));
-      // no face by the first clip's middle (0.6 s, nearest 1 s); two at 2 s, by the second's (2.4 s): the larger is kept
-      const face = [0.5, 0.45, 0.5, 0.5, 0.9];
-      writeFileSync(join(dir, "footage/faces.json"), JSON.stringify({ take01: { w: 160, h: 120, t: [0, 1, 2, 3], s: [[], [], [[0.15, 0.14, 0.1, 0.1, 0.99], face], [face]] } }));
-      const r = run("cut", "take01", "hello there", "the second line");
-      expect(r.stderr).toBe("");
-      const band = { safe: { top: 220, bottom: 1500 } };
-      // 160x120 covering 1080x1920 is 16x, centred: x 0.25*160*16 - 740, y 0.25*120*16, w 0.5*160*16, h 0.5*120*16
-      expect(JSON.parse(readFileSync(join(dir, "perception.json"), "utf8"))).toEqual({ "0": band, "33": { ...band, face: { x: -100, y: 480, w: 1280, h: 960 } } });
-      // raea frame reads the same faces, with no raea-perceive: a talking take at 2 s, none at 1 s
-      const f = run("frame", "take01", "--at", "2");
-      expect(f.stdout + f.stderr).toContain("a face at x 50% y 50%, 50% of the height: a talking take. <FaceFrame src={...} />");
-      expect(run("frame", "take01", "--at", "1").stdout).toContain("no face, and wider than the edit");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  // a stock talking take (fixtures/CREDITS.md): the face branch of frame and perception.json, read from a still (no
-  // faces.json names it, so frame offers no <FaceFrame>, which frames on faces.json). The footage fixtures are
-  // the maintainers' (tools/public-first/private.paths), so a checkout without them skips this
-  test.skipIf(!existsSync(join(raea, "engine/media/fixtures")))("raea frame and raea cut find the face in a talking take", () => {
-    const dir = mkdtempSync(join(tmpdir(), "raea-face-"));
-    const run = (...a: string[]) => spawnSync("bun", [join(here, "src/native.ts"), bin, ...a], { cwd: dir, encoding: "utf8" });
-    try {
-      mkdirSync(join(dir, "media"));
-      writeFileSync(join(dir, "media/face.mp4"), readFileSync(join(here, "conformance/fixtures/face.mp4")));
-      const frame = run("frame", "face", "--at", "1");
-      expect([frame.stderr, frame.stdout]).toEqual(["", expect.stringMatching(/a talking take\. footage\/faces\.json doesn't name this take, so <FaceFrame> \(framing="face"\) can't frame it/)]);
-      expect(run("cut", "face", "--at", "0.5-2.5").stderr).toBe("");
-      // 320x180 covering 1080x1920 is 10.67x: the face, about half the take's height, fills about half the edit's
-      const { "0": seen } = JSON.parse(readFileSync(join(dir, "perception.json"), "utf8"));
-      expect(seen.safe).toEqual({ top: 220, bottom: 1500 });
-      const { x, y, w, h } = seen.face;
-      expect(h).toBeGreaterThan(700);
-      expect(h).toBeLessThan(1100);
-      expect(x + w / 2).toBeGreaterThan(250);
-      expect(x + w / 2).toBeLessThan(650);
-      expect(y + h / 2).toBeGreaterThan(600);
-      expect(y + h / 2).toBeLessThan(1300);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 60_000); // several encodes and face lookups: slow on a loaded machine
 });

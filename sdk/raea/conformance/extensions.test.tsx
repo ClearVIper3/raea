@@ -20,27 +20,27 @@ describe("Region", () => {
   test("auto takes the taller band clear of the face", () => {
     renderFrame(<Region><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0, perception: { face } });
     // m = 65; the app's UI zones (top 220, bottom 420, right 140 where the band reaches its buttons): top band
-    // 220..435, bottom band 1045..1500
+    // 243..435, bottom band 1045..1477 (each 23 px in from the zone: region.tsx ZONE_INSET)
     expect(got.name).toBe("auto");
     expect(got.x).toBe(65); expect(got.w).toBe(1080 - 65 - 140);
-    near(got.y, 1045); near(got.h, 455);
+    near(got.y, 1045); near(got.h, 1477 - 1045);
   });
   test("top and center by name", () => {
     renderFrame(<Region name="top"><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0, perception: { face } });
-    near(got.y, 220); near(got.h, 435 - 220);
+    near(got.y, 243); near(got.h, 435 - 243);
     renderFrame(<Region name="center"><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0, perception: { face } });
     near(got.y, 0.33 * 1920); near(got.h, 0.34 * 1920);
   });
-  test("without a face: top is the app's top zone (220 px) to 0.45 H, and auto picks it; above the buttons both sides keep the margin", () => {
+  test("without a face: top is just under the app's top zone (220 px) to 0.45 H, and auto picks it; above the buttons both sides keep the margin", () => {
     renderFrame(<Region><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0 });
-    near(got.y, 220); near(got.h, 864 - 220);
+    near(got.y, 243); near(got.h, 864 - 243);
     expect(got.x).toBe(65); expect(got.w).toBe(950);
   });
   test("the safe area moves the edges in, never into the app's zones", () => {
     renderFrame(<Region name="top"><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0, perception: { safe: { top: 300, bottom: 1400 } } });
     near(got.y, 300); near(got.h, 564);
     renderFrame(<Region name="top"><Ask f={() => useRegion()} /></Region>, { ...base, frame: 0, perception: { safe: { top: 100, bottom: 1700 } } });
-    near(got.y, 220);
+    near(got.y, 243);
   });
   test("no room renders nothing and says why", () => {
     const big = { x: 100, y: 100, w: 880, h: 1500 };
@@ -53,7 +53,7 @@ describe("Region", () => {
     const html = renderFrame(<Region name="bottom" />, { ...base, frame: 0, perception: { face } });
     expect(html).toContain('data-region="bottom"');
     expect(html).toContain("--face-top:500px");
-    expect(html).toContain("--region-height:455px");
+    expect(html).toContain("--region-height:432px");
   });
 });
 
@@ -306,8 +306,8 @@ describe("Captions", () => {
     expect(html).toContain('data-raea-role="caption"');
     expect(html).toContain("So");
     expect(html).not.toContain("other");
-    // the bottom band ends 420 px over the bottom, and its right side keeps the buttons' 140
+    // the bottom band ends 443 px over the bottom (the app's 420 and the inset), and its right side keeps the buttons' 140
     expect(html).toContain("width:875px");
-    expect(html).toContain('data-band-bottom="1500"');
+    expect(html).toContain('data-band-bottom="1477"');
   });
 });

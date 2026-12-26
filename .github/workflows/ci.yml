@@ -1,7 +1,10 @@
 # raea's public CI, on GitHub's hosted runners only: it runs code from pull requests,
 # so it never touches a self-hosted machine. What needs a Mac's GPU, VideoToolbox or audio isn't run here.
-#   every pull request and push to main   guard (names and secrets), the repo-wide gates, sdk/cloud's local tests,
-#                                         cargo check of the engine, every crate's tests that need no GPU
+#   every pull request       guard (names and secrets), the repo-wide gates its change touches, and, unless the change
+#                            can't reach them (the changes job), every crate's tests on Linux and sdk/cloud's tests
+#   a push to main           guard alone: main takes only a pull request brought up to date with it, so what lands was
+#                            tested as it lands
+#   every night, and by hand everything, on Linux and on a Mac: every gate, and the Mac's own media and window code
 name: ci
 
 on:
@@ -9,12 +12,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
   # a pull request's newer push replaces its run; main's pushes each finish (on a busy main, cancelling meant none did)
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -23,7 +28,32 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  changes:
+    # which of the slow jobs a pull request's change can reach. A job runs unless every file changed is in a folder it
+    # never reads, so a new folder is tested until someone says otherwise here; if this job fails, they all run
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.reach.outputs.engine }}
+      cloud: ${{ steps.reach.outputs.cloud }}
+    steps:
+      - id: reach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          reach() { if [ -z "$PR" ] || grep -qvE "$2" files; then echo "$1=true"; else echo "$1=false"; fi | tee -a "$GITHUB_OUTPUT"; }
+          # (a file moved counts at both its names)
+          if [ -n "$PR" ]; then gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > files; test -s files; fi
+          # no crate reads these
+          reach engine '^(apps/dashboard|apps/app/(src|host|v3|blitz|docs|starters)|pretty-please|sdk/cloud|docs/(system|decisions|manual|skills)|\.moon)/|^docs/[^/]+\.(md|feature)$|^[^/]+\.md$|^tools/(system|test_system|check)\.(py|sh)$'
+          # sdk/cloud's tests read none of these
+          reach cloud '^(engine|apps|vendor|pretty-please|docs|examples|content|tools|\.moon)/|^[^/]+\.md$|^sdk/raea/conformance/'
+
   guard:
+    if: github.event_name != 'schedule'
     # what this change adds names no home folder, agent path or session, and holds no secret (tools/public-guard.sh)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -52,7 +82,8 @@ jobs:
 
   gates:
     # the repo-wide gates that need no GPU (tools/check, each a moon task in .moon/tasks/check.yml): on a pull request the
-    # gates its changes touch, on main every gate
+    # gates its changes touch, at night every gate
+    if: github.event_name != 'push'
     # On a Namespace runner (CI_LINUX_RUNNER; GitHub's own runner when unset, as in a fork), whose cache volume keeps
     # cargo's downloads, the installed tools and the build folder between runs
     runs-on: ${{ vars.CI_LINUX_RUNNER && fromJSON(vars.CI_LINUX_RUNNER) || 'ubuntu-24.04' }}
@@ -108,6 +139,8 @@ jobs:
   cloud:
     # sdk/cloud's tests that need no container or farm (its npm test): the agent server's pure parts and memory guard,
     # what a render sends the farm, and a workspace's own server (its Docker stood in for)
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.cloud != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -136,17 +169,17 @@ jobs:
           export PATH="$RUNNER_TEMP/py/bin:$PATH"
           npm ci --no-fund --no-audit --loglevel=error && npm test
 
-  engine:
-    # a fresh clone builds as the README says (public #14): the toolchain from rust-toolchain.toml, --locked
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    # Namespace runners (CI_MAC_RUNNER, CI_LINUX_RUNNER) with a cache volume each, as the release's build has; GitHub's
-    # own runner for an OS whose variable is unset (a fork)
-    runs-on: ${{ (matrix.os == 'macos-15' && vars.CI_MAC_RUNNER && fromJSON(vars.CI_MAC_RUNNER)) || (matrix.os == 'ubuntu-24.04' && vars.CI_LINUX_RUNNER && fromJSON(vars.CI_LINUX_RUNNER)) || matrix.os }}
+  # The two engine jobs keep the names main's rule requires: a job skipped by its own `if` counts as passed there, one a
+  # matrix would have named never reports.
+  engine-linux:
+    name: engine (ubuntu-24.04)
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.engine != 'false' }}
+    # a Namespace runner with a cache volume, as the release's build has; GitHub's own when the variable is unset (a fork)
+    runs-on: ${{ vars.CI_LINUX_RUNNER && fromJSON(vars.CI_LINUX_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 120
-    steps:
+    # a fresh clone builds as the README says (public #14): the toolchain from rust-toolchain.toml, --locked
+    steps: &engine
       - uses: actions/checkout@v4
         with:
           lfs: false
@@ -229,3 +262,12 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: "0"
         run: |
           cargo test --locked -p raea-runtime-native --features modules --lib --test node --test loader
+
+  engine-mac:
+    # raea cloud runs on Linux, and a Mac minute costs four of Linux's: the Mac's own code is tested every night, and by
+    # hand (gh workflow run ci --ref BRANCH) for a change to it
+    name: engine (macos-15)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ vars.CI_MAC_RUNNER && fromJSON(vars.CI_MAC_RUNNER) || 'macos-15' }}
+    timeout-minutes: 120
+    steps: *engine

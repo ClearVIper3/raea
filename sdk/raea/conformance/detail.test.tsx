@@ -11,7 +11,7 @@ describe("LT21: detail", () => {
   test("a Mesh3d's detail is a Detail component, every field given, and the mesh keeps its shape", () => {
     const out = html(<Mesh3d detail={{ far: 120, minPx: 4 }}><Cuboid /><StandardMaterial /></Mesh3d>);
     expect(out).toContain('data-shape="box(1, 1, 1)"');
-    expect(props(out, "BevyComponent")).toEqual([{ type: "raea_sys_lod::Detail", value: { near: 0, far: 120, min_px: 4, max_px: 0, fade: 0.1, shadow: true, size: 0, edge: false } }]);
+    expect(props(out, "BevyComponent")).toEqual([{ type: "raea_sys_lod::Detail", value: { near: 0, far: 120, min_px: 4, max_px: 0, fade: 0.1, shadow: true, size: 0, edge: false, bounds: [] } }]);
   });
 
   test("a Model's detail is a component inside it, and not a prop of its row", () => {

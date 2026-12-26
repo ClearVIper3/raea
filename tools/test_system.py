@@ -66,38 +66,38 @@ def check(d, files=None, message=None, *env):
 
 
 # each case swaps a line for another, so only the kind it means changes (the hand-written lines stay level)
-BASE = {"a.ts": "const x = process.env.X\nconst y = process.env.Y\nlet p = 1\nlet q = 2\n",
-        "app/b.ts": "const z = process.env.Z\nlet r = 3\n"}
-W = {"a.ts": BASE["a.ts"].replace("let p = 1", "const w = process.env.W")}
+BASE = {"a.ts": "const x = f(x as any)\nconst y = f(y as any)\nlet p = 1\nlet q = 2\n",
+        "app/b.ts": "const z = f(z as any)\nlet r = 3\n"}
+W = {"a.ts": BASE["a.ts"].replace("let p = 1", "const w = f(w as any)")}
 
-code, out = check(repo(BASE), {"a.ts": BASE["a.ts"].replace("const y = process.env.Y", "let y = 0")}, "one env read fewer")
+code, out = check(repo(BASE), {"a.ts": BASE["a.ts"].replace("const y = f(y as any)", "let y = 0")}, "one type escape fewer")
 case("a drop passes", code == 0 and "1 kinds fell, 0 rose" in out, out)
 
-code, out = check(d := repo(BASE), W, "one env read more")
-case("a rise fails, naming the line to add", code == 1 and "Census-Raise: env-read +1: <why" in out, out)
-code, out = check(d, {"a.ts": W["a.ts"].replace("let q = 2", "const v = process.env.V")},
-                  "and another\n\nCensus-Raise: env-read +1: only one of the two is meant")
+code, out = check(d := repo(BASE), W, "one type escape more")
+case("a rise fails, naming the line to add", code == 1 and "Census-Raise: type-escape +1: <why" in out, out)
+code, out = check(d, {"a.ts": W["a.ts"].replace("let q = 2", "const v = f(v as any)")},
+                  "and another\n\nCensus-Raise: type-escape +1: only one of the two is meant")
 case("a rise larger than its Census-Raise lines fails", code == 1 and "more than its Census-Raise lines allow (1)" in out, out)
-code, out = check(d, None, "the second\n\nCensus-Raise: env-read +1: W and V are both read where the box starts")
+code, out = check(d, None, "the second\n\nCensus-Raise: type-escape +1: both parsers return any")
 case("a rise with Census-Raise lines that add up passes", code == 0 and "allowed by" in out, out)
 
-code, out = check(repo(BASE), W, "one env read more\n\nCensus-Raise: sleep +1: a different kind")
-case("a Census-Raise line for another kind doesn't allow it", code == 1 and "env-read rose by 1" in out, out)
+code, out = check(repo(BASE), W, "one type escape more\n\nCensus-Raise: swallowed-error +1: a different kind")
+case("a Census-Raise line for another kind doesn't allow it", code == 1 and "type-escape rose by 1" in out, out)
 
-code, out = check(d := repo(BASE), {"app/b.ts": BASE["app/b.ts"].replace("let r = 3", "const w = process.env.W")},
-                  "a scoped rise\n\nCensus-Raise: env-read +1: not the scope's kind")
-case("a scope's rise needs KIND@FOLDER", code == 1 and "Census-Raise: env-read@app +1:" in out, out)
-code, out = check(d, None, "Census-Raise: env-read@app +1: the app reads its port")
+code, out = check(d := repo(BASE), {"app/b.ts": BASE["app/b.ts"].replace("let r = 3", "const w = f(w as any)")},
+                  "a scoped rise\n\nCensus-Raise: type-escape +1: not the scope's kind")
+case("a scope's rise needs KIND@FOLDER", code == 1 and "Census-Raise: type-escape@app +1:" in out, out)
+code, out = check(d, None, "Census-Raise: type-escape@app +1: its parser returns any")
 case("a scope's rise with its KIND@FOLDER line passes", code == 0, out)
 
 d = repo(BASE)
-(d / "event.json").write_text('{"pull_request": {"body": "Why:\\r\\n\\r\\nCensus-Raise: sleep +1: the retry waits\\r\\n"}}')
-code, out = check(d, {"a.ts": BASE["a.ts"].replace("let p = 1", "setTimeout(f, 1)")}, "a sleep", f"GITHUB_EVENT_PATH={d}/event.json")
+(d / "event.json").write_text('{"pull_request": {"body": "Why:\\r\\n\\r\\nCensus-Raise: swallowed-error +1: the file may be gone\\r\\n"}}')
+code, out = check(d, {"a.ts": BASE["a.ts"].replace("let p = 1", "try { f() } catch {}")}, "a swallowed error", f"GITHUB_EVENT_PATH={d}/event.json")
 case("a Census-Raise line in the pull request's body passes", code == 0 and "allowed by" in out, out)
 
 git(d := repo(BASE), "checkout", "-q", "main")
 write(d, W)
-commit(d, "on main\n\nCensus-Raise: env-read +1: main's own commit")
+commit(d, "on main\n\nCensus-Raise: type-escape +1: main's own commit")
 git(d, "update-ref", "refs/remotes/origin/main", "HEAD")  # main is where origin/main is: its base is HEAD^
 code, out = check(d)
 case("on main the base is the last commit's parent", code == 0 and "allowed by" in out, out)
@@ -151,13 +151,22 @@ case("prose (another repo): a match in a file its prompts/strict.txt names fails
 r = other(d, {"b.ts": thrown * 2, "prompts/strict.txt": "# none\n", "prompts/outside.txt": "# a page's own words\nb.ts\n"}, "b.ts is a page's")
 case("prose (another repo): a file its prompts/outside.txt names isn't counted", r.returncode == 0 and "ts-error-new" not in r.stdout, r.stdout + r.stderr)
 
+code, out = check(repo(BASE), {"a.ts": BASE["a.ts"] + "const e = process.env.E\nsetTimeout(f, 1)\n"}, "two lines more")
+case("a rise in lines, env reads or sleeps is shown and passes", code == 0 and "hand-written-lines rose by 2" in out
+     and "env-read rose by 1" in out and "sleep rose by 1" in out, out)
+
 commit(d := repo(BASE), "nothing yet")
 code, out = check(d, W)
-case("what isn't committed yet is counted", code == 1 and "env-read rose by 1" in out, out)
+case("what isn't committed yet is counted", code == 1 and "type-escape rose by 1" in out, out)
 
-d = repo({"docs/system/broken.tsv": "# how to take an id\nid\tfix\tstatus\twhat\tevidence\tprobe\nB1\t-\topen\tone\t-\tfalse\nB1\t-\tfixed\ttwo\t-\ttrue\n"})
-code, out = check(d, None, "two lanes took B1")
-case("register: past the head's # lines, an id two rows hold fails, naming both", code == 1 and "broken.tsv:3 and :4" in out and "1 open and probed, 1 fixed" in out, out)
+head = "# how to take an id\nid\tfix\tstatus\twhat\tevidence\tprobe\n"
+code, out = check(repo({"docs/system/broken.tsv": head + "B1\t-\topen\tone\t-\tfalse\nB1\t-\topen\ttwo\t-\t-\n"}), None, "two lanes took B1")
+case("register: past the head's # lines, an id two rows hold fails, naming both", code == 1 and "broken.tsv:3 and :4" in out
+     and "1 open and probed, 1 open without" in out, out)
+code, out = check(repo({"docs/system/broken.tsv": head + "B1\t-\topen\tone\t-\ttrue\n"}), None, "B1 is gone")
+case("register: a row whose probe passes is to be deleted", code == 1 and "B1's probe passes: delete the row" in out, out)
+code, out = check(repo({"docs/system/broken.tsv": head + "B1\t-\tfixed\tone\t-\ttrue\n"}), None, "B1 is fixed")
+case("register: a fixed row is to be deleted", code == 1 and "B1 is fixed: delete the row" in out, out)
 
 rows = {"docs/system/retired.tsv": "gone-b\tsay b\ngone-a\tsay a\n",
         "docs/system/retired.skip.tsv": "docs/system/retired.skip.tsv\tits lists\ndocs/system/retired.tsv\tits lists\n"

@@ -4,8 +4,9 @@
 # and keeps them in target/check/NAME.json, so moon's cache gives a passing gate's warnings back without running it.
 # Every gate fails on what it finds (none only warns).
 #   --tests   a test runner: its failed tests are the findings
-# A gate stays only while it has caught a real break or guards a register row (docs/system/broken.tsv); an exception
-# to a gate is a register row, and a ratchet's number stays beside its script.
+# A gate stays only while it has caught a real break; an exception to a gate is a register row (docs/system/broken.tsv),
+# and a ratchet's number stays beside its script. A new package's tests join a gate here with the package: a suite no gate
+# runs drifts unseen (sdk/raea's 700 tests did).
 # A file a gate builds is written by that gate alone and is one of its outputs (moon puts it back on a cache hit); a gate
 # that reads it names that gate in deps, never builds it again: two builds of one folder at once read each other's
 # half-written files (B098).
@@ -19,13 +20,13 @@ taskOptions:
   outputStyle: buffer-only-failure
 tasks:
   system:
-    description: "docs/system/: each register row's probe (a fixed defect back fails) and the special-case census against the change's base commit"
+    description: "docs/system/: each open defect's probe (one that passes is to be deleted) and the special-case census against the change's base commit"
     command: "tools/check --gate system -- bash tools/system.sh check"
     inputs: ["**/*"]
-    deps: ["sdk-test-packages"]
+    deps: ["sdk-packages"]
     outputs: ["target/check/system.json"]
   system-tests:
-    description: "the census against a change's base commit (a drop, a rise, a Census-Raise line) and the retired lists (sorted), each on a tiny repo"
+    description: "the census against a change's base commit (a drop, a rise, a Census-Raise line), the register and the retired lists (sorted), each on a tiny repo"
     command: "tools/check --gate system-tests --tests -- python3 tools/test_system.py"
     inputs: ["tools/system.py", "tools/test_system.py", "zoo/prompts/sinks/*.yml", "tools/retired.sh", "docs/system/retired.tsv", "docs/system/retired.skip.tsv"]
     outputs: ["target/check/system-tests.json"]
@@ -41,7 +42,7 @@ tasks:
     outputs: ["target/check/prompts.json"]
   zoo-tests:
     description: "the typed prompt functions' snapshots and runtimes (zoo/fns), say() and the prose census's sink rules (zoo/prompts), zoo/check.sh catching each kind of model, Pretty Please's rules (pretty-please/test: what a note may teach, and what it never may) and the eval layer's arithmetic (pretty-please/optimize: agreement with a person's notes and picks, candidate versions, the loop's numbers)"
-    command: "tools/check --gate zoo-tests --tests -- sh -c 'cd zoo && bun test && cd ../pretty-please && bun test'"
+    command: "tools/check --gate zoo-tests --tests -- sh -c 'cd zoo && bun test && cd ../pretty-please && bun test && python3 -B optimize/families_test.py'"
     inputs: ["zoo/**/*", "pretty-please/**/*", "sdk/check/src/**/*"]
     outputs: ["target/check/zoo-tests.json"]
     deps: ["sdk-packages"]
@@ -61,6 +62,12 @@ tasks:
     command: "tools/check --gate sdk-tests --tests -- sh -c 's=0; for d in sdk/timeline sdk/ui sdk/video sdk/r3f sdk/web sdk/task sdk/contract integrations/character/sdk integrations/blender/sdk integrations/godot/sdk; do echo \"== $d\"; (cd $d && bun test --isolate test) || s=1; done; exit $s'"
     inputs: ["sdk/**/*", "integrations/**/*", "zoo/**/*"]
     outputs: ["target/check/sdk-tests.json"]
+    deps: ["sdk-test-packages"]
+  sdk-conformance:
+    description: "sdk/raea's own suite (what each component of the SDK hands the engine), and raea's TypeScript verbs (apps/cli): every command and guide the skills name exists. What needs a GPU or the raea binary skips where there is none"
+    command: "tools/check --gate sdk-conformance --tests -- sh -c 's=0; for d in sdk/raea apps/cli; do echo \"== $d\"; (cd $d && bun test conformance) || s=1; done; exit $s'"
+    inputs: ["sdk/**/*", "apps/cli/**/*", "apps/app/host/*.ts", "integrations/**/*", "zoo/**/*", "skills/**/*"]
+    outputs: ["target/check/sdk-conformance.json"]
     deps: ["sdk-test-packages"]
   manual-ref:
     description: "the manual's SDK reference (docs/manual/reference/sdk) is what tools/manual-ref/sdk.ts writes from the SDK, and every prop and field it tables is described"

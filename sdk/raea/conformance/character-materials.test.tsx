@@ -13,7 +13,7 @@ const U = { a: 1, b: [1, 2] };
 // the nodes as the engine reads them: kind (engine/runtime/scene reads MeshStandardMaterial and MeshPhysicalMaterial alike) and props
 const nodes = (h: string) => [...h.matchAll(/data-3d="([^"]*)" data-props="([^"]*)"/g)].map((m) => [m[1] === "MeshPhysicalMaterial" ? "MeshStandardMaterial" : m[1], JSON.parse(m[2].replace(/&quot;/g, '"'))]);
 test("hair", () => {
-  for (const extra of [{}, { color: "#aa7744" }, { alphaMode: "coverage" as const }]) {
+  for (const extra of [{}, { color: "#aa7744" }, { alphaMode: "coverage" as const, opacity: 1 }]) {
     const old = <MeshStandardMaterial material="hair" roughness={1} reflectance={0.04} {...extra} shader={{ wesl: HAIR_WESL, uniforms: U }} />;
     const nb = <StandardMaterial material="hair" perceptual_roughness={1} reflectance={0.04} {...("color" in extra ? { base_color: extra.color } : {})} {...("alphaMode" in extra ? { alpha_mode: "AlphaToCoverage" as const } : {})} />;
     expect(nodes(html(<Model src="a.glb">{<ExtendedMaterial base={nb} extension={<ShaderExtension wesl={HAIR_WESL} uniforms={U} />} />}</Model>))).toEqual(nodes(html(<Model src="a.glb">{old}</Model>)));
