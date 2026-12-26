@@ -22,6 +22,7 @@ projects:
     - "zoo/**/moon.yml"
     - "pretty-please/**/moon.yml"
     - "integrations/**/moon.yml"
+    - "experiments/**/moon.yml"
   sources:
     repo: "."
 constraints:

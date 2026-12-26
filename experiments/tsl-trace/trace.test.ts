@@ -1,7 +1,7 @@
 // A lit TSL material compiled a second time, for a tracer (docs/r3f.feature R3F28, src/input/tsl-trace.ts): the
 // rewrites that make fragment code legal in compute, and two materials' trace modules (the noise blob, displaced by
 // its positionNode; a textured one), each put together with the tracer's prelude as the engine will and validated by
-// naga where it's on this machine (trace-materials.ts; dual-fixtures.ts writes the same for tools/bench/dual, which
+// naga where it's on this machine (materials.ts; fixtures.ts writes the same for draw/, which
 // draws each material both ways and compares them pixel for pixel).
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
@@ -9,10 +9,10 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 // untyped: @types/three's chained TSL types make tsc take minutes and gigabytes
 const { color, mix, uv } = TSLTyped as unknown as Record<string, any>;
-import { standInImages } from "../src/input/texture";
-import { computeSafe, traceOf, varyingsOf } from "../src/input/tsl-trace";
-import { MATERIALS, drawn, modules } from "./trace-materials";
-import { validate } from "./wgsl-contract";
+import { standInImages } from "../../sdk/r3f/src/input/texture";
+import { computeSafe, traceOf, varyingsOf } from "./trace";
+import { MATERIALS, drawn, modules } from "./materials";
+import { validate } from "../../sdk/r3f/test/wgsl-contract";
 
 standInImages();
 

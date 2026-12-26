@@ -22,7 +22,7 @@
 // An InstancedMesh's copies need nothing of their own: the tracer counts each copy's vertices in trace_vertex_count()
 // and trace_vertex(i) hands three_vertex the copy's attributes, as the raster path's copies do (tsl.ts R3F22).
 
-import { SURFACE } from "./tsl-lit";
+import { SURFACE } from "../../sdk/r3f/src/input/tsl-lit";
 
 /** one varying of the material's ThreeVaryings, in declaration order */
 export interface Varying {

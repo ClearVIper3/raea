@@ -1,14 +1,14 @@
-// tools/bench/dual's fixtures: both paths' modules, uniforms and vertices for each material of trace-materials.ts,
+// draw/'s fixtures: both paths' modules, uniforms and vertices for each material of materials.ts,
 // written to the folder given (docs/r3f.feature R3F28).
-//   bun test/dual-fixtures.ts OUT      then  cargo run --release -p raea-tool-bench-dual -- OUT blob tiled
+//   bun fixtures.ts OUT      then  cargo run --release -p raea-experiments-tsl-trace-draw -- OUT blob tiled
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { standInImages } from "../src/input/texture";
-import { MATERIALS, buffers, drawn, modules } from "./trace-materials";
+import { standInImages } from "../../sdk/r3f/src/input/texture";
+import { MATERIALS, buffers, drawn, modules } from "./materials";
 
 standInImages();
 const out = process.argv[2];
-if (!out) throw new Error("usage: bun test/dual-fixtures.ts OUT");
+if (!out) throw new Error("usage: bun fixtures.ts OUT");
 mkdirSync(out, { recursive: true });
 for (const [name, make] of Object.entries(MATERIALS)) {
   const d = drawn(await make());

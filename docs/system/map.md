@@ -100,10 +100,11 @@ Each top folder holds one kind of thing. `tools/layers.sh` fails a project whose
 | `skills/` | every skill and craft guide agents read, one copy each | a second copy of a guide |
 | `zoo/` | every model and how it runs: the registry, the hosted vendors' clients, the Modal apps, and `local/`, what raea installs on first use and runs on this machine | a vendor host, key variable or model id written elsewhere (`zoo/check.sh --code`) |
 | `pretty-please/` | how raea learns: notes, lessons, the prompts built from them and the runs that prove them (`README.md` is the spec), and `optimize/`, GEPA and the evals | storage, a person's notes or lessons (this repo is public), a prompt (those are in `zoo/`) |
-| `docs/` | specs, the manual, and `system/` (this map, facts, glossary, the broken register); a spec of one app sits beside it in its `docs/` (`apps/app/docs`, `apps/dashboard/docs`), one of an integration in its `specs/` | code |
+| `docs/` | the documentation standard (`README.md`: what goes where), specs, the manual, and `system/` (this map, facts, glossary, the broken register); a spec of one app sits beside it in its `docs/` (`apps/app/docs`, `apps/dashboard/docs`), one of an integration in its `specs/` | code |
 | `tools/` | the repo's gates, scripts and benches, for developing raea | what a release ships or runs (B111: `ensure.sh` still does) |
 | `vendor/` | copies of third-party crates (`vendor.toml` says why each is here and what drops it), each with its licence | raea's own code |
 | `examples/` | small projects that show one feature each | anything raea itself imports (B112: the app host still does) |
+| `experiments/` | code that asks a question, one folder each, with an owner and a day it's decided by (`experiments/README.md`, `tools/docs.py`) | anything raea ships or uses; a feature a person can reach |
 | `LICENSES/` | written by `tools/licenses.sh`, never by hand: the licence files of the crates.io crates the plugin catalog builds in, which the release ships; vendor/ keeps its own | a licence of raea's own |
 
 ### How raea learns
@@ -173,6 +174,7 @@ the names register row B126 still owes (the renderer lane's crates, renamed in i
 | `apps/<path>` | `raea-app-<path>`, or the name of what it ships: its binary, or the library or wasm module the release copies by name (`tools/release.sh`, `tools/release-web.sh`) | raea-app-game; raea (`apps/cli`), raea-app (`apps/app/src-tauri`), raea-page-host, raea-perceive, raea-bundle, raea-web, raea-shape-web |
 | `integrations/<name>/<kind>/<part>` | `raea-<name>-<part>`, or `raea-<name>` when the part is the integration itself | raea-character-motion, raea-forma |
 | `tools/<path>` | `raea-tool-<path>` | raea-tool-bench-notice |
+| `experiments/<path>` | `raea-experiments-<path>` | raea-experiments-tsl-trace-draw |
 | `zoo/<path>` | `raea-zoo-<path>`, less a last `rs/` (the Rust folder of a polyglot one) | raea-zoo, raea-zoo-prompts |
 
 A folder name that two layers both use names a different concept in each, which the layer in the name tells apart

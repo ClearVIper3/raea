@@ -35,11 +35,13 @@ the app's icons and pictures in.
 |---|---|
 | [`src/`](src) | The page: the shell and rail, chat, the feed and its detail views, library and search, settings, onboarding |
 | [`host/`](host) | The host: agents over ACP, projects, assets, renders, billing, sign-in, and a node that serves the app on its own |
-| [`blitz/`](blitz) | The build for raea's window, hot reload in it, and the harness that drives and tests it there |
 | [`starters/`](starters) | The starter projects a new person can begin from |
 | [`docs/`](docs) | The app's state machines, storage, libraries, avatars and Tauri shell |
 
-`PRODUCT.md` and `DESIGN.md` are the app's product and design context; `BRIEF.md` is the brief format.
+`PRODUCT.md` and `DESIGN.md` are the app's product and design context; `BRIEF.md` is the brief format. In `docs/`: [state machines](docs/state-machines.md),
+[storage](docs/storage.md), [libraries](docs/libraries.md), [avatars](docs/avatars.md), [how a workspace is
+organized](docs/organize.md), [the Tauri shell](docs/app-tauri.md) and [keeping it stable on every
+system](docs/app-stability.md).
 
 ## Work on it
 

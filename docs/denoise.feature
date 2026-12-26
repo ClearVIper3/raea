@@ -5,7 +5,7 @@ Feature: raea Denoise: one denoiser and upscaler raea owns, on every OS and GPU
   is smooth by construction and needs no denoiser, and the path tracer converges by its samples. Kept as the record of
   what was measured; tools/retired.sh keeps the retired names out of everything else.
   Shane, 2026-11-24: "go with whatever we can standardize even if theres an open source version we build ourselves".
-  The research is docs/denoise-upscale-research.md. No vendor denoiser runs everywhere: MetalFX is Apple's, DLSS-RR is
+  The research is docs/research/denoise-upscale.md. No vendor denoiser runs everywhere: MetalFX is Apple's, DLSS-RR is
   NVIDIA's (not allowed in a cloud service off NVIDIA vGPU), FSR Ray Regeneration is DX12 on RDNA 4 only, and NRD's
   source can't be ported. So the standard is raea's own: a temporal denoiser and upscaler in WGSL, run through wgpu on
   Metal, Vulkan and DX12, on the Mac, Windows, Linux and raea cloud (GPU and lavapipe) alike, under raea's own licence.
@@ -179,7 +179,7 @@ Feature: raea Denoise: one denoiser and upscaler raea owns, on every OS and GPU
         what the options are and i dont have to keep inquiring")
       Then skills/raea/3d/solari.md (`raea guide bevy/solari`) had a section "Denoisers, upscalers and neural
         passes": each option, its state, where it runs, what it can't do and what its licence allows, from
-        docs/denoise-upscale-research.md, with `raea neural mlxdlss` marked as a re-shading test that never ships
+        docs/research/denoise-upscale.md, with `raea neural mlxdlss` marked as a re-shading test that never ships
       And raea-skills' copy carries it (tools/skills.sh gen, a raea-skills PR, the pin bumped in the same landing)
       And each DN that lands updates its row in the same commit
       # 12-12: solari.md gave way to skills/raea/3d/light.md (renderer plan: raea's traced preset and the path tracer

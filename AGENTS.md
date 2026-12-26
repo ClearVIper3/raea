@@ -21,6 +21,7 @@ When something is broken:
 2. Fix it where `docs/system/facts.tsv` and `docs/system/map.md` say it is owned, never with a sentence in a prompt, a guide or a
    memory note.
 3. Hold the fix with a test in a gate (`.moon/tasks/check.yml`), and delete the row.
-4. Keep notes only for what no probe can check (taste, direction).
+4. Keep notes only for what no probe can check (taste, direction). Anything else you write goes where the table in
+   `docs/README.md` says; code that only asks a question goes in `experiments/`.
 5. Ask of every diff: does it make a fact, a name or a rule in a second place? `docs/system/glossary.tsv` has one name per
    concept.

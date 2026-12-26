@@ -14984,7 +14984,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "raea-tool-bench-dual"
+name = "raea-experiments-tsl-trace-draw"
 version = "0.2.0"
 dependencies = [
  "bytemuck",

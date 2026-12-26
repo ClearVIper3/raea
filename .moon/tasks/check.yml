@@ -27,9 +27,14 @@ tasks:
     outputs: ["target/check/system.json"]
   system-tests:
     description: "the census against a change's base commit (a drop, a rise, a Census-Raise line), the register and the retired lists (sorted), each on a tiny repo"
-    command: "tools/check --gate system-tests --tests -- python3 tools/test_system.py"
+    command: "tools/check --gate system-tests --tests -- sh -c 'python3 tools/test_system.py && python3 tools/test_docs.py'"
     inputs: ["tools/system.py", "tools/test_system.py", "zoo/prompts/sinks/*.yml", "tools/retired.sh", "docs/system/retired.tsv", "docs/system/retired.skip.tsv"]
     outputs: ["target/check/system-tests.json"]
+  docs:
+    description: "the documentation standard (docs/README.md): every page linked from a README, one AGENTS.md of at most 60 lines, and each experiment with a question, an owner and a day it's decided by"
+    command: "tools/check --gate docs -- python3 tools/docs.py"
+    inputs: ["**/*"]
+    outputs: ["target/check/docs.json"]
   zoo:
     description: "every model the code names has a zoo row, and no vendor's host or key is named outside zoo/"
     command: "tools/check --gate zoo -- bash zoo/check.sh --code"
