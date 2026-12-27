@@ -132,6 +132,8 @@ describe("stronger, and back", () => {
       l = step(l);
       expect(l.level).toBe(level as 2);
       const b = build([l], run, { steps: ["Edit"] });
+      // it says which check measures it, so one that's off by default is turned on
+      expect([b.steps.Edit!, b.stop].map((x) => x.includes("packs: { words: true }"))).toEqual(level >= 3 ? [true, true] : [false, false]);
       words.push([b.start && "start", b.steps.Edit && "step", b.stop && "stop", b.checks.length && b.checks[0]!.check].filter(Boolean).join("+"));
     }
     expect(words).toEqual(["step+stop", "step+stop+words", "step+stop+words"]);

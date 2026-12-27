@@ -107,6 +107,9 @@ unmade counts as said again: the run had the note itself in front of it.
 | 3. Checked | raea measures it, and the work goes back before a person sees it | what a machine can measure |
 | 4. Developer task | a developer gets it with every note attached | what raea can't do yet |
 
+At level 3 the agent is told which raea check measures it, to keep it switched on, and work whose check never ran goes back too:
+not measured is never the same as nothing found.
+
 A lesson nothing can measure goes from 2 to 4. One raea has no way to do starts at 4, with no words for an agent.
 
 It is undone, back to the exact words before, when two runs since its last change never reached a person. It is dropped

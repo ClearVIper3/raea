@@ -2054,6 +2054,7 @@ export type Vars = {
   "lessons.start": { lines: string };
   "lessons.step": { lines: string };
   "lessons.stop": { lines: string };
+  "lessons.measured": { words: string; check: string };
   "probe.ready": Record<never, never>;
   "run.acp.stopped": Record<never, never>;
   "run.acp.sent": Record<never, never>;
@@ -4713,6 +4714,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "lessons.start": {"version": "lessons.start@2f17e506e0af", "text": "What the people you work for have taught you, from their own notes on earlier work. Follow each one on this work unless the brief says otherwise:\n{{lines}}"},
   "lessons.step": {"version": "lessons.step@f34ae75db599", "text": "People have had to say these more than once. Do them in this step:\n{{lines}}"},
   "lessons.stop": {"version": "lessons.stop@da2539799a0c", "text": "Before you show this to anyone, go back over it for what people have had to say more than once. Fix what doesn't hold, then stop again:\n{{lines}}"},
+  "lessons.measured": {"version": "lessons.measured@09ec90cd1efc", "text": "{{words}} raea measures this one with its `{{check}}` check: keep it on in brief.ts's goal, `packs: { {{check}}: true }`."},
   "probe.ready": {"version": "probe.ready@cf69a4555172", "text": "raea is checking that it can reach you. Reply with only the word: ready"},
   "run.acp.stopped": {"version": "run.acp.stopped@d25fd6e9eca0", "text": "You've stopped for sign-off: end your turn now, and say nothing more. Their answer comes as your next message."},
   "run.acp.sent": {"version": "run.acp.sent@be1fa31379b1", "text": "Sent for sign-off. Your turn is over: stop here and say nothing more. Their answer (approved, or the changes they want) comes as your next message."},
@@ -5323,7 +5325,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "96a4a384ce92";
+export const BUNDLE = "4bbb00d650e8";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say<K extends Key>(key: K, ...vars: keyof Vars[K] extends never ? [] : [Vars[K]]): Prompt {

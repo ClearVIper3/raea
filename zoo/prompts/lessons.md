@@ -11,3 +11,6 @@ People have had to say these more than once. Do them in this step:
 ## stop
 Before you show this to anyone, go back over it for what people have had to say more than once. Fix what doesn't hold, then stop again:
 {{lines}}
+
+## measured
+{{words}} raea measures this one with its `{{check}}` check: keep it on in brief.ts's goal, `packs: { {{check}}: true }`.

@@ -16,7 +16,9 @@ export interface Built {
   /** exactly which lessons are in the above, for the run to keep */
   read: Read[];
 }
-const lines = (ls: Lesson[]) => ls.map((l) => `- ${l.words}`).join("\n");
+/** a checked lesson says which of raea's checks measures it: several are off until a brief's goal turns them on */
+const line = (l: Lesson) => (l.level >= 3 && l.check ? say("lessons.measured", { words: l.words, check: l.check }) : l.words);
+const lines = (ls: Lesson[]) => ls.map((l) => `- ${line(l)}`).join("\n");
 const REACH = { space: 0, workspace: 1, raea: 2 };
 
 /** What a run reads. `trying` names lessons not live yet that this run is a rerun for; `without` leaves one out. */
