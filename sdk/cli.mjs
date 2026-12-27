@@ -18,12 +18,14 @@ raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 On the project in this folder (raea.db):
 ${Object.values(COMMANDS).map((c) => `raea ${c}`).join("\n")}
 
+raea help scene shows a scene with everything in it, and raea help use how to write an automation.
 Any edit takes --why TEXT, --note N (the note it's for) and --person NAME (whose it is; an agent's otherwise).`;
+const say = console.error; console.error = (...a) => /REACTIVITY_HALTED/.test(`${a[0]}`) || say(...a); // what stopped the scene is said once, below
 const fail = (m) => { console.error(m); process.exit(1); };
 process.removeAllListeners("warning").on("warning", (w) => { if (w.name !== "ExperimentalWarning") console.error(`${w.name}: ${w.message}`); });
 let given; try { given = parseArgs({ allowPositionals: true, options: OPTIONS }); } catch (e) { fail(e.message.split(". ")[0]); }
 const { values: v, positionals: [command, ...args] } = given, [file, out] = args;
-if (!command || command === "help") { console.log(args[0] && COMMANDS[args[0]] ? `raea ${COMMANDS[args[0]]}` : HELP); process.exit(0); }
+if (!command || command === "help") { const show = (...f) => f.map((n) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), n), "utf8")).join("\n"), [on] = args; console.log(on === "scene" ? show("help/scene.tsx") : on === "use" || on === "automations" ? `raea ${COMMANDS.use}\n\nOne of your own is automations/NAME.ts in the project. What it can use, and raea's pauses as an example:\n\n${show("automation.d.ts", "automations/pauses.ts")}` : COMMANDS[on] ? `raea ${COMMANDS[on]}` : HELP); process.exit(0); }
 if (!["render", "play"].includes(command) && !COMMANDS[command]) fail(`there's no command ${command}\n\n${HELP}`);
 
 const sdk = dirname(fileURLToPath(import.meta.url)), three = (name) => join(sdk, "../node_modules/three/build", name), dir = mkdtempSync(join(tmpdir(), "raea-")), sounds = [], models = [];

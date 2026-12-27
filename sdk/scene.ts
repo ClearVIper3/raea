@@ -39,7 +39,10 @@ function surface(el: El): THREE.Object3D {
   el.surface = s; world.surfaces.add(s);
   return mesh;
 }
+/** CSS names as CSS writes them, or as a script does. */
+const styled = (s: any) => (s && Object.keys(s).some((k) => /^-?[a-z]+-/.test(k)) ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k.startsWith("--") ? k : k.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v])) : s);
 function set(node: any, name: string, value: any, was?: any) {
+  if (name === "style") { value = styled(value); was = styled(was); }
   if (node.el) {
     node.props[name] = value;
     const same = (k: string) => value[k] === was?.[k] || (node.surface && own.has(k));
@@ -86,7 +89,7 @@ export const { render, effect, memo, createComponent, createElement, createTextN
     if (tag === "look") return { props, amount: uniform(0) };
     if (tag === "model") { const { src, play, at, ...rest } = props, node = model({ src }); node.posed = { play, at }; for (const k in rest) set(node, k, rest[k]); return node; }
     const name = tag[0].toUpperCase() + tag.slice(1), Class = tag !== "video" && ((THREE as any)[name.replace(/Material$/, "NodeMaterial")] ?? (THREE as any)[name]);
-    if (!Class) return { el: tag, props: { ...props }, children: [] };
+    if (!Class) return { el: tag, props: { ...props, ...(props.style && { style: styled(props.style) }) }, children: [] };
     const node = new Class(...args);
     if (node.isMaterial) node.outputNode = onPage;
     for (const k in props) set(node, k, props[k]);

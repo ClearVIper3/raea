@@ -12,7 +12,7 @@ export type Op =
   | { op: "move"; pick: number; after: number }
   | { op: "drop"; pick: number }
   | ({ op: "remove" | "restore"; pick?: number } & Range)
-  | { op: "say"; word: number; text: string }
+  | { op: "say"; word: number; text?: string; from?: number; to?: number }
   | { op: "use"; name: string; options: Record<string, unknown> }
   | { op: "stop"; name: string }
   | { op: "undo"; edit: number }
@@ -58,8 +58,21 @@ const firstAfter = (words: Word[], at: number) => { let lo = 0, hi = words.lengt
 /** What's left between two removals that nobody would hear as anything: under a thirtieth of a second, with no word in it. */
 const CRUMB = RATE / 30;
 
-export function resolve(sources: Map<number, Source>, log: Edit[], automations = Infinity): Cut {
-  const on = standing(log), picks: Pick[] = [], uses: Cut["uses"] = [], text = new Map<number, string>();
+/** The sources with what's been corrected in their words: what one says, and where it's said. */
+export function spoken(sources: Map<number, Source>, log: Edit[], on = standing(log)): Map<number, Source> {
+  const says = new Map<number, { text?: string; from?: number; to?: number }>(); for (const e of log) if (e.op === "say" && on.has(e.id)) says.set(e.word, { ...says.get(e.word), ...(e.text !== undefined && { text: e.text }), ...(e.to !== undefined && { from: e.from, to: e.to }) });
+  if (!says.size) return sources;
+  return new Map([...sources].map(([id, s]) => {
+    if (!s.words.some((w) => says.has(w.id))) return [id, s];
+    const words = s.words.map((w) => { const { text = w.text, from = w.from, to = w.to } = says.get(w.id) ?? {}; return { ...w, text, from, to }; }).sort((a, b) => a.from - b.from);
+    // one put right pushes its neighbours aside
+    for (let i = 1; i < words.length; i++) { const a = words[i - 1], b = words[i]; if (b.from >= a.to) continue; if (says.get(b.id)?.to !== undefined) a.to = Math.max(a.from + 1, b.from); b.from = Math.max(b.from, a.to); b.to = Math.max(b.to, b.from + 1); }
+    return [id, { ...s, words: words.filter((w) => w.to <= s.length) }];
+  }));
+}
+
+export function resolve(read: Map<number, Source>, log: Edit[], automations = Infinity): Cut {
+  const on = standing(log), sources = spoken(read, log, on), picks: Pick[] = [], uses: Cut["uses"] = [];
   const place = (p: Pick, after?: number) => { const i = after === undefined ? picks.length : after === 0 ? 0 : order(picks, after) + 1; picks.splice(after && !i ? picks.length : i, 0, p); };
   for (const e of log) {
     const live = on.has(e.id);
@@ -71,7 +84,6 @@ export function resolve(sources: Map<number, Source>, log: Edit[], automations =
     } else if (!live) continue;
     else if (e.op === "drop") { const p = picks[order(picks, e.pick)]; if (p) p.gone = true; }
     else if (e.op === "move") { const i = order(picks, e.pick); if (i >= 0 && e.after !== e.pick) { const [p] = picks.splice(i, 1); place(p, e.after); } }
-    else if (e.op === "say") text.set(e.word, e.text);
     else if (e.op === "use") { const i = uses.findIndex((u) => u.name === e.name), u = { name: e.name, options: e.options, edit: e.id }; if (i < 0) uses.push(u); else uses[i] = u; }
     else if (e.op === "stop") { const i = uses.findIndex((u) => u.name === e.name); if (i >= 0) uses.splice(i, 1); }
   }
@@ -92,7 +104,7 @@ export function resolve(sources: Map<number, Source>, log: Edit[], automations =
       for (let i = firstAfter(all, from); i < all.length && all[i].from < to; i++) {
         const w = all[i], a = Math.max(w.from, from), b = Math.min(w.to, to), was = said.get(w.id);
         if (was) { was.heard += (b - a) / (w.to - w.from); was.to = at + b - from; }
-        else said.set(w.id, { id: w.id, text: text.get(w.id) ?? w.text, pick: p.id, source: p.source, from: at + a - from, to: at + b - from, heard: (b - a) / (w.to - w.from) });
+        else said.set(w.id, { id: w.id, text: w.text, pick: p.id, source: p.source, from: at + a - from, to: at + b - from, heard: (b - a) / (w.to - w.from) });
       }
       at += to - from;
     }

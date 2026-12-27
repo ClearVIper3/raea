@@ -49,3 +49,13 @@ for (const [i, fps] of [30, 24, 60].entries()) test(`every frame and every sampl
   }
   assert.deepEqual([wrong.length, wrong.slice(0, 12), off.length, off.slice(0, 8)], [0, [], 0, []], `SEED=${seed}`);
 });
+
+test("a clip held upright is upright, and its sound stays with it", async () => {
+  // stored on its side with a note to turn it, as a phone does: red along what is the top when it's shown
+  const flat = join(root, "flat.mp4"), up = join(root, "up.mp4"), { mkdirSync } = await import("node:fs"), dir = join(root, "upright"); mkdirSync(dir);
+  await ff("-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=2,drawbox=x=0:y=0:w=60:h=180:c=red:t=fill", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", flat); await ff("-display_rotation", "-90", "-i", flat, "-c", "copy", up);
+  const u = open(join(dir, "raea.db")); await u.add(up); const [{ width, height }] = u.rows(); assert.deepEqual([width, height], [180, 320]); await u.edit({ by: "person", who: "p" }, () => [{ op: "keep", source: 1, from: 0, to: RATE }]); u.close();
+  writeFileSync(join(dir, "s.tsx"), `import { Cut, film } from "raea"; export default film({ width: 180, height: 320, view: () => <Cut /> });`); await run("node", [cli, "render", join(dir, "s.tsx"), join(dir, "o.mp4")]);
+  const px = (await ff("-i", join(dir, "o.mp4"), "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")).stdout, at = (x, y) => [...px.subarray((y * 180 + x) * 3, (y * 180 + x) * 3 + 3)]; const top = at(90, 20), low = at(90, 300);
+  assert.ok(top[0] > 200 && top[2] < 60 && low[2] > 200 && low[0] < 60, `top ${top}, bottom ${low}`);
+});

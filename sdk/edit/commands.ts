@@ -17,12 +17,12 @@ export function says(e: Edit, names: Map<number, string>, word: (source: number,
     case "split": return `split p${e.pick} at ${(e.at / RATE).toFixed(2)}, making p${e.id}`;
     case "move": return `move p${e.pick} to ${e.after ? `after p${e.after}` : "the start"}`;
     case "drop": return `drop p${e.pick}`; case "undo": return `undo ${e.edit}`; case "back": return `back to ${e.to}`;
-    case "say": return `word ${e.word} is "${e.text}"`; case "use": return `turn on ${e.name}${Object.keys(e.options).length ? ` ${JSON.stringify(e.options)}` : ""}`; case "stop": return `turn off ${e.name}`;
+    case "say": return `word ${e.word} is${e.text === undefined ? "" : ` "${e.text}"`}${e.to === undefined ? "" : ` at ${(e.from! / RATE).toFixed(2)}-${(e.to / RATE).toFixed(2)}`}`; case "use": return `turn on ${e.name}${Object.keys(e.options).length ? ` ${JSON.stringify(e.options)}` : ""}`; case "stop": return `turn off ${e.name}`;
     case "note": return `note "${e.text}" at ${clock(e.shown)}`; case "answer": return `answer note ${e.note}: ${e.text}`; case "version": return `version "${e.name}"`;
   }
 }
 function talk(p: Project) {
-  const names = new Map(p.rows().map((r) => [r.id, r.name])), sources = p.sources();
+  const names = new Map(p.rows().map((r) => [r.id, r.name])), sources = p.spoken();
   return (e: Edit) => says(e, names, (s, a, b) => sources.get(s)?.words.filter((w) => w.from < b && w.to > a && Math.min(w.to, b) - Math.max(w.from, a) > (w.to - w.from) / 2).map((w) => w.text).join(" ") ?? "");
 }
 
@@ -37,7 +37,7 @@ export const COMMANDS: Record<string, string> = {
   move: "move pN --after pN|start               put a pick somewhere else",
   split: "split pN --at WORD|SECONDS             make two picks of one, before a word or at a second of the source",
   drop: "drop pN                                take a pick out",
-  fix: "fix WORD TEXT                          correct what a word says",
+  fix: "fix WORD [TEXT] [--at 1.5-1.9]         correct what a word says, or where in its source it's said",
   use: "use NAME [--set key=value]...          turn on an automation: pauses, fillers, repeats, or automations/NAME.ts",
   stop: "stop NAME                              turn it off, with all it did",
   rerun: "rerun                                  run the automations again after changing one",
@@ -66,11 +66,11 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
     return [...ids.map((id) => `${id}  ${text(log.find((e) => e.id === id)!)}`), ...(auto.length ? [`    and ${auto.length} by ${[...new Set(auto.map((e) => e.who))].join(", ")}`] : []), `    ${clock(before.length)} -> ${clock(after.length)}`, ...failed.map((f) => `    ${f.name} failed, and what it did before was kept: ${f.error}`)].join("\n");
   };
   switch (name) {
-    case "add": { need(1); const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed ? ` (${r.fixed} had impossible times, now fixed)` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}`); } return out.join("\n"); }
+    case "add": { need(1); const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, now fixed: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.faces ? "" : ", no faces seen"}`); } return out.join("\n"); }
     case "words": {
       const cut = p.cut(), used = new Set(cut.words.filter((w) => w.heard >= 0.5).map((w) => w.id)), out: string[] = [], only = args[0] && number(args[0].replace(/^s/, ""));
-      if (only && !p.sources().has(only)) throw new Refused(`there's no source s${only}`);
-      for (const r of p.rows()) { if (only && r.id !== only) continue; const s = p.sources().get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
+      const spoken = p.spoken(); if (only && !spoken.has(only)) throw new Refused(`there's no source s${only}`);
+      for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
       return `${out.join("\n")}\n(words in brackets aren't in the cut)`;
     }
     case "cut": { const cut = p.cut(), out = cut.picks.filter((k) => !k.gone).map((k) => { const parts = cut.parts.filter((q) => q.pick === k.id), len = parts.reduce((n, q) => n + q.to - q.from, 0), at = parts[0]?.start, ws = cut.words.filter((w) => w.pick === k.id && w.heard >= 0.5); return `p${k.id}`.padEnd(6) + (parts.length ? `${clock(at)}  ${(len / RATE).toFixed(2).padStart(6)} s  s${k.source}${parts.length > 1 ? ` in ${parts.length} parts` : ""}  ${ws.length ? `${ws[0].id}-${ws.at(-1)!.id} ` : ""}${clip(said(cut, k.id))}` : "nothing of it is left"); }); return [...out, `${clock(cut.length)} in all${cut.uses.length ? `, with ${cut.uses.map((u) => u.name).join(", ")}` : ""}`].join("\n"); }
@@ -80,7 +80,12 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
     case "move": need(1); if (v.after === undefined) throw new Refused("where to? --after pN or --after start"); return edit((cut) => [{ op: "move", pick: pick(args[0], cut), after: after(cut)! }]);
     case "split": need(1); if (!v.at) throw new Refused("where? --at WORD, or --at SECONDS of the source, as 12.5"); return edit((cut) => { const id = pick(args[0], cut), k = cut.picks.find((q) => q.id === id)!, at = /^\d+$/.test(v.at) ? p.ranges(v.at)[0] : { source: k.source, from: Math.round(+v.at * RATE) }; if (at.source !== k.source || !(at.from > k.from && at.from < k.to)) throw new Refused(`that isn't inside p${id}, which is s${k.source}:${(k.from / RATE).toFixed(2)}-${(k.to / RATE).toFixed(2)}`); return [{ op: "split", pick: id, at: at.from }]; });
     case "drop": need(1); return edit((cut) => [{ op: "drop", pick: pick(args[0], cut) }]);
-    case "fix": need(2); return edit(() => { p.ranges(args[0]); return [{ op: "say", word: number(args[0]), text: args.slice(1).join(" ") }]; });
+    case "fix": {
+      need(1); const word = number(args[0]), text = args.slice(1).join(" "), [r] = p.ranges(args[0]), t = `${v.at ?? ""}`.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/), s = p.spoken().get(r.source)!, i = r.words![0]; if (!text && !v.at) throw new Refused("to what? raea fix 212 Text, or --at 1.5-1.9");
+      if (v.at && !t) throw new Refused(`"${v.at}" isn't a stretch like 1.5-1.9`); const from = t ? Math.round(+t[1] * RATE) : 0, to = t ? Math.round(+t[2] * RATE) : 0;
+      if (t && !(to > from && to <= s.length && from > (s.words[i - 1]?.from ?? -1) && to < (s.words[i + 1]?.to ?? Infinity))) throw new Refused(`${v.at} would put it over the words beside it`);
+      return edit(() => [{ op: "say", word, ...(text && { text }), ...(t && { from, to }) }]);
+    }
     case "use": { need(1); const options = Object.fromEntries([v.set ?? []].flat().map((s: string) => { const [k, ...r] = s.split("="), x = r.join("="); return [k, x !== "" && Number.isFinite(+x) ? +x : x]; })); return edit(() => [{ op: "use", name: args[0], options }]); }
     case "stop": need(1); return edit((cut) => { if (!cut.uses.some((u) => u.name === args[0])) throw new Refused(`${args[0]} isn't on`); return [{ op: "stop", name: args[0] }]; });
     case "rerun": { const { changed, ran } = await p.rerun(); return [`${changed} edits changed`, ...ran.filter((r) => r.error).map((r) => `${r.name} failed, and what it did before was kept: ${r.error}`)].join("\n"); }
@@ -109,9 +114,9 @@ function number(s: string) { if (!/^\d+$/.test(`${s}`)) throw new Refused(`"${s}
 
 /** What a scene is given of the project. */
 export function loaded(p: Project) {
-  const cut = p.cut(), rows = p.rows(), sources = p.sources(), text = talk(p), log = p.log(); p.still = true;
-  const files = new Map(rows.map((r) => [r.id, { path: p.file(r.id), width: r.width, level: sources.get(r.id)!.level }]));
-  const named = (of: string) => { const k = of.match(/^p(\d+)$/); if (k) { if (!cut.picks.some((q) => q.id === +k[1])) throw new Refused(`there's no pick ${of}`); return { pick: +k[1] }; } const [r, ...more] = p.ranges(of); if (more.length) throw new Refused(`"${of}": one run of words, not several`); const s = sources.get(r.source)!, ws = r.words ? s.words.slice(r.words[0], r.words[1] + 1) : []; return { ...r, ids: r.words && ws.map((w) => w.id), text: ws.map((w) => w.text).join(" ") }; };
-  const gone = (of: string) => { const n = named(of), on = standing(log), e = "pick" in n ? log.findLast((x) => on.has(x.id) && x.op === "drop" && x.pick === n.pick) : log.findLast((x) => on.has(x.id) && x.op === "remove" && x.source === n.source && x.from < n.to && x.to > n.from); return `<During of="${of}">${"text" in n && n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`; };
+  const cut = p.cut(), rows = p.rows(), sources = p.spoken(), text = talk(p), log = p.log(); p.still = true;
+  const files = new Map(rows.map((r) => [r.id, { path: p.file(r.id), width: r.width, height: r.height, faces: p.faces(r.id), level: sources.get(r.id)!.level }]));
+  const named = (of: string) => { const k = of.match(/^p(\d+)$/), on = of.match(/^(\d+)-$/); if (k) { if (!cut.picks.some((q) => q.id === +k[1])) throw new Refused(`there's no pick ${of}`); return { pick: +k[1], spans: [], text: "" }; } const spans = p.ranges(on ? on[1] : of), ws = spans.flatMap((r) => (r.words ? sources.get(r.source)!.words.slice(r.words[0], r.words[1] + 1) : [])); return { spans, ids: ws.length ? ws.map((w) => w.id) : undefined, on: !!on, text: ws.map((w) => w.text).join(" ") }; };
+  const gone = (of: string) => { const n = named(of), live = standing(log), e = n.pick ? log.findLast((x) => live.has(x.id) && x.op === "drop" && x.pick === n.pick) : log.findLast((x) => live.has(x.id) && x.op === "remove" && n.spans.some((r) => x.source === r.source && x.from < r.to && x.to > r.from)); return `<During of="${of}">${n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`; };
   return { cut, files, named, gone };
 }

@@ -15,6 +15,7 @@
     "@takumi-rs/core": "2.24.1",
     "esbuild": "0.28.2",
     "node-web-audio-api": "2.3.0",
+    "onnxruntime-web": "1.31.1",
     "solid-js": "2.0.6",
     "three": "0.185.0",
     "tone": "15.1.22"

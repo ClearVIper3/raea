@@ -60,7 +60,7 @@ test("a file that moves is found, one that changes is refused, one read again ke
 
 test("a transcript that can't be true is put right, and says how much", () => {
   const level = new Int8Array(2000).fill(-20), out = transcript([{ text: "b", from: 2.5, to: 3 }, { text: "a", from: 1.2, to: 2.6 }, { text: "", from: 3, to: 4 }, { text: "c", from: 4, to: 4 }, { text: "d", from: NaN, to: 5 }, { text: "e", from: 9.9, to: 14 }, { text: "f", from: 50, to: 51 }, { text: "g", from: -1, to: 0.2 }, null, { text: "h", from: 6, to: 5 }], 10 * RATE, level);
-  assert.deepEqual(out.words.map((w) => w.text), ["g", "a", "b", "c", "h", "e"]); assert.equal(out.fixed, 12); out.words.forEach((w, i) => { assert.ok(w.to > w.from && w.from >= 0 && w.to <= 10 * RATE); if (i) assert.ok(w.from >= out.words[i - 1].to); });
+  assert.deepEqual(out.words.map((w) => w.text), ["g", "a", "b", "c", "h", "e"]); assert.equal(out.fixed.length, 12); out.words.forEach((w, i) => { assert.ok(w.to > w.from && w.from >= 0 && w.to <= 10 * RATE); if (i) assert.ok(w.from >= out.words[i - 1].to); });
   const both = transcript([["Easy", 1, 1.3], ["platform.", 1.3, 2], ["Easy,", 1.2, 1.8], ["right?", 1.8, 2.1]].map(([text, from, to]) => ({ text, from, to })), 10 * RATE, level).words; assert.equal(both.map((w) => w.text).join(" "), "Easy platform. Easy, right?", "two people at once still read in order"); both.forEach((w, i) => assert.ok(!i || w.from >= both[i - 1].to));
   assert.throws(() => transcript({ nope: 1 }, RATE, level), /a transcript is/);
 });

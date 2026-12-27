@@ -3,14 +3,15 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { around, type Cut, type Edit, finishedAt, type Op, RATE, resolve, type Source, sourceAt, standing, type Who, without } from "./cut.ts";
+import { around, type Cut, type Edit, finishedAt, type Op, RATE, resolve, type Source, sourceAt, spoken, standing, type Who, without } from "./cut.ts";
 import { type Ran, runAutomation, type View } from "./automate.ts";
+import type { Face } from "./look.ts";
 import { hashOf, readFile, Refused } from "./read.ts";
 
 const VERSION = 1, ID = 0x72616561;
 const SCHEMA = `
-CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL) STRICT;
-CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot', 'caption')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind = 'shot')) STRICT;
+CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, faces TEXT NOT NULL CHECK (json_valid(faces))) STRICT;
+CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind = 'shot')) STRICT;
 CREATE INDEX fact_in ON fact (source, kind, "from");
 CREATE TABLE log (id INTEGER PRIMARY KEY, "when" TEXT NOT NULL, "by" TEXT NOT NULL CHECK ("by" IN ('person', 'agent', 'automation')), who TEXT NOT NULL, why TEXT, note INTEGER REFERENCES log, op TEXT NOT NULL CHECK (json_valid(op))) STRICT;
 CREATE TRIGGER log_kept BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'the log is only added to: use raea undo'); END;
@@ -66,6 +67,9 @@ export class Project {
     this.stamp = stamp; return this.held;
   }
   cut = (log = this.log()): Cut => resolve(this.sources(), log);
+  /** The sources as corrected. */
+  spoken = (log = this.log()) => spoken(this.sources(), log);
+  faces = (id: number): Face[] => sound(() => JSON.parse(this.one("SELECT faces FROM source WHERE id = ?", id).faces));
   file = (id: number) => full(this.dir, this.one("SELECT path FROM source WHERE id = ?", id).path);
 
   /** Reads a file into the project. The same file moved is the same source; a word read again keeps its number. */
@@ -75,7 +79,7 @@ export class Project {
       const same = this.one("SELECT id, path FROM source WHERE hash = ?", r.hash), here = this.one("SELECT id FROM source WHERE path = ? AND hash <> ?", where, r.hash);
       let id: number = same?.id, how = same ? (same.path === where ? "read again" : `moved from ${same.path}`) : "added";
       if (same) this.db.prepare("UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?) WHERE id = ?").run(where, r.size, changed, +r.transcribed, id);
-      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level).lastInsertRowid);
+      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, faces) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level, JSON.stringify(r.faces)).lastInsertRowid);
       if (here) how += `; s${here.id} was another file at this path, and what used it still means that one`;
       const put = this.db.prepare('INSERT INTO fact (source, kind, "from", "to", text) VALUES (?, ?, ?, ?, ?)');
       if (r.transcribed) {
@@ -87,13 +91,13 @@ export class Project {
         }
       }
       if (!same) for (const s of r.shots) put.run(id, "shot", s, s, "");
-      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, seconds: r.length / RATE };
+      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, faces: r.faces.length, seconds: r.length / RATE };
     });
   }
 
   /** Words by number ("212", "212-240", "212,215-217"), or a stretch of a source by its own seconds ("s2:1.5-4"). */
   ranges(ids: string, how: typeof around = around) {
-    const sources = this.sources(), out: ({ source: number; from: number; to: number } & { words?: [number, number] })[] = [];
+    const sources = this.spoken(), out: ({ source: number; from: number; to: number } & { words?: [number, number] })[] = [];
     for (const piece of ids.split(",").map((s) => s.trim())) {
       const span = piece.match(/^s(\d+):(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/), run = piece.match(/^(\d+)(?:-(\d+))?$/);
       if (span) {
@@ -102,8 +106,8 @@ export class Project {
         out.push({ source: s.id, from, to: Math.min(to, s.length) });
       } else if (run) {
         const [a, b] = [+run[1], +(run[2] ?? run[1])].map((id) => { for (const s of sources.values()) { const i = s.words.findIndex((w) => w.id === id); if (i >= 0) return { s, i }; } const f = this.one("SELECT text, old FROM fact WHERE id = ? AND kind = 'word'", id); return no(f?.old ? `word ${id} ("${f.text}") went when its source was read again: see raea words` : `there's no word ${id}: see raea words`); });
-        if (a.s !== b.s) no(`${piece}: words ${run[1]} and ${run[2]} are in different sources`); if (b.i < a.i) no(`${piece} is backwards`);
-        out.push({ ...how(a.s, a.i, b.i), words: [a.i, b.i] });
+        if (b.s.id < a.s.id || (a.s === b.s && b.i < a.i)) no(`${piece} is backwards`);
+        for (const s of [...sources.values()].filter((s) => s.id >= a.s.id && s.id <= b.s.id && s.words.length)) { const i = s === a.s ? a.i : 0, j = s === b.s ? b.i : s.words.length - 1; out.push({ ...how(s, i, j), words: [i, j] }); }
       } else no(`"${piece}" isn't words like 212-240 or a stretch like s2:1.5-4`);
     }
     return out;
@@ -169,7 +173,7 @@ export class Project {
   }
   private meant(cut: Cut, row: any): (Op & { why?: string })[] {
     const why = typeof row?.why === "string" ? { why: row.why } : {};
-    if (Array.isArray(row?.words) && row.words.length) return row.words.map((id: any) => { const said = cut.words.find((w) => w.id === id) ?? no(`it asked to remove word ${id}, which isn't in the cut`), s = this.sources().get(said.source)!, i = s.words.findIndex((w) => w.id === id); return { op: "remove", ...without(s, i, i), ...why }; });
+    if (Array.isArray(row?.words) && row.words.length) return row.words.map((id: any) => { const said = cut.words.find((w) => w.id === id) ?? no(`it asked to remove word ${id}, which isn't in the cut`), s = this.spoken().get(said.source)!, i = s.words.findIndex((w) => w.id === id); return { op: "remove", ...without(s, i, i), ...why }; });
     if (Number.isFinite(row?.look) && typeof row.what === "string") return [];
     if (row?.gap && Number.isFinite(row.gap.from) && Number.isFinite(row.gap.to)) {
       const leave = Number.isFinite(row.leave) && row.leave >= 0 ? row.leave : 0, a = Math.round((row.gap.from + leave / 2) * RATE), b = Math.round((row.gap.to - leave / 2) * RATE);

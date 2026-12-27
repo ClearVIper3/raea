@@ -10,7 +10,7 @@ import { world } from "./scene";
 export type Part = [x: number, y: number, w: number, h: number];
 export type Clip = { props: VideoProps; box?: Style; luma: THREE.DataTexture; chroma: THREE.DataTexture; part: any; from: number; parts: Part[]; reader?: Reader };
 type Reader = { part: Part; size: [number, number]; next: () => Promise<Buffer | undefined>; stop: () => void };
-type Info = { width: number; height: number; codec: string; format: string; range: string };
+type Info = { width: number; height: number; codec: string; format: string; range: string; turned: boolean };
 
 const DEVICE = process.env.RAEA_VIDEO_DEVICE;
 const plane = (format: any) => { const t = new THREE.DataTexture(new Uint8Array(format === THREE.RGFormat ? 2 : 1), 1, 1, format); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
@@ -25,16 +25,19 @@ export function filmed(c: Clip) {
 /** The same for a material, which is lit in linear light. */
 export const lit = (c: Clip) => vec4(sRGBTransferEOTF(filmed(c) as any) as any, 1);
 
+const reading = new Set<ChildProcess>(); process.on("exit", () => reading.forEach((c) => c.kill("SIGKILL")));
 const run = promisify(execFile), infos = new Map<string, Promise<Info>>();
-const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt,color_range", "-of", "json", src]).then(({ stdout }) => {
+const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt,color_range:stream_side_data=rotation", "-of", "json", src]).then(({ stdout }) => {
   const s = JSON.parse(stdout).streams[0]; if (!s) throw new Error(`${src} has no picture`);
-  return { width: s.width, height: s.height, codec: s.codec_name, format: s.pix_fmt, range: s.color_range };
+  const turned = Math.abs(s.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) % 180;
+  return { width: turned ? s.height : s.width, height: turned ? s.width : s.height, turned: !!s.side_data_list?.some((d: any) => d.rotation), codec: s.codec_name, format: s.pix_fmt, range: s.color_range };
 })).get(src)!;
 
 const boxOf = (c: Clip): [number, number] => c.props.size ?? (!c.box ? [720, 720] : [Number(c.box?.width ?? world.W), Number(c.box?.height ?? world.H)]);
 /** The part of the source a clip shows now, in its own pixels: it covers its box. */
 function shown(c: Clip, i: Info): Part {
   const [W, H] = boxOf(c), { position: [px, py] = [0.5, 0.5], zoom = 1, origin: [ox, oy] = [0.5, 0.5] } = c.props;
+  const held = { position: [px, py], zoom, origin: [ox, oy] }; if (![px, py, ox, oy].every((n) => typeof n === "number" && n >= 0 && n <= 1) || !(zoom >= 1)) throw new Error(`a video is framed with position={[0.3, 0.5]} and origin={[0.5, 0]}, each from 0 (left, top) to 1, and a zoom of 1 or more: this one has ${JSON.stringify(held)}`);
   const k = Math.max(W / i.width, H / i.height), w = W / k, h = H / k;
   return [(i.width - w) * px + w * ox * (1 - 1 / zoom), (i.height - h) * py + h * oy * (1 - 1 / zoom), w / zoom, h / zoom];
 }
@@ -59,11 +62,12 @@ export async function openWhole(c: Clip) {
 // before, and nothing is rounded to the nearest. A seek can land just past where it was sent,
 // so it's sent a little early. The millisecond is what a file's clock can be out by.
 function open(p: VideoProps, i: Info, part: Part, [w, h]: [number, number], frames?: number): Reader {
-  const chip = DEVICE && i.range !== "pc" && /^yuv420p/.test(i.format) && /^(h264|hevc)$/.test(i.codec), crop = `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
+  const chip = DEVICE && !i.turned && i.range !== "pc" && /^yuv420p/.test(i.format) && /^(h264|hevc)$/.test(i.codec), crop = `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
   const scale = chip ? `${crop},scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12` : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
   const hw = chip ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi"] : process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : [];
   const early = Math.ceil(world.fps / 4) / world.fps;
   const child: ChildProcess = spawn("ffmpeg", ["-v", "error", ...hw, "-noaccurate_seek", "-ss", `${((p.start ?? 0) + 0.001 - early).toFixed(6)}`, "-i", p.src, "-an", "-vf", `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${scale}`, ...(frames ? ["-frames:v", `${frames}`] : []), "-fps_mode", "passthrough", "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "inherit"] });
+  reading.add(child); child.on("exit", () => reading.delete(child));
   const size = (w * h * 3) / 2, chunks = child.stdout![Symbol.asyncIterator]();
   let rest: Buffer = Buffer.alloc(0);
   const read = async () => {
@@ -78,7 +82,7 @@ function open(p: VideoProps, i: Info, part: Part, [w, h]: [number, number], fram
   const ahead: Promise<Buffer | undefined>[] = []; let last = Promise.resolve<Buffer | undefined>(undefined);
   const fill = () => { while (ahead.length < 6) ahead.push((last = last.then(read))); };
   fill();
-  return { part, size: [w, h], next: () => { const f = ahead.shift()!; fill(); return f; }, stop: () => { child.kill(); } };
+  return { part, size: [w, h], next: () => { const f = ahead.shift()!; fill(); return f; }, stop: () => { child.kill("SIGKILL"); } };
 }
 
 /** Shows a clip's next frame, held where it's held now. A take that ends early keeps its last. */
