@@ -23,7 +23,7 @@ export function Kinds({ space, flows, projects, onPick, onBack }: { space?: Spac
   return <><Top title="New project" space={space} onBack={onBack} />
     <div className="quiet min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-10 max-md:px-3">{l.length ? <ul className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(208px,1fr))]">{l.map(f => { const c = face(f)
       return <li key={f.id}><button type="button" data-kind={f.id} onClick={() => onPick(f.id)} className="group block w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring">
-        <span className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-muted">{c ? <Shot cut={c} className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" /> : <Shapes className="absolute inset-0 m-auto size-6 text-muted-foreground" />}</span><b className="mt-2.5 block text-base leading-5 font-semibold">{f.name}</b></button></li> })}</ul>
+        <span className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-muted">{c ? <Shot cut={c} className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" /> : <Shapes className="absolute inset-0 m-auto size-6 text-muted-foreground" />}</span><b className="mt-2.5 block text-base font-semibold">{f.name}</b></button></li> })}</ul>
       : <p className="grid h-full place-items-center pb-24 text-center text-muted-foreground">There is no workflow to start here yet.</p>}</div></>
 }
 
@@ -40,7 +40,7 @@ type Up = { id: number; name: string; url?: string; bad?: string }
 function Files({ id, label, list, onAdd, onDrop }: { id: string; label: string; list: Up[]; onAdd: (l: File[]) => void; onDrop: (id: number) => void }) {
   const box = useRef<HTMLInputElement>(null)
   return <div className="flex w-full flex-wrap items-center gap-2"><Button type="button" variant="ghost" className="-ml-3 w-auto! px-2.5 text-muted-foreground" onClick={() => box.current!.click()}><Plus />Add files</Button><input ref={box} id={id} type="file" multiple tabIndex={-1} aria-label={`Files for ${label}`} className="sr-only" onChange={e => { onAdd([...e.target.files!]); e.target.value = "" }} />
-    {list.map(f => <span key={f.id} title={f.bad ?? f.name} aria-busy={!f.url && !f.bad} className={cn("flex h-8 max-w-64 items-center gap-2 rounded-lg bg-muted pr-1 pl-3 text-sm", !f.url && !f.bad && "starting", f.bad && "text-(--bad-ink)")}><FileText className="size-4 shrink-0" /><span className="min-w-0 truncate">{f.bad ? `${f.name} didn’t upload` : f.name}</span><Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${f.name}`} onClick={() => onDrop(f.id)}><X /></Button></span>)}</div>
+    {list.map(f => <span key={f.id} title={f.bad ?? f.name} aria-busy={!f.url && !f.bad} className={cn("flex h-9 max-w-64 items-center gap-2 rounded-lg bg-muted pr-1 pl-3 text-sm", !f.url && !f.bad && "starting", f.bad && "text-(--bad-ink)")}><FileText className="size-4 shrink-0" /><span className="min-w-0 truncate">{f.bad ? `${f.name} didn’t upload` : f.name}</span><Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${f.name}`} onClick={() => onDrop(f.id)}><X /></Button></span>)}</div>
 }
 
 export function Answer({ ask, value, onChange }: { ask: Ask; value: string; onChange: (v: string) => void }) {

@@ -45,7 +45,7 @@ export function Space({ space, spaces, projects, flows, moments, turns, people, 
 function Bin({ open, onOpen, list, flows, spaces, story }: { open: boolean; onOpen: (o: boolean) => void; list: Project[]; flows: Flow[]; spaces: S[]; story: (p: Project) => React.ReactNode }) {
   const PAGE = 48, [pick, setPick] = useState(none), [many, setMany] = useState(PAGE), chips = chipsFor(list, flows, spaces), shown = list.filter(p => passes(p, pick, chips, spaces.find(s => s.id === p.space)?.name))
   return <Dialog open={open} onOpenChange={o => { onOpen(o); if (!o) { setPick(none); setMany(PAGE) } }}><DialogContent tabIndex={-1} onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }} className="flex h-[86dvh] w-[calc(100vw-48px)] flex-col gap-3 rounded-xl p-4 max-md:w-[calc(100vw-24px)] sm:max-w-[1080px]" aria-describedby={undefined}>
-    <div className="flex shrink-0 items-start gap-2 pr-9"><DialogTitle className="flex h-8 items-center text-lg font-semibold">Archive</DialogTitle><Sift pick={pick} chips={chips} onPick={p => { setPick(p); setMany(PAGE) }} /></div>
+    <div className="flex shrink-0 items-start gap-2 pr-9"><DialogTitle className="flex h-9 items-center text-xl font-semibold">Archive</DialogTitle><Sift pick={pick} chips={chips} onPick={p => { setPick(p); setMany(PAGE) }} /></div>
     <div className="quiet -m-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1">{shown.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5 *:w-full!">{shown.slice(0, many).map(story)}</div> : <p className="p-6 text-center text-muted-foreground">Nothing matches.</p>}
       {shown.length > many && <Button variant="ghost" className="self-center text-muted-foreground" onClick={() => setMany(n => n + PAGE)}>Show more</Button>}</div></DialogContent></Dialog>
 }
@@ -63,7 +63,7 @@ function Story({ p, home, act, mine, who, onOpen }: { p: Project; home?: S; act:
     <span aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/95 via-black/70 via-45% to-transparent" />
     {home && <Logo src={home.logo} name={home.name} className="absolute top-3 left-3 size-8 rounded-lg shadow-md" />}
     {who ? <Pic f={who} className="absolute top-3 right-3 size-8 shadow-md" /> : working && <span className="absolute top-3 right-3 rounded-full bg-black/60 p-1.5 backdrop-blur-sm"><Cat live className="size-5" /></span>}
-    <span className="absolute inset-x-3.5 bottom-3.5 flex flex-col gap-1"><b className="line-clamp-2 text-base leading-5 font-semibold text-balance">{p.name}</b>
+    <span className="absolute inset-x-3.5 bottom-3.5 flex flex-col gap-1"><b className="line-clamp-2 text-base font-semibold text-balance">{p.name}</b>
       {due && days(due) < 2 && <Due t={due} />}
       {does ? <span className="mt-1.5 rounded-lg bg-white py-1.5 text-center text-sm font-medium text-black transition-colors group-hover/story:bg-white/85">{does}</span> : <span className="text-sm text-white/75">{says}</span>}</span>
   </button></ContextMenuTrigger><MenuBody m={{ name: p.name, groups: [projectItems(p, act)] }} /></ContextMenu>
@@ -80,7 +80,7 @@ function Feed({ list, projects, home, onOpen }: { list: Moment[]; projects: Proj
     <ul className="-mx-3 flex flex-col">{shown.map(m => { const c = projects.find(p => p.id === m.project), face = c && poster(c), h = home?.(m.space)
       return <li key={m.id}><button type="button" onClick={() => onOpen(m.project)} className="flex w-full items-center gap-4 rounded-2xl p-3 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring">
         {face?.src ? <Shot cut={face} className="h-16 w-12 shrink-0 rounded-lg" /> : h ? <Logo src={h.logo} name={h.name} className="size-12 rounded-lg" /> : <span className="grid h-16 w-12 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Clapperboard className="size-5" /></span>}
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5"><b className="truncate text-base leading-5 font-medium">{m.name}</b><span className="flex min-w-0 items-center gap-2 text-muted-foreground">{m.who && <Pic f={m.who} className="size-5" />}<span className="truncate">{m.who ? `${m.who.name.split(" ")[0] === "The" ? m.who.name : m.who.name.split(" ")[0]} ${DID[m.did]}` : DID[m.did]}</span></span></span>
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5"><b className="truncate text-base font-medium">{m.name}</b><span className="flex min-w-0 items-center gap-2 text-muted-foreground">{m.who && <Pic f={m.who} className="size-5" />}<span className="truncate">{m.who ? `${m.who.name.split(" ")[0] === "The" ? m.who.name : m.who.name.split(" ")[0]} ${DID[m.did]}` : DID[m.did]}</span></span></span>
         <time className="shrink-0 text-sm text-muted-foreground tabular-nums" dateTime={new Date(m.at).toISOString()}>{days(m.at) === 0 ? hour(m.at) : named(m.at)}</time></button></li> })}</ul>
     {last.length > FEW && <Button variant="ghost" aria-expanded={all} className="self-center text-muted-foreground" onClick={() => setAll(!all)}>{all ? "Show less" : "Show earlier"}</Button>}</section>
 }

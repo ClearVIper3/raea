@@ -63,10 +63,10 @@ export function Player({ cut, marks, ref, onOpen, onMark, part, onPart, children
         {children?.(shape)}
       </div>
     </div>
-    <div className={cn("flex h-8 w-full max-w-xl shrink-0 items-center gap-2", !film && "justify-center", cut.type === "playable" && "hidden")}>
+    <div className={cn("flex h-9 w-full max-w-xl shrink-0 items-center gap-2", !film && "justify-center", cut.type === "playable" && "hidden")}>
       {film && <>
       <span className="w-10 text-right text-sm text-muted-foreground tabular-nums">{clock(at)}</span>
-      <div className="relative mx-2 flex h-8 min-w-0 flex-1 items-center">
+      <div className="relative mx-2 flex h-9 min-w-0 flex-1 items-center">
         <span className="absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-foreground/15"><span className="block h-full bg-foreground" style={{ width: `${length ? at / length * 100 : 0}%` }} /></span>
         {marks.filter(m => m.to).map(m => <span key={m.id} className="absolute h-1.5 bg-(--go)" style={{ left: pct(m.secs), width: `calc(${pct(m.to!)} - ${pct(m.secs)})` }} />)}
         {part ? <span role="presentation" title="Drag to cover a stretch" className="absolute inset-0 z-1 cursor-ew-resize touch-none" onPointerDown={e => drag(e, true)} onPointerMove={e => drag(e)}><span className="absolute inset-y-2 min-w-1 rounded-sm bg-(--mark)" style={{ left: pct(part.from), width: `calc(${pct(part.to)} - ${pct(part.from)})` }} /></span> : <input type="range" aria-label="Position" min={0} max={length || 1} step={0.01} value={at} onChange={e => seek(+e.target.value)} className="peer absolute inset-0 w-full cursor-pointer opacity-0" />}
