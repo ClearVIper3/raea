@@ -5,7 +5,7 @@
 //   POST /proxy | /index   what's asked of it (box.py)     GET /proxy | /index   its answer, as raea cloud reads it
 //
 // On the same two 4K takes it was as fast as the server (57 to 63 s against 58, 53 against 46), and ten at once took
-// about as long as one, where a server does two at a time (26 December 2026).
+// 45 to 107 s each, where a server does two at a time (26 December 2026).
 
 /** a container's own parts used here (ctx.container) */
 interface Box { running: boolean; start(o: object): void; destroy(): Promise<void>; monitor(): Promise<void>; setInactivityTimeout(ms: number): Promise<void>; getTcpPort(n: number): { fetch(url: string, init?: RequestInit): Promise<Response> } }
@@ -46,7 +46,7 @@ export class LibraryBox {
     }
     if (await s.get(`ask:${kind}`)) return Response.json({ state: "running" })
     const pieces = [...(await s.list<Uint8Array>({ prefix: `out:${kind}:` })).values()]
-    return pieces.length ? new Response(new Blob(pieces as BlobPart[]), { headers: { "content-type": "application/json" } }) : Response.json({ state: "failed", error: "no such job" })
+    return pieces.length ? new Response(new Blob(pieces as BlobPart[]), { headers: { "content-type": "application/json" } }) : Response.json({ state: "failed", error: "job" })
   }
 
   private async forget(kind: string) {
@@ -90,7 +90,7 @@ export class LibraryBox {
     }
     const port = c.getTcpPort(8080)
     const wants = Object.fromEntries([...asks].map(([k, { words: _w, pass: _p, ...ask }]) => [k, ask]))
-    const got = await port.fetch("http://box/jobs", { method: "POST", body: JSON.stringify(wants), signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<Record<string, string>>).catch(() => null)
+    const got = await port.fetch("http://box/jobs", { method: "POST", body: JSON.stringify(wants), signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<Record<string, string>>).catch((e) => (life.up && console.log(`library box: no answer: ${e}`), null))
     if (!got) {
       if (!life.up && now - life.began > LIMITS.boot) await c.destroy()
       return null
