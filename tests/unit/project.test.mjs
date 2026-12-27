@@ -795,6 +795,15 @@ test("five things people do: openings, a late note, another take, going back, an
   both(/\bis\b/, /Cedarly/);
   again("remove", "3");
   assert.equal(ok("cut"), was);
+  // the words of the next clip go on from the last one's
+  execFileSync(
+    "ffmpeg",
+    `-v error -i ${join(space, "clip.mp4")} -t 5 -c copy ${join(space, "two.mp4")}`.split(" "),
+  );
+  writeFileSync(join(space, "two.words.json"), '[{"text":"next","from":1,"to":1.5}]');
+  const last = data("find").sources[0].words.at(-1).id;
+  again("add", "../two.mp4");
+  assert.equal(data("find").sources[1].words[0].id, last + 1);
   // a folder that's renamed is still that project
   const july = join(space, "july"),
     junes = again("cut");

@@ -30,7 +30,7 @@ const VERSION = 4,
   ID = 0x72616561;
 const SCHEMA = `
 CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, blind TEXT, deaf TEXT, reads INTEGER NOT NULL DEFAULT 1) STRICT;
-CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot', 'person', 'thing', 'writing', 'place', 'voice', 'sound')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data)), old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind IN ('shot', 'person'))) STRICT;
+CREATE TABLE fact (id INTEGER PRIMARY KEY, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot', 'person', 'thing', 'writing', 'place', 'voice', 'sound')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data)), old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind IN ('shot', 'person'))) STRICT;
 CREATE INDEX fact_in ON fact (source, kind, "from");
 CREATE TABLE project (id INTEGER PRIMARY KEY, folder TEXT NOT NULL UNIQUE, mark TEXT NOT NULL) STRICT;
 CREATE TABLE log (id INTEGER PRIMARY KEY, project INTEGER REFERENCES project, "when" TEXT NOT NULL, "by" TEXT NOT NULL CHECK ("by" IN ('person', 'agent', 'automation')), who TEXT NOT NULL, why TEXT, note INTEGER REFERENCES log, op TEXT NOT NULL CHECK (json_valid(op))) STRICT;
@@ -378,8 +378,9 @@ export class Project {
       if (here)
         how += `; s${here.id} was another file at this path, and what used it still means that one`;
       const put = this.db.prepare(
-        'INSERT INTO fact (source, kind, "from", "to", text) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO fact (id, source, kind, "from", "to", text) VALUES (?, ?, ?, ?, ?, ?)',
       );
+      let word = this.last("= 'word'");
       if (r.transcribed) {
         const was = this.all(
             `SELECT id, "from", "to", text, old FROM fact WHERE source = ? AND kind = 'word' ORDER BY "from"`,
@@ -407,7 +408,7 @@ export class Project {
           if (best) {
             used.add(best.id);
             keep.run(w.from, w.to, w.text, best.id);
-          } else put.run(id, "word", w.from, w.to, w.text);
+          } else put.run(++word, id, "word", w.from, w.to, w.text);
         }
       }
       if (r.looked && !(same && r.seen.blind))
@@ -430,15 +431,19 @@ export class Project {
     });
   }
 
+  /** Words are numbered 1, 2, 3 through the whole space, as people type them; everything else is far above. */
+  private last = (kind: string): number =>
+    this.one(`SELECT coalesce(max(id), 0) n FROM fact WHERE kind ${kind}`).n;
   /** Puts what was seen or heard in a source in place of what was there, or why it couldn't be. */
   private told(id: number, not: "blind" | "deaf", why: string | undefined, facts: Fact[]) {
     this.db.prepare(`UPDATE source SET ${not} = ? WHERE id = ?`).run(why ?? null, id);
     for (const kind of not === "blind" ? EYES : EARS)
       this.db.prepare("DELETE FROM fact WHERE source = ? AND kind = ?").run(id, kind);
     const put = this.db.prepare(
-      'INSERT INTO fact (source, kind, "from", "to", text, data) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO fact (id, source, kind, "from", "to", text, data) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    for (const f of facts) put.run(id, f.kind, f.from, f.to, f.text, JSON.stringify(f.data));
+    let n = Math.max(1e9, this.last("<> 'word'"));
+    for (const f of facts) put.run(++n, id, f.kind, f.from, f.to, f.text, JSON.stringify(f.data));
   }
 
   /** Words by number ("212", "212-240", "212,215-217"), or a stretch of a source by its own seconds ("s2:1.5-4"). */
@@ -472,8 +477,8 @@ export class Project {
           const f = this.one("SELECT text, old FROM fact WHERE id = ? AND kind = 'word'", id);
           return no(
             f?.old
-              ? `word ${id} ("${f.text}") went when its source was read again: see raea words`
-              : `there's no word ${id}: see raea words`,
+              ? `word ${id} ("${f.text}") went when its source was read again: see raea find`
+              : `there's no word ${id}: see raea find`,
           );
         });
         if (b.s.id < a.s.id || (a.s === b.s && b.i < a.i)) no(`${piece} is backwards`);
