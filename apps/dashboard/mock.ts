@@ -200,6 +200,12 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
     t.fired++
     return ok(mk.project)
   }
+  if (path === "/v1/projects" && m === "POST") {
+    const b = body as J, mk = made(`pr-${P.made.length + 1}`, { title: String(Object.values(b.values ?? {})[0] ?? "New project").slice(0, 80), state: "working", at: Date.now(), client: b.client, on: party(P.you) })
+    P.made.unshift(mk); return ok(mk.project)
+  }
+  if (path === "/v1/files" && m === "POST") return ok({ id: "file-1", object: "file", url: `${url.origin}/mock-pic/1.svg` })
+  if (path === "/v1/libraries/footage" && m === "GET") return list(url.searchParams.get("client") === "none" ? [] : [{ library: "lb-1", folder: "fd-1", name: "Footage › Spring shoot", files: 54 }, { library: "lb-1", folder: "fd-2", name: "Footage › Street, day 2", files: 1 }])
   if (path === "/v1/inbox/seen" && m === "POST") { for (const [id, at] of ((body as any)?.ids ?? [])) P.seen.set(id, at); return ok({ seen: true }) }
   if (path === "/v1/projects" && m === "GET") return list(P.made.map((y) => (url.searchParams.get("view") === "cards" ? card(ws ?? FIRST, y.project) : y.project)))
   if (path === "/v1/projects/clear" && m === "POST") { for (const y of P.made) if ((body as J).ids.includes(y.project.id)) y.project.cleared = (body as J).cleared !== false; return ok({}) }

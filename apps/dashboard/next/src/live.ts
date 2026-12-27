@@ -3,18 +3,20 @@
 // is handed in (main.tsx: the dashboard's transport.js), so the tests run it on a stand-in.
 import { newest, within, type Address, type Cut, type Ink, type Note, type Project, type Status } from "./model"
 import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
+import { folderLink, sourceDraft } from "../../source-draft.js"
+import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
-export type Api = (path: string, init?: { method?: string; body?: string }) => Promise<any>
+export type Api = (path: string, init?: { method?: string; body?: string | FormData }) => Promise<any>
 export type Aim = { kpi: string; at: number }
 export type Space = { id: string; name: string; logo: string; about?: string; goal?: Aim }
 export type Work = { id: string; name: string; logo: string }
 export type Person = { email: string; name: string; pic: string }
 export type State = {
-  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]
+  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]; flows: Flow[]
   /** read once, so an empty list means there is nothing */ ready: boolean
   /** what went wrong last, in raea cloud's words, until it is read */ trouble?: string
 }
-const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], ready: false }
+const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], flows: [], ready: false }
 /** the work that is for no client */
 export const OURS = ""
 
@@ -54,11 +56,25 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     const cards = r.data.map(fromCard).sort((a, b) => b.at - a.at)
     set({ projects: [...cards.map(c => { const p = at(c.id); return p?.whole ? { ...p, name: c.name, at: c.at, archived: c.archived } : c }), ...s.projects.filter(p => p.whole && !cards.some(c => c.id === p.id))], ready: true })
   }
+  /** the Drive and Air folders whose links are in the answers, synced into the client's library so the project is pointed
+   *  at them. One that can't be is still in the answers, where the agent reads it */
+  async function synced(client: string, x: Answers) {
+    const links = (sourceDraft(Object.values(x.said).join("\n")).links as { url: string }[]).map(l => folderLink(l.url)).filter(l => !!l), out: { library: string; source: string }[] = []
+    if (!links.length) return out
+    const all: { id: string; client?: string | null; sources?: any[] }[] = (await api("/v1/libraries")).data, library = all.find(l => client ? l.client === client : l.id === "lb-main")
+    if (!library) return out
+    for (const l of links) {
+      const held = (r: typeof library) => r.sources?.find(s => s.app === l.app && s.ref === l.ref && s.direction !== "out")
+      try { const s = held(library) ?? held(await post(`/v1/libraries/${library.id}/sources`, { ...l, direction: "in" })); if (s) { out.push({ library: library.id, source: s.id }); void post(`/v1/libraries/${library.id}/syncs/${s.id}/run`, {}).catch(() => { }) } }
+      catch (e) { set({ trouble: `The linked folder couldn’t be synced: ${words(e)}` }) }
+    }
+    return out
+  }
   async function enter(id: string) {
-    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], people: [], ready: false })
-    const [me, people, clients] = await Promise.all([api("/v1/me"), api("/v1/settings/people"), api("/v1/clients")]); if (id !== s.work) return
+    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], flows: [], people: [], ready: false })
+    const [me, people, clients, flows] = await Promise.all([api("/v1/me"), api("/v1/settings/people"), api("/v1/clients"), api("/v1/triggers")]); if (id !== s.work) return
     const l: Person[] = people.data.map((p: any) => ({ email: p.email, name: p.name || p.email, pic: /^https?:/.test(p.picture ?? "") ? p.picture : "" }))
-    set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf) })
+    set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf), flows: flowsOf(flows.data) })
     await list()
   }
 
@@ -66,6 +82,17 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }),
     async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
     enter, list, read,
+
+    /** a file for a form, and where it is then */
+    async upload(file: File): Promise<string> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); if (!r.url) throw new Error("raea cloud kept no link to it"); return r.url },
+    /** where a client's footage can come from, for a workflow */
+    async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
+    /** a project, started. A date the workflow has no question for goes on it afterwards, and a refusal there is said without losing the project */
+    async begin(f: Flow, client: string, x: Answers): Promise<string> {
+      const { path, body } = startOf(f, client, x, await synced(client, x)), p = await (path === "fire" ? post(`/v1/triggers/${f.id}/fire`, body) : post("/v1/projects", body))
+      if (x.due) await patch(`/v1/projects/${p.id}/due`, { on: {}, due: x.due }).catch(e => set({ trouble: `It started without its due date: ${words(e)}` }))
+      await list().catch(() => { }); return p.id
+    },
 
     /** a mark on every cut given that isn't being changed. Off again with undefined */
     mark: (id: string, on: Address, cuts: Cut[], to?: "approved" | "changes") => queue(id, p => ({ ...p, marked: true, cuts: p.cuts.map(c => cuts.some(x => x.id === c.id) && c.status !== "changing" ? { ...c, status: (to ?? "review") as Status } : c) }), async () => { kept.get(id)!.cuts = await post(`/v1/projects/${id}/cuts`, { on: toPlace(on, cuts), state: to ?? null, report: at(id)!.report }) }),

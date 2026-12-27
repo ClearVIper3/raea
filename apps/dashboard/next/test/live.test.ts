@@ -16,6 +16,11 @@ function world() {
     if (path === "/v1/me") return { name: "Sam", email: "sam@studio.test" }
     if (path === "/v1/settings/people") return { data: [{ name: "Sam", email: "sam@studio.test", picture: "https://pics.test/sam" }] }
     if (path === "/v1/clients") return { data: [{ id: "cl", name: "Sunmelt", kit: { logo: "https://pics.test/l" }, goal: null }] }
+    if (path === "/v1/triggers") return { data: [{ id: "in-1", kind: "form", name: "Ads", client: null, input: [{ key: "brief", label: "Brief", type: "long", required: true }] }, { id: "in-2", kind: "schedule", name: "Weekly" }] }
+    if (path === "/v1/libraries") return { data: [{ id: "lb-2", client: "cl", sources: [] }, { id: "lb-main" }] }
+    if (path === "/v1/libraries/lb-2/sources") return { id: "lb-2", sources: [{ id: "sr-1", app: b.app, ref: b.ref, direction: "in" }] }
+    if (path.endsWith("/run")) return {}
+    if (path === "/v1/projects" && m === "POST") return { id: "p1" }
     if (path === "/v1/projects?view=cards") { o.lists++; return { data: [card("p1"), card("p2")], has_more: false } }
     if (path === "/v1/projects/p1/cuts") { if (m === "POST") for (const h of b.on.hook ?? ["a", "b"].filter(h => !b.on.cut || b.on.cut.includes(`c-${h}`))) marks[h] = b.state; return cuts() }
     if (path === "/v1/projects/p1/due") return { ...cuts(), dates: b.due ? [{ on: b.on, due: b.due }] : [] }
@@ -67,4 +72,18 @@ test("a date is put on and taken off", async () => {
 test("another workspace never shows this one's work, even while it loads", async () => {
   const { l, api } = await opened(); const late = l.read("p1"); void l.enter("w2").catch(() => { }); await late
   expect(l.get().work).toBe("w2"); expect(l.get().projects.some(p => p.whole)).toBe(false); expect(api).toBeDefined()
+})
+
+test("a project starts for its client, pointed at the folder its brief links to", async () => {
+  const { l, writes } = await opened(), url = "https://drive.google.com/drive/folders/abcdefghij12345", brief = `Cut these: ${url}`
+  expect(l.get().flows.map(f => f.id)).toEqual(["in-1"])
+  expect(await l.begin(l.get().flows[0], "cl", { said: { brief }, files: {}, due: 5 })).toBe("p1")
+  expect(writes.map(w => w[1])).toEqual(["/v1/libraries/lb-2/sources", "/v1/libraries/lb-2/syncs/sr-1/run", "/v1/projects", "/v1/projects/p1/due"])
+  expect(writes[2][2]).toEqual({ values: { brief }, footage: [{ library: "lb-2", source: "sr-1" }], client: "cl", workflow: "in-1", from: "dashboard" })
+})
+
+test("a folder that can't be synced doesn't stop the project, and is said", async () => {
+  const { l, writes, o } = await opened(); o.refuse = "Drive isn't connected"
+  expect(await l.begin(l.get().flows[0], "cl", { said: { brief: "https://drive.google.com/drive/folders/abcdefghij12345" }, files: {} })).toBe("p1")
+  expect(writes.at(-1)![2].footage).toBeUndefined(); expect(l.get().trouble).toContain("Drive isn't connected")
 })

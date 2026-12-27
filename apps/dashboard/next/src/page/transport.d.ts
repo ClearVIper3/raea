@@ -3,5 +3,5 @@ export const BASE: string
 export const LOCAL: boolean
 export function workspaceIs(fn: () => string): void
 export function onSignedOut(fn: () => void): void
-export function api(path: string, init?: { method?: string; body?: string }): Promise<any>
+export function api(path: string, init?: { method?: string; body?: string | FormData }): Promise<any>
 export function fetchUrl(url: string, init?: RequestInit): Promise<Response>
