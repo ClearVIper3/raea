@@ -117,7 +117,7 @@ const words = (t: string) => t.replace(/^#+ .*$/gm, "").replace(/[*`_]/g, "").tr
 function Know({ s, used, onOpen }: { s: Skill; used: Space[]; onOpen: () => void }) {
   const pic = lookOf(s.name).pic
   return <button type="button" title={s.description} onClick={onOpen} className="panel block w-full overflow-hidden rounded-3xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"><span className="desk relative block h-36 overflow-hidden bg-muted">{pic && <img src={pic} alt="" className="absolute inset-y-0 -left-[30%] h-full w-[130%] max-w-none" />}
-      <span className={cn("page absolute top-7 h-44 overflow-hidden rounded-t-xl bg-white px-3.5 pt-3 text-[10.5px] leading-4 text-neutral-500 shadow-[0_8px_24px_rgb(0_0_0/.35)]", pic ? "right-4 w-[48%]" : "inset-x-7")}>{words(s.instructions)}</span></span>
+      <span aria-hidden className={cn("page absolute top-7 h-44 overflow-hidden rounded-t-xl bg-white px-3.5 pt-3 text-[10.5px] leading-4 text-neutral-500 shadow-[0_8px_24px_rgb(0_0_0/.35)]", pic ? "right-4 w-[48%]" : "inset-x-7")}>{words(s.instructions)}</span></span>
     <span className="flex min-h-14 items-center gap-2 px-4 py-3"><b className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">{s.name}</b>{used.length > 0 && <span role="img" aria-label={`Used for ${used.map(u => u.name).join(", ")}`} title={`Used for ${used.map(u => u.name).join(", ")}`} className="flex">{used.slice(0, 4).map((u, i) => <Logo key={u.id} src={u.logo} name={u.name} className={cn("size-6 rounded-md ring-2 ring-card", i > 0 && "-ml-1.5")} />)}</span>}</span></button>
 }
 
