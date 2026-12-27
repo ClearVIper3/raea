@@ -3,7 +3,6 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import { game, music, onFrame, onKey, usePointer } from "raea";
 import { createSignal, For, Show } from "solid-js";
-import picture from "./picture.glb";
 import spinner from "./spinner.glb";
 
 await RAPIER.init();
@@ -70,7 +69,6 @@ function Crates() {
         </mesh>
       )}</For>
       <model src={spinner} play="Spin" position={[2.4, 0, -0.6]} scale={0.8} />
-      <model src={picture} position={[-2.3, 2.6, -3.5]} />
       <div style={{ position: "absolute", left: 60, top: 50, fontSize: 64, fontWeight: 800, color: "#fff" }}>{score()} down</div>
       <div onClick={setUp} style={{ position: "absolute", right: 60, top: 50, padding: "16px 34px", borderRadius: 999, background: "#f97316", fontSize: 40, fontWeight: 700, color: "#fff" }}>Again</div>
       <div style={{ position: "absolute", left: 0, top: 0, width: 28, height: 28, borderRadius: 14, border: "4px solid #fff", translate: `${pointer().x - 14} ${pointer().y - 14}` }} />
