@@ -659,7 +659,7 @@ const LIST: Record<
         part = (name: string, s: string) => (s ? [`## ${name}\n${s}`] : []);
       return (
         [
-          ...part("The client", about),
+          ...part("The space", about),
           ...part("The job", [named(factors), brief].filter(Boolean).join("\n")),
           ...part("Notes to answer", open),
           ...part(
@@ -674,7 +674,7 @@ const LIST: Record<
           ),
           ...missed.map((m) => `(not read: ${m})`),
         ].join("\n\n") ||
-        "write what this job is in brief.md; a client.md in the folder above lets its projects learn from each other"
+        "write what this job is in brief.md; a space.md in the folder above lets its projects learn from each other"
       );
     },
   ],

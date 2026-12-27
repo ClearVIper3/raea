@@ -659,12 +659,12 @@ const SCENE = (size) =>
 test("five things people do: openings, a late note, another take, going back, and what was learned", async () => {
   const { p, dir: made } = await fresh();
   p.close();
-  const client = join(root, "client"),
-    dir = join(client, "may"),
+  const space = join(root, "space"),
+    dir = join(space, "may"),
     sam = ["--person", "sam"];
-  mkdirSync(client);
+  mkdirSync(space);
   renameSync(made, dir);
-  writeFileSync(join(client, "client.md"), "Sells cedar.");
+  writeFileSync(join(space, "space.md"), "Sells cedar.");
   writeFileSync(join(dir, "brief.md"), "---\ntype: interview\n---\nTwo openings.");
   const ok = (...a) => {
       const r = raea(dir, ...a);
@@ -741,14 +741,14 @@ test("five things people do: openings, a late note, another take, going back, an
   ok("keep", "s1:0-1", "--over", "4");
   ok("picture", "p2", "--early", "0.2");
   assert.match(ok("why", "0:00.6"), /and the picture is s1/);
-  // the next job for the same client is told; another client's isn't
-  const [june, other] = [join(client, "june"), join(root, "elsewhere", "june")];
+  // the next job in the same space is told; another space's isn't
+  const [june, other] = [join(space, "june"), join(root, "elsewhere", "june")];
   for (const d of [june, other]) {
     mkdirSync(d, { recursive: true });
     for (const f of ["clip.mp4", "clip.words.json", "raea.db"])
       cpSync(join(root, f), join(d, f), { preserveTimestamps: true });
   }
-  writeFileSync(join(other, "../client.md"), "Someone else.");
+  writeFileSync(join(other, "../space.md"), "Someone else.");
   const told = raea(june, "brief").out;
   assert.match(
     told,

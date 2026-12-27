@@ -180,13 +180,13 @@ export async function note(
   return { id, on: r?.id, kept: !!r && keep(p, r, entry(p.log(), "note", id)!, shown, "before") };
 }
 
-/** What a job is: brief.md, whose first lines may name its factors, and the client.md of the folder it's in. */
+/** What a job is: brief.md, whose first lines may name its factors, and the space.md of the folder it's in. */
 export function job(p: Project) {
   const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : ""),
     brief = read(join(p.dir, "brief.md")),
     head = brief.match(/^---\n([\s\S]*?)\n---\n?/);
-  const client = [dirname(p.dir), dirname(dirname(p.dir))].find((d) =>
-    existsSync(join(d, "client.md")),
+  const space = [dirname(p.dir), dirname(dirname(p.dir))].find((d) =>
+    existsSync(join(d, "space.md")),
   );
   const factors: Factors = Object.fromEntries(
     (head?.[1] ?? "").split("\n").flatMap((l) => {
@@ -196,8 +196,8 @@ export function job(p: Project) {
   );
   return {
     brief: brief.slice(head?.[0].length ?? 0).trim(),
-    client,
-    about: client ? read(join(client, "client.md")) : "",
+    space,
+    about: space ? read(join(space, "space.md")) : "",
     factors,
   };
 }
@@ -216,7 +216,7 @@ export type Example = {
 /** What people said and what was done about it. One that says what another did is the same one again: it's about only
  *  what the two have in common, so a note said of two openings isn't about the opening. */
 export function examples(p: Project, says: (p: Project) => (e: Edit) => string) {
-  const { client } = job(p),
+  const { space } = job(p),
     missed: string[] = [],
     all: Example[] = [],
     within = (d: string) =>
@@ -225,8 +225,8 @@ export function examples(p: Project, says: (p: Project) => (e: Edit) => string) 
             .filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules")
             .map((e) => join(d, e.name))
         : [];
-  const dirs = client
-    ? within(client)
+  const dirs = space
+    ? within(space)
         .flatMap((d) => [d, ...within(d)])
         .filter((d) => d !== p.dir && existsSync(join(d, "raea.db")))
     : [];
