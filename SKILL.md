@@ -5,7 +5,7 @@ description: Edit footage and make videos, motion graphics and games in code, wi
 Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js.
 
 `raea add clips/*.mp4` starts a project, `raea.db`. A transcript goes beside its clip, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
-`raea words` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A word in the wrong place: `raea fix 218 --at 4.2-4.6`. `raea help` has the rest.
+`raea words` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A word in the wrong place: `raea fix 218 --at 4.2-4.6`. `raea seen dog` finds what's in the picture, and when: `raea keep s2:31.5-35`. `raea help` has the rest.
 
 ```tsx
 import { Captions, Cut, During, film } from "raea";
@@ -24,4 +24,4 @@ export default film({ width: 1080, height: 1920, fps: 30, view: () => (
 - Before you change a cut, see why it is so: `raea why 0:14`. What a person decided stays, unless their note asks for it.
 - For each note in `raea notes`: make the edit with `--note N`, then `raea answer N "what you did"`.
 - Before you send it: `raea check scene.tsx`, then `raea render scene.tsx out.mp4`. Look at frames (`raea render scene.tsx a.png --at 0:14`), and keep it: `raea version NAME scene.tsx`.
-- For a rule you'd apply twice, write a small automation: `raea help use` shows how.
+- For a rule you'd apply twice, about words, people, things or writing on screen, write a small automation: `raea help use` shows how.

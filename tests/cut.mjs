@@ -96,7 +96,13 @@ test("moving goes where it says", () => {
   const three = [keep(0, 1), keep(2, 3), keep(4, 5)];
   assert.equal(plays(...three, { op: "move", pick: 3, after: 0 }), "4-5 0-1 2-3"); assert.equal(plays(...three, { op: "move", pick: 1, after: 3 }), "2-3 4-5 0-1"); assert.equal(plays(...three, { op: "move", pick: 2, after: 2 }), "0-1 2-3 4-5");
 });
+test("someone keeps their number through a shot, though someone crosses, and not after a cut", async () => {
+  const { follow, EVERY } = await import("../sdk/edit/look.ts"), at = (i, x, who) => ({ at: i * EVERY, x, y: 0.5, w: 0.2, h: 0.8, who });
+  const seen = follow([0, 1, 2, 3, 4, 5].flatMap((i) => [at(i, 0.3 + i * 0.03, "a"), ...(i === 2 ? [] : [at(i, 0.8, "b")])]), [4 * EVERY]), ids = (who) => seen.filter((p) => p.who === who).map((p) => p.id);
+  assert.deepEqual(ids("a"), [1, 1, 1, 1, 3, 3]); assert.deepEqual(ids("b"), [2, 2, 2, 4, 4], "missed once, still the same person");
+});
 test("a shot is about the nearest person, not whoever passes behind", async () => {
-  const { subject, EVERY } = await import("../sdk/edit/look.ts"), host = (i) => ({ at: i * EVERY, x: 0.6, y: 0.2, w: 0.07, h: 0.16 }), passer = (i) => ({ at: i * EVERY, x: 0.1 * i, y: 0.3, w: 0.03, h: 0.07 });
-  const seen = Array.from({ length: 9 }, (_, i) => [host(i), passer(i)]).flat(); assert.equal(subject(seen, 0, 3 * RATE).x, 0.6); assert.equal(subject(seen.filter((f) => f.h < 0.1), 0, 3 * RATE), undefined, "no one near enough is no one"); assert.equal(subject([], 0, RATE), undefined);
+  const { subject, EVERY } = await import("../sdk/edit/look.ts"), host = (i) => ({ at: i * EVERY, id: 1, joints: {}, face: { x: 0.6, y: 0.2, w: 0.07, h: 0.16 } }), passer = (i) => ({ at: i * EVERY, id: 2, joints: {}, face: { x: 0.1 * i, y: 0.3, w: 0.03, h: 0.07 } });
+  const seen = Array.from({ length: 9 }, (_, i) => [host(i), passer(i)]).flat(); assert.equal(subject(seen, 0, 3 * RATE).x, 0.6); assert.equal(subject(seen.filter((f) => f.face.h < 0.1), 0, 3 * RATE), undefined, "no one near enough is no one"); assert.equal(subject([], 0, RATE), undefined);
+  const facing = (id, x, eyes) => Array.from({ length: 6 }, (_, i) => ({ at: i * EVERY, id, joints: { leftEye: [x + eyes, 0.2], rightEye: [x, 0.2] }, face: { x, y: 0.2, w: 0.08, h: id === 1 ? 0.18 : 0.16 } })); assert.equal(subject([...facing(1, 0.4, 0.002), ...facing(2, 0.65, 0.025)], 0, 3 * RATE).x, 0.65, "of two as near, the one facing the camera");
 });

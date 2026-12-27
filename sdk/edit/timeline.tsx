@@ -4,9 +4,9 @@ import { For } from "solid-js";
 import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
 import { type Cut as Worked, RATE, sourceAt } from "./cut";
-import { type Face, subject } from "./look";
+import { type Box, type Person, subject } from "./look";
 
-export type Loaded = { cut: Worked; files: Map<number, { path: string; level: Int8Array; width: number; height: number; faces: Face[] }>; /** what a string like "212-240" names */ named: (of: string) => { pick?: number; spans: { source: number; from: number; to: number }[]; ids?: number[]; on?: boolean; text: string }; gone: (of: string) => string };
+export type Loaded = { cut: Worked; files: Map<number, { path: string; level: Int8Array; width: number; height: number; people: Person[] }>; /** what a string like "212-240" names */ named: (of: string) => { pick?: number; spans: { source: number; from: number; to: number }[]; ids?: number[]; on?: boolean; text: string }; gone: (of: string) => string };
 export const project = (): Loaded => { const p = (globalThis as any).raea?.project; if (!p) throw new Error("this needs a project with footage in it: raea add FILE"); return p; };
 const frame = (samples: number) => Math.ceil((samples * world.fps) / RATE - 1e-6);
 /** How many frames the cut takes. */
@@ -16,7 +16,7 @@ export type Held = Pick<VideoProps, "position" | "zoom" | "origin">;
 export type Now = { pick: number; source: number; /** in the source's own time */ seconds: number; /** how many times this pick has been cut into by now */ jump: number };
 /** How to hold a stretch so whoever it's about is in it: in the middle, their eyes a third of the way down, as far as the
  *  footage reaches. A zoom goes in on them. */
-function about(who: Face | undefined, [w, h]: [number, number], [W, H]: [number, number]): Held {
+function about(who: Box | undefined, [w, h]: [number, number], [W, H]: [number, number]): Held {
   if (!who) return {}; const k = Math.max(W / w, H / h), within = (n: number) => Math.min(Math.max(n, 0), 1), spare = (at: number, all: number, box: number, want: number) => (all * k - box > 1 ? within((at * all * k - box * want) / (all * k - box)) : 0.5);
   const x = spare(who.x, w, W, 0.5), y = spare(who.y, h, H, 0.36); return { position: [x, y], origin: [within((who.x * w * k - x * (w * k - W)) / W), within((who.y * h * k - y * (h * k - H)) / H)] };
 }
@@ -34,7 +34,7 @@ export function Cut(props: { hold?: (now: Now) => Held; volume?: number; style?:
       }}</For>
       <For each={pictures}>{(p, i) => {
         const file = files.get(p.source)!, inside = p.from + (p.first * RATE) / world.fps - p.start, jump = cut.parts.filter((q) => q.pick === p.pick && q.start < p.start).length;
-        const size: [number, number] = [Number(props.style?.width ?? world.W), Number(props.style?.height ?? world.H)], own = about(subject(file.faces, p.from, p.to), [file.width, file.height], size);
+        const size: [number, number] = [Number(props.style?.width ?? world.W), Number(props.style?.height ?? world.H)], own = about(subject(file.people, p.from, p.to), [file.width, file.height], size);
         const held = (): Held => ({ ...own, ...props.hold?.({ pick: p.pick, source: p.source, seconds: (inside + ((at() - p.first) * RATE) / world.fps) / RATE, jump }) });
         return <Part from={p.first} frames={i() === pictures.length - 1 ? Infinity : p.frames}><video src={file.path} start={inside / RATE} volume={0} position={held().position} zoom={held().zoom} origin={held().origin} style={props.style} /></Part>;
       }}</For>

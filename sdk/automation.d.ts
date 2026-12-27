@@ -4,10 +4,21 @@ export type Word = { id: number; text: string; pick: number; source: number; fro
 export type Gap = { from: number; to: number; after: number; before: number };
 /** Each shot of the cut, by the number of its pick. */
 export type Shot = { pick: number; source: number; from: number; to: number };
+/** What was seen in the footage, by eye and not exactly. A box is its middle and its size, as shares of the footage's own
+ *  picture, before any framing. */
+export type Box = { x: number; y: number; w: number; h: number };
+type On = { pick: number; source: number; from: number };
+/** Someone, twice a second. `id` stays theirs through a shot. Joints: nose, leftEye, leftEar, leftShoulder, leftElbow,
+ *  leftWrist, leftHip, leftKnee, leftAnkle, and the right ones. The ones that can't be seen aren't there. */
+export type Person = On & Box & { id: number; face?: Box; joints: Record<string, [x: number, y: number] | undefined> };
+/** A thing ("dog"; `like`: "black and white, standing"), writing (about what it says), or a kind of place. */
+export type Thing = On & Box & { to: number; name: string; like?: string };
+export type Place = On & { to: number; name: string };
+export type Seen = { people: Person[]; things: Thing[]; writing: Thing[]; places: Place[] };
 export type Removal = { readonly why?: string };
 export type Look = { readonly what: string };
-export function automation(run: (cut: { words: Word[]; gaps: Gap[]; shots: Shot[] }, options: any) => (Removal | Look)[] | Promise<(Removal | Look)[]>): unknown;
+export function automation(run: (cut: { words: Word[]; gaps: Gap[]; shots: Shot[] } & Seen, options: any) => (Removal | Look)[] | Promise<(Removal | Look)[]>): unknown;
 /** Words, or a pause less the seconds it should `leave`. */
 export function remove(what: Word | Word[] | Gap, options?: { leave?: number; why?: string }): Removal;
-/** Something `raea check` should say about a moment: a word, a pause, a shot or a second. It changes nothing. */
-export function look(at: Word | Gap | Shot | number, what: string): Look;
+/** Something `raea check` should say about a moment: a word, a pause, a shot, a second, or anything seen. It changes nothing. */
+export function look(at: { from: number } | number, what: string): Look;

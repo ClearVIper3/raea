@@ -38,7 +38,7 @@ raea help                                  everything that edits a cut
 | `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
 | `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |
 | `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |
-| `sdk/edit/look.ts` | Shot changes and faces, seen once per file; `<Cut>` frames on them |
+| `sdk/edit/{look,things,models}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
 | `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
 | `sdk/edit/commands.ts`, `sdk/edit/timeline.tsx` | The same cut for the command line, and for a scene |
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |

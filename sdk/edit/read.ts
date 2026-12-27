@@ -1,10 +1,10 @@
-// Reads a file once: what it is, how loud it is every 5 ms, where its shots change and its faces are, and its words.
+// Reads a file once: what it is, how loud it is every 5 ms, where its shots change and who and what is in it, and its words.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { promisify } from "node:util";
 import { RATE } from "./cut.ts";
-import { lookThrough } from "./look.ts";
+import { lookThrough, NOTHING } from "./look.ts";
 
 /** Something asked for that can't be done, said in words for whoever asked. */
 export class Refused extends Error {}
@@ -20,10 +20,10 @@ export async function readFile(path: string, { words, shots = true }: { words?: 
   const [a, b] = (video?.avg_frame_rate ?? "0/1").split("/").map(Number), length = Math.floor(seconds * RATE);
   // a phone held upright writes its picture on its side, and says so
   const turned = Math.abs(video?.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) % 180 === 90, [width, height] = turned ? [video.height, video.width] : [video?.width ?? 0, video?.height ?? 0];
-  const [hash, level, seen] = await Promise.all([hashOf(path), hears ? levels(path, length) : new Int8Array(Math.ceil(length / 240)).fill(-99), video && shots ? lookThrough(path, width, height) : { shots: [], faces: [] }]);
+  const [hash, level, looked] = await Promise.all([hashOf(path), hears ? levels(path, length) : new Int8Array(Math.ceil(length / 240)).fill(-99), video && shots ? lookThrough(path, width, height, length) : { shots: [], seen: NOTHING }]);
   const beside = words ?? path.replace(/\.[^.]+$/, ".words.json");
   const told = existsSync(beside) ? transcript(JSON.parse(readFileSync(beside, "utf8")), length, level) : words ? fail(`there's no file ${words}`) : undefined;
-  return { hash, size: statSync(path).size, length, fps: b ? a / b : 0, width, height, level, ...seen, words: told?.words ?? [], fixed: told?.fixed ?? [], transcribed: !!told };
+  return { hash, size: statSync(path).size, length, fps: b ? a / b : 0, width, height, level, ...looked, words: told?.words ?? [], fixed: told?.fixed ?? [], transcribed: !!told };
 }
 const fail = (m: string): never => { throw new Refused(m); };
 

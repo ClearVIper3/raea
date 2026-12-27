@@ -1,7 +1,7 @@
 // A project's file and its automations, against crashes, crowds, damage and nonsense. All the media is made here.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync, closeSync, chmodSync, statSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync, closeSync, chmodSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -17,7 +17,9 @@ const SAID = [["This", 0.5, 0.8], ["is", 0.8, 1], ["um", 1.1, 1.4], ["Cedar", 1.
 const clip = join(root, "clip.mp4"), on = SAID.map(([, a, b]) => `between(t,${a},${b})`).join("+");
 execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=10", "-f", "lavfi", "-i", `aevalsrc='(${on})*0.3*sin(2*PI*220*t)+0.0005*random(0)':s=48000:d=10`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip]);
 writeFileSync(join(root, "clip.words.json"), words(SAID));
-let n = 0; const fresh = async () => { const dir = join(root, `p${n++}`); mkdirSync(dir); copyFileSync(clip, join(dir, "clip.mp4")); copyFileSync(join(root, "clip.words.json"), join(dir, "clip.words.json")); const p = open(join(dir, "raea.db")); await p.add(join(dir, "clip.mp4")); return { p, dir, db: join(dir, "raea.db") }; };
+// read once: looking through a clip takes a while
+const first = open(join(root, "raea.db")); await first.add(clip); first.close();
+let n = 0; const fresh = async () => { const dir = join(root, `p${n++}`); mkdirSync(dir); for (const f of ["clip.mp4", "clip.words.json", "raea.db"]) cpSync(join(root, f), join(dir, f), { preserveTimestamps: true }); return { p: open(join(dir, "raea.db")), dir, db: join(dir, "raea.db") }; };
 const me = { by: "person", who: "sam" }, agent = { by: "agent", who: "agent" }, heard = (p) => p.cut().words.filter((w) => w.heard >= 0.5).map((w) => w.text).join(" "), all = [{ op: "keep", source: 1, from: 0, to: 9 * RATE }];
 const use = (name, options = {}) => [{ op: "use", name, options }], raea = (dir, ...args) => { try { return { out: execFileSync("node", [cli, ...args], { cwd: dir, encoding: "utf8", stdio: "pipe" }), code: 0 }; } catch (e) { return { out: e.stdout + e.stderr, code: e.status }; } };
 
@@ -96,6 +98,16 @@ test("a project's own check says what to look at, and changes nothing", async ()
   const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/long-shots.ts"), `import { automation, look } from "raea/automation";\nexport default automation(({ shots }, { longest = 4 }) => shots.filter((s) => s.to - s.from > longest).map((s) => look(s, \`p\${s.pick} holds for \${(s.to - s.from).toFixed(1)} s\`)));`);
   await p.edit(me, () => [{ op: "keep", source: 1, from: 0, to: 2 * RATE }, { op: "keep", source: 1, from: 3 * RATE, to: 9 * RATE }]); const was = JSON.stringify(p.cut().parts); await p.edit(agent, () => use("long-shots")); assert.equal(JSON.stringify(p.cut().parts), was);
   const said = async () => (await p.check()).filter((f) => f.what.includes("long-shots")); assert.deepEqual(await said(), [{ level: "look", what: "p2 holds for 6.0 s (long-shots)", at: 2 * RATE }]); await p.edit(agent, () => use("long-shots", { longest: 7 })); assert.deepEqual(await said(), []); p.close();
+});
+test("a check can ask for who and what is seen, when the cut shows it", async () => {
+  const { p, dir } = await fresh(); assert.ok(p.seen(1).places, "it was looked at"); const box = { x: 0.5, y: 0.5, w: 0.2, h: 0.4 };
+  const seen = { people: [0, 1, 2, 3, 4, 5, 6, 7].map((at) => ({ ...box, at: at * RATE, id: 1, joints: { nose: [0.5, 0.3] }, ...(at > 4 && { face: { ...box, x: 0.97 } }) })), things: [{ ...box, from: 4 * RATE, to: 8 * RATE, name: "dog", like: "black" }], writing: [{ ...box, from: 0, to: 4 * RATE, name: "FREE" }], places: [{ from: 0, to: 10 * RATE, name: "park" }] };
+  p.close(); const db = new DatabaseSync(join(dir, "raea.db")); db.prepare("UPDATE source SET seen = ?").run(JSON.stringify(seen)); db.close(); const q = open(join(dir, "raea.db"));
+  await q.edit(me, () => [{ op: "keep", source: 1, from: 5 * RATE, to: 9 * RATE }, { op: "keep", source: 1, from: 0, to: 2 * RATE }]); const v = q.view(q.cut());
+  assert.deepEqual(v.people.map((x) => [x.from, x.pick]), [[0, 1], [1, 1], [2, 1], [4, 2], [5, 2]]); assert.deepEqual(v.things.map((t) => [t.name, t.from, t.to]), [["dog", 0, 3]]); assert.deepEqual(v.writing.map((t) => [t.name, t.from, t.to]), [["FREE", 4, 6]]); assert.equal(v.places.length, 2);
+  mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/edges.ts"), `import { automation, look } from "raea/automation";\nexport default automation(({ people, things }) => [...people.filter((p) => p.face && p.face.x > 0.9).slice(0, 1).map((p) => look(p, "a face is at the edge")), ...(things.some((t) => t.name === "dog" && t.from < 3) ? [] : [look(0, "no dog in the first 3 seconds")])]);`);
+  await q.edit(agent, () => use("edges")); assert.deepEqual((await q.check()).filter((f) => f.what.includes("edges")), [{ level: "look", what: "a face is at the edge (edges)", at: 0 }]);
+  q.close(); assert.match(raea(dir, "seen", "dog").out, /s1:4\.0-8\.0 +dog \(black\)/); assert.match(raea(dir, "seen", "cat").out, /nothing like "cat"/);
 });
 test("a cut through a sound is said", async () => {
   const { p } = await fresh(); await p.edit(me, () => p.ranges("1-13").map(({ words: _, ...r }) => ({ op: "keep", ...r }))); const loud = async () => (await p.check()).filter((f) => f.what.includes("middle of a sound")).length; assert.equal(await loud(), 0);

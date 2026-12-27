@@ -5,12 +5,12 @@ import { basename, dirname, join as path, relative, resolve as full } from "node
 import { DatabaseSync } from "node:sqlite";
 import { around, type Cut, type Edit, finishedAt, type Op, RATE, resolve, type Source, sourceAt, spoken, standing, type Who, without } from "./cut.ts";
 import { type Ran, runAutomation, type View } from "./automate.ts";
-import type { Face } from "./look.ts";
+import { NOTHING, type Seen } from "./look.ts";
 import { hashOf, readFile, Refused } from "./read.ts";
 
-const VERSION = 1, ID = 0x72616561;
+const VERSION = 2, ID = 0x72616561;
 const SCHEMA = `
-CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, faces TEXT NOT NULL CHECK (json_valid(faces))) STRICT;
+CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, seen TEXT NOT NULL CHECK (json_valid(seen))) STRICT;
 CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind = 'shot')) STRICT;
 CREATE INDEX fact_in ON fact (source, kind, "from");
 CREATE TABLE log (id INTEGER PRIMARY KEY, "when" TEXT NOT NULL, "by" TEXT NOT NULL CHECK ("by" IN ('person', 'agent', 'automation')), who TEXT NOT NULL, why TEXT, note INTEGER REFERENCES log, op TEXT NOT NULL CHECK (json_valid(op))) STRICT;
@@ -38,6 +38,7 @@ export function open(file: string) {
     const { application_id: app } = db.prepare("PRAGMA application_id").get() as any, { user_version: v } = db.prepare("PRAGMA user_version").get() as any;
     if (!app && !v && !(db.prepare("SELECT count(*) n FROM sqlite_schema").get() as any).n) db.exec(`${SCHEMA} PRAGMA application_id = ${ID}; PRAGMA user_version = ${VERSION};`);
     else if (app !== ID) no(`${file} isn't a raea project`);
+    else if (v < VERSION) no(`${file} was made by an older raea, which looked at footage in another way: move it away and raea add the clips again`);
     else if (v > VERSION) no(`${file} was made by a newer raea: update raea to open it`);
     db.exec("COMMIT");
   } catch (e: any) { db.close(); throw e instanceof Refused ? e : new Refused(/not a database|malformed/.test(e.message) ? `${file} is damaged and can't be read (${e.message}): put back a copy` : `${file}: ${e.message}`); }
@@ -69,7 +70,7 @@ export class Project {
   cut = (log = this.log()): Cut => resolve(this.sources(), log);
   /** The sources as corrected. */
   spoken = (log = this.log()) => spoken(this.sources(), log);
-  faces = (id: number): Face[] => sound(() => JSON.parse(this.one("SELECT faces FROM source WHERE id = ?", id).faces));
+  seen = (id: number): Seen => sound(() => JSON.parse(this.one("SELECT seen FROM source WHERE id = ?", id).seen));
   file = (id: number) => full(this.dir, this.one("SELECT path FROM source WHERE id = ?", id).path);
 
   /** Reads a file into the project. The same file moved is the same source; a word read again keeps its number. */
@@ -78,8 +79,8 @@ export class Project {
     return this.whole(() => {
       const same = this.one("SELECT id, path FROM source WHERE hash = ?", r.hash), here = this.one("SELECT id FROM source WHERE path = ? AND hash <> ?", where, r.hash);
       let id: number = same?.id, how = same ? (same.path === where ? "read again" : `moved from ${same.path}`) : "added";
-      if (same) this.db.prepare("UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?) WHERE id = ?").run(where, r.size, changed, +r.transcribed, id);
-      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, faces) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level, JSON.stringify(r.faces)).lastInsertRowid);
+      if (same) this.db.prepare("UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?), seen = CASE WHEN ? THEN seen ELSE ? END WHERE id = ?").run(where, r.size, changed, +r.transcribed, +(!!r.seen.blind || r.seen === NOTHING), JSON.stringify(r.seen), id);
+      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level, JSON.stringify(r.seen)).lastInsertRowid);
       if (here) how += `; s${here.id} was another file at this path, and what used it still means that one`;
       const put = this.db.prepare('INSERT INTO fact (source, kind, "from", "to", text) VALUES (?, ?, ?, ?, ?)');
       if (r.transcribed) {
@@ -91,7 +92,7 @@ export class Project {
         }
       }
       if (!same) for (const s of r.shots) put.run(id, "shot", s, s, "");
-      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, faces: r.faces.length, seconds: r.length / RATE };
+      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, people: r.seen.people.length, blind: r.seen.blind, seconds: r.length / RATE };
     });
   }
 
@@ -170,7 +171,11 @@ export class Project {
     const words = cut.words.filter((w) => w.heard >= 0.5), gaps: View["gaps"] = [], talks = new Set(words.map((w) => w.pick));
     words.forEach((w, i) => { const n = words[i + 1]; if (!n || n.from <= w.to) return; const between = cut.parts.filter((p) => p.start < n.from && p.start + p.to - p.from > w.to); if (between.every((p) => talks.has(p.pick))) gaps.push({ from: w.to / RATE, to: n.from / RATE, after: w.id, before: n.id }); });
     const shots = cut.picks.flatMap((k) => { const parts = cut.parts.filter((p) => p.pick === k.id), last = parts.at(-1); return last ? [{ pick: k.id, source: k.source, from: parts[0].start / RATE, to: (last.start + last.to - last.from) / RATE }] : []; });
-    return { words: words.map((w) => ({ id: w.id, text: w.text, pick: w.pick, source: w.source, from: w.from / RATE, to: w.to / RATE })), gaps, shots };
+    // what was seen in the footage, where the cut shows it
+    const shown = cut.parts.map((p) => ({ p, seen: this.seen(p.source), on: { pick: p.pick, source: p.source } })), when = (p: (typeof cut.parts)[number], at: number) => (p.start + at - p.from) / RATE;
+    const held = <T extends { from: number; to: number }>(kind: (s: Seen) => T[]) => shown.flatMap(({ p, seen, on }) => kind(seen).filter((t) => t.from < p.to && t.to > p.from).map((t) => ({ ...t, ...on, from: when(p, Math.max(t.from, p.from)), to: when(p, Math.min(t.to, p.to)) })));
+    const people = shown.flatMap(({ p, seen, on }) => seen.people.filter((q) => q.at >= p.from && q.at < p.to).map(({ at, ...q }) => ({ ...q, ...on, from: when(p, at) })));
+    return { people, things: held((s) => s.things), writing: held((s) => s.writing), places: held((s) => s.places), words: words.map((w) => ({ id: w.id, text: w.text, pick: w.pick, source: w.source, from: w.from / RATE, to: w.to / RATE })), gaps, shots };
   }
   private meant(cut: Cut, row: any): (Op & { why?: string })[] {
     const why = typeof row?.why === "string" ? { why: row.why } : {};
