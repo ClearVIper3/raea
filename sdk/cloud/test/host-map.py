@@ -16,7 +16,6 @@ def code(file: str, env: str) -> str:
 LIMITS = {
     "agent VMs at once": ("agents.py", "RAEA_HOST_AGENTS"),
     "renders at once": ("jobs.py", "RAEA_HOST_AT_ONCE"),
-    "library jobs at once": ("library.py", "RAEA_HOST_LIBRARY_AT_ONCE"),
     "memory left free before a VM starts": ("agents.py", "RAEA_HOST_AGENT_ROOM_GB"),
     "footage kept on its disk": ("jobs.py", "RAEA_HOST_CACHE_GB"),
     "disk always left free": ("jobs.py", "RAEA_HOST_FREE_GB"),
@@ -36,6 +35,9 @@ for name, at in LIMITS.items():
 for words, at in PROSE.items():
     if words.format(code(*at)) not in section:
         wrong.append(f"the map doesn't say {words.format(code(*at))!r} ({at[0]})")
+most = re.search(r'"max_instances": (\d+)', (HOST / "wrangler.jsonc").read_text())[1]
+if f"{most} at once" not in section:
+    wrong.append(f"the map doesn't say {most} library files at once (wrangler.jsonc)")
 stills = re.search(r"RAEA_CLOUD_STILLS_HERE \?\? (\d+)", (ROOT / "sdk/cloud/server/offload.ts").read_text())[1]
 if f"{stills} stills or fewer" not in section:
     wrong.append(f"the map doesn't say {stills} stills or fewer (offload.ts)")

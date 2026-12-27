@@ -1,14 +1,12 @@
-"""A library file's proxy and its frame, made with ffmpeg alone: what proxy.py and ingest.py run on Modal and a workspace's
-own render server runs in its jobs (deploy/host/library.py). Nothing here is Modal's, or holds a raea credential.
+"""A library file's proxy and its frame, made with ffmpeg alone: the proxy in a container of the file's own (indexer/box.py),
+the frame on the workspace's server (library.py). Nothing here holds a raea credential.
 
-    python3 library_media.py proxy IN.json OUT.json      IN: {file, sha256, put, ticket}
-    python3 library_media.py frame IN.json OUT.jpg       IN: {file, at}
+    python3 library_media.py IN.json OUT.jpg       a frame. IN: {file, at}
 """
 import json
 import os
 import subprocess
 import sys
-import tempfile
 
 # ---- the proxy ----
 # What people watch and agents look, search and rough-cut from: 540 lines on the short side (never larger than the
@@ -64,46 +62,50 @@ def _http(method: str, url: str, body=None, json_body=None, timeout=600) -> dict
         return json.loads(r.read() or b"{}")
 
 
-def proxy(src: str, sha: str, put: str, ticket: str) -> dict:
+def look(src: str, sha: str) -> tuple[dict, bool]:
+    """what a file is, and whether it needs a proxy (not one with no picture, or light enough to be its own)"""
+    got, info = os.path.getsize(src), _probe(src)
+    pic, fmt = _picture(info), info.get("format", {})
+    bps = int(float(fmt.get("bit_rate") or 0)) or (int(got * 8 / float(fmt["duration"])) if float(fmt.get("duration") or 0) > 0 else 0)
+    base = {"sha256": sha, "source_bytes": got, "seconds": round(float(fmt.get("duration") or 0), 2)}
+    if not pic:
+        return {**base, "proxy": None, "why": "no picture in it"}, False
+    w, hgt, codec = pic
+    if min(w, hgt) <= PROXY_SHORT and codec == "h264" and "mp4" in fmt.get("format_name", "") and 0 < bps <= PROXY_LIGHT_BPS:
+        return {**base, "proxy": None, "why": "light enough to be its own", "width": w, "height": hgt}, False
+    return {**base, "width": w, "height": hgt}, True
+
+
+def make(src: str, out: str):
+    """`src`'s proxy at `out`"""
+    scale = f"scale='if(gt(iw,ih),-2,trunc(min({PROXY_SHORT},iw)/2)*2)':'if(gt(iw,ih),trunc(min({PROXY_SHORT},ih)/2)*2,-2)',format=yuv420p"
+    r = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
+         "-force_key_frames", "expr:gte(t,n_forced*1)", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-metadata", f"comment={LIGHT_TAG}", "-movflags", "+faststart", out],
+        capture_output=True, text=True, timeout=3300,
+    )
+    if r.returncode != 0 or not os.path.exists(out):
+        raise RuntimeError(f"ffmpeg stopped ({r.returncode}): {(r.stderr or '')[-300:]}")
+
+
+def send(out: str, sha: str, put: str, ticket: str) -> dict:
+    """a proxy into R2 under its original's hash, unless one is kept there"""
     import urllib.error
 
-    with tempfile.TemporaryDirectory() as d:
-        out, got = os.path.join(d, "proxy.mp4"), os.path.getsize(src)
-        info = _probe(src)
-        pic = _picture(info)
-        fmt = info.get("format", {})
-        bps = int(float(fmt.get("bit_rate") or 0)) or (int(got * 8 / float(fmt["duration"])) if float(fmt.get("duration") or 0) > 0 else 0)
-        base = {"sha256": sha, "source_bytes": got, "seconds": round(float(fmt.get("duration") or 0), 2)}
-        if not pic:
-            return {**base, "proxy": None, "why": "no picture in it"}
-        w, hgt, codec = pic
-        if min(w, hgt) <= PROXY_SHORT and codec == "h264" and "mp4" in fmt.get("format_name", "") and 0 < bps <= PROXY_LIGHT_BPS:
-            return {**base, "proxy": None, "why": "light enough to be its own", "width": w, "height": hgt}
-        fid = f"file-{sha[:24]}"
-        at = f"{put}{fid}?{ticket}"
-        try:
-            began = _http("POST", f"{at}&step=begin", json_body={})
-        except urllib.error.HTTPError as e:
-            return {"error": f"the Worker refused the proxy's upload: {e.code}"}
-        if began.get("have"):
-            return {**base, "proxy": fid, "kept": True}
-        scale = f"scale='if(gt(iw,ih),-2,trunc(min({PROXY_SHORT},iw)/2)*2)':'if(gt(iw,ih),trunc(min({PROXY_SHORT},ih)/2)*2,-2)',format=yuv420p"
-        r = subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-             "-force_key_frames", "expr:gte(t,n_forced*1)", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-metadata", f"comment={LIGHT_TAG}", "-movflags", "+faststart", out],
-            capture_output=True, text=True, timeout=3300,
-        )
-        if r.returncode != 0 or not os.path.exists(out):
-            return {"error": f"ffmpeg stopped ({r.returncode}): {(r.stderr or '')[-300:]}"}
-        size, parts = os.path.getsize(out), []
-        with open(out, "rb") as f:
-            n = 1
-            while chunk := f.read(PART):
-                parts.append(_http("PUT", f"{at}&upload={began['upload']}&part={n}", body=chunk))
-                n += 1
-        done = _http("POST", f"{at}&step=complete&upload={began['upload']}", json_body={"parts": parts})
-        pw = _picture(_probe(out))
-        return {**base, "proxy": done.get("id", fid), "bytes": size, "width": pw[0] if pw else None, "height": pw[1] if pw else None}
+    fid = f"file-{sha[:24]}"
+    at = f"{put}{fid}?{ticket}"
+    try:
+        began = _http("POST", f"{at}&step=begin", json_body={})
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"the Worker refused the proxy's upload: {e.code}") from e
+    if began.get("have"):
+        return {"proxy": fid, "kept": True}
+    parts = []
+    with open(out, "rb") as f:
+        while chunk := f.read(PART):
+            parts.append(_http("PUT", f"{at}&upload={began['upload']}&part={len(parts) + 1}", body=chunk))
+    done = _http("POST", f"{at}&step=complete&upload={began['upload']}", json_body={"parts": parts})
+    return {"proxy": done.get("id", fid), "bytes": os.path.getsize(out)}
 
 
 # ---- a frame ----
@@ -130,15 +132,12 @@ def frame(path: str, at: float) -> bytes:
 
 
 if __name__ == "__main__":
-    what, given, out = sys.argv[1:]
+    given, out = sys.argv[1:]
     with open(given) as g:
         job = json.load(g)
-    if what == "proxy":
-        made = json.dumps(proxy(job["file"], job["sha256"], job["put"], job["ticket"])).encode()
-    else:
-        try:
-            made = frame(job["file"], float(job.get("at", 0.1)))
-        except Exception as e:
-            made, out = json.dumps({"error": f"no frame in it: {e}", "status": 422}).encode(), out + ".json"
+    try:
+        made = frame(job["file"], float(job.get("at", 0.1)))
+    except Exception as e:
+        made, out = json.dumps({"error": f"no frame in it: {e}", "status": 422}).encode(), out + ".json"
     with open(out, "wb") as o:
         o.write(made)

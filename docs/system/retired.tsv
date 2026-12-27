@@ -55,7 +55,7 @@
 /v1/fingerprints/(fit|jobs|score)\b	nothing: the fingerprint model on Modal was deleted 12-13
 BEVY_TSX_ENGINE	nothing: there is one engine (raea_runtime_native::jsengine::start())
 Fingerprint › Rules\b	the rules files themselves (taste.ts), which rules_read lists and rule_add writes
-LibraryIndexer|raea-indexer\b|Modal ingest\b|\braea-ingest`? app	a workspace's own server indexes its library (sdk/cloud/deploy/host/library.py); raea-api hands jobs to LIBRARY_INDEXER, when one is set
+LibraryIndexer|raea-indexer\b|Modal ingest\b|\braea-ingest`? app	each library file is indexed in a container of its own (sdk/cloud/deploy/host/indexer/box.py); raea-api hands jobs to LIBRARY_INDEXER, when one is set
 RAEA_(ASK_DIR|ASK_ROUTE|CLEF_REPLAY)\b	nothing: the ask stack is gone
 RAEA_(METALFX|EMIT_TAA)_[A-Z_]+	nothing: the MetalFX denoiser and scaler went with Solari (raea GI needs no denoiser)
 RAEA_AUDIO_AUTOSETUP\b	RAEA_LOCAL_AUTOSETUP=0, raea's one switch that keeps every local runner from installing itself; the old name is read for one release (engine/io/assets/src/setup.rs autosetup, tools/ensure.sh) and the farm sets both for a pinned raea (sdk/cloud/deploy/modal/farm.py), until B118 takes it out	engine/io/assets/src/setup.rs tools/ensure.sh sdk/cloud/deploy/modal/farm.py

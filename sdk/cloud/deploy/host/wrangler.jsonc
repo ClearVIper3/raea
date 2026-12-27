@@ -9,6 +9,11 @@
   "workers_dev": true,
   "preview_urls": false,
   "vpc_services": [{ "binding": "HOST_1", "service_id": "01a2a9e7-a50c-75c3-a7be-12f34ebae683" }, { "binding": "SSH_1", "service_id": "01a2aad5-84df-79a3-8bfe-56b10925ca3e" }],
+  // a library file's own container (library-box.ts), its image put there by indexer/push.sh. 8 cores: with 4 a take took
+  // twice as long. The most at once is every workspace's together
+  "containers": [{ "class_name": "LibraryBox", "image": "registry.cloudflare.com/6d4b74aeb10f455fbf88141901e7595d/raea-library:0", "instance_type": { "vcpu": 8, "memory_mib": 24576, "disk_mb": 40000 }, "max_instances": 40 }],
+  "durable_objects": { "bindings": [{ "name": "LIBRARY", "class_name": "LibraryBox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LibraryBox"] }],
   "r2_buckets": [{ "binding": "HOMES", "bucket_name": "raea-server-homes" }],
   "observability": { "enabled": true }
 }

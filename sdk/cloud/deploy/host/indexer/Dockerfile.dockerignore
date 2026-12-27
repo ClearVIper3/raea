@@ -5,3 +5,6 @@
 !apps/app/src/lib
 !apps/app/host
 !sdk/cloud/deploy/host/indexer
+!sdk/cloud/deploy/host/library_media.py
+!sdk/cloud/deploy/host/link.py
+!sdk/cloud/deploy/host/farm_media.py

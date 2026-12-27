@@ -204,7 +204,7 @@ class Jobs:
             return [i for i, s in self.state.items() if s in states and test in (None, i in self.tests)]
 
     def client(self) -> bool:
-        """whether a client's render waits or draws now: what test runs and the library give way to"""
+        """whether a client's render waits or draws now: what test runs give way to"""
         return bool(self.those("waiting", "running", test=False))
 
     # what a request asks

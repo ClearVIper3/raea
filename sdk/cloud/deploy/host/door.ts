@@ -11,14 +11,36 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { hear, KEY, MODEL, send } from "../../../../zoo/providers/groq/groq.ts"
 import { say } from "../../server/prompts.gen.ts"
+export { LibraryBox } from "./library-box.ts"
 
 /** a private binding to one server */
 interface Server { fetch(url: string, init: RequestInit): Promise<Response> }
 interface Host { name: string; door: string; host: string }  // its workspace's token, and its own
 type Env = Record<string, unknown>
 
-/** what raea cloud asks of a server: renders (server/farm-door.ts FARM_ROUTES) and the library (library.py) */
-const ROUTES = /^\/v1\/(frame|embed|waits|(proxy|index)-jobs(\/[0-9a-f-]{36})?|health|scene|floor\/[A-Za-z0-9_-]+|jobs(\/[0-9a-f-]{36}(\/(out|media))?)?|blobs\/(have|[0-9a-f]{64}))$/
+/** what raea cloud asks of a server: renders (server/farm-door.ts FARM_ROUTES), a frame, search words (library.py) */
+const ROUTES = /^\/v1\/(frame|embed|waits|health|scene|floor\/[A-Za-z0-9_-]+|jobs(\/[0-9a-f-]{36}(\/(out|media))?)?|blobs\/(have|[0-9a-f]{64}))$/
+
+/** a library file's proxy or index: a container of its own (library-box.ts), whichever server its workspace is on */
+const LIBRARY = /^\/v1\/(proxy|index)-jobs(?:\/([0-9a-f]{64}))?$/
+const https = (x: unknown): x is string => typeof x === "string" && x.startsWith("https://")
+async function library(req: Request, env: Env, url: URL, host: Host, whose: string, [, kind, id]: RegExpExecArray): Promise<Response> {
+  const boxes = env.LIBRARY as { getByName(n: string): Server }
+  // a workspace's own: another's file of the same name is another box
+  const at = (key: string) => boxes.getByName(`${whose}:${key}`)
+  if (id) return req.method === "GET" ? at(id).fetch(`http://box/${kind}`, {}) : refuse(405, "method")
+  if (req.method !== "POST") return refuse(405, "method")
+  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  if (!b || !https(b.url)) return refuse(400, "url")
+  if (b.key !== undefined && !/^[0-9a-f]{64}$/.test(String(b.key))) return refuse(400, "key")
+  if (kind === "proxy" && !(https(b.put) && b.put.endsWith("/") && typeof b.ticket === "string")) return refuse(400, "put, ticket")
+  if (kind === "index" && !["video", "image", "audio", "doc"].includes(String(b.kind))) return refuse(400, "kind")
+  const what = kind === "proxy" ? { put: b.put, ticket: b.ticket } : { name: String(b.name || "file"), kind: b.kind }
+  // the file and its version, so its proxy and its index are one box and one download
+  const key = String(b.key ?? Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"))
+  const r = await at(key).fetch(`http://box/${kind}`, { method: "POST", body: JSON.stringify({ url: b.url, ...what, words: `${url.origin}/v1/transcribe`, pass: wordsPass(host.host) }) })
+  return r.ok ? Response.json({ id: key }) : refuse(502, `box ${r.status}`)
+}
 
 /** a project's machine on its workspace's server (agents.py): whatever sdk/cloud's server answers there, sockets too */
 const AGENT = /^\/agents\/[a-z0-9][a-z0-9_-]{2,63}(\/|$)/
@@ -95,7 +117,7 @@ async function words(req: Request, env: Env, up: (path: string, init: RequestIni
   return Response.json({ model: `groq/${MODEL}`, duration: got.duration, text: got.text ?? "", words: ((await wide.json()) as { words: unknown }).words })
 }
 
-/** the pass a server's own index jobs have what's said heard with, and nothing else (host.sh pass) */
+/** the pass a library file's container has what's said heard with, and nothing else */
 export const wordsPass = (host: string) => createHmac("sha256", host).update("words").digest("hex")
 
 /** the pass a server keeps its projects' homes with, beside the workspace's signature (homesSig) */
@@ -137,7 +159,7 @@ async function homes(req: Request, env: Env, url: URL, of: string, id: string): 
   return refuse(400, "home")
 }
 
-/** a server's index job has a piece heard: its form as Groq takes it, for the one model, on raea's key */
+/** an index has a piece heard: its form as Groq takes it, for the one model, on raea's key */
 async function heard(req: Request, env: Env): Promise<Response> {
   const pass = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? ""
   if (!hosts(env).some((h) => same(wordsPass(h.host), pass))) return refuse(401, "token")
@@ -171,6 +193,8 @@ export default {
       return found.at.fetch(`http://host${path}`, { ...init, headers })
     }
     try {
+      const file = LIBRARY.exec(url.pathname)
+      if (file) return await library(req, env, url, found.host, found.homes?.split(".")[0] ?? found.host.name, file)
       if (words_) return await words(req, env, up, url.searchParams.get("language"))
       if (!ROUTES.test(url.pathname) && !AGENT.test(url.pathname)) return refuse(404, "route")
       const body = req.method === "GET" || req.method === "DELETE" ? undefined : req.body

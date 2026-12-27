@@ -102,3 +102,28 @@ assert.equal((await ask("/v1/ssh/1", sshPass(K, "1"), up)).status, 404, "a serve
 for (const t of [a, H, r, mine, sshPass(K, "2"), ""]) assert.equal((await ask("/v1/ssh/1", t, up)).status, 401)
 
 console.log("host-door: ok")
+
+// a library file's proxy and its index: one container, its workspace's own, on whichever of its servers it asks by
+{
+  const boxes: { name: string; path: string; body: Record<string, string> | null }[] = []
+  Object.assign(env, { LIBRARY: { getByName: (name: string) => ({ fetch: async (u: string, i: RequestInit) => (boxes.push({ name, path: new URL(u).pathname, body: i.body ? JSON.parse(String(i.body)) : null }), Response.json({ state: "running" })) }) } })
+  const key = "a".repeat(64), one = workspaceToken(K, "1", "acme"), two = workspaceToken(K, "2", "acme"), other = workspaceToken(K, "1", "other")
+  const post = (path: string, t: string, body: object) => ask(path, t, { method: "POST", body: JSON.stringify(body) })
+  const index = { url: "https://f", name: "a.mov", kind: "video", key }
+  assert.deepEqual(await (await post("/v1/index-jobs", one, index)).json(), { id: key })
+  assert.deepEqual(await (await post("/v1/proxy-jobs", two, { url: "https://f", put: "https://u/", ticket: "t", key })).json(), { id: key })
+  assert.deepEqual(await (await ask(`/v1/index-jobs/${key}`, two)).json(), { state: "running" })
+  assert.deepEqual(boxes.map((b) => b.path), ["/index", "/proxy", "/index"])
+  assert.equal(new Set(boxes.map((b) => b.name)).size, 1)
+  assert.deepEqual([boxes[0].body!.words, boxes[0].body!.pass], ["https://door/v1/transcribe", wordsPass(H)])
+  await ask(`/v1/index-jobs/${key}`, other)
+  assert.notEqual(boxes.at(-1)!.name, boxes[0].name)
+  const { id } = (await (await post("/v1/index-jobs", one, { ...index, key: undefined })).json()) as { id: string }
+  assert.match(id, /^[0-9a-f]{64}$/)
+  const n = boxes.length
+  for (const bad of [{ ...index, url: "http://f" }, { ...index, key: "../x" }, { ...index, kind: "exe" }]) assert.equal((await post("/v1/index-jobs", one, bad)).status, 400)
+  assert.equal((await post("/v1/proxy-jobs", one, { url: "https://f", put: "https://u", ticket: "t" })).status, 400)
+  assert.equal((await post("/v1/index-jobs", "x", index)).status, 401)
+  assert.equal((await ask("/v1/index-jobs/00000000-0000-4000-8000-000000000000", one)).status, 404)
+  assert.equal(boxes.length, n)
+}

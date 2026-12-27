@@ -7,7 +7,6 @@ Requires=docker.service
 [Service]
 User=raea-host
 EnvironmentFile=/etc/raea-host.env
-Environment=RAEA_LIBRARY_WORDS_URL=https://raea-host-door.shane-6d4.workers.dev/v1/transcribe
 Environment=RAEA_HOST_DOOR=https://raea-host-door.shane-6d4.workers.dev
 ExecStartPre=+/opt/raea-host/host/fence.sh
 ExecStart=/opt/raea-host/venv/bin/python -B /opt/raea-host/host/farm_host.py

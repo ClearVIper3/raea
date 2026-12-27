@@ -66,11 +66,12 @@ Feature: raea cloud: a synced folder is pictured, understood, embedded and organ
       Then raea never puts it back, and the next files like it are read with that correction in the prompt
 
   Rule: every file is embedded by its kind, once, into turbopuffer (Enterprise)
-    Scenario: IG8. raea's own library indexer runs on the workspace's server and writes to turbopuffer
+    Scenario: IG8. raea's own library indexer runs in a container a file and writes to turbopuffer
       Then each file is indexed by the desktop's own indexer (apps/app host/library/index-file.ts, in the cloud
         indexer's image: EmbeddingGemma 2 for pictures, shots, sound and words, TransNetV2 cuts, Whisper; a document's
-        text in windows), as a job there (deploy/host/library.py, any length), so a desktop's and the cloud's vectors
+        text in windows), as a job there (deploy/host/indexer/box.py, any length), so a desktop's and the cloud's vectors
         compare; EmbeddingGemma 2 uses q8 on CPU by default, or fp16 on CUDA 13 when deployed with RAEA_INDEX_GPU=L4
+      And a video is indexed from its proxy, its hash and size the original's
       And its rows go to turbopuffer in raea-api's layout, one namespace a workspace (raea-cloud-<workspace>.
         embeddinggemma-2@768), a row per segment and modality, replaced when the file is indexed again
       And only an Enterprise workspace is indexed in the cloud (raea cloud is Enterprise only, Shane 11-24); the raea
@@ -130,9 +131,9 @@ Feature: raea cloud: a synced folder is pictured, understood, embedded and organ
 
   Rule: every video has a light copy to watch and cut from
     Scenario: IG14. A video's proxy is made once, from the download its index already makes
-      (built 12-02: raea-platform index-run.ts submitProxy/proxyDue, sdk/cloud/deploy/host/library.py)
+      (built 12-02: raea-platform index-run.ts submitProxy/proxyDue, sdk/cloud/deploy/host/indexer/box.py)
       Given a video in a library, uploaded or synced from Drive
-      Then raea makes a 540p proxy of it on the workspace's server (540 lines on the short side and never more than the original,
+      Then raea makes a 540p proxy of it in the file's own container (540 lines on the short side and never more than the original,
         H.264 CRF 28 with a keyframe every second, AAC 96 kbps, faststart) from the same address its index job
         fetches, so a synced file is downloaded through its tool once for both
       And the proxy is kept in R2 by the original's SHA-256, written through a ticket for the workspace's proxies

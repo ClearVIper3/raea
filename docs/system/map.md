@@ -213,10 +213,11 @@ flowchart LR
   D -->|the tunnel the server opened| S
   subgraph S[the workspace's server]
     V[agent VM, one a working project] -->|a project's folder, by hash| F[farm: 2 renders at once]
-    L[library jobs: proxy, index, frame]
     B[(blobs: originals by hash)] --> F
   end
+  D --> L[a container a library file: its proxy, then its index from the proxy]
   R[(R2: originals, proxies, finished files, homes)] <--> S
+  R <--> L
 ```
 
 | Name | What it is | Starts | Ends | Kept where |
@@ -227,9 +228,9 @@ flowchart LR
 | home | a project's folder and its agent's session | with the project's first VM | with the project | R2 `raea-server-homes`, under its workspace's key, after each VM ends; on the server 7 days |
 | original | a file as it was shot | uploaded or synced | with the library | R2, or the Drive it is synced from |
 | proxy | an original's 540p copy, a keyframe a second, for the agent's eyes only (an agent VM calls it a light copy) | when the file joins the library | with the library | R2, by the original's hash |
-| blob | an original on the server, by its hash, checked as it lands; its proxy, index and renders all read this one copy (`originals.py`) | the first of them needs it | least recently used, over 180 GB or under 40 GB free | the server |
+| blob | an original on the server, by its hash, checked as it lands; every render and frame of it reads this one copy (`originals.py`) | the first of them needs it | least recently used, over 180 GB or under 40 GB free | the server |
 | farm job | one final cut, rendered whole from originals, then checked | an agent's `raea render` | its files sent on; dropped when nobody follows it for 2 minutes | the server, an hour |
-| library job | a proxy, an index or a frame of one file | a file joins the library | its answer read | the server, a day |
+| library job | a file's proxy and its index, both from one download, in a container of its own on Cloudflare (`library-box.ts`, `indexer/box.py`) | a file joins the library | both are made; one Cloudflare stops is started again | its answer, a day |
 | build | raea itself, from main | `roll.yml` | the newest few stay | the server |
 
 **A project, start to end.** Its first request starts its VM and brings its home back from R2. Its footage arrives as
@@ -244,8 +245,8 @@ files go to R2. After 3 idle minutes the VM ends and its home is saved.
 **Who goes first.** Clients' work does. raea cloud says when it wakes a project's machine that the project is one of raea's
 own reruns (`x-raea-test`), and the server keeps that with the project (`agents.py` `testing`). Reruns hold at most half
 the places and none a client's project waits for; their renders go one at a time, and one is paused where it is while a
-client's render waits or draws (`jobs.py` `way`). A library job waits for clients' renders too, five minutes at most, as an
-agent may be looking for that file. A rerun's waits never count towards a second server.
+client's render waits or draws (`jobs.py` `way`). A library file takes nothing from a render: it isn't made on the server.
+A rerun's waits never count towards a second server.
 
 **What one server takes** (an i5-13500 with 64 GB; `sdk/cloud/test/host-map.py` holds the limits to the code):
 
@@ -253,17 +254,22 @@ agent may be looking for that file. A rerun's waits never count towards a second
 |---|---|
 | agent VMs at once | 6 |
 | renders at once | 2 |
-| library jobs at once | 2 |
 | memory left free before a VM starts | 8 GB |
 | footage kept on its disk | 180 GB |
 | disk always left free | 40 GB |
 
 Measured on the first server, 24 and 25 December 2026: ten finished 1080x1920 ads, 6 minutes of video in all, took 14.6
-minutes with their checks (about 25 finished minutes an hour); indexing a minute of 4K took 108 s and its proxy 9.6 s;
+minutes with their checks (about 25 finished minutes an hour);
 the network gave 280 Mbit/s in and about 200 out; seven projects at once ran as six and one that waited, with 27 GB of
 memory free. Since 26 December
 2026 it reads only the part of a take that shows, on the video engines: the same 34 s ad of 4K takes went from 70 s to
-29.5 alone, and from 96 to 55 beside another. So a burst waits for renders first, new 4K footage waits for the network, and memory waits last.
+29.5 alone, and from 96 to 55 beside another. So a burst waits for renders first, a cut's first render waits for its originals to come down, and memory waits last.
+
+**The library** isn't on a server at all. Every workspace's files are made on Cloudflare, 40 at once between them, and a quiet
+workspace costs nothing. Measured 26 December 2026 on the same two 4K takes (52 and 34 s), proxy and index together: 57 to
+63 s and 53 there with 8 cores, 58 and 46 on the server; with 4 cores twice as long. Two at once took the server 105 s; of
+ten at once on Cloudflare nine took 45 to 107 s each. It is about a cent and a half a take. What stays on the server is
+what somebody waits for and what is cheap there: a single frame, and search words, whose model stays loaded.
 
 **A second server** is due when people wait: projects queue for a VM, or finished cuts queue for the farm, for more
 than ten minutes on three of the last seven days. Each server keeps its waits and says when that is so
@@ -272,7 +278,7 @@ by the month and takes days to arrive, so nothing scales by the hour. A project 
 footage and renders), so a second one doubles how many projects work at once and makes no single project faster.
 
 With several, raea cloud puts a project on the server with the most room when it starts, and it stays there (its Directory
-keeps which); a file's library jobs go to the least busy. A project can move once all of it is in R2: `/v1/health`
+keeps which). A project can move once all of it is in R2: `/v1/health`
 `held` names the ones only that server has, and a server opens its own copy of a home only when R2 has no newer one. So
 one taken off the list gets nothing new and goes when it holds nothing.
 
@@ -287,7 +293,8 @@ raea-platform builds against one raea commit, the one its `raea.pin` names, and 
 |---|---|---|---|
 | raea's Linux build of each main commit | raea `.github/workflows/main.yml` (`tools/release.sh`, `RAEA_MAIN_BUILD=1`) | CI, every push to main | done: kept 90 days as the run's `raea-linux` artifact, never published |
 | raea's macOS (Apple Silicon) build of a commit | raea `.github/workflows/main-macos.yml` (`tools/release.sh`, `RAEA_MAIN_BUILD=1`; not in `main.yml`, so `roll.yml` never waits on it) | CI, by hand | done: kept 90 days as the run's `raea-macos` artifact, unsigned, never published |
-| a workspace's own server (Intel GPU: its agents, renders, checks, media, scene, proxies, frames, index, search words) | raea `sdk/cloud/deploy/host/`: `farm_host.py` answers, `agents.py` runs each project's agent in a virtual machine that is there only while it works, `jobs.py` renders, `library.py` and `indexer/` the library. Reached only through `door.ts` (Worker `raea-host-door`) and a tunnel the server opens, its SSH too (`ssh.sh NUMBER`). Which workspace has which: raea-platform `harness/servers.ts` (`/v1/admin/servers`). Its disk is a cache: footage and finished files are the library's in R2, a project's folder is kept in R2 `raea-server-homes` | raea itself: CI `roll.yml` after each main build and hourly (`sdk/cloud/deploy/roll.sh`), used from the next job and the next agent. Its own code and images: it takes them from main itself within the hour, builds them, and puts back what it had if they don't answer (`update.sh`, `raea-update.timer`); its models by hand (`host.sh models`). Drift says when any is behind | done |
+| a workspace's own server (Intel GPU: its agents, renders, checks, media, scene, frames, search words) | raea `sdk/cloud/deploy/host/`: `farm_host.py` answers, `agents.py` runs each project's agent in a virtual machine that is there only while it works, `jobs.py` renders, `library.py` frames and search words. Reached only through `door.ts` (Worker `raea-host-door`) and a tunnel the server opens, its SSH too (`ssh.sh NUMBER`). Which workspace has which: raea-platform `harness/servers.ts` (`/v1/admin/servers`). Its disk is a cache: footage and finished files are the library's in R2, a project's folder is kept in R2 `raea-server-homes` | raea itself: CI `roll.yml` after each main build and hourly (`sdk/cloud/deploy/roll.sh`), used from the next job and the next agent. Its own code and images: it takes them from main itself within the hour, builds them, and puts back what it had if they don't answer (`update.sh`, `raea-update.timer`); its models by hand (`host.sh models`). Drift says when any is behind | done |
+| the servers' door and the library's containers (Worker `raea-host-door`) | raea `sdk/cloud/deploy/host/`: `door.ts`, `library-box.ts`, `indexer/` | by hand from main: `indexer/push.sh NUMBER` when the image's files change, then `wrangler deploy` | CI from main |
 | raea-cloud (API), its dashboard and site | raea-platform `apps/site/cloud/deploy.sh`; the dashboard's source is raea `apps/dashboard` (`build.ts`), built at `raea.pin` | by hand, only main's head, from a clean tree, with raea at `raea.pin`; each says `commit` and `pin` (`/v1/health`, `/version.json`); `raea.pin` moved by the pull request raea's `pin.yml` opens after each green main build, merged once the platform's gate (its `gate.yml`) passes | CI from main on a `raea.pin` bump, after the platform gate |
 | raea-api, admin, hits Workers | raea-platform `apps/site/*` | `wrangler deploy` by hand | CI from main, after the platform gate |
 | raea.io (Pages) | raea-platform `apps/site` | by hand | CI from main |
