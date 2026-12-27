@@ -8,17 +8,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  command as onProject,
-  clock,
-  COMMANDS,
-  factorsOf,
-  loaded,
-  moment,
-} from "./edit/commands.ts";
+import { command as onProject, COMMANDS, factorsOf, loaded, moment } from "./edit/commands.ts";
 import { beatsOf } from "./edit/beats.ts";
 import { find, named, open, Refused } from "./edit/project.ts";
 import { rendered } from "./edit/review.ts";
+import { SAY } from "./edit/say.ts";
 
 const OPTIONS = {
   at: { type: "string" },
@@ -41,6 +35,7 @@ const OPTIONS = {
   box: { type: "string" },
   like: { type: "string" },
   all: { type: "boolean" },
+  json: { type: "boolean" },
 };
 const HELP = `raea render SCENE.tsx OUT.mp4            a film to a video
 raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's values with each of the others', in each of the film's sizes
@@ -48,14 +43,15 @@ raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 
-On the project in this folder (raea.db):
+On the project this folder is in, in its space (raea.db):
 ${Object.values(COMMANDS)
   .map((c) => `raea ${c}`)
   .join("\n")}
 
 Where there are several videos, --in opening=price,size=1080x1080 says which.
 raea help scene shows a scene with everything in it, and raea help use how to write an automation.
-Any edit takes --why TEXT, --note N (the note it's for) and --person NAME (whose it is; an agent's otherwise).`;
+Any edit takes --why TEXT, --note N (the note it's for) and --person NAME (whose it is; an agent's otherwise).
+With --json, a command prints its data: times in it are in samples, 48,000 a second.`;
 const say = console.error;
 console.error = (...a) => /REACTIVITY_HALTED/.test(`${a[0]}`) || say(...a); // what stopped the scene is said once, below
 const fail = (m) => {
@@ -183,32 +179,30 @@ const made = async (scene, run) => {
 
 try {
   if (COMMANDS[command]) {
-    if (command !== "check") console.log(await onProject(command, args, v));
-    else {
-      const db = find(file ? dirname(resolve(file)) : process.cwd()),
-        p = db && open(db, file ? dirname(resolve(file)) : process.cwd()),
+    const answer = async () => {
+      if (command !== "check" || !file) return onProject(command, args, v);
+      const from = dirname(resolve(file)),
+        db = find(from),
+        p = db && open(db, from),
         want = factorsOf(v.in),
         found = p ? await p.check(want) : [];
-      if (file) {
-        await made(file, 'import { tried } from "./render"; export default await tried(film);');
-        if (p)
-          globalThis.raea = {
-            beats: beatsOf,
-            project: loaded(p, p.videos(want)[0]),
-            sounds,
-            models,
-          };
-        found.push(...(await import(pathToFileURL(join(dir, "film.mjs")).href)).default);
-      }
-      if (!p && !file) fail("there's no space here: raea add FILE starts one");
-      for (const f of found.sort((a, b) =>
+      await made(file, 'import { tried } from "./render"; export default await tried(film);');
+      if (p)
+        globalThis.raea = {
+          beats: beatsOf,
+          project: loaded(p, p.videos(want)[0]),
+          sounds,
+          models,
+        };
+      return [...found, ...(await import(pathToFileURL(join(dir, "film.mjs")).href)).default];
+    };
+    const data = await answer();
+    if (command === "check")
+      data.sort((a, b) =>
         a.level > b.level ? 1 : a.level < b.level ? -1 : (a.at ?? 0) - (b.at ?? 0),
-      ))
-        console.log(`${f.level.padEnd(7)} ${f.at === undefined ? "" : `${clock(f.at)} `}${f.what}`);
-      const bad = found.filter((f) => f.level === "broken").length;
-      console.log(`${bad} broken, ${found.filter((f) => f.level === "look").length} to look at`);
-      process.exit(bad ? 1 : 0);
-    }
+      );
+    console.log(v.json ? JSON.stringify(data) : SAY[command](data));
+    if (command === "check" && data.some((f) => f.level === "broken")) process.exit(1);
     process.exit(0);
   }
 } catch (e) {

@@ -774,6 +774,12 @@ test("five things people do: openings, a late note, another take, going back, an
     `import { film, useFactors } from "raea"; const f = useFactors(); if (f.size !== "96x96" || f.mood !== "dry" || f.take !== "2") throw new Error(JSON.stringify(f)); export default film({ width: 160, height: 90, frames: 2, view: () => <div /> });`,
   );
   again("render", "g.tsx", "g.png", "--in", "take=2,mood=dry,size=96x96");
+  // the same things as data, for whatever isn't a person reading a terminal
+  const data = (...a) => JSON.parse(again(...a, "--json"));
+  assert.deepEqual(data("cut").videos[0].factors, { take: "1", opening: "c" });
+  assert.equal(data("brief").examples[0].text, "lose this");
+  assert.equal(data("note").notes[0].answers[0].op, "answer");
+  assert.equal(data("find").sources[0].words[0].id, 1);
   // a word put right is right for both, and so is taking that back; what one cuts is only its own
   const both = (says, not) => {
       for (const d of [dir, june]) {

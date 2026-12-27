@@ -1,4 +1,5 @@
-// The commands that work on a project: raea add, find, keep, remove and the rest. What they print is for whoever typed them.
+// The commands that work on a space: raea add, find, keep, remove and the rest. Each gives back data, which is the same for
+// the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -13,10 +14,12 @@ import {
   spoken,
   standing,
   without,
+  type Word,
 } from "./cut.ts";
 import {
   answers,
   type By,
+  type Finding,
   find,
   job,
   named,
@@ -25,88 +28,15 @@ import {
   Refused,
   start,
 } from "./project.ts";
-import { entry, examples, note, where } from "./review.ts";
+import { entry, type Example, examples, note, where } from "./review.ts";
+import { clock, type Span, stretch, talk } from "./say.ts";
 
-export const clock = (samples: number) => {
-  const s = Math.floor(samples / (RATE / 100) + 1e-6) / 100;
-  return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0")}`;
-};
 /** "0:14.5" or "14.5", in samples. */
 export function moment(t: string) {
   const m = `${t}`.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
   if (!m) throw new Refused(`"${t}" isn't a time like 0:14.5`);
   return Math.round((+(m[1] ?? 0) * 60 + +m[2]) * RATE);
 }
-const clip = (s: string, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s),
-  said = (cut: Cut, pick: number) =>
-    cut.words
-      .filter((w) => w.pick === pick && w.heard >= 0.5)
-      .map((w) => w.text)
-      .join(" ");
-
-type Span = { source: number; from: number; to: number };
-const seconds = (n: number) => (n / RATE).toFixed(2),
-  stretch = (r: Span) => `s${r.source}:${seconds(r.from)}-${seconds(r.to)}`;
-/** What an entry in the log did, in the words of the command that does it. */
-export function says(e: Edit, word: (r: Span) => string): string {
-  const span = (r: Span) => {
-      const t = word(r);
-      return `${t ? `"${clip(t, 50)}" ` : ""}${stretch(r)}`;
-    },
-    only = "for" in e && e.for && named(e.for) ? ` for ${named(e.for)}` : "";
-  switch (e.op) {
-    case "keep":
-      return `keep p${e.id} ${span(e)}${e.over ? ` over ${span(e.over)}` : ""}${only}${e.after !== undefined ? ` after ${e.after ? `p${e.after}` : "the start"}` : ""}`;
-    case "remove":
-    case "restore":
-      return `${e.op} ${span(e)}${e.pick ? ` in p${e.pick}` : ""}${only}`;
-    case "split":
-      return `split p${e.pick} at ${seconds(e.at)}, making p${e.id}`;
-    case "move":
-      return `move p${e.pick} to ${e.after ? `after p${e.after}` : "the start"}`;
-    case "drop":
-      return `remove p${e.pick}`;
-    case "replace":
-      return `replace p${e.pick} with ${span(e)}`;
-    case "picture":
-      return `p${e.pick}'s picture ${seconds(Math.abs(e.late))} s ${e.late < 0 ? "before" : "after"} its sound`;
-    case "undo":
-      return `undo ${e.edit}`;
-    case "back":
-      return `back to how it was after ${e.to}`;
-    case "say":
-      return `word ${e.word} is${e.text === undefined ? "" : ` "${e.text}"`}${e.to === undefined ? "" : ` at ${seconds(e.from!)}-${seconds(e.to)}`}`;
-    case "use":
-      return `turn on ${e.name}${Object.keys(e.options).length ? ` ${JSON.stringify(e.options)}` : ""}`;
-    case "render":
-      return `made r${e.id} ${e.file}, ${clock(e.length)}${only}`;
-    case "note":
-      return `note "${e.text}" at ${clock(e.shown)}${e.on ? ` of r${e.on}` : ""}`;
-    case "answer":
-      return `answer note ${e.note}: ${e.text}${e.like ? ` (as note ${e.like})` : ""}`;
-    case "approve":
-      return `approve r${e.on}`;
-  }
-}
-export function talk(p: Project) {
-  const sources = p.spoken();
-  return (e: Edit) =>
-    says(
-      e,
-      (r) =>
-        sources
-          .get(r.source)
-          ?.words.filter(
-            (w) =>
-              w.from < r.to &&
-              w.to > r.from &&
-              Math.min(w.to, r.to) - Math.max(w.from, r.from) > (w.to - w.from) / 2,
-          )
-          .map((w) => w.text)
-          .join(" ") ?? "",
-    );
-}
-
 /** Factors as they're typed: "opening=price,body=short". */
 export const factorsOf = (s?: string): Factors =>
   Object.fromEntries(
@@ -122,13 +52,85 @@ const number = (s: string) => {
   },
   isPick = (s?: string) => /^p\d+$/.test(s ?? "");
 
+/** An edit, and what it did in words. */
+export type Logged = Edit & { did: string };
+type Both = [least: number, most: number];
+/** What an edit did, with what the automations made of it, and how long the videos were and are. */
+export type Done = {
+  edits: Logged[];
+  automated: Logged[];
+  was: Both;
+  now: Both;
+  failed: { name: string; error?: string }[];
+};
+export type Noted = Entry<"note"> & {
+  /** where its moment is now, if it's still in the cut */
+  now?: number;
+  render?: { id: number; for: Factors };
+  picture?: string;
+  answers: Logged[];
+};
+type Where = { source: number; name: string; at: number; pick: number };
+type Seen = { source: number; from: number; to: number; what: string } | { not: string };
+/** What each command gives back. */
+export type Answers = {
+  add: (Awaited<ReturnType<Project["add"]>> & { file: string })[];
+  find: {
+    sources: {
+      id: number;
+      name: string;
+      length: number;
+      words: (Word & { voice?: string; used: boolean })[];
+    }[];
+    words: Word[];
+    said: (Span & { first: number; last: number })[];
+    seen: Seen[];
+    none: string;
+  };
+  cut: {
+    videos: { factors: Factors; length: number }[];
+    picks: (Span & {
+      id: number;
+      for: Factors;
+      over: boolean;
+      start?: number;
+      length: number;
+      parts: number;
+      words?: [first: number, last: number];
+      text: string;
+    })[];
+    uses: Cut["uses"];
+    length: number;
+  };
+  why: { at: number; sound: Where; picture?: Where; word?: Cut["words"][number]; edits: Logged[] };
+  log: (Logged & { stands: boolean })[];
+  back: Done & { files: string[] };
+  note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
+  brief: ReturnType<typeof job> & { notes: Noted[]; examples: Example[] };
+  check: Finding[];
+} & Record<
+  | "fix"
+  | "keep"
+  | "remove"
+  | "restore"
+  | "move"
+  | "split"
+  | "replace"
+  | "picture"
+  | "use"
+  | "undo"
+  | "answer"
+  | "approve",
+  Done
+>;
+
 type Given = {
   p: Project;
   args: string[];
   v: any;
   by: By;
   text: (e: Edit) => string;
-  edit: (make: (cut: Cut, log: Edit[]) => Op[]) => Promise<string>;
+  edit: (make: (cut: Cut, log: Edit[]) => Op[]) => Promise<Done>;
   one: () => Factors;
 };
 /** A pick by its name, still in the cut. */
@@ -144,57 +146,12 @@ function pick(s: string | undefined, cut: Cut) {
 const after = (v: any, cut: Cut) =>
   v.after === undefined ? undefined : v.after === "start" ? 0 : pick(v.after, cut).id;
 const bare = ({ source, from, to }: Span): Span => ({ source, from, to });
-const lengths = (p: Project) => {
-  const all = p.videos().map((f) => p.cut(f).length),
-    a = Math.min(...all),
-    b = Math.max(...all);
-  return a === b ? clock(a) : `${clock(a)} to ${clock(b)}`;
+const lengths = (p: Project): Both => {
+  const all = p.videos().map((f) => p.cut(f).length);
+  return [Math.min(...all), Math.max(...all)];
 };
-const written = (e: Edit, text: (e: Edit) => string) =>
-  `${e.who.padEnd(9)} ${text(e)}${e.why ? `  (${e.why})` : ""}${e.note && e.op !== "answer" ? `  [note ${e.note}]` : ""}`;
-
-function transcript(p: Project, only?: number) {
-  const cut = p.cut(),
-    used = new Set(cut.words.filter((w) => w.heard >= 0.5).map((w) => w.id)),
-    out: string[] = [];
-  const spoken = p.spoken();
-  if (only && !spoken.has(only)) throw new Refused(`there's no source s${only}`);
-  for (const r of p.rows()) {
-    if (only && r.id !== only) continue;
-    const s = spoken.get(r.id)!;
-    out.push(
-      `s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`,
-    );
-    let line: typeof s.words = [];
-    const by = p.voice(r.id),
-      many = new Set(s.words.map(by)).size > 1,
-      flush = () => {
-        if (line.length)
-          out.push(
-            `  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${many ? `${by(line[0]) ?? "?"}: ` : ""}${line
-              .map((w) => (used.has(w.id) ? w.text : `(${w.text})`))
-              .join(" ")
-              .replaceAll(") (", " ")}`,
-          );
-        line = [];
-      };
-    s.words.forEach((w, i) => {
-      if (
-        line.length &&
-        (w.from - s.words[i - 1].to > RATE * 0.6 ||
-          line.length >= 12 ||
-          /[.?!]$/.test(s.words[i - 1].text) ||
-          by(w) !== by(line[0]))
-      )
-        flush();
-      line.push(w);
-    });
-    flush();
-  }
-  return `${out.join("\n")}\n(words in brackets aren't in the cut)`;
-}
 function sightings(p: Project, one?: number, want = "") {
-  const out: string[] = [];
+  const out: Seen[] = [];
   for (const r of p.rows()) {
     if (one && r.id !== one) continue;
     const s = p.seen(r.id),
@@ -204,8 +161,8 @@ function sightings(p: Project, one?: number, want = "") {
         h.to,
         `hears ${h.name.toLowerCase()}`,
       ]);
-    if (s.deaf && !want) out.push(`s${r.id} wasn't listened to: ${s.deaf}`);
-    if (s.blind && !want) out.push(`s${r.id} wasn't looked at: ${s.blind}`);
+    if (s.deaf && !want) out.push({ not: `s${r.id} wasn't listened to: ${s.deaf}` });
+    if (s.blind && !want) out.push({ not: `s${r.id} wasn't looked at: ${s.blind}` });
     for (const [kind, list] of [
       ["place", s.places],
       ["names", s.things],
@@ -242,30 +199,26 @@ function sightings(p: Project, one?: number, want = "") {
     }
     for (const [from, to, line] of lines.sort((a, b) => a[0] - b[0]))
       if (!want || line.toLowerCase().includes(want))
-        out.push(
-          `s${r.id}:${(from / RATE).toFixed(1)}-${(to / RATE).toFixed(1)}`.padEnd(15) + line,
-        );
+        out.push({ source: r.id, from, to, what: line });
   }
   return out;
 }
 
 /** Every command here: how it's used, how many words it needs, and what it does. */
-const LIST: Record<
-  string,
-  [usage: string, needs: number, run: (g: Given) => string | Promise<string>]
-> = {
+const LIST: {
+  [K in keyof Answers]: [
+    usage: string,
+    needs: number,
+    run: (g: Given) => Answers[K] | Promise<Answers[K]>,
+  ];
+} = {
   add: [
     "add FILE... [--words FILE.json]        read footage into the library",
     1,
     async ({ p, args, v }) => {
-      const out: string[] = [];
-      for (const f of args) {
-        const r = await p.add(f, { words: v.words });
-        out.push(
-          `s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.voices > 1 ? ` by ${r.voices} people` : ""}${r.fixed.length ? ` (these had times that can't be right, so where they are is a guess: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : r.hears ? `no words (${r.deaf}): raea add it again, or put a transcript at ${f.replace(/\.[^.]+$/, ".words.json")}` : "no sound"}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`,
-        );
-      }
-      return out.join("\n");
+      const out: Answers["add"] = [];
+      for (const file of args) out.push({ file, ...(await p.add(file, { words: v.words })) });
+      return out;
     },
   ],
   find: [
@@ -276,41 +229,61 @@ const LIST: Record<
         all = p.spoken(),
         want = args.join(" ").toLowerCase();
       if (only && !all.has(only)) throw new Refused(`there's no source s${only}`);
-      const line = (w: { id: number; source: number; from: number; to: number; text: string }) =>
-        `${`${w.id}`.padStart(5)}  ${stretch(w)}  ${w.text}`;
+      const nothing = { sources: [], words: [], said: [], seen: [] };
       if (/^[\d,\s-]+$|^s\d+:|^p\d+$/.test(want))
-        return (
-          p
+        return {
+          ...nothing,
+          words: p
             .ranges(want)
             .flatMap((r) =>
               all
                 .get(r.source)!
                 .words.filter((w, i) =>
                   r.words ? i >= r.words[0] && i <= r.words[1] : w.to > r.from && w.from < r.to,
-                )
-                .map(line),
-            )
-            .join("\n") || "nothing is said there"
-        );
-      if (!want)
-        return v.seen ? sightings(p, only).join("\n") || "nothing was seen" : transcript(p, only);
-      const said = [...all.values()]
-        .filter((s) => !only || s.id === only)
-        .flatMap(({ words }) =>
-          words.flatMap((w, i) => {
-            const run = words.slice(i, i + want.split(/\s+/).length);
-            return plain(run.map((x) => x.text).join(" ")) === plain(want)
-              ? [
-                  `${run.length > 1 ? `${w.id}-${run.at(-1)!.id}` : w.id}`.padEnd(11) +
-                    `${stretch({ ...w, to: run.at(-1)!.to })}  said`,
-                ]
-              : [];
-          }),
-        );
-      return (
-        [...(v.seen ? [] : said), ...sightings(p, only, want)].join("\n") ||
-        `nothing like "${want}" was said or seen`
-      );
+                ),
+            ),
+          none: "nothing is said there",
+        };
+      if (!want && v.seen)
+        return { ...nothing, seen: sightings(p, only), none: "nothing was seen" };
+      if (!want) {
+        const used = new Set(p.cut().words.flatMap((w) => (w.heard >= 0.5 ? [w.id] : [])));
+        return {
+          ...nothing,
+          sources: p
+            .rows()
+            .filter((r) => !only || r.id === only)
+            .map(({ id, name, length }) => {
+              const by = p.voice(id),
+                { words } = all.get(id)!;
+              return {
+                id,
+                name,
+                length,
+                words: words.map((w) => ({ ...w, voice: by(w), used: used.has(w.id) })),
+              };
+            }),
+          none: "nothing has been added",
+        };
+      }
+      const many = want.split(/\s+/).length,
+        said = [...all.values()]
+          .filter((s) => !only || s.id === only)
+          .flatMap(({ words }) =>
+            words.flatMap((w, i) => {
+              const run = words.slice(i, i + many),
+                last = run.at(-1)!;
+              return plain(run.map((x) => x.text).join(" ")) === plain(want)
+                ? [{ source: w.source, from: w.from, to: last.to, first: w.id, last: last.id }]
+                : [];
+            }),
+          );
+      return {
+        ...nothing,
+        said: v.seen ? [] : said,
+        seen: sightings(p, only, want),
+        none: `nothing like "${want}" was said or seen`,
+      };
     },
   ],
   fix: [
@@ -520,27 +493,31 @@ const LIST: Record<
     0,
     ({ p, v }) => {
       const all = p.videos(factorsOf(v.in)),
-        many = all.length > 1,
-        cut = p.cut(many ? undefined : all[0]);
-      const rows = cut.picks
-        .filter((k) => !k.gone)
-        .map((k) => {
-          const parts = (k.over ? cut.pictures : cut.parts).filter((q) => q.pick === k.id),
-            len = parts.reduce((n, q) => n + q.to - q.from, 0),
-            ws = cut.words.filter((w) => w.pick === k.id && w.heard >= 0.5),
-            only = named(k.for ?? {});
-          return (
-            `p${k.id}`.padEnd(6) +
-            (parts.length
-              ? `${many ? (only || "every one").padEnd(18) : clock(parts[0].start)}  ${seconds(len).padStart(6)} s  s${k.source}${k.over ? ", its picture only" : parts.length > 1 ? ` in ${parts.length} parts` : ""}  ${ws.length ? `${ws[0].id}-${ws.at(-1)!.id} ` : ""}${clip(said(cut, k.id))}`
-              : "nothing of it is left")
-          );
-        });
-      return [
-        ...(many ? [...all.map((f) => `${clock(p.cut(f).length)}  ${named(f)}`), ""] : []),
-        ...rows,
-        `${many ? `${all.length} videos` : `${clock(cut.length)} in all`}${cut.uses.length ? `, with ${cut.uses.map((u) => u.name).join(", ")}` : ""}`,
-      ].join("\n");
+        cut = p.cut(all.length > 1 ? undefined : all[0]);
+      return {
+        videos: all.map((factors) => ({ factors, length: p.cut(factors).length })),
+        picks: cut.picks
+          .filter((k) => !k.gone)
+          .map((k) => {
+            const parts = (k.over ? cut.pictures : cut.parts).filter((q) => q.pick === k.id),
+              words = cut.words.filter((w) => w.pick === k.id && w.heard >= 0.5);
+            return {
+              id: k.id,
+              ...bare(k),
+              for: k.for ?? {},
+              over: !!k.over,
+              start: parts[0]?.start,
+              length: parts.reduce((n, q) => n + q.to - q.from, 0),
+              parts: parts.length,
+              ...(words.length && {
+                words: [words[0].id, words.at(-1)!.id] as [number, number],
+              }),
+              text: words.map((w) => w.text).join(" "),
+            };
+          }),
+        uses: cut.uses,
+        length: cut.length,
+      };
     },
   ],
   why: [
@@ -554,14 +531,20 @@ const LIST: Record<
           `the cut is ${clock(p.cut(one()).length)} long, so nothing of it plays at ${args[0]}: that's the scene's own`,
         );
       const names = new Map(p.rows().map((r) => [r.id, r.name])),
-        is = (h: { part: Span & { pick: number }; at: number }) =>
-          `s${h.part.source} (${names.get(h.part.source)}) at ${seconds(h.at)} s, in p${h.part.pick}`,
+        is = ({ part, at }: { part: Span & { pick: number }; at: number }): Where => ({
+          source: part.source,
+          name: names.get(part.source)!,
+          at,
+          pick: part.pick,
+        }),
         apart = w.seen && (w.seen.part.pick !== w.part.pick || w.seen.at !== w.at);
-      return [
-        `${clock(at)} is ${is(w)}${w.word ? `, on "${w.word.text}" (${w.word.id})` : ", between words"}`,
-        ...(apart ? [`     and the picture is ${is(w.seen!)}`] : []),
-        ...w.edits.map((e) => `  ${`${e.id}`.padStart(4)} ${written(e, text)}`),
-      ].join("\n");
+      return {
+        at,
+        sound: is(w),
+        ...(apart && { picture: is(w.seen!) }),
+        word: w.word,
+        edits: w.edits.map((e) => ({ ...e, did: text(e) })),
+      };
     },
   ],
   log: [
@@ -570,11 +553,7 @@ const LIST: Record<
     ({ p, text }) => {
       const log = p.log(),
         on = standing(log);
-      return (
-        log
-          .map((e) => `${`${e.id}`.padStart(4)} ${on.has(e.id) ? " " : "x"} ${written(e, text)}`)
-          .join("\n") || "no edits yet"
-      );
+      return log.map((e) => ({ ...e, did: text(e), stands: on.has(e.id) }));
     },
   ],
   back: [
@@ -602,9 +581,9 @@ const LIST: Record<
         moved = Object.keys(to.files).filter((f) => now(f) !== to.files[f]),
         files = Object.fromEntries(Object.keys(to.files).map((f) => [f, now(f)]));
       return edit(() => [{ op: "back", to: to.op === "render" ? to.head : to.id - 1, files }]).then(
-        (s) => {
+        (d) => {
           for (const f of moved) writeFileSync(join(p.dir, f), to.files[f]);
-          return `${s}${moved.length ? `\n    ${moved.join(", ")} as it was` : ""}\n    raea back ${p.head()} returns to how it was before this`;
+          return { ...d, files: moved };
         },
       );
     },
@@ -613,19 +592,18 @@ const LIST: Record<
     "note [TIME TEXT] [--on rN] [--box x,y,w,h] [--in F=V]  say something about a moment of a video, and what it's about; or list what's been said",
     0,
     async ({ p, args, v, by, text, one }) => {
-      if (!args.length) return notes(p, text, one()) || "no notes";
+      if (!args.length) return { notes: notes(p, text, one()) };
       if (args.length < 2) throw new Refused("raea note 0:14 TEXT");
       const box = v.box?.split(",").map(Number) as Box | undefined;
       if (box && (box.length !== 4 || box.some((n) => !(n >= 0 && n <= 1))))
         throw new Refused(
           "--box is left, top, width, height, each a share of the picture: 0.1,0.7,0.8,0.15",
         );
-      const r = await note(p, by, moment(args[0]), args.slice(1).join(" "), {
+      return note(p, by, moment(args[0]), args.slice(1).join(" "), {
         on: v.on && number(v.on.replace(/^r/, "")),
         box,
         for: v.in && factorsOf(v.in),
       });
-      return `${r.id}  noted${r.on ? ` on r${r.on}` : " on the cut as it is"}${r.kept ? `, as it looked: notes/${r.id}-before.jpg` : ""}`;
     },
   ],
   answer: [
@@ -637,16 +615,14 @@ const LIST: Record<
       const like = v.like && number(v.like);
       if (like && !examples(p, text).some((e) => e.id === like))
         throw new Refused(`${like} isn't an earlier note with an answer: raea brief shows them`);
-      return (
-        await edit(() => [
-          {
-            op: "answer",
-            note: id,
-            text: args.slice(1).join(" "),
-            ...(like && { like }),
-          },
-        ])
-      ).split("\n")[0];
+      return edit(() => [
+        {
+          op: "answer",
+          note: id,
+          text: args.slice(1).join(" "),
+          ...(like && { like }),
+        },
+      ]);
     },
   ],
   approve: [
@@ -656,41 +632,24 @@ const LIST: Record<
       const id = number(args[0].replace(/^r/, ""));
       if (by.by !== "person") throw new Refused("only a person approves: --person NAME");
       if (!entry(p.log(), "render", id)) throw new Refused(`there's no video ${args[0]}`);
-      return (await edit(() => [{ op: "approve", on: id }])).split("\n")[0];
+      return edit(() => [{ op: "approve", on: id }]);
     },
   ],
   brief: [
     "brief                                  the job, the notes to answer, and what people said of work like it",
     0,
     ({ p, text, one }) => {
-      const { brief, about, factors } = job(p),
-        open = notes(p, text, one(), true),
-        list = examples(p, text),
-        part = (name: string, s: string) => (s ? [`## ${name}\n${s}`] : []);
-      return (
-        [
-          ...part("The space", about),
-          ...part("The job", [named(factors), brief].filter(Boolean).join("\n")),
-          ...part("Notes to answer", open),
-          ...part(
-            "What people said before",
-            list
-              .slice(0, 5)
-              .map(
-                (e) =>
-                  `"${e.text}" (${[`${e.who}, note ${e.id} in ${e.project}`, named(e.for), e.times > 1 && `said ${e.times} times`, e.approved && "then approved"].filter(Boolean).join("; ")})\n  ${e.did.join("; ")}${e.pictures.length ? `\n  ${e.pictures.join("  ")}` : ""}`,
-              )
-              .join("\n"),
-          ),
-        ].join("\n\n") ||
-        "write what this job is in brief.md, and who it's for in the space's space.md"
-      );
+      return {
+        ...job(p),
+        notes: notes(p, text, one()).filter((n) => !n.answers.length),
+        examples: examples(p, text),
+      };
     },
   ],
   check: [
     "check [SCENE.tsx] [--in F=V]           what's wrong, before drawing anything",
     0,
-    () => "",
+    ({ p, v }) => p.check(factorsOf(v.in)),
   ],
 };
 export const COMMANDS: Record<string, string> = Object.fromEntries(
@@ -703,41 +662,37 @@ const plain = (s: string) =>
     .trim();
 const within = (v: any, cut: Cut) =>
   !v.in ? {} : isPick(v.in) ? { pick: pick(v.in, cut).id } : { for: factorsOf(v.in) };
-function notes(p: Project, text: (e: Edit) => string, factors: Factors, open = false) {
+function notes(p: Project, text: (e: Edit) => string, factors: Factors): Noted[] {
   const log = p.log(),
     on = standing(log);
   return log
     .filter((e): e is Entry<"note"> => e.op === "note" && on.has(e.id))
-    .flatMap((n) => {
-      const done = answers(log, n.id, on),
-        r = n.on && entry(log, "render", n.on),
-        now = where(p.cut(r ? r.for : factors), n);
-      if (open && done.length) return [];
-      const moved =
-          now === undefined
-            ? ", which has since been cut"
-            : now !== n.shown
-              ? `, now ${clock(now)}`
-              : "",
+    .map((n) => {
+      const r = n.on && entry(log, "render", n.on),
         picture = join("notes", `${n.id}-before.jpg`);
-      return [
-        [
-          `${`${n.id}`.padStart(4)} ${n.who} at ${clock(n.shown)}${r ? ` of r${r.id}${named(r.for) && ` (${named(r.for)})`}` : ""}${moved}: "${n.text}"${existsSync(join(p.dir, picture)) ? `  ${picture}` : ""}`,
-          ...done.map((e) => `       ${e.id} ${text(e)}`),
-          ...(done.length ? [] : ["       not answered yet"]),
-        ].join("\n"),
-      ];
-    })
-    .join("\n");
+      return {
+        ...n,
+        now: where(p.cut(r ? r.for : factors), n),
+        ...(r && { render: { id: r.id, for: r.for } }),
+        ...(existsSync(join(p.dir, picture)) && { picture }),
+        answers: answers(log, n.id, on).map((e) => ({ ...e, did: text(e) })),
+      };
+    });
 }
 
-export async function command(name: string, args: string[], v: any): Promise<string> {
-  const here = find(process.cwd());
+/** Runs a command on the project a folder is in, or starts a space there. */
+export async function command<K extends keyof Answers>(
+  name: K,
+  args: string[],
+  v: any,
+  from = process.cwd(),
+): Promise<Answers[K]> {
+  const here = find(from);
   if (!here && !["add", "brief"].includes(name))
     throw new Refused("there's no space here yet: raea add FILE starts one");
   const [usage, needs, run] = LIST[name];
   if (args.length < needs) throw new Refused(`raea ${usage.replace(/ {2,}.*/, "")}`);
-  const p = open(here ?? start(process.cwd()), process.cwd()),
+  const p = open(here ?? start(from), from),
     text = talk(p),
     whose = v.person ?? process.env.RAEA_PERSON;
   try {
@@ -747,19 +702,17 @@ export async function command(name: string, args: string[], v: any): Promise<str
       why: v.why,
       ...(v.note !== undefined && { note: number(v.note) }),
     };
-    const edit = async (make: (cut: Cut, log: Edit[]) => Op[]) => {
+    const edit = async (make: (cut: Cut, log: Edit[]) => Op[]): Promise<Done> => {
       const was = lengths(p),
         { ids, failed } = await p.edit(by, make),
-        log = p.log(),
-        auto = log.filter((e) => e.id > ids.at(-1)! && e.by === "automation");
-      return [
-        ...ids.map((id) => `${id}  ${text(log.find((e) => e.id === id)!)}`),
-        ...(auto.length
-          ? [`    and ${auto.length} by ${[...new Set(auto.map((e) => e.who))].join(", ")}`]
-          : []),
-        `    ${was} -> ${lengths(p)}`,
-        ...failed.map((f) => `    ${f.name} failed, and what it did before was kept: ${f.error}`),
-      ].join("\n");
+        all = p.log().map((e) => ({ ...e, did: text(e) }));
+      return {
+        edits: all.filter((e) => ids.includes(e.id)),
+        automated: all.filter((e) => e.id > ids.at(-1)! && e.by === "automation"),
+        was,
+        now: lengths(p),
+        failed: failed.map(({ name, error }) => ({ name, error })),
+      };
     };
     return await run({ p, args, v, by, text, edit, one: () => p.videos(factorsOf(v.in))[0] });
   } finally {
