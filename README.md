@@ -34,6 +34,18 @@ raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
 raea help                                  everything that edits a cut
 ```
 
+`raea serve` answers for a workspace, in the cloud and on a computer of your own alike. A workspace is a folder: each space is a folder in it, and `identities/NAME/identity.md` is a brand, a product or whatever else work is for, put on it in any space as the factor `identity=NAME` and read in a scene with `useIdentity()`. An identity only carries what it's given; spaces are what learn.
+
+| Asked | What it gives |
+|---|---|
+| `GET /api` | The spaces and their projects, the identities, the jobs |
+| `POST /api/SPACE/COMMAND` | Any raea command: `{ "project": "may", "args": ["212-240"], "in": "opening=price" }` |
+| `POST /api/stop/N` | Stops a job |
+| `GET /api/events` | What changed, as it changes |
+| `GET`, `PUT` `/files/SPACE/...` | A file. Writing `space.md`, `brief.md` or `identity.md` is what makes a space, a project or an identity |
+
+`add` and `render` are jobs: each runs in a process of its own, so one that fails takes nothing with it, and they wait their turn. Turns are the computer's, so a render typed in a terminal waits in the same line. `RAEA_AT_ONCE` says how many go at once. For now it only answers the computer it's on.
+
 | Folder | What it holds |
 |---|---|
 | `sdk/` | The engine, what films are written with, and the `raea` command |
@@ -50,6 +62,7 @@ A folder is made when there's something to go in it.
 | `sdk/scene.ts` | Solid to one Three.js scene |
 | `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
 | `sdk/footage.ts`, `sdk/model.ts` | Video and models in |
+| `sdk/serve.ts`, `sdk/turns.ts` | `raea serve`, and the turns heavy work waits for |
 | `sdk/ffmpeg.ts` | The only place FFmpeg is called: every file read or written goes through it |
 | `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
 | `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |

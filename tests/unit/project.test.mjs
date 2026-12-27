@@ -26,6 +26,7 @@ import { transcript } from "../../sdk/edit/read.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-project-")),
   cli = resolve(import.meta.dirname, "../../sdk/cli.mjs");
+process.env.RAEA_HOME = root; // its own turns, whatever else this computer is doing
 after(() => rmSync(root, { recursive: true, force: true }));
 const words = (list) => JSON.stringify(list.map(([text, from, to]) => ({ text, from, to })));
 const SAID = [

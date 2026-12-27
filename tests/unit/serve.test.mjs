@@ -1,0 +1,169 @@
+// raea serve, asked over HTTP as its page asks it: a workspace made from nothing, jobs that wait their turn, and what it
+// must refuse.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, test } from "node:test";
+
+const root = mkdtempSync(join(tmpdir(), "raea-serve-")),
+  cli = resolve(import.meta.dirname, "../../sdk/cli.mjs");
+process.env.RAEA_HOME = mkdtempSync(join(tmpdir(), "raea-home-"));
+process.env.RAEA_AT_ONCE = "1";
+const { serve } = await import("../../sdk/serve.ts");
+let s = serve(root, { port: 0, person: "sam" });
+after(() => {
+  s.stop();
+  for (const d of [root, process.env.RAEA_HOME]) rmSync(d, { recursive: true, force: true });
+});
+const ask = async (path, body, method = body === undefined ? "GET" : "POST", headers = {}) => {
+    const r = await fetch(new URL(path, s.url), {
+      method,
+      headers,
+      body: body === undefined ? undefined : method === "PUT" ? body : JSON.stringify(body),
+    });
+    return { status: r.status, is: await r.json().catch(() => undefined) };
+  },
+  ok = async (...a) => {
+    const r = await ask(...a);
+    assert.equal(r.status, 200, JSON.stringify(r.is));
+    return r.is;
+  },
+  put = (path, body) => ok(`files/${path}`, body, "PUT"),
+  ends = async (id) => {
+    for (;;) {
+      const j = (await ok("api")).jobs.find((x) => x.id === id);
+      if (!["waiting", "running"].includes(j.state)) return j;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+const scene = (view, frames = 4) =>
+  `import { film, useFactors, useIdentity } from "raea"; export default film({ width: 64, height: 64, frames: ${frames}, view: () => ${view} });`;
+
+test("a workspace from nothing: a space, an identity, a project, footage, a cut, a video", async () => {
+  await put("cedar/space.md", "Sells cedar.");
+  await put(
+    "identities/acme/identity.md",
+    '---\ncolor: "#ff0000"\nlogo: logo.svg\n---\nPlain words.',
+  );
+  await put("identities/acme/logo.svg", "<svg/>");
+  await put("cedar/may/brief.md", "---\nidentity: acme\n---\nOne video.");
+  const all = await ok("api");
+  assert.equal(all.spaces[0].text, "Sells cedar.");
+  assert.equal(all.spaces[0].projects[0].factors.identity, "acme");
+  assert.equal(all.identities[0].about, "Plain words.");
+  assert.ok(
+    all.identities[0].logo.endsWith("/identities/acme/logo.svg"),
+    "a file of its own is found",
+  );
+
+  const clip = join(root, "made.mp4");
+  execFileSync(
+    "ffmpeg",
+    `-v error -f lavfi -i testsrc=s=64x64:r=30:d=2 -pix_fmt yuv420p ${clip}`.split(" "),
+  );
+  await put("cedar/clip.mp4", await Bun.file(clip).bytes());
+  const part = await fetch(new URL("files/cedar/clip.mp4", s.url), {
+    headers: { range: "bytes=4-7" },
+  });
+  assert.equal(part.status, 206, "a player can ask for part of a file");
+  assert.equal(await part.text(), "ftyp");
+  const added = await ends((await ok("api/cedar/add", { args: ["clip.mp4"] })).id);
+  assert.equal(added.state, "done", added.said);
+
+  const heard = await fetch(new URL("api/events", s.url)),
+    reader = heard.body.getReader(),
+    told = async (what) => {
+      for (let all = ""; !all.includes(what); )
+        all += new TextDecoder().decode((await reader.read()).value);
+    };
+  const cut = await ok("api/cedar/keep", { project: "may", args: ["s1:0-1"] });
+  assert.equal(cut.edits[0].who, "sam", "it's whoever is signed in");
+  assert.equal(cut.edits[0].by, "person");
+  await told('"changed":"cedar"');
+  // the same edit from the command line reaches the page too
+  execFileSync(process.execPath, [cli, "keep", "s1:1-2"], { cwd: join(root, "cedar/may") });
+  await told('"changed":"cedar"');
+  await reader.cancel();
+  assert.equal((await ok("api/cedar/cut", { project: "may" })).picks.length, 2);
+
+  await put(
+    "cedar/may/s.tsx",
+    scene("<div style={{ width: 64, height: 64, background: JSON.parse(useIdentity().color) }} />"),
+  );
+  assert.deepEqual(
+    (await ok("api/cedar/check", { project: "may", args: ["s.tsx"] })).filter(
+      (f) => f.level === "broken",
+    ),
+    [],
+  );
+  const made = await ends(
+    (await ok("api/cedar/render", { project: "may", args: ["s.tsx", "o.png"], at: "0" })).id,
+  );
+  assert.equal(made.state, "done", made.said);
+  const px = execFileSync(
+    "ffmpeg",
+    `-v error -i ${join(root, "cedar/may/o.png")} -f rawvideo -pix_fmt rgb24 -`.split(" "),
+  );
+  assert.ok(px[0] > 240 && px[1] < 15, "the scene has the identity's colour");
+});
+
+test("jobs go one at a time, can be stopped, and outlive the server", async () => {
+  await put("cedar/may/slow.tsx", scene("<div />", 100000));
+  await put("cedar/may/quick.tsx", scene("<div />"));
+  const job = async (f, o) => (await ok("api/cedar/render", { project: "may", args: [f, o] })).id,
+    state = async (id) => (await ok("api")).jobs.find((j) => j.id === id).state,
+    until = async (id, want) => {
+      while ((await state(id)) !== want) await new Promise((r) => setTimeout(r, 30));
+    };
+  const a = await job("slow.tsx", "a.mp4"),
+    b = await job("quick.tsx", "b.mp4"),
+    c = await job("slow.tsx", "c.mp4");
+  // it has its turn once it's writing
+  while (!existsSync(join(root, "cedar/may/a.mp4.silent.mp4")))
+    await new Promise((r) => setTimeout(r, 30));
+  // someone on the same computer waits as well
+  const other = spawn(process.execPath, [cli, "render", "quick.tsx", "d.mp4"], {
+    cwd: join(root, "cedar/may"),
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  await new Promise((r) => other.stderr.on("data", (d) => /waiting for/.test(d) && r()));
+  assert.equal(await state(b), "waiting");
+  await ok(`api/stop/${c}`, {});
+  // the server goes away in the middle, and comes back
+  s.stop();
+  s = serve(root, { port: 0, person: "sam" });
+  assert.equal(await state(c), "stopped");
+  await until(a, "running");
+  await ok(`api/stop/${a}`, {});
+  assert.equal((await ends(b)).state, "done");
+  if (other.exitCode === null) await new Promise((r) => other.on("exit", r));
+  assert.ok(existsSync(join(root, "cedar/may/d.mp4")));
+});
+
+test("nothing outside the workspace is read or written, and no other site can ask", async () => {
+  symlinkSync("/etc", join(root, "cedar/way-out"));
+  writeFileSync(join(root, "..", "raea-secret"), "x");
+  const no = async (says, ...a) => {
+    const r = await ask(...a);
+    assert.ok(r.status >= 400, `${a[0]} was answered`);
+    assert.match(r.is?.error ?? "", says, a[0]);
+  };
+  await no(/outside/, "files/cedar/..%2f..%2fraea-secret");
+  await no(/outside/, "files/cedar/way-out/hosts");
+  await no(/outside/, "files/cedar/way-out/x", "x", "PUT");
+  await no(/command/, "files/cedar/raea.db", "x", "PUT");
+  await no(/outside/, "api/cedar/add", { args: ["/etc/hosts"] });
+  await no(/outside/, "api/cedar/render", { project: "may", args: ["s.tsx", "../../../x.mp4"] });
+  await no(/outside/, "api/cedar/cut", { project: "../.." });
+  await no(/no space/, "api/nowhere/cut", {});
+  await no(/no command/, "api/cedar/toString", {});
+  await no(/its own page/, "api", undefined, "GET", { origin: "https://elsewhere.example" });
+  await no(/its own page/, "api", undefined, "GET", { host: "elsewhere.example" });
+  await no(/automation|named/, "api/cedar/use", { project: "may", args: ["../../x"] });
+  // an option hidden among the words isn't one
+  const hid = await ok("api/cedar/render", { project: "may", args: ["s.tsx", "--prints=x"] });
+  assert.equal((await ends(hid.id)).state, "failed");
+  rmSync(join(root, "..", "raea-secret"));
+});

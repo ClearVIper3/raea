@@ -1,6 +1,6 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -147,12 +147,11 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
   return known.id;
 }
 
-/** What a job is: brief.md, whose first lines may name its factors (`type: interview`) or list them (`opening: [price, vet]`), and the space.md of the space it's in. */
-export function job({ dir, space }: { dir: string; space: string }) {
-  const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : ""),
-    brief = read(path(dir, "brief.md")),
-    head = brief.match(/^---\n([\s\S]*?)\n---\n?/);
-  const factors: Factors = {},
+/** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`. */
+function page(file: string) {
+  const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
+    head = text.match(/^---\n([\s\S]*?)\n---\n?/),
+    factors: Factors = {},
     lists: Lists = {};
   for (const l of (head?.[1] ?? "").split("\n")) {
     const m = l.match(/^\s*([\w -]+?)\s*:\s*(.+?)\s*$/),
@@ -160,13 +159,52 @@ export function job({ dir, space }: { dir: string; space: string }) {
     if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
     else if (m) factors[m[1]] = m[2];
   }
+  return { text: text.slice(head?.[0].length ?? 0).trim(), factors, lists };
+}
+/** What a job is: brief.md, whose first lines may name its factors or list them, and the space.md of the space it's in. */
+export function job({ dir, space }: { dir: string; space: string }) {
+  const { text: brief, factors, lists } = page(path(dir, "brief.md"));
+  return { brief, about: page(path(space, "space.md")).text, factors, lists };
+}
+
+// A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.
+const folders = (d: string) =>
+  existsSync(d)
+    ? readdirSync(d, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules")
+        .map((e) => e.name)
+        .sort()
+    : [];
+export const spacesIn = (root: string) =>
+  folders(root).filter(
+    (d) => existsSync(path(root, d, "space.md")) || existsSync(path(root, d, "raea.db")),
+  );
+export const projectsIn = (space: string) => ({
+  name: basename(space),
+  ...page(path(space, "space.md")),
+  projects: folders(space).flatMap((name) =>
+    existsSync(path(space, name, "brief.md"))
+      ? [{ name, ...page(path(space, name, "brief.md")) }]
+      : [],
+  ),
+});
+export type Identity = { name: string; about: string } & Record<string, string | string[]>;
+/** Who or what something is for: a brand, a product. It has whatever its identity.md gives it, and a file beside that is
+ *  given by its whole path. It's put on work as a factor, `identity=acme`, in any space, and it learns nothing. */
+export function identity(root: string, name: string): Identity | undefined {
+  const dir = path(root, "identities", name),
+    file = (v: string) => (existsSync(path(dir, v)) ? path(dir, v) : v);
+  if (basename(dir) !== name || !existsSync(path(dir, "identity.md"))) return;
+  const { text, factors, lists } = page(path(dir, "identity.md"));
   return {
-    brief: brief.slice(head?.[0].length ?? 0).trim(),
-    about: read(path(space, "space.md")),
-    factors,
-    lists,
+    ...Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, file(v)])),
+    ...Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.map(file)])),
+    name,
+    about: text,
   };
 }
+export const identities = (root: string) =>
+  folders(path(root, "identities")).flatMap((name) => identity(root, name) ?? []);
 
 export class Project {
   readonly db: DatabaseSync;
@@ -828,6 +866,12 @@ export class Project {
       await this.look(this.cut(f, log), (level, what, at) =>
         say(level, all.length > 1 && at !== undefined ? `${what} [${named(f)}]` : what, at),
       );
+    for (const name of new Set(all.map((f) => ({ ...job(this).factors, ...f }).identity)))
+      if (name && !identity(dirname(this.space), name))
+        say(
+          "look",
+          `there's no identity ${name}: it would be identities/${name}/identity.md, beside the space`,
+        );
     for (const n of log)
       if (n.op === "note" && on.has(n.id) && !answers(log, n.id, on).length)
         say("look", `note ${n.id} from ${n.who} isn't answered: "${n.text}"`);

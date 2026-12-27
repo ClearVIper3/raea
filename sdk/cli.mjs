@@ -13,6 +13,7 @@ import { beatsOf } from "./edit/beats.ts";
 import { find, named, open, Refused } from "./edit/project.ts";
 import { rendered } from "./edit/review.ts";
 import { SAY } from "./edit/say.ts";
+import { turn } from "./turns.ts";
 
 const OPTIONS = {
   at: { type: "string" },
@@ -36,12 +37,14 @@ const OPTIONS = {
   like: { type: "string" },
   all: { type: "boolean" },
   json: { type: "boolean" },
+  port: { type: "string" },
 };
 const HELP = `raea render SCENE.tsx OUT.mp4            a film to a video
 raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's values with each of the others', in each of the film's sizes
 raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
+raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
 On the project this folder is in, in its space (raea.db):
 ${Object.values(COMMANDS)
@@ -89,9 +92,19 @@ if (!command || command === "help") {
   );
   process.exit(0);
 }
+if (command === "serve") {
+  const { serve } = await import("./serve.ts");
+  console.log(
+    serve(file ?? ".", { ...(v.port && { port: +v.port }), ...(v.person && { person: v.person }) })
+      .url,
+  );
+  await new Promise(() => {});
+}
 if (!["render", "play"].includes(command) && !COMMANDS[command])
   fail(`there's no command ${command}\n\n${HELP}`);
 
+/** Reading and rendering wait their turn on this computer. */
+const mine = () => turn((n) => console.error(`waiting for ${n} before this`));
 const sdk = dirname(fileURLToPath(import.meta.url)),
   three = (name) => join(sdk, "../node_modules/three/build", name),
   dir = mkdtempSync(join(tmpdir(), "raea-")),
@@ -179,6 +192,7 @@ const made = async (scene, run) => {
 
 try {
   if (COMMANDS[command]) {
+    if (command === "add") await mine();
     const answer = async () => {
       if (command !== "check" || !file) return onProject(command, args, v);
       const from = dirname(resolve(file)),
@@ -233,6 +247,7 @@ const files = await made(
     ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
     : `import { write } from "./render"; const { all, done, models } = globalThis.raea; if (!(await all?.(film))) { console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, models)); await done?.(film); } process.exit(0);`,
 );
+if (command === "render" && !v.all && v.at === undefined) await mine();
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
 /** Renders each video on its own, three at a time, named for what it is. True when that was asked for. */
 const all = (p) => async (film) => {

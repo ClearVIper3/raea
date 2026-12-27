@@ -42,6 +42,9 @@ export const useFactors = (): Record<string, string> => {
   const r = (globalThis as any).raea;
   return { ...r?.project?.factors, ...r?.factors };
 };
+/** Who the video is for, by its factor `identity`: whatever their identity.md gives, as `useIdentity()?.logo`. */
+export const useIdentity = (): Record<string, any> | undefined =>
+  (globalThis as any).raea?.project?.identity;
 /** A film: its size and what's in it. It's as long as the cut, and `tail` seconds more, unless it has `frames` of its own. A
  *  file's default export. */
 export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({

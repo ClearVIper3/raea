@@ -1,0 +1,228 @@
+// raea serve: a workspace over HTTP, the same in the cloud and on a computer of your own. A workspace is a folder of
+// spaces, and what's asked of a space is a raea command, so there's nothing here that the command line doesn't have.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, realpathSync, watch } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { COMMANDS, command } from "./edit/commands.ts";
+import { identities, open, projectsIn, Refused, spacesIn, start } from "./edit/project.ts";
+import { AT_ONCE } from "./turns.ts";
+
+/** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
+const HEAVY = ["add", "render"];
+const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+export type Job = {
+  id: number;
+  space: string;
+  project: string;
+  who: string;
+  args: string[];
+  state: "waiting" | "running" | "done" | "failed" | "stopped";
+  said: string;
+};
+
+export function serve(root: string, { port = 4100, person = process.env.USER ?? "you" } = {}) {
+  root = realpathSync(root);
+  const db = new DatabaseSync(join(root, "jobs.db"), { timeout: 10000 });
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY, space TEXT NOT NULL, project TEXT NOT NULL, who TEXT NOT NULL, args TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', said TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0) STRICT;
+     UPDATE job SET state = 'failed', said = 'raea stopped twice while it was doing this' WHERE state = 'running' AND tries > 1;
+     UPDATE job SET state = 'waiting' WHERE state = 'running';`,
+  );
+  const running = new Map<number, ChildProcess>(),
+    listeners = new Set<(what: string) => void>(),
+    tell = (what: object) => {
+      for (const l of listeners) l(`data: ${JSON.stringify(what)}\n\n`);
+    };
+  const jobs = (space?: string): Job[] =>
+    (
+      db
+        .prepare("SELECT * FROM job WHERE ? IS NULL OR space = ? ORDER BY id DESC LIMIT 200")
+        .all(space ?? null, space ?? null) as any[]
+    ).map(({ tries, args, ...j }) => ({ ...j, args: JSON.parse(args) }));
+  const mark = (id: number, state: Job["state"], said: string) => {
+    db.prepare("UPDATE job SET state = ?, said = ? WHERE id = ?").run(state, said, id);
+    tell({ job: jobs().find((j) => j.id === id) });
+  };
+
+  /** A path in the workspace, and never out of it, by a link either. */
+  const inside = (...parts: string[]) => {
+    const at = resolve(root, ...parts);
+    let real = at;
+    while (!existsSync(real)) real = dirname(real);
+    if (![at, realpathSync(real)].every((p) => p === root || p.startsWith(root + sep)))
+      throw new Refused("that's outside the workspace");
+    return at;
+  };
+  const spaceAt = (name: string) => {
+    if (!spacesIn(root).includes(name)) throw new Refused(`there's no space ${name}`);
+    return inside(name);
+  };
+
+  function next() {
+    while (running.size < AT_ONCE) {
+      const j = db
+        .prepare("SELECT * FROM job WHERE state = 'waiting' ORDER BY id LIMIT 1")
+        .get() as any;
+      if (!j) return;
+      db.prepare("UPDATE job SET tries = tries + 1 WHERE id = ?").run(j.id);
+      const child = spawn(process.execPath, [CLI, ...JSON.parse(j.args)], {
+        cwd: inside(j.space, j.project),
+        env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true, // with whatever it starts, so all of it can be stopped
+      });
+      running.set(j.id, child);
+      mark(j.id, "running", "");
+      let said = "";
+      const hear = (d: Buffer) => {
+        said = `${said}${d}`.slice(-4000);
+        mark(j.id, "running", said.trim());
+      };
+      child.stdout!.on("data", hear);
+      child.stderr!.on("data", hear);
+      child.on("close", (code) => {
+        if (!running.delete(j.id)) return; // the server itself is stopping
+        if (jobs().find((x) => x.id === j.id)?.state === "running")
+          mark(j.id, code ? "failed" : "done", said.trim());
+        next();
+      });
+    }
+  }
+  const halt = (child: ChildProcess) => {
+    try {
+      process.kill(-child.pid!, "SIGKILL");
+    } catch {} // it had just ended
+  };
+  function stop(id: number) {
+    const child = running.get(id);
+    if (!child && jobs().find((j) => j.id === id)?.state !== "waiting")
+      throw new Refused(`job ${id} isn't waiting or running`);
+    mark(id, "stopped", "");
+    if (child) halt(child);
+  }
+
+  /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
+  async function ask(space: string, name: string, body: any) {
+    if (!Object.hasOwn(COMMANDS, name) && !HEAVY.includes(name))
+      throw new Refused(`there's no command ${name}`);
+    const { project = "", args = [], ...options } = body,
+      from = inside(spaceAt(space), project);
+    if (!existsSync(from)) throw new Refused(`there's no project ${project} in ${space}`);
+    const files = [HEAVY.includes(name) || name === "check" ? args : [], options.set ?? []].flat();
+    for (const f of [...files, ...["words", "input", "prints"].flatMap((k) => options[k] ?? [])])
+      inside(from, `${f}`.replace(/^\w+=/, ""));
+    const typed = Object.entries(options).flatMap(([k, v]) =>
+        v === true ? [`--${k}`] : [v].flat().flatMap((x) => [`--${k}=${x}`]),
+      ),
+      line = [name, ...typed, "--", ...args];
+    if (HEAVY.includes(name)) {
+      const { lastInsertRowid } = db
+        .prepare("INSERT INTO job (space, project, who, args) VALUES (?, ?, ?, ?)")
+        .run(space, project, person, JSON.stringify(line));
+      next();
+      return jobs().find((j) => j.id === Number(lastInsertRowid));
+    }
+    // a scene is code, which runs in a raea of its own
+    if (name === "check" && args.length) {
+      const child = Bun.spawn([process.execPath, CLI, "--json", ...line], {
+          cwd: from,
+          stderr: "pipe",
+          timeout: 60e3,
+        }),
+        [found, wrong] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+      return found ? JSON.parse(found) : [{ level: "broken", what: wrong.trim() }];
+    }
+    if (!existsSync(join(root, space, "raea.db"))) open(start(from), from).close();
+    return command(name as any, args, { ...options, person }, from);
+  }
+  const everything = () => ({
+    name: basename(root),
+    person,
+    spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
+    identities: identities(root),
+    jobs: jobs(),
+  });
+
+  // whatever changes a space, here or on the command line, says so to every page that's open
+  const later = new Map<string, ReturnType<typeof setTimeout>>(),
+    watcher = watch(root, { recursive: true }, (_, file) => {
+      const [space] = `${file ?? ""}`.split(sep);
+      if (!space || /^jobs\.db/.test(space) || /-(journal|wal|shm)$/.test(`${file}`)) return;
+      clearTimeout(later.get(space));
+      later.set(
+        space,
+        setTimeout(() => tell({ changed: space }), 100),
+      );
+    });
+
+  const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
+  const server = Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    maxRequestBodySize: 64e9,
+    async fetch(req) {
+      const url = new URL(req.url),
+        [, what, space, ...rest] = url.pathname.split("/").map(decodeURIComponent),
+        origin = req.headers.get("origin");
+      // another site open in the same browser can't reach in, by its own name or by one it points here
+      if (!/^(localhost|127\.0\.0\.1)$/.test(url.hostname) || (origin && origin !== url.origin))
+        return json({ error: "this only answers its own page" }, 403);
+      try {
+        if (what === "files") {
+          const at = inside(space, ...rest);
+          if (/^(raea|jobs)\.db/.test(basename(at))) throw new Refused("ask for that by a command");
+          if (req.method === "PUT") {
+            mkdirSync(dirname(at), { recursive: true });
+            await Bun.write(at, req);
+            return json({ file: relative(root, at) });
+          }
+          const file = Bun.file(at);
+          return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
+        }
+        if (what !== "api") return json({ error: "there's nothing here" }, 404);
+        if (!space) return json(everything());
+        if (space === "events") {
+          let mine: (what: string) => void;
+          return new Response(
+            new ReadableStream({
+              start(c) {
+                mine = (w) => c.enqueue(w);
+                listeners.add(mine);
+                mine(": here\n\n");
+              },
+              cancel() {
+                listeners.delete(mine);
+              },
+            }),
+            { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
+          );
+        }
+        if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
+        if (space === "stop") return json(stop(+rest[0]));
+        return json(await ask(space, rest[0], await req.json()));
+      } catch (e: any) {
+        if (e instanceof Refused || e instanceof SyntaxError)
+          return json({ error: e.message }, 400);
+        console.error(e);
+        return json({ error: "raea went wrong: its own log says how" }, 500);
+      }
+    },
+  });
+  next();
+  return {
+    url: `${server.url}`,
+    stop() {
+      watcher.close();
+      for (const child of running.values()) halt(child);
+      running.clear();
+      server.stop(true);
+      db.close();
+    },
+  };
+}

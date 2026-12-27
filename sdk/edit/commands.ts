@@ -1,7 +1,7 @@
 // The commands that work on a space: raea add, find, keep, remove and the rest. Each gives back data, which is the same for
 // the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   around,
   type Box,
@@ -21,6 +21,7 @@ import {
   type By,
   type Finding,
   find,
+  identity,
   job,
   named,
   open,
@@ -771,5 +772,13 @@ export function loaded(p: Project, factors: Factors = {}) {
           );
     return `<During of="${of}">${n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`;
   };
-  return { cut, files, factors: { ...job(p).factors, ...factors }, named: pointed, gone };
+  const all: Factors = { ...job(p).factors, ...factors };
+  return {
+    cut,
+    files,
+    factors: all,
+    identity: all.identity ? identity(dirname(p.space), all.identity) : undefined,
+    named: pointed,
+    gone,
+  };
 }

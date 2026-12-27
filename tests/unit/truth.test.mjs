@@ -14,6 +14,7 @@ const run = promisify(execFile),
   root = mkdtempSync(join(tmpdir(), "raea-truth-")),
   cli = resolve(import.meta.dirname, "../../sdk/cli.mjs"),
   big = { maxBuffer: 1 << 30, encoding: "buffer" };
+process.env.RAEA_HOME = root; // its own turns, whatever else this computer is doing
 after(() => rmSync(root, { recursive: true, force: true }));
 const ff = (...a) => run("ffmpeg", ["-v", "error", "-y", ...a], big),
   W = 320,

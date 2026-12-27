@@ -4,7 +4,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "lib": ["es2024", "dom"],
-    "types": ["node", "@webgpu/types"],
+    "types": ["bun", "@webgpu/types"],
     "jsx": "preserve",
     "jsxImportSource": "raea",
     "strict": true,

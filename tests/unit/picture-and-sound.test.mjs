@@ -142,6 +142,7 @@ function card(png) {
     bin,
   ]);
 }
+process.env.RAEA_HOME = dir; // its own turns, whatever else this computer is doing
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("sound lands on its sample and its picture", async () => {
