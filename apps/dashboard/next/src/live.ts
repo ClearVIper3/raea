@@ -7,10 +7,11 @@ import { MOST, only, type FileJson, type Listing } from "./assets"
 import { answerOf, type Reply, type WholeJson } from "./wait"
 import { folderLink, sourceDraft } from "../../source-draft.js"
 import { ASKED, type Draft, type Version, type Workflow } from "./tree"
+import type { Aim } from "./kpis"
+import { foundOf, madeOf, type Source } from "./learn"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
 export type Api = (path: string, init?: { method?: string; body?: string | FormData }) => Promise<any>
-export type Aim = { kpi: string; at: number }
 export type Space = { id: string; name: string; logo: string; about?: string; goal?: Aim }
 export type Work = { id: string; name: string; logo: string }
 export type Person = { email: string; name: string; pic: string }
@@ -148,6 +149,11 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     stop: (id: string) => queue(id, p => ({ ...p, halt: "stopped" }), async () => { await post(`/v1/projects/${id}/stop`, {}); await read(id) }),
     again: (id: string) => queue(id, p => ({ ...p, halt: undefined, trouble: undefined }), async () => { await post(`/v1/projects/${id}/again`, {}); await read(id) }),
     archive: (id: string, archived: boolean) => queue(id, p => ({ ...p, archived }), async () => { await post("/v1/projects/clear", { ids: [id], cleared: archived }) }),
+    /** what is known of a client's videos: what was made for them, and what others in their field post, from the newest graph of theirs that has any */
+    async learned(client: string): Promise<{ made: Source; found?: Source }> {
+      const [made, graphs] = await Promise.all([api(`/v1/clients/${client}/made`), api(`/v1/swipe?client=${encodeURIComponent(client)}`)]), best = (graphs.data as { id: string; client: string | null; posts: number; updated: number }[]).filter(g => g.client === client && g.posts > 0).sort((a, b) => b.updated - a.updated)[0]
+      return { made: madeOf(made), found: best && foundOf(await api(`/v1/swipe/${best.id}`)) }
+    },
     async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await patch(`/v1/clients/${space}`, { goal }) } catch (e) { set({ spaces: was, trouble: words(e) }) } },
   }
   function edit(id: string, note: string, now: (n: Note) => Note, body: object) {

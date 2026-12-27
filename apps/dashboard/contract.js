@@ -131,6 +131,7 @@ export const ROUTES = [
   ["PATCH","/v1/clients/:client","clients","json"],
   ["DELETE","/v1/clients/:client","clients","json"],
   ["POST","/v1/clients/:client/fill","clients","json"],
+  ["GET","/v1/clients/:client/made","clients","json"],
   ["GET","/v1/library","library","list"],
   ["POST","/v1/library","library","json"],
   ["POST","/v1/library/upload","library","json"],

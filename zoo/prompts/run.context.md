@@ -54,6 +54,9 @@ Rules: {{rules}}
 ## kit.site
 Site: {{site}}
 
+## kit.goal
+What counts as their ads working: {{goal}}
+
 ## kit.files
 Its recent files, to use where they help:
 

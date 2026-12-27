@@ -7,7 +7,7 @@
 // What the page writes (fire, PATCH, decide) is kept and read back at GET /__mock/writes, so a WebKit check can see
 // what was sent. Anything not modelled answers an empty list (GET) or {} (other methods), printed once so a gap shows.
 import { bands } from "./bands"
-import { card, mockCuts, mockFiles, mockLink, resetCuts, WAITS } from "./mock-cuts"
+import { card, mockCuts, mockFiles, mockLearned, mockLink, resetCuts, WAITS } from "./mock-cuts"
 import type { Entry } from "./shapes"
 
 type J = Record<string, any>
@@ -184,7 +184,9 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
   if (path === "/v1/agents") return list(P.agents)
   // the agents seen over the workspace's MCP server (apps/dashboard/docs/home.feature HM8): the agent persona has Claude Code connected
   if (path === "/v1/mcp/parties") return list(ws === "agent" ? [{ id: `claude-code:${P.you}`, name: `Claude Code (${P.you})` }] : [])
+  const learned = m === "GET" && mockLearned(path, url.searchParams); if (learned) return learned
   if (path === "/v1/clients") return list(P.clients)
+  if ((x = path.match(/^\/v1\/clients\/([\w-]+)$/)) && m === "PATCH") return ok(Object.assign(P.clients.find((c) => c.id === x![1]) ?? {}, body))
   if (path === "/v1/inbox" && m === "GET") {
     const es = entries()
     if (url.searchParams.get("for") === "me") {

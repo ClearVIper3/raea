@@ -196,6 +196,7 @@ export const API = {
     "PATCH /v1/clients/:client": json(),
     "DELETE /v1/clients/:client": json(),
     "POST /v1/clients/:client/fill": json(),
+    "GET /v1/clients/:client/made": get(),
   },
   library: {
     "GET /v1/library": list(),

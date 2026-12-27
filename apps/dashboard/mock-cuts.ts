@@ -12,6 +12,18 @@ export function mockFiles(path: string, q: URLSearchParams): Response | null {
   const m = /^\/v1\/library\/(it-\d{16})(\/play)?$/.exec(path), f = m && all.find((x) => x.id === m[1])
   return !f ? null : m![2] ? Response.json({}, { status: 409 }) : Response.json({ ...f, client: "cl-0" })
 }
+/** what was made for a client over a season, and what others in its field post: the second client has neither yet */
+export function mockLearned(path: string, q: URLSearchParams): Response | null {
+  const made = /^\/v1\/clients\/([\w-]+)\/made$/.exec(path), empty = (c?: string | null) => c === "cl-1", val = (l: string[]) => l.map((name) => ({ id: slug(name), name })), DAY = 864e5
+  const ANGLES = ["The price", "Her story", "The vet"], OPENS = ["Cold open", "Reaction", "The sign", "Host asks"], KINDS = ["Interview", "Screen recording"]
+  if (made) return Response.json(empty(made[1]) ? { object: "client.made", again: 0, factors: [], projects: [] } : { object: "client.made", again: 5, factors: [{ id: "angle", name: "Angle", values: val(ANGLES) }, { id: "hook", name: "Hook", values: val(OPENS) }, { id: "kind", name: "Kind", values: val(KINDS) }, { id: "size", name: "Size", values: val(["9:16", "1:1"]) }],
+    projects: ["Spring drop", "Vet bill, round two", "Summer hooks", "The long wait", "Autumn"].map((title, p) => ({ id: `p${p + 1}`, title, at: Date.now() - (80 - p * 17) * DAY, cuts: ANGLES.flatMap((a, i) => OPENS.filter((_, j) => (i + j * 2 + p) % 3 !== 0).map((h, j) => ({ id: `${slug(a)}_${slug(h)}@9:16`, name: `${a}, ${h}`, type: "image", at: { angle: slug(a), hook: slug(h), kind: slug(KINDS[(j + p) % 2]), size: (i + j) % 4 ? "9-16" : "1-1" }, url: `/mock-pic/${i + 3 * j + p}.svg` }))) })) })
+  const FORMATS = ["List", "Moment", "Skit", "Explainer", "Before and after"], STYLES = ["Talking to camera", "Scene", "Text on screen"], brands = ["Pawline", "Vetsy", "Petal & Co"].map((name, i) => ({ id: `tiktok:b${i}`, name, flag: null }))
+  if (path === "/v1/swipe") return Response.json({ object: "list", data: empty(q.get("client")) ? [] : [{ id: "sg-1", client: q.get("client"), posts: 40, updated: 1 }] })
+  if (path === "/v1/swipe/sg-1") return Response.json({ object: "swipe_graph", id: "sg-1", brands, map: { rows: "format", cols: "style" }, axes: [{ id: "format", name: "Format", labels: val(FORMATS).map((l) => ({ ...l, what: "how the post is put together" })) }, { id: "style", name: "Style", labels: val(STYLES).map((l) => ({ ...l, what: "what it looks like" })) }],
+    items: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, url: "https://posts.test/x", brand: brands[i % 3].id, by: brands[i % 3].name, caption: "", posted_at: Date.now() - i * DAY, result: { score: 3 - i / 15, label: `${(3 - i / 15).toFixed(1)}× their usual views · 1× their usual engagement` }, cover: `/mock-pic/${i}.svg`, read: { summary: `A dog waits at the door, take ${i + 1}`, labels: { format: slug(FORMATS[(i * i) % 5]), style: slug(STYLES[(i * 7) % 3]) } } })) })
+  return null
+}
 interface Cuts { rounds: number; type: "video" | "image" | "playable"; hooks: string[]; sizes: string[]; marks: Map<string, J>; comments: J[]; dates: J[]; sent: Set<string> }
 const HOOKS = ["Cold open", "Price first", "Founder story", "The sign"], SIZES = ["9:16", "4:5", "1:1"]
 const slug = (s: string) => s.toLowerCase().replace(/\W+/g, "-")

@@ -34,6 +34,7 @@ pub mod kit {
     pub const VOICE: Key = Key { key: "run.context.kit.voice", version: "run.context.kit.voice@757d48512e68", text: "Voice: {{voice}}" }; pub fn voice(voice: &str) -> Prompt { VOICE.fill(&[("voice", voice)]) }
     pub const RULES: Key = Key { key: "run.context.kit.rules", version: "run.context.kit.rules@769a1e1dffd9", text: "Rules: {{rules}}" }; pub fn rules(rules: &str) -> Prompt { RULES.fill(&[("rules", rules)]) }
     pub const SITE: Key = Key { key: "run.context.kit.site", version: "run.context.kit.site@230deda5c27d", text: "Site: {{site}}" }; pub fn site(site: &str) -> Prompt { SITE.fill(&[("site", site)]) }
+    pub const GOAL: Key = Key { key: "run.context.kit.goal", version: "run.context.kit.goal@1281caa4c554", text: "What counts as their ads working: {{goal}}" }; pub fn goal(goal: &str) -> Prompt { GOAL.fill(&[("goal", goal)]) }
     pub const FILES: Key = Key { key: "run.context.kit.files", version: "run.context.kit.files@5d8f98aedca9", text: "Its recent files, to use where they help:" }; pub fn files() -> Prompt { FILES.fill(&[]) }
 }
 pub mod accounts {

@@ -2093,6 +2093,7 @@ export type Vars = {
   "run.context.kit.voice": { voice: string };
   "run.context.kit.rules": { rules: string };
   "run.context.kit.site": { site: string };
+  "run.context.kit.goal": { goal: string };
   "run.context.kit.files": Record<never, never>;
   "run.context.accounts": { from: string; accounts: string };
   "run.context.accounts.team": Record<never, never>;
@@ -4767,6 +4768,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "run.context.kit.voice": {"version": "run.context.kit.voice@757d48512e68", "text": "Voice: {{voice}}"},
   "run.context.kit.rules": {"version": "run.context.kit.rules@769a1e1dffd9", "text": "Rules: {{rules}}"},
   "run.context.kit.site": {"version": "run.context.kit.site@230deda5c27d", "text": "Site: {{site}}"},
+  "run.context.kit.goal": {"version": "run.context.kit.goal@1281caa4c554", "text": "What counts as their ads working: {{goal}}"},
   "run.context.kit.files": {"version": "run.context.kit.files@5d8f98aedca9", "text": "Its recent files, to use where they help:"},
   "run.context.accounts": {"version": "run.context.accounts@4b66df18262c", "text": "Its accounts ({{from}}): {{accounts}}. Never guess one that isn't here: a guessed handle is often someone else's."},
   "run.context.accounts.team": {"version": "run.context.accounts.team@0bd9026d5dac", "text": "set by your team"},
@@ -5353,7 +5355,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "fd9ee07b38d5";
+export const BUNDLE = "f6d9ed1021bb";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say<K extends Key>(key: K, ...vars: keyof Vars[K] extends never ? [] : [Vars[K]]): Prompt {
