@@ -4,7 +4,7 @@ import { guestApi, wholeOf } from "../src/link"
 import { live } from "../src/live"
 import { needsYou, standing } from "../src/model"
 import { fromCard } from "../src/shape"
-import { answerOf, nameless, sayable, toldOf, waitOf, type WholeJson } from "../src/wait"
+import { answerOf, askedOf, nameless, sayable, toldOf, waitOf, type WholeJson } from "../src/wait"
 
 const at = (id: string, x: object = {}): WholeJson => ({ status: "needs_you", created_at: 1, updated_at: 1, ...(WAITS.find(w => w.id === id)), ...x })
 
@@ -35,6 +35,12 @@ test("it says which questions are open, and a file that goes by an id is called 
   expect(toldOf(w).things[0].name).toBe("File 1"); expect(toldOf({ ...w, names: { "file-a8681a45": "Plan.pdf" } }).things[0].name).toBe("Plan.pdf")
   // a deck opens where it is drawn
   expect(toldOf({ ...w, names: { "file-a8681a45": "Pitch.deck.json" } }).things).toEqual([{ url: "https://files.test/deck/ag_1/file-a8681a45?exp=1&sig=2", name: "Pitch" }])
+})
+
+test("a brief from a form reads as its questions, and one written by hand as it was written", () => {
+  expect(askedOf('What do you want to know?: Three openers: short ones  (the studio)\n{"product":{"id":"p"}}\nWhat is it for?  (the form):\nLine one\n\nLine two: more\nWhere?: Everywhere  (Ana)\n\nAttached:\n- a.pdf: https://files.test/a.pdf')).toEqual([
+    { q: "What do you want to know?", a: "Three openers: short ones" }, { q: "What is it for?", a: "Line one\n\nLine two: more" }, { q: "Where?", a: "Everywhere" }, { a: "Attached:\n- a.pdf: https://files.test/a.pdf" }])
+  expect(askedOf("Captions for the interview.\n\nKeep it short: ten words.")).toEqual([{ a: "Captions for the interview.\n\nKeep it short: ten words." }])
 })
 
 /** a link over one project with a comment thread on it */

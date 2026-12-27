@@ -63,3 +63,18 @@ export function toldOf(w: WholeJson): { told?: string; things: Thing[] } {
     // a deck is a file of words: raea cloud draws it at an address of its own, with the same signature
     return name.endsWith(DECK) ? { url: url.replace(/\/f\/(?=[\w-]+\/file-)/, "/deck/"), name: name.slice(0, -DECK.length) } : { url, name } }) }
 }
+
+/** What was asked, as the questions it answered. raea cloud writes a form's answers out as lines, "Question: answer  (who
+ *  said it)", or the question and then a longer answer under it; anything else is somebody's own words. */
+export function askedOf(input: string): { q?: string; a: string }[] {
+  const l: { q?: string; a: string }[] = []; let under = false
+  for (const line of input.split("\n")) {
+    const one = /^(\S.*?[^\s:]): (.*?) {2}\(.*\)$/.exec(line), long = /^(\S.*?) {2}\(.*\):$/.exec(line), last = l.at(-1)
+    if (/^\{"product":/.test(line)) continue
+    if (one) { l.push({ q: one[1], a: one[2] }); under = false }
+    else if (long) { l.push({ q: long[1], a: "" }); under = true }
+    else if (last && (under || last.q === undefined)) last.a += (last.a ? "\n" : "") + line
+    else if (line.trim()) l.push({ a: line })
+  }
+  return l.map(x => ({ ...x, a: x.a.trim() })).filter(x => x.a)
+}

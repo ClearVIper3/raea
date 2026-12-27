@@ -15,6 +15,7 @@ import { Markup, Marks } from "./markup"
 import { Matrix } from "./matrix"
 import { RightClick, type Item, type MenuOf, type Said } from "./menu"
 import { arrange, clock, dueOf, list, newest, plan, same, span, standing, STATUS, tagsOf, tone, turn, within, type Address, type Cut, type Face, type Ink, type Note, type Project as P, type Stage, type Status, type View, grouped, saidOf, versionName } from "./model"
+import { askedOf } from "./wait"
 import { Doing } from "./doing"
 import { Share } from "./share"
 import { IconButton, Logo, Player, type Part, type PlayerHandle } from "./parts"
@@ -44,7 +45,7 @@ function Started({ project: p, space, act, guest, watch, end, onBack }: Props) {
       {(p.told || p.wait) && <>{p.told && <Words>{p.told}</Words>}<Things l={p.things ?? []} />{p.wait && <Decide key={p.report + p.wait.does} p={p} wait={p.wait} onReply={r => act.decide(p.id, r)} onStart={() => void act.accept(p.id)} />}</>}
       {p.halt ? <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-(--bad)/30 bg-(--bad)/10 p-3 max-sm:flex-wrap"><p className="min-w-0 flex-1 text-base leading-5">{(!guest && p.trouble) || standing(p).text}</p>{!guest && <Button onClick={() => void act.again(p.id)}>{p.halt === "failed" ? "Try again" : "Carry on"}</Button>}</div> : p.wait || (p.told && p.brief === undefined) ? null : <p className="flex items-center gap-2.5 text-base">{(p.brief !== undefined || p.open) && <span aria-hidden className="starting h-1.5 w-24 rounded-full bg-foreground/10" />}{p.brief === undefined ? p.open ? "Opening" : "Finished, with nothing to watch" : p.whole ? `${p.maker ?? "raea"} is working on the first version` : "Opening"}</p>}
       {p.brief !== undefined && !p.halt && !p.wait && p.whole && (!guest || watch) && <Doing id={p.id} act={act} team={!guest} />}
-      {p.brief && <p className="text-lg leading-6 whitespace-pre-wrap">{p.brief}</p>}</div></div></RightClick>
+      {p.brief && <dl className="flex flex-col gap-4">{askedOf(p.brief).map((x, i) => <div key={i} className="flex flex-col gap-0.5">{x.q && <dt className="text-sm text-muted-foreground">{x.q}</dt>}<dd className="text-lg leading-6 break-words whitespace-pre-wrap">{x.a}</dd></div>)}</dl>}</div></div></RightClick>
 }
 
 /* what is open beside the video. each side is its own choice, and stays as you left it from project to project */
