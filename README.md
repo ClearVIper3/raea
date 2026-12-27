@@ -38,4 +38,4 @@ raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
 | `sdk/gpu.ts` | The graphics chip |
 | `proofs/` | What it has been shown to do |
 
-`bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks it. This branch is an experiment and isn't released.
+`bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks it. A server needs no screen or speaker; `RAEA_VIDEO_DEVICE=/dev/dri/renderD128` reads and writes video on an Intel chip, with `intel-media-va-driver-non-free` and `libmfx-gen1.2` installed. This branch is an experiment and isn't released.

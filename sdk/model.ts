@@ -6,6 +6,8 @@ import { output, sRGBTransferOETF, vec4 } from "three/tsl";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
+/** Lit in linear light, then mixed as a browser mixes a page. One for every material, or each would build a shader of its own. */
+export const onPage = vec4(sRGBTransferOETF(output.rgb as any) as any, output.a);
 /** `play` is the name of one of its animations, `at` the second of it shown. */
 export type ModelProps = { src: string; play?: string; at?: number };
 const loaded = new Map<string, GLTF>();
@@ -20,7 +22,7 @@ export async function loadModel(src: string) {
   gltf.scene.traverse((o: any) => {
     if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
     for (const m of [o.material].flat()) {
-      m.outputNode = vec4(sRGBTransferOETF(output.rgb as any) as any, output.a);
+      m.outputNode = onPage;
       for (const k in m) if (m[k]?.isTexture && m[k].image?.data) { const t = m[k], d = new THREE.DataTexture(t.image.data, t.image.width, t.image.height); for (const p of ["wrapS", "wrapT", "magFilter", "minFilter", "colorSpace", "generateMipmaps", "channel"] as const) (d as any)[p] = t[p]; d.repeat.copy(t.repeat); d.offset.copy(t.offset); d.rotation = t.rotation; d.needsUpdate = true; m[k] = d; }
     }
   });

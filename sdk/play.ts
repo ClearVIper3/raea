@@ -26,7 +26,8 @@ export async function play(film: Film, { record, played, hidden = false, prints,
   const live: Event[] = [], kept: Event[] = []; let way: ReturnType<typeof video> | undefined, open = true, drawn = 0, gaps = 0; speaker?.on("drain", (e) => { gaps += e.underruns; });
   const point = (what: "move" | "press" | "release") => (e: any) => { const { x, y, k } = glass!.fit(), big = window!.pixelWidth / window!.width; live.push([0, what, Math.round((e.x * big - x) / k), Math.round((e.y * big - y) / k)]); };
   window?.on("mouseMove", point("move")).on("mouseButtonDown", point("press")).on("mouseButtonUp", point("release"));
-  window?.on("keyDown", (e: any) => { if (!e.repeat && e.key) live.push([0, "down", e.key]); }).on("keyUp", (e: any) => { if (e.key) live.push([0, "up", e.key]); }).on("close", () => { open = false; });
+  const named = (e: any) => (e.key === " " ? "space" : e.key.toLowerCase());
+  window?.on("keyDown", (e: any) => { if (!e.repeat && e.key) live.push([0, "down", named(e)]); }).on("keyUp", (e: any) => { if (e.key) live.push([0, "up", named(e)]); }).on("close", () => { open = false; });
 
   const blend = mixer(fps), join = limiter(), heard: Float32Array[][] = [], seen: string[] = [];
   const say = (b: Float32Array[]) => { const n = b[0].length; if (!n) return; const o = new Float32Array(n * 2); for (let i = 0; i < n; i++) { o[i * 2] = b[0][i]; o[i * 2 + 1] = b[1][i]; } if (speaker) speaker.putData(Buffer.from(o.buffer)); else heard.push(b); };

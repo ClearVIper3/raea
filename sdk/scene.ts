@@ -2,9 +2,9 @@
 // becomes a surface in the scene), or <video>, <sound> and <look>.
 import { createRenderer } from "@solidjs/universal";
 import * as THREE from "three/webgpu";
-import { output, sRGBTransferOETF, texture, uniform, vec4 } from "three/tsl";
+import { texture, uniform, vec4 } from "three/tsl";
 import { type Clip, clip, filmed, lit } from "./footage";
-import { model } from "./model";
+import { model, onPage } from "./model";
 import type { Music } from "./music";
 import { paint } from "./paint";
 
@@ -88,8 +88,7 @@ export const { render, effect, memo, createComponent, createElement, createTextN
     const name = tag[0].toUpperCase() + tag.slice(1), Class = tag !== "video" && ((THREE as any)[name.replace(/Material$/, "NodeMaterial")] ?? (THREE as any)[name]);
     if (!Class) return { el: tag, props: { ...props }, children: [] };
     const node = new Class(...args);
-    // lit in linear light, then mixed as a browser mixes a page
-    if (node.isMaterial) node.outputNode = vec4(sRGBTransferOETF(output.rgb as any) as any, output.a);
+    if (node.isMaterial) node.outputNode = onPage;
     for (const k in props) set(node, k, props[k]);
     return node;
   },
