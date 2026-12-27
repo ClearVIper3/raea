@@ -1,6 +1,6 @@
 import { workspacePath } from "../workspace-path.js"
 import { expect, test } from "bun:test"
-import { part, since, status, story, times } from "../lesson-words.js"
+import { part, since, status, story, times, voices } from "../lesson-words.js"
 
 const why = (note: string, kind = "person") => ({ note, quote: "cut off", at: 1, by: { kind, name: "ana@studio.test" }, project: "t-1", always: true })
 const lesson = (o: object = {}) => ({ id: "ls_1", says: "Let words finish.", status: "live", level: 1, built: null, changed: 10, why: [why("n1")], proof: [], events: [], next: { do: "wait", why: "it's live" }, trying: null, ...o })
@@ -28,6 +28,17 @@ test("the exact words show only where what an agent reads changed", () => {
     { at: 3, did: "stronger", why: "", was: { words: "Let words finish.", level: 1 }, now: { words: "Let words finish.", level: 2 } }, { at: 4, did: "dropped", why: "worse", was: { words: "Let words finish.", level: 2 }, now: null },
   ] })
   expect(story(l).map((e) => e.words)).toEqual([null, { was: "", now: "Let words finish." }, null, { was: "Let words finish.", now: "" }])
+})
+
+test("a lesson being tried shows the words it's tried with, only while it's tried", () => {
+  const e = [{ at: 1, did: "trying", why: "", was: null, now: null }, { at: 2, did: "trying", why: "", was: null, now: null }]
+  expect(story({ status: "trying", words: "Let words finish.", events: e }).map((x: any) => x.words)).toEqual([null, { was: "", now: "Let words finish." }])
+  expect(story({ status: "live", words: "Let words finish.", events: e }).map((x: any) => x.words)).toEqual([null, null])
+})
+
+test("each person who said it has one face, and everyone who didn't sign shares one", () => {
+  const by = (kind: string, name: string) => ({ by: { kind, name } })
+  expect(voices([by("unsigned", "your team"), by("person", "ada@x.co"), by("unsigned", "someone"), by("person", "ada@x.co")])).toHaveLength(2)
 })
 
 test("a space's lessons and one lesson each keep their own address; anything else after a space doesn't", () => {

@@ -5,7 +5,7 @@ import { api, esc } from "/base.js"
 import { icon, toast, ask } from "/ui.js"
 import { setDocTitle } from "/app.js"
 import { backLink } from "/space-navigation.js"
-import { part, status, story, times } from "./lesson-words.js"
+import { part, status, story, times, voices } from "./lesson-words.js"
 
 const FIRST = 8
 const day = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" })
@@ -26,7 +26,7 @@ const faceOf = (people) => (w) => {
 
 function row(s, l, face) {
   const said = times(l)
-  return `<li><a class="ls-row" href="${learnedURL(s, l.id)}"><span class="ls-faces" aria-label="Said ${said.length === 1 ? "once" : said.length + " times"}">${said.slice(-3).map((w) => face(w).html).join("")}</span>
+  return `<li><a class="ls-row" href="${learnedURL(s, l.id)}"><span class="ls-faces" aria-label="Said ${said.length === 1 ? "once" : said.length + " times"}">${voices(said).slice(-3).map((w) => face(w).html).join("")}</span>
     <strong>${esc(l.says)}</strong><small>${esc(status(l))}</small></a></li>`
 }
 

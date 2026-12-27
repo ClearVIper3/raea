@@ -6,6 +6,8 @@ const many = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`
 export const part = (l) => l.status === "dropped" ? "dropped" : l.status === "heard" ? "heard" : l.status === "trying" ? "trying" : l.level === 4 && !l.built ? "build" : "learned"
 /** the times a person said it */
 export const times = (l) => [...new Map(l.why.filter((w) => w.by.kind !== "agent").map((w) => [w.note, w])).values()]
+/** who said it, each once, newest last; everyone who didn't sign is one */
+export const voices = (said) => [...new Map(said.map((w) => [w.by.kind === "person" ? w.by.name : "", w])).values()]
 /** the reviewed projects that read it as it is now, and how many of those had to say it again */
 export const since = (l) => l.proof.filter((p) => p.at > l.changed && p.level === l.level && !p.broke)
 
@@ -38,5 +40,7 @@ export const story = (l) => l.events.map((e) => ({
     wider: "Now for the whole workspace", undone: /took it back/.test(e.why) ? "Taken back" : "Undone",
     dropped: gone({ events: [e] }), built: /^Done in/.test(e.why) ? "Built into raea" : "Given to a developer",
   }[e.did] ?? e.did,
-  words: (e.was?.words ?? "") === (e.now?.words ?? "") ? null : { was: e.was?.words ?? "", now: e.now?.words ?? "" },
+  // what's being tried is only in its own reruns: shown while they run, as the words agents would read
+  words: e.did === "trying" && l.status === "trying" && e === l.events.findLast((x) => x.did === "trying") && l.words ? { was: "", now: l.words }
+    : (e.was?.words ?? "") === (e.now?.words ?? "") ? null : { was: e.was?.words ?? "", now: e.now?.words ?? "" },
 }))
