@@ -1,10 +1,11 @@
 // A scene with everything in it that follows a cut. It's type-checked, so it's always right.
-import { Captions, Cut, During, easeOut, film, mix, type Now, ramp, spring, useFrame, useLoudness } from "raea";
+import { Captions, Cut, During, easeOut, film, mix, type Now, ramp, spring, useFactors, useFrame, useLoudness } from "raea";
 
-// <Cut> frames the footage on whoever is talking. To hold it another way, say how for each moment: position is what part of
+// <Cut> frames the footage on whoever is talking. To frame it another way, say so once or for each moment: on: "dog" is a thing raea find --seen
+// shows, and follow: true stays on it as it moves; position is what part of
 // a picture larger than the frame shows (0 is left or top, 1 right or bottom), and zoom goes in on the face, or on origin.
 // It's asked with { pick (its number in `raea cut`: p4 is 4), source, seconds (of the source), jump (cuts so far in this pick) }
-const hold = (now: Now) => ({ zoom: now.jump % 2 ? 1.12 : 1, ...(now.pick === 4 && { position: [0.3, 0.5] as [number, number] }) });
+const frame = (now: Now) => ({ zoom: now.jump % 2 ? 1.12 : 1, ...(now.pick === 4 && { position: [0.3, 0.5] as [number, number] }) });
 
 function Card() {
   const f = useFrame(), up = () => spring(f() / 30, { stiffness: 170, damping: 20 }); // f() counts from 0 when it comes on
@@ -13,16 +14,20 @@ function Card() {
 function Meter() { const loud = useLoudness(); return <div style={{ position: "absolute", left: 60, top: 60, width: 300, height: 12, background: "#fff", scale: `${loud()} 1` }} />; }
 const Tag = () => { const f = useFrame(); return <div style={{ position: "absolute", top: 150, right: 60, opacity: easeOut(f() / 8) }}>New</div>; };
 
+// what the video being made is: { opening: "price", size: "1080x1080" }
+const Badge = () => (useFactors().opening === "price" ? <div style={{ position: "absolute", left: 60, bottom: 60 }}>From $9</div> : null);
+
 // as long as the cut and `tail` seconds more of the last shot, silent; `lufs` is how loud it all is (-14 unless said)
 export default film({ width: 1080, height: 1920, fps: 30, tail: 0.3, lufs: -14, view: () => (
   <>
-    <Cut hold={hold} />
+    <Cut frame={frame} />
     {/* up to 4 words a line, 0.25 s after the last; line.words has each word's own frames, line.source where it's from */}
-    <Captions words={4} hold={0.25}>{(line) => <div style={{ position: "absolute", bottom: 400, width: 1080, textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
+    <Captions words={4} after={0.25}>{(line) => <div style={{ position: "absolute", bottom: 400, width: 1080, textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
     {/* words 12 to 20; "12-" is from 12 to the end of its shot, "p3" all of a pick; add optional if it may be cut */}
     <During of="12-"><Tag /></During>
     {/* on 0.1 s before its words and 2 s after them */}
-    <During of="30-38" lead={0.1} hold={2}><Card /></During>
+    <During of="30-38" before={0.1} after={2}><Card /></During>
     <Meter />
+    <Badge />
   </>
 ) });

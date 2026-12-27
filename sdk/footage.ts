@@ -27,7 +27,7 @@ export const lit = (c: Clip) => vec4(sRGBTransferEOTF(filmed(c) as any) as any, 
 
 const reading = new Set<ChildProcess>(); process.on("exit", () => reading.forEach((c) => c.kill("SIGKILL")));
 const run = promisify(execFile), infos = new Map<string, Promise<Info>>();
-const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt,color_range:stream_side_data=rotation", "-of", "json", src]).then(({ stdout }) => {
+export const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt,color_range:stream_side_data=rotation", "-of", "json", src]).then(({ stdout }) => {
   const s = JSON.parse(stdout).streams[0]; if (!s) throw new Error(`${src} has no picture`);
   const turned = Math.abs(s.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) % 180;
   return { width: turned ? s.height : s.width, height: turned ? s.width : s.height, turned: !!s.side_data_list?.some((d: any) => d.rotation), codec: s.codec_name, format: s.pix_fmt, range: s.color_range };
@@ -35,7 +35,7 @@ const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["
 
 const boxOf = (c: Clip): [number, number] => c.props.size ?? (!c.box ? [720, 720] : [Number(c.box?.width ?? world.W), Number(c.box?.height ?? world.H)]);
 /** The part of the source a clip shows now, in its own pixels: it covers its box. */
-function shown(c: Clip, i: Info): Part {
+export function shown(c: Clip, i: Info): Part {
   const [W, H] = boxOf(c), { position: [px, py] = [0.5, 0.5], zoom = 1, origin: [ox, oy] = [0.5, 0.5] } = c.props;
   const held = { position: [px, py], zoom, origin: [ox, oy] }; if (![px, py, ox, oy].every((n) => typeof n === "number" && n >= 0 && n <= 1) || !(zoom >= 1)) throw new Error(`a video is framed with position={[0.3, 0.5]} and origin={[0.5, 0]}, each from 0 (left, top) to 1, and a zoom of 1 or more: this one has ${JSON.stringify(held)}`);
   const k = Math.max(W / i.width, H / i.height), w = W / k, h = H / k;

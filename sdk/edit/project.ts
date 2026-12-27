@@ -3,12 +3,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { around, type Cut, type Edit, finishedAt, type Op, RATE, resolve, type Source, sourceAt, spoken, standing, type Who, without } from "./cut.ts";
+import { around, type Cut, type Edit, type Factors, type Files, type Op, RATE, resolve, type Source, sourceAt, spans, spoken, standing, videos, type Who, without } from "./cut.ts";
 import { type Ran, runAutomation, type View } from "./automate.ts";
 import { NOTHING, type Seen } from "./look.ts";
 import { hashOf, readFile, Refused } from "./read.ts";
 
-const VERSION = 2, ID = 0x72616561;
+const VERSION = 3, ID = 0x72616561;
 const SCHEMA = `
 CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, seen TEXT NOT NULL CHECK (json_valid(seen))) STRICT;
 CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind = 'shot')) STRICT;
@@ -17,6 +17,9 @@ CREATE TABLE log (id INTEGER PRIMARY KEY, "when" TEXT NOT NULL, "by" TEXT NOT NU
 CREATE TRIGGER log_kept BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'the log is only added to: use raea undo'); END;
 CREATE TRIGGER log_whole BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'the log is only added to: use raea undo'); END;
 CREATE TABLE run (name TEXT PRIMARY KEY, code TEXT NOT NULL, head INTEGER NOT NULL, error TEXT) STRICT;`;
+
+/** What says something and leaves the cut as it is, and what an undo with no number passes over. */
+const QUIET = ["note", "answer", "render", "approve", "say", "use"], PASSED = ["undo", "note", "answer", "render", "approve"];
 
 export type By = { by: Who; who: string; why?: string; note?: number };
 export type Row = { id: number; path: string; hash: string; size: number; changed: number; length: number; fps: number; width: number; height: number; transcribed: number; name: string };
@@ -38,7 +41,7 @@ export function open(file: string) {
     const { application_id: app } = db.prepare("PRAGMA application_id").get() as any, { user_version: v } = db.prepare("PRAGMA user_version").get() as any;
     if (!app && !v && !(db.prepare("SELECT count(*) n FROM sqlite_schema").get() as any).n) db.exec(`${SCHEMA} PRAGMA application_id = ${ID}; PRAGMA user_version = ${VERSION};`);
     else if (app !== ID) no(`${file} isn't a raea project`);
-    else if (v < VERSION) no(`${file} was made by an older raea, which looked at footage in another way: move it away and raea add the clips again`);
+    else if (v < VERSION) no(`${file} was made by an older raea: move it away and raea add the clips again`);
     else if (v > VERSION) no(`${file} was made by a newer raea: update raea to open it`);
     db.exec("COMMIT");
   } catch (e: any) { db.close(); throw e instanceof Refused ? e : new Refused(/not a database|malformed/.test(e.message) ? `${file} is damaged and can't be read (${e.message}): put back a copy` : `${file}: ${e.message}`); }
@@ -67,7 +70,14 @@ export class Project {
     for (const w of this.all(`SELECT id, source, "from", "to", text FROM fact WHERE kind = 'word' AND NOT old ORDER BY source, "from"`)) this.held.get(w.source)!.words.push(w);
     this.stamp = stamp; return this.held;
   }
-  cut = (log = this.log()): Cut => resolve(this.sources(), log);
+  /** The cut of one video, or of every pick there is. */
+  cut = (factors?: Factors, log = this.log()): Cut => resolve(this.sources(), log, factors);
+  /** The videos with these factors. */
+  videos = (want: Factors = {}, log = this.log()) => {
+    const all = videos(log), names = Object.keys(all[0]);
+    for (const [k, v] of Object.entries(want)) if (k !== "size" && !all.some((f) => f[k] === v)) no(names.includes(k) ? `there's no ${k}=${v}: there's ${[...new Set(all.map((f) => f[k]))].join(", ")}` : `nothing in the cut is for ${k}=${v}: raea keep IDS --in ${k}=${v} puts something there`);
+    return all.filter((f) => names.every((k) => want[k] === undefined || want[k] === f[k]));
+  };
   /** The sources as corrected. */
   spoken = (log = this.log()) => spoken(this.sources(), log);
   seen = (id: number): Seen => sound(() => JSON.parse(this.one("SELECT seen FROM source WHERE id = ?", id).seen));
@@ -100,8 +110,9 @@ export class Project {
   ranges(ids: string, how: typeof around = around) {
     const sources = this.spoken(), out: ({ source: number; from: number; to: number } & { words?: [number, number] })[] = [];
     for (const piece of ids.split(",").map((s) => s.trim())) {
-      const span = piece.match(/^s(\d+):(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/), run = piece.match(/^(\d+)(?:-(\d+))?$/);
-      if (span) {
+      const picked = piece.match(/^p(\d+)$/), span = piece.match(/^s(\d+):(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/), run = piece.match(/^(\d+)(?:-(\d+))?$/);
+      if (picked) { const k = this.cut().picks.find((q) => q.id === +picked[1]) ?? no(`there's no pick ${piece}`); out.push({ source: k.source, from: k.from, to: k.to }); }
+      else if (span) {
         const s = sources.get(+span[1]) ?? no(`there's no source s${span[1]}`), from = Math.round(+span[2] * RATE), to = Math.round(+span[3] * RATE);
         if (to <= from) no(`${piece} ends before it starts`); if (to > s.length + RATE / 100) no(`${piece} runs past the end of s${s.id}, which is ${(s.length / RATE).toFixed(2)} s long`);
         out.push({ source: s.id, from, to: Math.min(to, s.length) });
@@ -109,22 +120,29 @@ export class Project {
         const [a, b] = [+run[1], +(run[2] ?? run[1])].map((id) => { for (const s of sources.values()) { const i = s.words.findIndex((w) => w.id === id); if (i >= 0) return { s, i }; } const f = this.one("SELECT text, old FROM fact WHERE id = ? AND kind = 'word'", id); return no(f?.old ? `word ${id} ("${f.text}") went when its source was read again: see raea words` : `there's no word ${id}: see raea words`); });
         if (b.s.id < a.s.id || (a.s === b.s && b.i < a.i)) no(`${piece} is backwards`);
         for (const s of [...sources.values()].filter((s) => s.id >= a.s.id && s.id <= b.s.id && s.words.length)) { const i = s === a.s ? a.i : 0, j = s === b.s ? b.i : s.words.length - 1; out.push({ ...how(s, i, j), words: [i, j] }); }
-      } else no(`"${piece}" isn't words like 212-240 or a stretch like s2:1.5-4`);
+      } else out.push(...this.named(piece));
     }
     return out;
+  }
+
+  /** Wherever a model found something by this name: "dog", "park". */
+  private named(name: string) {
+    const all = this.rows().flatMap((r) => Object.values(this.seen(r.id)).filter(Array.isArray).flat().filter((t: any) => t.name && t.to).map((t: any) => ({ source: r.id, from: t.from, to: t.to, name: `${t.name}`.toLowerCase() })));
+    const out = all.filter((t) => t.name === name.toLowerCase()).map(({ name: _, ...r }) => r);
+    return out.length ? out : no(`"${name}" isn't words like 212-240, a stretch like s2:1.5-4, a pick like p7, or something raea find shows`);
   }
 
   /** Adds edits, with whatever the automations make of them, all together or not at all. */
   async edit(by: By, make: (cut: Cut, log: Edit[]) => Op[]): Promise<{ ids: number[]; before: Cut; after: Cut; failed: Ran[] }> {
     for (let tries = 0; ; tries++) {
-      const log = this.log(), before = this.cut(log), head = log.at(-1)?.id ?? 0, ops = make(before, log); if (!ops.length) no("that changes nothing");
+      const log = this.log(), before = this.cut(undefined, log), head = log.at(-1)?.id ?? 0, ops = make(before, log); if (!ops.length) no("that changes nothing");
       if (by.note !== undefined && !log.some((e) => e.id === by.note && e.op === "note" && standing(log).has(e.id))) no(`there's no note ${by.note}`);
-      const mine: Edit[] = ops.map((op, i) => ({ ...op, ...(ops.length > 1 && { with: head + 1 }), id: head + 1 + i, by: by.by, who: by.who, ...(by.why && { why: by.why }), ...(by.note && { note: by.note }) }) as Edit), quiet = ops.every((o) => ["note", "answer", "version", "say", "use", "stop"].includes(o.op));
+      const mine: Edit[] = ops.map((op, i) => ({ ...op, ...(ops.length > 1 && { with: head + 1 }), id: head + 1 + i, by: by.by, who: by.who, ...(by.why && { why: by.why }), ...(by.note && { note: by.note }) }) as Edit), quiet = ops.every((o) => QUIET.includes(o.op));
       if (by.by === "agent" && by.note === undefined) this.mind(log, mine);
-      const next = [...log, ...mine], settled = quiet && !ops.some((o) => ["use", "stop", "say"].includes(o.op)) || ops.some((o) => o.op === "back") ? { rows: [], ran: [] } : await this.automate(next);
+      const next = [...log, ...mine], settled = quiet && !ops.some((o) => ["use", "say"].includes(o.op)) || ops.some((o) => o.op === "back") ? { rows: [], ran: [] } : await this.automate(next);
       for (const o of ops) { const r = o.op === "use" && settled.ran.find((x) => x.name === o.name); if (r && r.error) no(`${r.name} can't be turned on: ${r.error}`); }
       const after = resolve(this.sources(), [...next, ...settled.rows]);
-      const unsaid = ops.every((o) => o.op === "undo" && ["note", "answer", "version", "say", "use", "stop"].includes(log.find((e) => e.id === o.edit)!.op));
+      const unsaid = ops.every((o) => o.op === "undo" && QUIET.includes(log.find((e) => e.id === o.edit)!.op));
       if (!quiet && !unsaid && !ops.some((o) => o.op === "back") && same(before, after) && same(resolve(this.sources(), next), before)) no("that changes nothing: it's how the cut already is");
       const done = this.whole(() => {
         if (this.head() !== head) return false; // someone else's edit came first: make this one again on top of it
@@ -142,7 +160,7 @@ export class Project {
   private mind(log: Edit[], mine: Edit[]) {
     const on = standing(log);
     for (const e of mine) {
-      const against = e.op === "undo" ? log.find((p) => p.id === e.edit && p.by === "person") : e.op === "back" ? log.find((p) => p.id > e.to && p.by === "person" && on.has(p.id) && p.op !== "note") : e.op === "remove" || e.op === "restore" ? log.findLast((p) => on.has(p.id) && p.by === "person" && p.op === (e.op === "remove" ? "restore" : "remove") && p.source === e.source && p.from < e.to && p.to > e.from) : e.op === "drop" ? log.find((p) => on.has(p.id) && p.by === "person" && p.id === e.pick) : undefined;
+      const against = e.op === "undo" ? log.find((p) => p.id === e.edit && p.by === "person") : e.op === "back" ? log.find((p) => p.id > e.to && p.by === "person" && on.has(p.id) && !PASSED.includes(p.op)) : e.op === "remove" || e.op === "restore" ? log.findLast((p) => on.has(p.id) && p.by === "person" && p.op === (e.op === "remove" ? "restore" : "remove") && p.source === e.source && p.from < e.to && p.to > e.from) : e.op === "drop" ? log.find((p) => on.has(p.id) && p.by === "person" && p.id === e.pick) : undefined;
       if (against) no(`${against.who} decided that in edit ${against.id}${against.why ? ` ("${against.why}")` : ""}. Change it only for a note: --note N`);
     }
   }
@@ -152,11 +170,11 @@ export class Project {
   private async automate(log: Edit[]) {
     const rows: Edit[] = [], ran: Ran[] = [], uses = resolve(this.sources(), log).uses; let id = log.at(-1)!.id;
     for (const [i, use] of uses.entries()) {
-      const now = [...log, ...rows], cut = resolve(this.sources(), now, i), got = await runAutomation(this.dir, use, this.view(cut)), r: Ran = { name: use.name, code: got.code, error: got.error }; ran.push(r);
+      const now = [...log, ...rows], cut = resolve(this.sources(), now, undefined, i), got = await runAutomation(this.dir, use, this.view(cut)), r: Ran = { name: use.name, code: got.code, error: got.error }; ran.push(r);
       if (got.error) continue;
       let want: (Op & { why?: string })[] = [];
       try { want = got.rows.flatMap((row) => this.meant(cut, row)); } catch (e: any) { r.error = e.message; continue; }
-      const emptied = cut.picks.filter((p) => !p.gone && cut.parts.some((q) => q.pick === p.id)).find((p) => { const trial = resolve(this.sources(), [...now.filter((e) => e.who !== use.name || e.by !== "automation"), ...want.map((o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.name }) as Edit)], i + 1); return !trial.parts.some((q) => q.pick === p.id); });
+      const emptied = cut.picks.filter((p) => !p.gone && cut.parts.some((q) => q.pick === p.id)).find((p) => { const trial = resolve(this.sources(), [...now.filter((e) => e.who !== use.name || e.by !== "automation"), ...want.map((o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.name }) as Edit)], undefined, i + 1); return !trial.parts.some((q) => q.pick === p.id); });
       if (emptied) { r.error = `it would leave nothing of pick ${emptied.id}`; continue; }
       const on = standing(now), key = (o: any) => `${o.op} ${o.source} ${o.from} ${o.to} ${o.pick ?? ""}`, had = new Map(now.filter((e) => e.by === "automation" && e.who === use.name && on.has(e.id) && e.op !== "undo").map((e) => [key(e), e])), wanted = new Map(want.map((o) => [key(o), o]));
       for (const [k, e] of had) if (!wanted.has(k)) rows.push({ id: ++id, by: "automation", who: use.name, op: "undo", edit: e.id });
@@ -188,12 +206,11 @@ export class Project {
     }
     return no(`it returned ${JSON.stringify(row)?.slice(0, 80)}, not what remove() or look() makes`);
   }
-  /** Runs the automations again on the cut as it is, after one of them changed. */
-  async rerun() { const log = this.log(), head = log.at(-1)?.id ?? 0; if (!head) no("there's nothing to run on yet"); const { rows, ran } = await this.automate(log); this.whole(() => { if (this.head() !== head) no("the cut changed meanwhile: run it again"); const put = this.db.prepare(`INSERT INTO log (id, "when", "by", who, why, note, op) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ'), ?, ?, ?, NULL, ?)`); for (const { id, by, who, why, note: _, ...op } of rows) put.run(id, by, who, why ?? null, JSON.stringify(op)); const set = this.db.prepare("INSERT INTO run (name, code, head, error) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET code = excluded.code, head = excluded.head, error = excluded.error"); for (const r of ran) set.run(r.name, r.code, head, r.error ?? null); }); return { changed: rows.length, ran }; }
-
   /** An undone automation's edit is what a person or an agent wants back, which it mustn't take out again. */
-  undoing(log: Edit[], id?: number): Op[] {
-    const on = standing(log), e = id === undefined ? log.findLast((x) => x.by !== "automation" && on.has(x.id) && !["undo", "note", "answer", "version"].includes(x.op)) : log.find((x) => x.id === id);
+  undoing(log: Edit[], id?: number | string): Op[] {
+    const on = standing(log);
+    if (typeof id === "string") { const all = log.filter((x) => x.op === "use" && x.name === id && on.has(x.id)); return all.length ? all.map((x) => ({ op: "undo", edit: x.id })) : no(`${id} isn't on`); }
+    const e = id === undefined ? log.findLast((x) => x.by !== "automation" && on.has(x.id) && !PASSED.includes(x.op)) : log.find((x) => x.id === id);
     if (!e) return no(id === undefined ? "there's nothing to undo" : `there's no edit ${id}`); if (!on.has(e.id)) no(`edit ${e.id} is already undone`);
     if (e.by === "automation") return e.op === "remove" ? [{ op: "restore", source: e.source, from: e.from, to: e.to, ...(e.pick && { pick: e.pick }) }] : no(`edit ${e.id} is ${e.who}'s own`);
     // the last is all that one command did
@@ -201,11 +218,17 @@ export class Project {
   }
 
   /** What's wrong with the project as it is, before anything is drawn. */
-  async check(): Promise<Finding[]> {
-    const out: Finding[] = [], say = (level: Finding["level"], what: string, at?: number) => out.push({ level, what, at }), whole = this.one("PRAGMA integrity_check").integrity_check;
+  async check(want?: Factors): Promise<Finding[]> {
+    const out: Finding[] = [], say = (level: Finding["level"], what: string, at?: number) => { if (!out.some((f) => f.what === what)) out.push({ level, what, at }); }, whole = this.one("PRAGMA integrity_check").integrity_check;
     if (whole !== "ok") say("broken", `raea.db is damaged: ${whole}`);
-    const cut = this.cut(), rows = new Map(this.rows().map((r) => [r.id, r])), log = this.log(), on = standing(log);
-    for (const id of new Set(cut.parts.map((p) => p.source))) {
+    const log = this.log(), on = standing(log), all = this.videos(want, log);
+    for (const f of all) await this.look(this.cut(f, log), (level, what, at) => say(level, all.length > 1 && at !== undefined ? `${what} [${named(f)}]` : what, at));
+    for (const n of log) if (n.op === "note" && on.has(n.id) && !answers(log, n.id, on).length) say("look", `note ${n.id} from ${n.who} isn't answered: "${n.text}"`);
+    return out;
+  }
+  private async look(cut: Cut, say: (level: Finding["level"], what: string, at?: number) => void) {
+    const rows = new Map(this.rows().map((r) => [r.id, r]));
+    for (const id of new Set([...cut.parts, ...cut.pictures].map((p) => p.source))) {
       const r = rows.get(id)!, file = this.file(id);
       if (!existsSync(file)) { say("broken", `s${id}'s file is gone from ${r.path}: raea add it from where it is now`); continue; }
       const s = statSync(file); if (s.size !== r.size || (s.mtimeMs !== r.changed && (await hashOf(file)) !== r.hash)) say("broken", `${r.path} is another file than the one s${id} was read from: put the old one back, or raea add the new one and keep from it`);
@@ -219,21 +242,23 @@ export class Project {
       for (const [at, then, what] of [[p.from, p.start, "starts"], [p.to, p.start + p.to - p.from, "ends"]] as const) if (at > 0 && at < length && loud > -45 && near(at) > loud - 12 && !cut.parts.some((q) => q.source === p.source && (what === "starts" ? q.to : q.from) === at)) say("look", `s${p.source} ${what} in the middle of a sound, at ${(at / RATE).toFixed(2)}: a word, or someone talking over it, is cut through`, then);
     }
     for (const p of cut.parts) if (p.to - p.from < RATE / 10) say("look", `only ${Math.round(((p.to - p.from) * 1000) / RATE)} ms of s${p.source} plays here`, p.start);
-    for (const u of cut.uses) { const r = this.one("SELECT code, error FROM run WHERE name = ?", u.name), now = await runAutomation(this.dir, u, this.view(cut)); for (const row of now.rows) if (Number.isFinite(row?.look) && typeof row.what === "string") say("look", `${row.what} (${u.name})`, Math.round(row.look * RATE)); if (r?.error || now.error) say("look", `the automation ${u.name} failed and its last answer was kept: ${now.error ?? r.error}`); else if (r && now.code !== r.code) say("look", `the automation ${u.name} has changed since it ran: raea rerun`); }
-    for (const n of log) if (n.op === "note" && on.has(n.id) && !log.some((a) => a.op === "answer" && a.note === n.id && on.has(a.id))) say("look", `note ${n.id} from ${n.who} isn't answered: "${n.text}"`);
-    return out;
+    for (const u of cut.uses) { const r = this.one("SELECT code, error FROM run WHERE name = ?", u.name), now = await runAutomation(this.dir, u, this.view(cut)); for (const row of now.rows) if (Number.isFinite(row?.look) && typeof row.what === "string") say("look", `${row.what} (${u.name})`, Math.round(row.look * RATE)); if (r?.error || now.error) say("look", `the automation ${u.name} failed and its last answer was kept: ${now.error ?? r.error}`); else if (r && now.code !== r.code) say("look", `the automation ${u.name} has changed since it ran: raea use ${u.name} runs it again`); }
+    for (const k of cut.picks) if (!k.gone && k.over && !spans(cut.parts, k.over).length) say("look", `p${k.id} was to be shown over something that isn't in the cut any more`);
   }
 
-  /** How a moment came to be: what plays, from where, and every edit that shaped it. */
-  why(at: number) {
-    const cut = this.cut(), log = this.log(), on = standing(log), here = sourceAt(cut, at); if (!here) return undefined;
-    const { part } = here, near = RATE / 2, pick = cut.picks.find((p) => p.id === part.pick)!, line = new Set<number>(); for (let p: typeof pick | undefined = pick; p; p = cut.picks.find((q) => q.id === p!.parent)) line.add(p.id);
-    const edits = log.filter((e) => on.has(e.id) && (line.has(e.id) || (e.op === "move" && line.has(e.pick)) || ((e.op === "remove" || e.op === "restore") && e.source === part.source && (Math.abs(e.to - part.from) < near || Math.abs(e.from - part.to) < near || (e.op === "restore" && e.from <= here.at && e.to > here.at)))));
-    return { ...here, word: cut.words.find((w) => w.from <= at && w.to > at), edits };
+  /** How a moment came to be: what's seen and heard, from where, and every edit that shaped it. */
+  why(at: number, factors?: Factors) {
+    const cut = this.cut(factors), log = this.log(), on = standing(log), here = sourceAt(cut, at); if (!here) return undefined;
+    const { part } = here, near = RATE / 2, seen = sourceAt(cut, at, cut.pictures), line = new Set([part.pick, seen?.part.pick].flatMap((id) => id === undefined ? [] : lineage(cut, id)));
+    const edits = log.filter((e) => on.has(e.id) && (line.has(e.id) || ("pick" in e && !["remove", "restore", "note"].includes(e.op) && line.has(e.pick!)) || ((e.op === "remove" || e.op === "restore") && e.source === part.source && (Math.abs(e.to - part.from) < near || Math.abs(e.from - part.to) < near || (e.op === "restore" && e.from <= here.at && e.to > here.at)))));
+    return { ...here, seen, word: cut.words.find((w) => w.from <= at && w.to > at), edits };
   }
-  /** Where a note's moment is now. */
-  where = (cut: Cut, n: { source?: number; at?: number }) => (n.source === undefined ? undefined : finishedAt(cut, n.source, n.at!)[0]);
-  /** The files a scene is made of, kept with a version. */
-  kept = (names: string[]) => Object.fromEntries(names.map((n) => [relative(this.dir, full(n)), readFileSync(n, "utf8")]));
+  /** The files a scene is made of, as they are now. */
+  kept = (names: string[]): Files => Object.fromEntries(names.map((n) => [relative(this.dir, full(n)), readFileSync(n, "utf8")]));
 }
-const same = (a: Cut, b: Cut) => JSON.stringify(a.parts) === JSON.stringify(b.parts);
+const same = (a: Cut, b: Cut) => JSON.stringify([a.parts, a.pictures, a.picks.map((p) => p.for)]) === JSON.stringify([b.parts, b.pictures, b.picks.map((p) => p.for)]);
+/** A pick, and those it was split from. */
+export function lineage(cut: Cut, id: number) { const out: number[] = []; for (let p = cut.picks.find((q) => q.id === id); p; p = cut.picks.find((q) => q.id === p!.parent)) out.push(p.id); return out; }
+/** What was done about a note: edits made for it, or words. */
+export const answers = (log: Edit[], note: number, on = standing(log)) => log.filter((e) => e.note === note && on.has(e.id));
+export const named = (f: Factors) => Object.entries(f).map(([k, v]) => `${k}=${v}`).join(",");

@@ -4,36 +4,47 @@ export const RATE = 48000;
 export type Who = "person" | "agent" | "automation";
 export type Word = { id: number; source: number; from: number; to: number; text: string };
 export type Source = { id: number; length: number; /** loudness every 5 ms, in dB */ level: Int8Array; words: Word[] };
-type Range = { source: number; from: number; to: number };
-/** What an edit does. A pick is a stretch of a source put in the cut, named by the edit that put it there. */
+export type Range = { source: number; from: number; to: number };
+/** What a video is, by names people gave: { opening: "price", body: "short" }. */
+export type Factors = Record<string, string>;
+/** What's in the log. A pick is a stretch of a source put in the cut, named by the edit that put it there. One with
+ *  factors is only for the videos that have them, so every video of a project is worked out from one list. */
 export type Op =
-  | ({ op: "keep"; after?: number } & Range)
+  | ({ op: "keep"; after?: number; for?: Factors; /** a picture shown over this, which takes no time of its own */ over?: Range } & Range)
   | { op: "split"; pick: number; at: number }
   | { op: "move"; pick: number; after: number }
   | { op: "drop"; pick: number }
-  | ({ op: "remove" | "restore"; pick?: number } & Range)
+  | ({ op: "replace"; pick: number } & Range)
+  | { op: "picture"; pick: number; /** how long after its sound a pick's picture starts; before it, under 0 */ late: number }
+  | ({ op: "remove" | "restore"; pick?: number; for?: Factors } & Range)
   | { op: "say"; word: number; text?: string; from?: number; to?: number }
   | { op: "use"; name: string; options: Record<string, unknown> }
-  | { op: "stop"; name: string }
   | { op: "undo"; edit: number }
-  | { op: "back"; to: number }
-  | { op: "note"; text: string; source?: number; at?: number; shown: number }
-  | { op: "answer"; note: number; text: string }
-  | { op: "version"; name: string; files: Record<string, string> };
+  | { op: "back"; to: number; /** the scene as it was before */ files: Files }
+  | { op: "render"; file: string; stamp: string; head: number; for: Factors; length: number; pictures: Part[]; parts: Part[]; files: Files }
+  | { op: "note"; text: string; on?: number; shown: number; for: Factors; box?: Box; pick?: number; source?: number; at?: number }
+  | { op: "answer"; note: number; text: string; /** a note that said the same before, as "may/12" */ like?: string }
+  | { op: "approve"; on: number };
+export type Files = Record<string, string>;
+export type Box = [x: number, y: number, w: number, h: number];
+export type Entry<K extends Op["op"]> = Extract<Edit, { op: K }>;
 export type Edit = Op & { id: number; by: Who; who: string; why?: string; note?: number; /** the first edit of the command that made it, if it made several */ with?: number };
-export type Pick = Range & { id: number; gone: boolean; parent?: number; born: number };
+/** What happened, which going back to an earlier cut doesn't change. */
+const HAPPENED = ["note", "render", "approve"];
+export const fits = (want: Factors | undefined, have: Factors) => Object.entries(want ?? {}).every(([k, v]) => have[k] === v);
+export type Pick = Range & { id: number; gone: boolean; parent?: number; born: number; for?: Factors; over?: Range; late?: number };
 /** A stretch that plays without a break: `start` is where it is in the finished video. */
 export type Part = Range & { pick: number; start: number };
 export type Said = { id: number; text: string; pick: number; source: number; from: number; to: number; heard: number };
-export type Cut = { picks: Pick[]; parts: Part[]; length: number; words: Said[]; uses: { name: string; options: Record<string, unknown>; edit: number }[] };
+export type Cut = { picks: Pick[]; /** what's heard, which is what sets the length */ parts: Part[]; /** what's seen */ pictures: Part[]; length: number; words: Said[]; uses: { name: string; options: Record<string, unknown>; edit: number }[] };
 
 /** Which edits count: an undone one doesn't, nor does anything between a `back` and the point it went back to, but for
- *  notes: what someone said was still said. */
+ *  what has happened: a video that was made was still made, and what someone said of it still said. */
 export function standing(log: Edit[]): Set<number> {
   const off = new Set<number>(), on = new Set<number>(); let floor = Infinity;
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i]; if (off.has(e.id)) continue;
-    if (e.id > floor) { if (e.op === "note") on.add(e.id); continue; }
+    if (e.id > floor) { if (HAPPENED.includes(e.op)) on.add(e.id); continue; }
     floor = Infinity; on.add(e.id);
     if (e.op === "undo") off.add(e.edit); else if (e.op === "back") floor = e.to;
   }
@@ -71,21 +82,23 @@ export function spoken(sources: Map<number, Source>, log: Edit[], on = standing(
   }));
 }
 
-export function resolve(read: Map<number, Source>, log: Edit[], automations = Infinity): Cut {
+/** The cut of the video with these factors; with none given, every pick there is, one after another. */
+export function resolve(read: Map<number, Source>, log: Edit[], factors?: Factors, automations = Infinity): Cut {
   const on = standing(log), sources = spoken(read, log, on), picks: Pick[] = [], uses: Cut["uses"] = [];
   const place = (p: Pick, after?: number) => { const i = after === undefined ? picks.length : after === 0 ? 0 : order(picks, after) + 1; picks.splice(after && !i ? picks.length : i, 0, p); };
   for (const e of log) {
     const live = on.has(e.id);
     // one that was undone still holds its place, for whatever was put after it
-    if (e.op === "keep") place({ id: e.id, source: e.source, from: e.from, to: e.to, gone: !live, born: e.id }, e.after);
+    if (e.op === "keep") place({ id: e.id, source: e.source, from: e.from, to: e.to, gone: !live || (!!factors && !fits(e.for, factors)), born: e.id, for: e.for, over: e.over }, e.after);
     else if (e.op === "split") {
       const p = picks[order(picks, e.pick)], can = live && p && e.at > p.from && e.at < p.to;
-      if (p) { place({ id: e.id, source: p.source, from: can ? e.at : p.to, to: p.to, gone: !can || p.gone, parent: p.id, born: e.id }, p.id); if (can) p.to = e.at; }
+      if (p) { place({ id: e.id, source: p.source, from: can ? e.at : p.to, to: p.to, gone: !can || p.gone, parent: p.id, born: e.id, for: p.for }, p.id); if (can) p.to = e.at; }
     } else if (!live) continue;
     else if (e.op === "drop") { const p = picks[order(picks, e.pick)]; if (p) p.gone = true; }
+    else if (e.op === "replace") { const p = picks[order(picks, e.pick)]; if (p) Object.assign(p, { source: e.source, from: e.from, to: e.to }); }
+    else if (e.op === "picture") { const p = picks[order(picks, e.pick)]; if (p) p.late = e.late; }
     else if (e.op === "move") { const i = order(picks, e.pick); if (i >= 0 && e.after !== e.pick) { const [p] = picks.splice(i, 1); place(p, e.after); } }
     else if (e.op === "use") { const i = uses.findIndex((u) => u.name === e.name), u = { name: e.name, options: e.options, edit: e.id }; if (i < 0) uses.push(u); else uses[i] = u; }
-    else if (e.op === "stop") { const i = uses.findIndex((u) => u.name === e.name); if (i >= 0) uses.splice(i, 1); }
   }
   // automations first, in the order they were turned on, so whatever a person or an agent says goes over them
   const rank = new Map(uses.slice(0, automations).map((u, i) => [u.name, i]));
@@ -93,9 +106,9 @@ export function resolve(read: Map<number, Source>, log: Edit[], automations = In
   trims.sort((a, b) => (a.by === "automation" ? rank.get(a.who)! : Infinity) - (b.by === "automation" ? rank.get(b.who)! : Infinity) || a.id - b.id);
   const parts: Part[] = [], words: Said[] = []; let at = 0;
   for (const p of picks) {
-    if (p.gone) continue;
+    if (p.gone || p.over) continue;
     const { words: all } = sources.get(p.source)!; let out: [number, number][] = [];
-    for (const e of trims) if (e.source === p.source && e.to > p.from && e.from < p.to && (e.pick === undefined || covers(picks, p, e.pick, e.id))) out = e.op === "remove" ? join(out, [e.from, e.to]) : take(out, [e.from, e.to]);
+    for (const e of trims) if (e.source === p.source && e.to > p.from && e.from < p.to && (e.pick === undefined || covers(picks, p, e.pick, e.id)) && fits(e.for, { ...factors, ...p.for })) out = e.op === "remove" ? join(out, [e.from, e.to]) : take(out, [e.from, e.to]);
     let kept: [number, number][] = [[p.from, p.to]]; for (const o of out) kept = take(kept, o);
     if (out.length) kept = kept.filter(([a, b]) => { if (b - a >= CRUMB) return true; const w = all[firstAfter(all, a)]; return !!w && Math.min(w.to, b) - Math.max(w.from, a) >= (w.to - w.from) / 2; });
     const said = new Map<number, Said>();
@@ -110,13 +123,48 @@ export function resolve(read: Map<number, Source>, log: Edit[], automations = In
     }
     words.push(...said.values());
   }
-  return { picks, parts, length: at, words, uses };
+  return { picks, parts, pictures: seen(picks, parts, sources), length: at, words, uses };
+}
+
+const end = (p: Part) => p.start + p.to - p.from;
+/** The picture for what's heard: the same stretches, but where one starts sooner or later than its sound, or something
+ *  else is shown over them. */
+function seen(picks: Pick[], heard: Part[], sources: Map<number, Source>): Part[] {
+  let out = heard.map((p) => ({ ...p })); const of = new Map(picks.map((p) => [p.id, p]));
+  for (let i = 1; i < out.length; i++) {
+    const a = out[i - 1], b = out[i], want = a.pick === b.pick ? 0 : of.get(b.pick)!.late ?? 0; if (!want) continue;
+    // as far as there's footage for it
+    const by = Math.min(Math.max(want, -b.from, a.from - a.to + 1), b.to - b.from - 1, sources.get(a.source)!.length - a.to);
+    a.to += by; b.from += by; b.start += by;
+  }
+  for (const p of picks) for (const [a, b] of p.gone || !p.over ? [] : spans(heard, p.over)) {
+    const to = Math.min(b, a + p.to - p.from);
+    out = out.flatMap((q) => (end(q) <= a || q.start >= to ? [q] : [{ ...q, to: q.from + a - q.start }, { ...q, from: q.from + to - q.start, start: to }].filter((x) => x.to > x.from)));
+    out.push({ pick: p.id, source: p.source, from: p.from, to: p.from + to - a, start: a });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+/** When a stretch of a source is in the finished video: from its first moment to its last, for each pick it's in. */
+export function spans(parts: Part[], r: Range): [number, number][] {
+  const out = new Map<number, [number, number]>();
+  for (const p of parts) {
+    const a = Math.max(p.from, r.from), b = Math.min(p.to, r.to); if (p.source !== r.source || b <= a) continue;
+    out.set(p.pick, [out.get(p.pick)?.[0] ?? p.start + a - p.from, p.start + b - p.from]);
+  }
+  return [...out.values()];
+}
+
+/** Every video the log has the makings of: each name's values, with each of the others'. */
+export function videos(log: Edit[], on = standing(log)): Factors[] {
+  const names = new Map<string, Set<string>>();
+  for (const e of log) if (e.op === "keep" && on.has(e.id)) for (const [k, v] of Object.entries(e.for ?? {})) names.set(k, (names.get(k) ?? new Set()).add(v));
+  return [...names].reduce<Factors[]>((all, [k, values]) => all.flatMap((f) => [...values].map((v) => ({ ...f, [k]: v }))), [{}]);
 }
 
 /** What plays at a moment of the finished video, and where that is in its source. */
-export function sourceAt(cut: Cut, at: number): { part: Part; at: number } | undefined {
-  let lo = 0, hi = cut.parts.length - 1;
-  while (lo <= hi) { const m = (lo + hi) >> 1, p = cut.parts[m]; if (at < p.start) hi = m - 1; else if (at >= p.start + p.to - p.from) lo = m + 1; else return { part: p, at: p.from + at - p.start }; }
+export function sourceAt(cut: Cut, at: number, list = cut.parts): { part: Part; at: number } | undefined {
+  let lo = 0, hi = list.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1, p = list[m]; if (at < p.start) hi = m - 1; else if (at >= p.start + p.to - p.from) lo = m + 1; else return { part: p, at: p.from + at - p.start }; }
 }
 /** Everywhere a moment of a source is in the finished video. */
 export const finishedAt = (cut: Cut, source: number, at: number) => cut.parts.filter((p) => p.source === source && at >= p.from && at < p.to).map((p) => p.start + at - p.from);

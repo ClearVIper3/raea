@@ -7,6 +7,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { chip, still, video } from "./gpu";
 import type { Film } from "./index";
 import type { Event } from "./input";
+import { layout } from "./layout";
 import { world } from "./scene";
 import { mix, wav } from "./sound";
 import { Lost, prepare, rehearse, stage } from "./stage";
@@ -17,11 +18,13 @@ export const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
 /** A scene run through with nothing drawn, for what's wrong with it. */
 export async function tried(film: Film) {
   if (!film.frames) return [];
-  try { await rehearse(film); } catch (e: any) { return e instanceof Lost ? e.message.split("\n").map((what) => ({ level: "broken", what })) : [{ level: "broken", what: `the scene stopped: ${e.message}` }]; }
-  const { fps = 30 } = film; return world.ties.flatMap((t) => (t.shown.length > 1 ? [{ level: "look", at: (t.shown[1].from * 48000) / fps, what: `what follows ${t.of} shows ${t.shown.length} times: ${t.shown.map((s) => `"${s.text}"`).join(", ")}` }] : []));
+  await prepare(film, []); const { frame, found } = layout((globalThis as any).raea?.project?.files);
+  try { await rehearse(film, frame); } catch (e: any) { return e instanceof Lost ? e.message.split("\n").map((what) => ({ level: "broken", what })) : [{ level: "broken", what: `the scene stopped: ${e.message}` }]; }
+  const { fps = 30 } = film; return [...found(), ...world.ties.flatMap((t) => (t.shown.length > 1 ? [{ level: "look", at: (t.shown[1].from * 48000) / fps, what: `what follows ${t.of} shows ${t.shown.length} times: ${t.shown.map((s) => `"${s.text}"`).join(", ")}` }] : []))];
 }
 export async function write(film: Film, out: string, when: { frame?: number; seconds?: number } = {}, played?: Recording, prints?: string, models: string[] = []) {
   const { width: W, height: H } = film, frames = film.frames ?? played?.frames, fps = film.fps ?? 30, t0 = performance.now(), wantsStill = out.endsWith(".png");
+  if (W % 4 || H % 2) throw new Error(`a video can't be ${W}x${H}: its width has to be a multiple of 4, and its height of 2`);
   if (!frames) throw new Error("a game has no length of its own: play it with --record, then render it with --input");
   const at = Math.min(when.frame ?? Math.round((when.seconds ?? 0) * fps), frames - 1);
   await prepare(film, models);

@@ -20,6 +20,8 @@ export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 
 Footage is cut by its words. `raea add` reads a file once into the project, `raea.db`; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `SKILL.md` is all an agent needs to use it.
 
+Everything in the log may be for some videos only, by factors people name (`opening=price`, `size=1080x1080`). A video is what's for it and what's for all of them, so ten videos are one list of picks. A note takes the factors of the video it was left on, and one said again keeps only what the two have in common. That is how it reaches other work of the same client: projects in a folder with a `client.md` read each other's notes, and no others.
+
 A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `proofs/crates/game.tsx` has all of it.
 
 ```
@@ -40,6 +42,8 @@ raea help                                  everything that edits a cut
 | `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |
 | `sdk/edit/{look,things,models}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
 | `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
+| `sdk/edit/review.ts` | What was made and said about it: renders, notes with their before and after, and what they teach the client's next job |
+| `sdk/layout.ts` | Where words land: off the picture, over a face, wrapped unlike the rest |
 | `sdk/edit/commands.ts`, `sdk/edit/timeline.tsx` | The same cut for the command line, and for a scene |
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
 | `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |

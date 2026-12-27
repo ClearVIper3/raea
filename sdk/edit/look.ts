@@ -83,12 +83,19 @@ export async function lookThrough(path: string, width: number, height: number, l
   try { if (blind) throw new Error(blind); return { shots, seen: { people: follow(looks, shots), ...(await things(path, width, height, stretches)) } }; } catch (e: any) { return { shots, seen: { ...NOTHING, blind: e.message } }; }
 }
 
-/** Who a stretch is about: whoever is nearest and most turned to the camera through it, where their face mostly is. No one,
- *  if none is near enough to be the subject. */
-export function subject(people: Person[], from: number, to: number): Box | undefined {
+export type Spot = Box & { /** where it is from moment to moment */ path: (Box & { at: number })[] };
+/** Where something mostly is, and its way there. */
+function mostly(path: Spot["path"]): Spot | undefined {
+  const middle = (k: keyof Box) => path.map((f) => f[k]).sort((a, b) => a - b)[path.length >> 1];
+  return path.length ? { x: middle("x"), y: middle("y"), w: middle("w"), h: middle("h"), path } : undefined;
+}
+/** Where a thing is in a stretch. */
+export const spot = (things: Thing[], name: string, from: number, to: number) => mostly(things.filter((t) => t.name.toLowerCase() === name.toLowerCase() && t.from < to && t.to > from).map(({ x, y, w, h, ...t }) => ({ x, y, w, h, at: (t.from + t.to) / 2 })));
+/** Who a stretch is about: whoever is nearest and most turned to the camera through it, by their face. No one, if none is
+ *  near enough to be the subject. */
+export function subject(people: Person[], from: number, to: number): Spot | undefined {
   const near = people.filter((p) => p.face && p.face.h > 0.09 && p.at > from - EVERY && p.at < to), sum = new Map<number, number>();
   // eyes seen from the side are close together
   const turned = ({ face, joints: { leftEye: l, rightEye: r } }: Person) => (l && r ? Math.min(1, (2.9 * Math.abs(l[0] - r[0])) / face!.w) : 0); for (const p of near) sum.set(p.id, (sum.get(p.id) ?? 0) + p.face!.h * (0.2 + turned(p)));
-  const who = [...sum].sort((a, b) => b[1] - a[1])[0]?.[0]; if (who === undefined) return; const faces = near.filter((p) => p.id === who).map((p) => p.face!), middle = (k: keyof Box) => faces.map((f) => f[k]).sort((a, b) => a - b)[faces.length >> 1];
-  return { x: middle("x"), y: middle("y"), w: middle("w"), h: middle("h") };
+  const who = [...sum].sort((a, b) => b[1] - a[1])[0]?.[0]; return who === undefined ? undefined : mostly(near.filter((p) => p.id === who).map((p) => ({ at: p.at, ...p.face! })));
 }

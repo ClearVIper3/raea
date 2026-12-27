@@ -2,14 +2,17 @@
 import { createContext, Show, useContext } from "solid-js";
 import { cutFrames } from "./edit/timeline";
 
-export { Captions, Cut, During, type Held, type Line, type Now, useLoudness, when } from "./edit/timeline";
+export { Captions, Cut, During, type Framing, type Line, type Now, useLoudness, when } from "./edit/timeline";
 export { onFrame, onKey, useKey, usePointer } from "./input";
 export { type Music, music } from "./music";
 
-export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; view: () => unknown };
+export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; /** what else it's made in, as "1080x1080" */ sizes?: string[]; view: () => unknown };
+const sized = () => { const size = useFactors().size; if (!size) return {}; const m = size.match(/^(\d+)x(\d+)$/); if (!m) throw new Error(`a size is like 1080x1920, not ${size}`); return { width: +m[1], height: +m[2] }; };
+/** What the video being made is: { opening: "price", size: "1080x1080" }, and what the job's brief.md says. */
+export const useFactors = (): Record<string, string> => { const r = (globalThis as any).raea; return { ...r?.project?.factors, ...r?.factors }; };
 /** A film: its size and what's in it. It's as long as the cut, and `tail` seconds more, unless it has `frames` of its own. A
  *  file's default export. */
-export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({ lufs: -14, ...f, frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)) });
+export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({ lufs: -14, ...f, ...sized(), frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)) });
 /** A game: a film with no length, which goes on for as long as it's played. */
 export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({ fps: 60, ...g });
 

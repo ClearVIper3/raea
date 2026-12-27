@@ -2,26 +2,27 @@
 name: raea
 description: Edit footage and make videos, motion graphics and games in code, with the raea command.
 ---
-Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js.
+Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js. Start with `raea brief`: the job, the notes to answer, and what people said of work like it. Look at the pictures it names.
 
-`raea add clips/*.mp4` starts a project, `raea.db`. A transcript goes beside its clip, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
-`raea words` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A word in the wrong place: `raea fix 218 --at 4.2-4.6`. `raea seen dog` finds what's in the picture, and when: `raea keep s2:31.5-35`. `raea help` has the rest.
+`raea add clips/*.mp4` starts a project. A transcript goes beside its clip, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
+`raea find` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A stretch is also `s2:1.5-4`, a pick `p7`, or a thing `raea find --seen` shows, `dog`. `raea help` has the rest.
+Several videos from one cut: `raea keep 12-40 --in opening=price` is only in those, and what has no `--in` is in all of them. `raea render scene.tsx out.mp4 --all` makes every one.
 
 ```tsx
 import { Captions, Cut, During, film } from "raea";
-export default film({ width: 1080, height: 1920, fps: 30, view: () => (
+export default film({ width: 1080, height: 1920, fps: 30, sizes: ["1080x1920", "1080x1080"], view: () => (
   <>
     <Cut />
-    <Captions>{(line) => <div style={{ position: "absolute", bottom: 400, width: 1080, textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
+    <Captions>{(line) => <div style={{ position: "absolute", bottom: 400, width: "100%", textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
     <During of="230-240"><Offer /></During>
   </>
 ) });
 ```
 
-- `raea help scene` shows everything a scene can do. `<Cut>` frames the footage on whoever is talking, unless `hold` says otherwise.
-- Tie things to words, never to a time: `<During of="230-240">`, or `"230-"` to the end of that shot. They move with the edit, and `raea check` says when their words have been cut.
+- `raea help scene` shows everything a scene can do. `<Cut>` frames the footage on whoever is talking, unless `frame` says otherwise.
+- Tie things to words, never to a time: `<During of="230-240">`. They move with the edit, and `raea check` says when their words have been cut.
 - Inside `<During>`, `useFrame()()` counts from 0. Draw from that alone, so a frame is the same every time.
 - Before you change a cut, see why it is so: `raea why 0:14`. What a person decided stays, unless their note asks for it.
-- For each note in `raea notes`: make the edit with `--note N`, then `raea answer N "what you did"`.
-- Before you send it: `raea check scene.tsx`, then `raea render scene.tsx out.mp4`. Look at frames (`raea render scene.tsx a.png --at 0:14`), and keep it: `raea version NAME scene.tsx`.
-- For a rule you'd apply twice, about words, people, things or writing on screen, write a small automation: `raea help use` shows how.
+- For each note: make the edit with `--note N`, or change the scene and `raea answer N "what you did"`. If someone has said it before, add `--like` with the name `raea brief` gives that one.
+- Before you send it: `raea check scene.tsx`, look at frames (`raea render scene.tsx a.png --at 0:14`), then render. Each video gets a number, `r12`, and `raea back r12` brings back its cut and scene.
+- For something you'd check or cut twice, write a small automation: `raea help use` shows how.

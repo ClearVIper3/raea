@@ -34,9 +34,9 @@ export type Cuts = Awaited<ReturnType<typeof plan>>;
 /** Something in the scene is tied to what has been cut. */
 export class Lost extends Error { name = "Lost"; }
 /** Runs a film once with nothing painted, for its cuts and sounds. */
-export async function rehearse(film: Film) {
+export async function rehearse(film: Film, each?: () => Promise<void>) {
   const dry = start(film, true);
-  for (let f = 0; f < film.frames!; f++) { dry.go(f); for (const c of world.clips) c.parts.push({ position: c.props.position, zoom: c.props.zoom, origin: c.props.origin } as any); }
+  for (let f = 0; f < film.frames!; f++) { dry.go(f); for (const c of world.clips) c.parts.push({ position: c.props.position, zoom: c.props.zoom, origin: c.props.origin } as any); await each?.(); }
   const lost = world.ties.filter((t) => t.lost); if (lost.length) throw new Lost(lost.map((t) => t.lost).join("\n"));
   const heard = world.heard, cuts = await plan(world.filmed), depth = world.depth; dry.end();
   return { cuts, heard, depth };

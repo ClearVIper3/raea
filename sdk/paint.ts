@@ -21,11 +21,22 @@ function node(el: El, images: Set<string>, reach: { by: number }): Node {
 }
 const box = (style: object, ...children: Node[]) => ({ type: "container", style: { display: "block", ...style }, children }) as Node;
 
-/** An element where the page puts it, its box, and the part of the page its ink covers. */
-export async function paint(el: El, scale: number, pixels: boolean) {
+/** An element on the film's page, measured. */
+async function measured(el: El) {
   const { W, H } = world, used = new Set<string>(), reach = { by: 0 }, page = box({ position: "relative", width: W, height: H }, node(el, used, reach));
   const images = [...used].map((src) => ({ src, data: files.get(src) ?? files.set(src, readFileSync(src)).get(src)! }));
-  const { children: [root] } = await painter.measure(page, { width: W, height: H, images }), rect = (m: any) => [m.transform[4], m.transform[5], m.width, m.height];
+  const { children: [root] } = await painter.measure(page, { width: W, height: H, images }), rect = (m: any) => [m.transform[4], m.transform[5], m.width, m.height] as [number, number, number, number];
+  return { page, images, root, rect, reach };
+}
+/** Every line of text in an element, and where it is. */
+export async function lines(el: El) {
+  const { root, rect } = await measured(el), runs: { text: string; at: [number, number, number, number] }[] = [];
+  const read = (m: typeof root) => { const [a, , , d, e, f] = m.transform; for (const r of m.runs) if (r.text.trim()) runs.push({ text: r.text, at: [e + r.x * a, f + r.y * d, r.width * a, r.height * d] }); m.children.forEach(read); };
+  if (root) read(root); return { box: root ? rect(root) : [0, 0, 0, 0], runs };
+}
+/** An element where the page puts it, its box, and the part of the page its ink covers. */
+export async function paint(el: El, scale: number, pixels: boolean) {
+  const { W, H } = world, { page, images, root, rect, reach } = await measured(el);
   if (!root) return { box: [0, 0, 0, 0], at: [] };
   // where each element is, for what a player presses
   const keep = (e: El, m: typeof root) => { e.box = rect(m); const inner = e.children.filter((c) => c.text === undefined); if (inner.length === m.children.length) inner.forEach((c, i) => keep(c, m.children[i])); else if (e.children.length === m.children.length) e.children.forEach((c, i) => keep(c, m.children[i])); };
