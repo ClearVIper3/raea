@@ -6,6 +6,7 @@ import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type Cuts
 import { MOST, only, type FileJson, type Listing } from "./assets"
 import { answerOf, type Reply, type WholeJson } from "./wait"
 import { folderLink, sourceDraft } from "../../source-draft.js"
+import { ASKED, type Draft, type Version, type Workflow } from "./tree"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
 export type Api = (path: string, init?: { method?: string; body?: string | FormData }) => Promise<any>
@@ -14,11 +15,13 @@ export type Space = { id: string; name: string; logo: string; about?: string; go
 export type Work = { id: string; name: string; logo: string }
 export type Person = { email: string; name: string; pic: string }
 export type State = {
-  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]; flows: Flow[]
+  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]; flows: Flow[]; /** every workflow whole, as raea cloud keeps it */ trees: Workflow[]
   /** read once, so an empty list means there is nothing */ ready: boolean
   /** what went wrong last, in raea cloud's words, until it is read */ trouble?: string
 }
-const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], flows: [], ready: false }
+const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], flows: [], trees: [], ready: false }
+export type Question = { id: string; label: string; options: string[]; multi: boolean }
+export type Revision = { kind: "questions"; say: string; questions: Question[] } | { kind: "changes"; say: string; patch: Partial<Workflow> }
 /** the work that is for no client */
 export const OURS = ""
 
@@ -72,11 +75,12 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     }
     return out
   }
+  const worked = (l: any[]) => ({ flows: flowsOf(l), trees: l as Workflow[] })
   async function enter(id: string) {
-    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], flows: [], people: [], ready: false })
+    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], flows: [], trees: [], people: [], ready: false })
     const [me, people, clients, flows] = await Promise.all([api("/v1/me"), api("/v1/settings/people"), api("/v1/clients"), api("/v1/triggers")]); if (id !== s.work) return
     const l: Person[] = people.data.map((p: any) => ({ email: p.email, name: p.name || p.email, pic: /^https?:/.test(p.picture ?? "") ? p.picture : "" }))
-    set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf), flows: flowsOf(flows.data) })
+    set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf), ...worked(flows.data) })
     await list()
   }
 
@@ -101,6 +105,14 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
       if (folder) b.set("folder", folder); else if (client) { const l = (await api("/v1/libraries")).data.find((l: { client?: string }) => l.client === client); if (l) b.set("library", l.id) }
       await api("/v1/library/upload", { method: "POST", body: b })
     },
+    /** what was changed about the workflows, saved: each is its own next version */
+    async save(d: Draft): Promise<void> { try { for (const [id, p] of Object.entries(d)) await patch(`/v1/triggers/${id}`, p) } finally { const r = await api("/v1/triggers"); set(worked(r.data)) } },
+    versions: async (id: string): Promise<Version[]> => (await api(`/v1/triggers/${id}/versions`)).data,
+    async restore(id: string, n: number): Promise<void> { await post(`/v1/triggers/${id}/versions/${n}/restore`, {}); set(worked((await api("/v1/triggers")).data)) },
+    /** a change asked for in words: what would change, or what has to be settled first. Nothing is saved by asking */
+    ask: (w: Workflow, x: { ask: string; history: { role: "you" | "agent"; text: string }[]; answers?: Record<string, string | string[]> }): Promise<Revision> => post(`/v1/triggers/${w.id}/revise`, { ...x, draft: Object.fromEntries(ASKED.map(k => [k, w[k]])) }),
+    /** a workflow made new, on hold until somebody turns it on */
+    async make(name: string, like: Workflow): Promise<string> { const r = await post(`/v1/agents/${like.agent}/triggers`, { kind: "form", name, paused: true, skill: like.skill, input: like.input, steps: like.steps }); set(worked((await api("/v1/triggers")).data)); return r.id },
     async search(q: string): Promise<{ kind: string; id: string; title: string; sub: string; said?: string }[]> { return (await api(`/v1/search?q=${encodeURIComponent(q)}&limit=30`)).data },
     /** a project, started. A date the workflow has no question for goes on it afterwards, and a refusal there is said without losing the project */
     async begin(f: Flow, client: string, x: Answers): Promise<string> {

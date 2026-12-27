@@ -41,7 +41,7 @@ const form = (id: string, name: string, extra: J = {}) => ({
     { id: "s4", kind: "person", name: "Rough cut", stop: "first_cut", who: "agent:ag-reviewer", decides: "approve", questions: [] },
     { id: "s5", kind: "person", name: "Spend", stop: "spend", who: "assignee", decides: "approve", questions: [] },
   ],
-  reply: { via: "none" }, created_at: new Date(now - 30 * DAY).toISOString(), ...extra,
+  reply: { via: "none", to: "" }, deliver: [], skill: null, note: "", watch: null, schedule: null, url: `https://api.raea.cloud/form/${id}`, created_at: new Date(now - 30 * DAY).toISOString(), ...extra,
 })
 
 /** a project and the inbox entries it makes, as inbox.ts would: its state now, its answered rounds, comments since */
@@ -94,7 +94,7 @@ const PERSONAS: Record<string, () => Persona> = {
     made("p8", { title: "Pick a hook", state: "waiting", at: now - 0.5 * H, on: party("ana@studio.test"), choose: ["Cold open", "Price first", "Founder story"] }),
     made("p9", { title: "Thumbnail", state: "waiting", at: now - 0.7 * H, on: party("ana@studio.test"), pics: 1 }),
   ], {
-    triggers: [form("tr-ads", "Ads", { assignee: party("ben@studio.test"), loop: [REVIEWER] }), form("tr-hooks", "Hooks")],
+    triggers: [form("tr-ads", "Ads", { assignee: party("ben@studio.test"), loop: [REVIEWER] }), form("tr-hooks", "Hooks"), form("tr-play", "Playables", { kind: "board", paused: true, url: null, watch: { app: "clickup", where: "Requests", signal: "status", value: "Ready" }, steps: [{ id: "p1", kind: "agent", name: "Build the game", agent: null, makes: "One simple move, a goal and an ending", checks: ["Under 5 MB", "It can be won and lost"], onFail: "stop" }, { id: "s5", kind: "person", name: "Spend", stop: "spend", who: "assignee", decides: "approve", questions: [] }], reply: { via: "item", to: "" }, deliver: [{ via: "slack", to: "#launches" }] })],
     clients: [{ id: "cl-kibblecrest", name: "Kibblecrest" }],
   }),
   // runs that keep failing
@@ -201,6 +201,15 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
     if (m === "PATCH") { const { method, version_note: _, ...rest } = (body ?? {}) as J; Object.assign(t, rest); if (method !== undefined) t.method = overMethod(t.method ?? null, method) }
     return ok(t)
   }
+  if ((x = path.match(/^\/v1\/triggers\/([\w-]+)\/versions$/))) return list([3, 2, 1].map((n) => ({ n, at: Date.now() - (4 - n) * 86400000, by: "ana@studio.test", note: "" })))
+  if (/^\/v1\/triggers\/[\w-]+\/versions\/\d+\/restore$/.test(path)) return ok({})
+  // asked to change a workflow: which size, first; then a check on its first step
+  if (/^\/v1\/triggers\/[\w-]+\/revise$/.test(path)) {
+    const b = body as J
+    if (!b.answers) return ok({ object: "workflow.revision", kind: "questions", say: "One thing first.", questions: [{ id: "who", label: "Who checks it?", options: ["Ana", "Anyone with the link"], multi: false }] })
+    return ok({ object: "workflow.revision", kind: "changes", say: "Added a check for captions.", patch: { steps: (b.draft.steps as J[]).map((s, i) => (i ? s : { ...s, checks: [...s.checks, "Captions stay up to the last word"] })) }, changed: ["steps"] })
+  }
+  if ((x = path.match(/^\/v1\/agents\/([\w-]+)\/triggers$/)) && m === "POST") { const t = { ...form(`tr-${P.triggers.length + 1}`, ""), ...(body as J) }; P.triggers.push(t); return ok(t) }
   if ((x = path.match(/^\/v1\/triggers\/([\w-]+)\/fire$/)) && m === "POST") {
     const t = P.triggers.find((y) => y.id === x![1])!
     const b = body as J
