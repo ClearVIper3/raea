@@ -51,7 +51,10 @@ jobs:
           echo "$SHA" > raea.pin
           (cd apps/site/cloud && bun install --no-save > /dev/null)
           sh apps/site/cloud/sdk-links.sh check
-          (cd apps/site/cloud && bun board-simple/guest-build.ts src/harness/review-app.gen.ts)
+          # built in a writable copy: the pinned one is read-only, and the link's page is bundled (guest-build.ts withNext)
+          copy=$(mktemp -d)
+          sh apps/site/cloud/sdk-links.sh copy "$copy" apps/dashboard sdk integrations zoo/routes.json
+          bun "$copy/apps/dashboard/guest-build.ts" "$PWD/apps/site/cloud/src/harness/review-app.gen.ts"
           git add raea.pin apps/site/cloud/src/harness/review-app.gen.ts
           git -c user.name=shinyobjectz -c user.email=shinyobjectz@users.noreply.github.com commit -q \
             -m "raea.pin moves to ${SHA::10}, raea's main after its build passed" \
