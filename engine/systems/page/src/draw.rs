@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::filters::{Premul, straight_target};
+use crate::filters::{Filtered, Footage, Passes, Premul, straight_target};
 
 /// The render world's copy of this frame's scenes.
 #[derive(Resource, Default)]
@@ -24,12 +24,15 @@ pub static DRAWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 #[derive(Resource, Default)]
 pub struct Vello {
     pub renderer: Option<bevy::platform::cell::SyncCell<vello::Renderer>>,
-    pub scratch: HashMap<AssetId<Image>, (wgpu::Texture, UVec2)>,
+    /// (what's under its footage and what's over it, for a page cut there), with the print of what it holds
+    pub scratch: HashMap<(AssetId<Image>, usize), (wgpu::Texture, UVec2, Option<u64>)>,
     pub premul: Option<Premul>,
     /// the filter passes (filters.rs) and the textures they work in
     pub passes: Option<crate::filters::Passes>,
-    /// each page's print as last drawn: a page painted the same isn't drawn again
-    pub prints: HashMap<AssetId<Image>, u64>,
+    /// each page's print as last drawn, and where its footage was: a page painted the same isn't drawn again
+    pub prints: HashMap<AssetId<Image>, (u64, Option<Footage>)>,
+    /// each view's texture as last given, by its placeholder's blob: a cut page's footage
+    pub given: HashMap<u64, wgpu::TexelCopyTextureInfoBase<wgpu::Texture>>,
     /// image overrides not yet given to the renderer (`view`)
     pub pending: Vec<(vello::peniko::ImageData, Option<Placed>)>,
     /// this frame's views of Bevy images (the host page's view3d boxes: view3d.rs), their textures given each frame
@@ -60,6 +63,14 @@ pub struct Placed {
 
 /// `view`, the element's picture a box of the texture, straight or made so.
 pub fn view_at(app: &mut App, image: vello::peniko::ImageData, placed: Option<Placed>) {
+    // a page can be cut at a texture the pass that lays it in can read as Vello copies it
+    let plain = placed.as_ref().is_some_and(|p| !p.premultiplied && !p.opaque && p.texture.format() == TextureFormat::Rgba8Unorm && p.texture.usage().contains(TextureUsages::TEXTURE_BINDING));
+    let mut footage = app.world_mut().get_resource_or_init::<super::Footage>();
+    if plain {
+        footage.0.insert(image.data.id());
+    } else {
+        footage.0.remove(&image.data.id());
+    }
     if let Some(r) = app.get_sub_app_mut(RenderApp) {
         r.world_mut().resource_mut::<Vello>().pending.push((image, placed));
     }
@@ -80,7 +91,7 @@ pub fn draw(mut scenes: ResMut<Scenes>, mut vello: ResMut<Vello>, device: Res<Re
         return;
     }
     let device = device.wgpu_device();
-    let Vello { renderer, scratch, premul, passes, prints, pending, image_views, straightened, straight_placed } = &mut *vello;
+    let Vello { renderer, scratch, premul, passes, prints, given, pending, image_views, straightened, straight_placed } = &mut *vello;
     let premul = premul.get_or_insert_with(|| Premul::new(device));
     // the host's 3D views: each image's texture drawn in place of its placeholder (it changes each frame); a
     // premultiplied one's straight copy, made first
@@ -129,8 +140,11 @@ pub fn draw(mut scenes: ResMut<Scenes>, mut vello: ResMut<Vello>, device: Res<Re
         (p.premultiplied, p.opaque) = (false, false);
     }
     queue.submit([straighten.finish()]);
-    // a view's texture changes under the same paint: any view placed this frame draws every page again
-    let views = !pending.is_empty();
+    // a view's texture changes under the same paint: any view placed this frame draws every page again, but for a cut
+    // page's footage, which is only laid in again
+    let cut_at: Vec<u64> = todo.iter().filter_map(|d| Some(d.7.as_ref()?.footage.image)).collect();
+    let views = pending.iter().any(|(i, _)| !cut_at.contains(&i.data.id()));
+    let fresh: Vec<u64> = pending.iter().map(|(i, _)| i.data.id()).collect();
     let renderer = renderer.get_or_insert_with(|| bevy::platform::cell::SyncCell::new({
         // Vello's bump buffers sized for pages, ~100 MB less GPU memory than its defaults (paris-30k's): lines 1M,
         // tiles, seg_counts and segments 1M, ptcl 2M, blend spill 256K. A scene past one draws without some of its
@@ -172,88 +186,62 @@ pub fn draw(mut scenes: ResMut<Scenes>, mut vello: ResMut<Vello>, device: Res<Re
     let renderer = renderer.get();
     for (image, placed) in pending.drain(..) {
         let at = placed.map(|p| wgpu::TexelCopyTextureInfoBase { texture: p.texture, mip_level: 0, origin: wgpu::Origin3d { x: p.origin.0, y: p.origin.1, z: 0 }, aspect: wgpu::TextureAspect::All });
+        match &at {
+            Some(at) => given.insert(image.data.id(), at.clone()),
+            None => given.remove(&image.data.id()),
+        };
         renderer.override_image(&image, at);
     }
     let passes = passes.get_or_insert_with(|| crate::filters::Passes::new(device));
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("raea-runtime-blitz premul") });
-    for &(ref handle, px, ref scene, ref layers, print, straight, linear) in &todo {
+    let full = views || REDRAW_FULL.load(std::sync::atomic::Ordering::Relaxed);
+    for &(ref handle, px, ref scene, ref layers, print, straight, linear, ref split) in &todo {
         let Some(gpu) = images.get(handle) else { continue };
-        if !views && !REDRAW_FULL.load(std::sync::atomic::Ordering::Relaxed) && prints.get(&handle.id()) == Some(&print) {
+        let footage = split.as_ref().map(|s| s.footage);
+        if !full && prints.get(&handle.id()) == Some(&(print, footage)) && !footage.is_some_and(|f| fresh.contains(&f.image)) {
             continue;
         }
-        prints.insert(handle.id(), print);
+        prints.insert(handle.id(), (print, footage));
         DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // a bevy_ui page's renders (its layers' and its own) blend in linear light (vendor/vello_shaders fine.wgsl)
         vello::low_level::vello_encoding::set_blend_linear(linear);
-        // each filtered layer drawn by Vello, filtered, and handed to Vello as its placeholder's pixels, an inner
-        // layer before the one that holds it (its own render then copies it in)
-        for (i, layer) in layers.iter().enumerate() {
-            for before in &layers[..i] {
-                renderer.mark_override_image_dirty(&before.image);
-            }
-            let drawn = passes.texture(device, layer.size, TextureFormat::Rgba8Unorm, TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT | skipped::USAGE);
-            let mut passes_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("raea-runtime-blitz filters") });
-            match &layer.linear {
-                // a pattern tile's gradient, drawn exactly (filters.rs Linear)
-                Some(l) => passes.linear(device, &mut passes_encoder, l, &drawn),
-                None => {
-                    if std::env::var_os("RAEA_VELLO_BUMP_USE").is_some() {
-                        bump_use("layer", &layer.scene, layer.size.0, layer.size.1);
-                    }
-                    let params = vello::RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: layer.size.0, height: layer.size.1, antialiasing_method: vello::AaConfig::Area };
-                    if let Err(why) = bump_guard(device, layer.size.0, layer.size.1) {
-                        error!("raea-runtime-blitz: {why}");
-                        raea_gpu_device::check::refuse(why);
-                    } else if let Err(err) = skipped::render(renderer, device, &queue, &layer.scene, &drawn, &params, "a filtered layer") {
-                        error!("raea-runtime-blitz: {err}");
-                    }
-                }
-            }
-            let out = passes.run(device, &mut passes_encoder, layer, &drawn);
-            queue.submit([passes_encoder.finish()]);
-            let at = wgpu::TexelCopyTextureInfoBase { texture: out, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All };
-            renderer.override_image(&layer.image, Some(at));
-        }
-        let (tex, _) = scratch.entry(handle.id()).and_modify(|(t, at)| {
+        // the page whole, or what's under its footage and what's over it: each drawn when it changed
+        let parts = match split {
+            Some(s) => vec![(scene, &layers[..s.layers], s.prints[0]), (&s.over, &layers[s.layers..], s.prints[1])],
+            None => vec![(scene, &layers[..], print)],
+        };
+        let mut views = Vec::new();
+        for (n, (scene, layers, print)) in parts.into_iter().enumerate() {
+            let (tex, at, held) = scratch.entry((handle.id(), n)).or_insert_with(|| (storage(device, px), px, None));
             if *at != px {
-                *t = storage(device, px);
-                *at = px;
+                (*tex, *at, *held) = (storage(device, px), px, None);
             }
-        }).or_insert_with(|| (storage(device, px), px));
-        let params = vello::RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: px.x, height: px.y, antialiasing_method: vello::AaConfig::Area };
-        if std::env::var_os("RAEA_VELLO_BUMP_USE").is_some() {
-            bump_use("page", scene, px.x, px.y);
+            if full || *held != Some(print) {
+                *held = part(renderer, passes, device, &queue, scene, layers, px, tex).then_some(print);
+            }
+            if held.is_some() {
+                views.push(tex.create_view(&default()));
+            }
         }
-        if let Err(why) = bump_guard(device, px.x, px.y) {
-            error!("raea-runtime-blitz: {why}");
-            raea_gpu_device::check::refuse(why);
-            for layer in layers {
-                renderer.override_image(&layer.image, None);
-            }
+        if views.len() != 1 + split.is_some() as usize {
             continue;
         }
-        // every layer's image copied in again: Vello's atlas keeps an image a layer's own render already took in
-        // (a backdrop's region holds the layers before it) as clean, and the page then drew it blank (10-28)
-        for layer in layers {
-            renderer.mark_override_image_dirty(&layer.image);
-        }
-        let drew = skipped::render(renderer, device, &queue, scene, tex, &params, "a page");
-        let view = tex.create_view(&default());
-        for layer in layers {
-            renderer.override_image(&layer.image, None);
-        }
-        if raea_io_trace::stat("RAEA_TRACE") {
-            eprintln!("trace raea-runtime-blitz: page drawn {}x{}, full bump {}, {}", px.x, px.y, REDRAW_FULL.load(std::sync::atomic::Ordering::Relaxed), drew.as_ref().map_or_else(Clone::clone, |_| "ok".into()));
-        }
-        if let Err(err) = drew {
-            error!("raea-runtime-blitz: {err}");
-            continue;
-        }
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("raea-runtime-blitz premul"),
-            layout: &premul.layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
-        });
+        let texture = |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
+        let (pipeline, bind) = match footage {
+            Some(f) => {
+                let Some(from) = given.get(&f.image) else { continue };
+                let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: Some("raea-runtime-blitz footage"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                let rest = [f.size.0, f.size.1, from.origin.x, from.origin.y].map(|v| v as f32);
+                queue.write_buffer(&uniform, 0, &[f.at, f.texel, rest].concat().iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+                let shown = from.texture.create_view(&default());
+                let entries = [texture(0, &views[0]), texture(1, &views[1]), texture(2, &shown), wgpu::BindGroupEntry { binding: 3, resource: uniform.as_entire_binding() }];
+                (&premul.footage, device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("raea-runtime-blitz footage"), layout: &premul.footage_layout, entries: &entries }))
+            }
+            None => {
+                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("raea-runtime-blitz premul"), layout: &premul.layout, entries: &[texture(0, &views[0])] });
+                (if straight { &premul.straight } else { &premul.pipeline }, bind)
+            }
+        };
         let target = gpu.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(TextureFormat::Rgba8UnormSrgb), ..default() });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("raea-runtime-blitz premul"),
@@ -268,7 +256,7 @@ pub fn draw(mut scenes: ResMut<Scenes>, mut vello: ResMut<Vello>, device: Res<Re
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(if straight { &premul.straight } else { &premul.pipeline });
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -278,10 +266,74 @@ pub fn draw(mut scenes: ResMut<Scenes>, mut vello: ResMut<Vello>, device: Res<Re
     // the scenes given back for paint to reuse (ZeroHeap)
     let mut spare = SPARE.lock().unwrap();
     for d in todo {
-        if spare.len() < SPARE_MAX {
-            spare.push(d.2);
+        for scene in [Some(d.2), d.7.map(|s| s.over)].into_iter().flatten() {
+            if spare.len() < SPARE_MAX {
+                spare.push(scene);
+            }
         }
     }
+}
+
+/// `scene` and its filtered `layers` drawn by Vello into `tex` (a page, or what's under or over its footage): whether it was.
+#[allow(clippy::too_many_arguments)]
+fn part(renderer: &mut vello::Renderer, passes: &mut Passes, device: &wgpu::Device, queue: &wgpu::Queue, scene: &vello::Scene, layers: &[Filtered], px: UVec2, tex: &wgpu::Texture) -> bool {
+    // each filtered layer drawn by Vello, filtered, and handed to Vello as its placeholder's pixels, an inner
+    // layer before the one that holds it (its own render then copies it in)
+    for (i, layer) in layers.iter().enumerate() {
+        for before in &layers[..i] {
+            renderer.mark_override_image_dirty(&before.image);
+        }
+        let drawn = passes.texture(device, layer.size, TextureFormat::Rgba8Unorm, TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT | skipped::USAGE);
+        let mut passes_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("raea-runtime-blitz filters") });
+        match &layer.linear {
+            // a pattern tile's gradient, drawn exactly (filters.rs Linear)
+            Some(l) => passes.linear(device, &mut passes_encoder, l, &drawn),
+            None => {
+                if std::env::var_os("RAEA_VELLO_BUMP_USE").is_some() {
+                    bump_use("layer", &layer.scene, layer.size.0, layer.size.1);
+                }
+                let params = vello::RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: layer.size.0, height: layer.size.1, antialiasing_method: vello::AaConfig::Area };
+                if let Err(why) = bump_guard(device, layer.size.0, layer.size.1) {
+                    error!("raea-runtime-blitz: {why}");
+                    raea_gpu_device::check::refuse(why);
+                } else if let Err(err) = skipped::render(renderer, device, queue, &layer.scene, &drawn, &params, "a filtered layer") {
+                    error!("raea-runtime-blitz: {err}");
+                }
+            }
+        }
+        let out = passes.run(device, &mut passes_encoder, layer, &drawn);
+        queue.submit([passes_encoder.finish()]);
+        let at = wgpu::TexelCopyTextureInfoBase { texture: out, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All };
+        renderer.override_image(&layer.image, Some(at));
+    }
+    let params = vello::RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: px.x, height: px.y, antialiasing_method: vello::AaConfig::Area };
+    if std::env::var_os("RAEA_VELLO_BUMP_USE").is_some() {
+        bump_use("page", scene, px.x, px.y);
+    }
+    if let Err(why) = bump_guard(device, px.x, px.y) {
+        error!("raea-runtime-blitz: {why}");
+        raea_gpu_device::check::refuse(why);
+        for layer in layers {
+            renderer.override_image(&layer.image, None);
+        }
+        return false;
+    }
+    // every layer's image copied in again: Vello's atlas keeps an image a layer's own render already took in
+    // (a backdrop's region holds the layers before it) as clean, and the page then drew it blank (10-28)
+    for layer in layers {
+        renderer.mark_override_image_dirty(&layer.image);
+    }
+    let drew = skipped::render(renderer, device, queue, scene, tex, &params, "a page");
+    for layer in layers {
+        renderer.override_image(&layer.image, None);
+    }
+    if raea_io_trace::stat("RAEA_TRACE") {
+        eprintln!("trace raea-runtime-blitz: page drawn {}x{}, full bump {}, {}", px.x, px.y, REDRAW_FULL.load(std::sync::atomic::Ordering::Relaxed), drew.as_ref().map_or_else(Clone::clone, |_| "ok".into()));
+    }
+    if let Err(err) = &drew {
+        error!("raea-runtime-blitz: {err}");
+    }
+    drew.is_ok()
 }
 
 /// The texture Vello draws a page into: Rgba8Unorm with storage binding, read by the premultiply pass.

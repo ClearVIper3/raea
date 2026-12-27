@@ -184,7 +184,12 @@ pub struct Painted(pub Arc<Mutex<Vec<Drawn>>>);
 /// A page's paint: its image, its size in device px, its scene, its filtered layers (inner ones first), its print
 /// (`crate::filters::Painter::print`: the same as last frame's, the same picture), whether its image is straight alpha,
 /// and whether it blends in linear light (a bevy_ui page, `data-raea-blend="linear"`: Vello's set_blend_linear).
-pub type Drawn = (Handle<Image>, UVec2, vello::Scene, Vec<crate::filters::Filtered>, u64, bool, bool);
+/// A page cut at its footage (`crate::filters::Split`) has only what's under it in its scene.
+pub type Drawn = (Handle<Image>, UVec2, vello::Scene, Vec<crate::filters::Filtered>, u64, bool, bool, Option<crate::filters::Split>);
+
+/// The placeholders whose texture is footage a page can be cut at (`view_at`), by their blobs.
+#[derive(Resource, Default)]
+pub struct Footage(pub std::collections::HashSet<u64>);
 
 /// Each page restyled and laid out (what changed).
 pub fn resolve(mut docs: NonSendMut<Docs>, pages: Query<(Entity, &Page)>, time: Res<Time>, clock: Res<PageClock>, scheme: Option<Res<PageScheme>>, mut scanned: Local<HashMap<Entity, usize>>) {
@@ -225,23 +230,31 @@ static SPARE: Mutex<Vec<vello::Scene>> = Mutex::new(Vec::new());
 const SPARE_MAX: usize = 8;
 
 /// Each page painted into a Vello scene.
-pub fn paint(mut docs: NonSendMut<Docs>, pages: Query<(Entity, &Page, &PageImage, Has<StraightAlpha>)>, painted: Local<Painted>, mut commands: Commands) {
+pub fn paint(mut docs: NonSendMut<Docs>, pages: Query<(Entity, &Page, &PageImage, Has<StraightAlpha>)>, painted: Local<Painted>, footage: Option<Res<Footage>>, mut commands: Commands) {
+    // RAEA_PAGE_SPLIT=0 draws every page whole (to compare)
+    let footage = footage.as_ref().map(|f| &f.0).filter(|f| !f.is_empty() && std::env::var_os("RAEA_PAGE_SPLIT").is_none_or(|v| v != "0"));
     let mut out = vec![];
     for (e, page, image, straight) in &pages {
         let Some(doc) = docs.0.get_mut(&e) else { continue };
         let px = page.px();
         // a scene the render world drew last frame, reset: its encoding keeps its capacity (ZeroHeap)
         let mut scene = SPARE.lock().unwrap().pop().unwrap_or_default();
-        scene.reset();
-        let mut painter = crate::filters::Painter::new(&mut scene, px.x, px.y);
         let t1 = std::time::Instant::now();
-        blitz_paint::paint_scene(&mut painter, doc, page.scale as f64, px.x, px.y, 0, 0);
-        let (layers, print) = (std::mem::take(&mut painter.layers), painter.print());
-        TIMES.add_encode(t1.elapsed());
         // a page with a bevy_ui node (its root marked data-raea-blend="linear") blends in linear light, as
         // Bevy's UI does on its sRGB target; the rest blend the encoded values, as Chrome does
         let linear = doc.query_selector("[data-raea-blend=linear]").ok().flatten().is_some();
-        out.push((image.0.clone(), px, scene, layers, print ^ ((linear as u64) << 63), straight, linear));
+        let mut painted_at = |footage| {
+            scene.reset();
+            let mut painter = crate::filters::Painter::new(&mut scene, px.x, px.y, footage);
+            blitz_paint::paint_scene(&mut painter, doc, page.scale as f64, px.x, px.y, 0, 0);
+            (!painter.refused).then(|| (std::mem::take(&mut painter.layers), painter.print(), painter.split()))
+        };
+        // (a page that isn't a plain premultiplied one is put together by its own pass: drawn whole)
+        let cut = footage.filter(|_| !straight && !linear).and_then(|f| painted_at(Some(f)));
+        let (layers, print, split) = cut.or_else(|| painted_at(None)).expect("a page painted whole has nothing to refuse");
+        TIMES.add_encode(t1.elapsed());
+        let print = split.as_ref().map_or(print, |s| s.prints[0].rotate_left(7) ^ s.prints[1]);
+        out.push((image.0.clone(), px, scene, layers, print ^ ((linear as u64) << 63), straight, linear, split));
     }
     *painted.0.lock().unwrap() = out;
     commands.insert_resource(painted.clone());
@@ -300,6 +313,7 @@ impl Plugin for PaintPlugin {
         widgets::install_page_plugins(app);
         app.init_non_send::<Docs>()
             .init_resource::<PageClock>()
+            .init_resource::<Footage>()
             .init_resource::<view3d::ImageViews>()
             .init_resource::<view3d::ElementImages>()
             .init_resource::<view3d::SizedImages>()

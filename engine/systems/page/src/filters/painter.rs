@@ -15,20 +15,26 @@ use vello::peniko::{BlendMode, Color, Fill, FontData, ImageAlphaType, ImageBrush
 /// painter); a filtered layer's content into a scene of its own, its place in its parent kept by a placeholder image.
 /// `layers` are the filtered layers in the order they closed, an inner one before the one holding it.
 pub struct Painter<'s> {
-    root: &'s mut vello::Scene,
-    open: Vec<Open>,
+    pub(super) root: &'s mut vello::Scene,
+    pub(super) open: Vec<Open>,
     pub layers: Vec<Filtered>,
     /// layers open in the page's own scene
     depth: u32,
     /// the page in device px: a layer's box is cut to it, grown by its filter's reach (what blurs in from outside)
-    page: Rect,
+    pub(super) page: Rect,
     /// every call's arguments hashed: the same print as the last frame's draws the same picture (`print`)
-    hash: rustc_hash::FxHasher,
+    pub(super) hash: rustc_hash::FxHasher,
+    /// the placeholders that are footage, to cut the page at (split.rs); None: it's painted whole
+    pub(super) footage: Option<&'s std::collections::HashSet<u64>>,
+    pub(super) clips: Vec<super::split::Clip>,
+    pub(super) split: Option<super::Split>,
+    /// it has footage it can't be cut at: paint it again, whole
+    pub refused: bool,
 }
 
 impl<'s> Painter<'s> {
-    pub fn new(root: &'s mut vello::Scene, width: u32, height: u32) -> Self {
-        Painter { root, open: vec![], layers: vec![], depth: 0, page: Rect::new(0.0, 0.0, width as f64, height as f64), hash: Default::default() }
+    pub fn new(root: &'s mut vello::Scene, width: u32, height: u32, footage: Option<&'s std::collections::HashSet<u64>>) -> Self {
+        Painter { root, open: vec![], layers: vec![], depth: 0, page: Rect::new(0.0, 0.0, width as f64, height as f64), hash: Default::default(), footage, clips: vec![], split: None, refused: false }
     }
 
     /// What was painted, as a number: the same as the last frame's, the page's picture hasn't changed (what's in a
@@ -43,11 +49,11 @@ impl<'s> Painter<'s> {
         }
     }
 
-    fn affine(&mut self, a: Affine) {
+    pub(super) fn affine(&mut self, a: Affine) {
         self.f64s(&a.as_coeffs());
     }
 
-    fn shape(&mut self, shape: &impl Shape) {
+    pub(super) fn shape(&mut self, shape: &impl Shape) {
         if let Some(r) = shape.as_rect() {
             self.hash.write_u8(1);
             return self.f64s(&[r.x0, r.y0, r.x1, r.y1]);
@@ -90,7 +96,7 @@ impl<'s> Painter<'s> {
     fn top(&mut self) -> (&mut vello::Scene, Affine) {
         match self.open.last_mut() {
             Some(o) => (&mut o.layer.scene, Affine::translate((-o.layer.origin.0 as f64, -o.layer.origin.1 as f64))),
-            None => (self.root, Affine::IDENTITY),
+            None => (self.split.as_mut().map_or(&mut *self.root, |s| &mut s.over), Affine::IDENTITY),
         }
     }
 
@@ -199,11 +205,14 @@ impl PaintScene for Painter<'_> {
         if filter.is_some() || backdrop_filter.is_some() {
             self.hash.write(format!("{filter:?}{backdrop_filter:?}").as_bytes());
         }
+        self.blends(blend);
         if let Some(bd) = backdrop_filter.filter(|f| !f.nodes().is_empty()) {
+            self.refused |= self.split.is_some();
             self.backdrop(fill, transform, clip, bd);
         }
         // a filter of no primitives (blitz-paint's mark of a backdrop root) still paints the layer apart
         let Some(filter) = filter else {
+            self.opened(fill, transform, clip, alpha == 1.0 && blend == BlendMode::default());
             self.deeper(1);
             return self.with(|p, at| p.push_layer(fill, blend, alpha, at * transform, clip, None, None));
         };
@@ -284,6 +293,7 @@ impl PaintScene for Painter<'_> {
         self.hash.write_u8(fill as u8);
         self.affine(transform);
         self.shape(clip);
+        self.opened(fill, transform, clip, true);
         self.deeper(1);
         self.with(|p, at| p.push_clip_layer(fill, at * transform, clip));
     }
@@ -314,7 +324,10 @@ impl PaintScene for Painter<'_> {
                 }
                 return;
             }
-            None => self.depth = self.depth.saturating_sub(1),
+            None => {
+                self.depth = self.depth.saturating_sub(1);
+                self.clips.pop();
+            }
         }
         self.with(|p, _| p.pop_layer());
     }
@@ -334,6 +347,9 @@ impl PaintScene for Painter<'_> {
 
     fn fill<'a>(&mut self, style: Fill, transform: Affine, brush: impl Into<PaintRef<'a>>, brush_transform: Option<Affine>, shape: &impl Shape) {
         let brush = brush.into();
+        if self.cut(transform, &brush, brush_transform, shape) {
+            return;
+        }
         self.hash.write_u8(14);
         self.hash.write_u8(style as u8);
         self.affine(transform);

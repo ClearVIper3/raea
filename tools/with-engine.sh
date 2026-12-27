@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 RAEA_BIN=$(realpath "${1:?usage: with-engine.sh RAEA [--no-gpu]}") || exit 2
 export RAEA_BIN
 [ -x "$RAEA_BIN" ] || { echo "with-engine: $RAEA_BIN doesn't run" >&2; exit 2; }
-draws=(ambient-zero animate-held holder-clear layered-clear look-switch)
+draws=(ambient-zero animate-held footage-cut holder-clear layered-clear look-switch)
 for d in sdk/react/js sdk/raea apps/app; do (cd $d && bun install --frozen-lockfile --silent) || exit 2; done
 rc=0
 # run NAME DIR CMD...: CMD in DIR, its failure kept and the rest still run

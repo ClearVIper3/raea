@@ -14,6 +14,9 @@ pub struct Premul {
     /// a picture made opaque, as a window shows it (the 3D under a whole page)
     pub opaque: wgpu::RenderPipeline,
     pub layout: wgpu::BindGroupLayout,
+    /// a page cut at its footage put together (split.rs), and what it reads
+    pub footage: wgpu::RenderPipeline,
+    pub footage_layout: wgpu::BindGroupLayout,
 }
 
 pub const PREMUL_WGSL: &str = include_str!("premul.wgsl");
@@ -21,19 +24,20 @@ pub const PREMUL_WGSL: &str = include_str!("premul.wgsl");
 impl Premul {
     pub fn new(device: &wgpu::Device) -> Premul {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("raea-runtime-blitz premul"), source: wgpu::ShaderSource::Wgsl(PREMUL_WGSL.into()) });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let texture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+            count: None,
+        };
+        let uniform = wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None };
+        let layout_of = |entries: &[wgpu::BindGroupLayoutEntry]| device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("raea-runtime-blitz premul"), entries });
+        let (layout, footage_layout) = (layout_of(&[texture(0)]), layout_of(&[texture(0), texture(1), texture(2), uniform]));
+        let pl_of = |layout| device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("raea-runtime-blitz premul"), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
+        let (pl, footage_pl) = (pl_of(&layout), pl_of(&footage_layout));
+        let make_in = |pl: &wgpu::PipelineLayout, entry: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("raea-runtime-blitz premul"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
-                count: None,
-            }],
-        });
-        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("raea-runtime-blitz premul"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-        let make = |entry: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("raea-runtime-blitz premul"),
-            layout: Some(&pl),
+            layout: Some(pl),
             vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
@@ -47,8 +51,10 @@ impl Premul {
             multiview_mask: None,
             cache: None,
         });
+        let make = |entry| make_in(&pl, entry);
+        let footage = make_in(&footage_pl, "fs_footage");
         let (pipeline, straight, unpremul, opaque) = (make("fs"), make("fs_straight"), make("fs_unpremul"), make("fs_opaque"));
-        Premul { pipeline, straight, unpremul, opaque, layout }
+        Premul { pipeline, straight, unpremul, opaque, layout, footage, footage_layout }
     }
 }
 

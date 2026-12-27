@@ -30,6 +30,32 @@ fn encoded(c: vec3f) -> vec3f {
     }
     return vec4f(linear(min(floor((e * 255.0 + floor(a / 2.0)) / a), vec3f(255.0)) / 255.0), a / 255.0);
 }
+// a page cut at its footage (split.rs): what's under it, the footage, what's over it, blended as Vello does (premultiplied,
+// in the encoded values), the footage sampled as its fine.wgsl samples an image at IMAGE_QUALITY_MEDIUM
+struct Footage { at: vec4f, texel: vec4f, size: vec2f, origin: vec2f }
+@group(0) @binding(1) var over: texture_2d<f32>;
+@group(0) @binding(2) var footage: texture_2d<f32>;
+@group(0) @binding(3) var<uniform> f: Footage;
+fn premultiplied(c: vec4f) -> vec4f {
+    return vec4f(c.rgb * c.a, c.a);
+}
+fn texel(at: vec2f) -> vec4f {
+    return premultiplied(textureLoad(footage, vec2i(at + f.origin), 0));
+}
+@fragment fn fs_footage(@builtin(position) p: vec4f) -> @location(0) vec4f {
+    var c = premultiplied(textureLoad(src, vec2i(p.xy), 0));
+    if all(p.xy >= f.at.xy) && all(p.xy < f.at.zw) {
+        let uv = p.xy * f.texel.xy + f.texel.zw - 0.5;
+        let at = clamp(uv, vec2f(0.0), f.size - 1.0);
+        let q = vec4f(floor(at), ceil(at));
+        let t = fract(uv);
+        let v = mix(mix(texel(q.xy), texel(q.xw), t.y), mix(texel(q.zy), texel(q.zw), t.y), t.x);
+        c = c * (1.0 - v.a) + v;
+    }
+    let o = premultiplied(textureLoad(over, vec2i(p.xy), 0));
+    c = c * (1.0 - o.a) + o;
+    return vec4f(linear(c.rgb), c.a);
+}
 // the 3D under a whole page (live play's, which a window would show): its colour as stored, opaque, as a window
 // presents it whatever alpha a material wrote (a Material's own shader may write any)
 @fragment fn fs_opaque(@builtin(position) p: vec4f) -> @location(0) vec4f {

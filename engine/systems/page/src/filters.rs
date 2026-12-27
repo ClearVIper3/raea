@@ -12,10 +12,12 @@ mod painter;
 mod passes;
 mod premul;
 mod primitives;
+mod split;
 
 pub use painter::Painter;
 pub use passes::Passes;
 pub use premul::{PREMUL_WGSL, Premul, straight_target};
+pub use split::{Footage, Split};
 
 use std::sync::Arc;
 
