@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { arrange, dueOf, newest, openOn, poster, standing, within } from "../src/model"
+import { arrange, dueOf, elsewhere, grouped, newest, openOn, poster, saidOf, standing, versionName, within } from "../src/model"
 import { fromCard, fromCuts, fromPlace, toPlace, type CardJson, type CommentJson, type CutsJson } from "../src/shape"
 
 const me = { name: "Sam", email: "sam@studio.test" }, face = (n: string) => n
@@ -66,4 +66,13 @@ test("how a project stands, from its card and once it is open", () => {
 test("a failure that was fixed isn't kept, and a refresh keeps the groups you turned off", () => {
   const p = whole(), again = fromCuts({ ...p, halt: "failed", view: { on: ["size"], hide: { size: ["2"] } } }, j(), [], me, face)
   expect(again.halt).toBeUndefined(); expect(again.view).toEqual({ on: ["size"], hide: { size: ["2"] } })
+})
+test("a second version keeps the pictures, and what was said about the first is still listed on it", () => {
+  const plain = { axes: [], cuts: [cut("a-1", "a", "1", "review", [round(0, 0), round(1, 0)]), cut("b-1", "b", "1", "approved", [round(0, 1)])] }
+  const p = whole(plain, [said({ report: 0, media: 0, body: "bigger logo" }), said({ report: 0, media: 1, body: "good" }), said({ media: 0, body: "better" })])
+  expect(Object.keys(p.axes)).toEqual(["version"]); expect(grouped(p.axes)).toBe(false); expect(grouped(whole().axes)).toBe(true)
+  const now = p.cuts.find(c => c.id === "a-1")!, old = p.cuts.find(c => c.id === "a-1~0")!
+  expect(saidOf(p, now).map(n => n.text)).toEqual(["bigger logo", "better"]); expect(saidOf(p, old).map(n => n.text)).toEqual(["bigger logo", "better"])
+  expect(elsewhere(p, now, p.notes[0])).toBe(old); expect(elsewhere(p, now, p.notes[2])).toBeUndefined()
+  expect([versionName(p, old), versionName(p, now)]).toEqual(["V1", undefined])
 })

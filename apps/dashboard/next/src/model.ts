@@ -42,6 +42,15 @@ export const within = (c: Cut, a: Address) => inside(place(c), a)
 export const tone = (axes: Record<string, unknown>, k: string) => (axes[k] ? "t" + (Object.keys(axes).indexOf(k) % 4) : "")
 const versionOf = (axes: Record<string, Axis>) => Object.keys(axes).find(k => axes[k].version)
 
+/** Are there groups to lay out, besides which version a file is? Without any, a project is just its pictures. */
+export const grouped = (axes: Record<string, Axis>) => Object.keys(axes).some(k => !axes[k].version)
+/** "V1", for a file that has a newer one. */
+export const versionName = (p: Pick<Project, "axes">, c: Cut) => { const k = versionOf(p.axes); return k && c.id !== c.of ? p.axes[k].values.find(v => v.id === list(c.at[k]).at(-1))?.name : undefined }
+/** The file a comment was left on, when it is an earlier or later version of this one. */
+export const elsewhere = (p: Pick<Project, "cuts">, c: Cut, n: Pick<Note, "on">) => typeof n.on.id === "string" && n.on.id !== c.id ? p.cuts.find(x => x.id === n.on.id && x.of === c.of) : undefined
+/** What was said about a cut, in every version of it: the newest is where you see whether it was done. */
+export const saidOf = (p: Pick<Project, "cuts" | "notes">, c: Cut) => p.notes.filter(n => !n.re && (within(c, n.on) || !!elsewhere(p, c, n)))
+
 /** The cuts that count: the newest version of each. */
 export const newest = (p: Project) => { const k = versionOf(p.axes), v = k && p.axes[k].values.at(-1)!.id; return p.cuts.filter(c => !k || list(c.at[k]).includes(v!)) }
 
