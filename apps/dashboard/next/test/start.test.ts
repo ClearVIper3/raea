@@ -29,7 +29,7 @@ test("the brief leads, and the due day is asked once", () => {
   expect(asksDue(flow(null, ask("d", "date", false, "Shoot day")))).toBe(false)
 })
 test("a picked folder answers the footage question, and a file or a link there still wins", () => {
-  const f = flow(null, ask("raw", "file", true, "Raw footage")), footage = { library: "lb", folder: "fd", name: "Footage › Day 1", files: 3 }
+  const f = flow(null, ask("raw", "file", true, "Raw footage")), footage = [{ library: "lb", folder: "fd", name: "Footage › Day 1", files: 3 }]
   expect(ready(f, { said: {}, files: {} })).toBe(false); expect(ready(f, { said: {}, files: {}, footage })).toBe(true)
   expect(startOf(f, "", { said: {}, files: {}, footage }).body).toEqual({ values: { raw: "Footage › Day 1" }, footage: [{ library: "lb", folder: "fd" }] })
   expect(startOf(f, "", { said: { raw: "https://x.test/v" }, files: {}, footage }).body.values).toEqual({ raw: "https://x.test/v" })

@@ -7,7 +7,7 @@
 // What the page writes (fire, PATCH, decide) is kept and read back at GET /__mock/writes, so a WebKit check can see
 // what was sent. Anything not modelled answers an empty list (GET) or {} (other methods), printed once so a gap shows.
 import { bands } from "./bands"
-import { card, mockCuts, resetCuts } from "./mock-cuts"
+import { card, mockCuts, mockFiles, resetCuts } from "./mock-cuts"
 import type { Entry } from "./shapes"
 
 type J = Record<string, any>
@@ -207,6 +207,7 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
     P.made.unshift(mk); return ok(mk.project)
   }
   if (path === "/v1/files" && m === "POST") return ok({ id: "file-1", object: "file", url: `${url.origin}/mock-pic/1.svg` })
+  if (m === "GET") { const r = mockFiles(path, url.searchParams); if (r) return r }
   if (path === "/v1/libraries/footage" && m === "GET") return list(url.searchParams.get("client") === "none" ? [] : [{ library: "lb-1", folder: "fd-1", name: "Footage › Spring shoot", files: 54 }, { library: "lb-1", folder: "fd-2", name: "Footage › Street, day 2", files: 1 }])
   if (path === "/v1/inbox/seen" && m === "POST") { for (const [id, at] of ((body as any)?.ids ?? [])) P.seen.set(id, at); return ok({ seen: true }) }
   if (path === "/v1/projects" && m === "GET") return list(P.made.map((y) => (url.searchParams.get("view") === "cards" ? card(ws ?? FIRST, y.project) : y.project)))

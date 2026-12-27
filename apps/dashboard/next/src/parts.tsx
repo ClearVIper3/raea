@@ -14,8 +14,9 @@ export const Logo = ({ src, name = "", className }: { src: string; name?: string
 }
 
 /** A cut's picture where it is small. An image without a thumbnail yet is shown itself; a video draws its own and hands it back, so the next person has one. */
-export const posterOf = (c: Cut) => c.type === "image" || thumbable(c.src) ? thumbOf(c.src) : ""
-export function Shot({ cut, className }: { cut: Cut; className?: string }) {
+type Look = Pick<Cut, "src" | "type">
+export const posterOf = (c: Look) => c.type === "image" || thumbable(c.src) ? thumbOf(c.src) : ""
+export function Shot({ cut, className }: { cut: Look; className?: string }) {
   const [none, setNone] = useState(""), pic = posterOf(cut), look = cn("bg-muted", className)
   if (!cut.src || (cut.type === "playable" && (!pic || none === cut.src))) return <span className={cn(look, "grid place-items-center text-muted-foreground")}>{cut.type === "playable" && <Gamepad2 className="size-5" />}</span>
   if (pic && none !== cut.src) return <img key={pic} src={pic} alt="" loading="lazy" className={look} onError={() => setNone(cut.src)} />

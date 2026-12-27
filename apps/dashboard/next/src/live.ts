@@ -3,6 +3,7 @@
 // is handed in (main.tsx: the dashboard's transport.js), so the tests run it on a stand-in.
 import { newest, within, type Address, type Cut, type Ink, type Note, type Project, type Status } from "./model"
 import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
+import { MOST, only, type FileJson, type Listing } from "./assets"
 import { folderLink, sourceDraft } from "../../source-draft.js"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
@@ -87,6 +88,19 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
     /** where a client's footage can come from, for a workflow */
     async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
+    /** a client's folders and its newest files; without a client, what every client shares */
+    async assets(client: string): Promise<Listing> { const [folders, files] = await Promise.all([api(`/v1/folders?${only(client)}`), api(`/v1/library?${only(client)}`)]); return { folders: folders.data, files: files.data, cut: files.data.length >= MOST } },
+    /** what one folder holds, or what a search finds in it and under it */
+    async find(client: string, x: { folder?: string; q?: string }): Promise<{ files: FileJson[]; cut: boolean }> { const r = await api(`/v1/library?${only(client)}${x.folder ? `&folder=${encodeURIComponent(x.folder)}` : ""}${x.q ? `&q=${encodeURIComponent(x.q)}` : ""}`); return { files: r.data, cut: r.data.length >= MOST } },
+    file: (id: string): Promise<FileJson> => api(`/v1/library/${id}`),
+    async play(id: string): Promise<string> { return (await api(`/v1/library/${id}/play`)).url },
+    /** a file kept in a client's library, in the folder it was dropped in */
+    async store(file: File, client: string, folder?: string): Promise<void> {
+      const b = new FormData(); b.set("file", file); if (client) b.set("client", client)
+      if (folder) b.set("folder", folder); else if (client) { const l = (await api("/v1/libraries")).data.find((l: { client?: string }) => l.client === client); if (l) b.set("library", l.id) }
+      await api("/v1/library/upload", { method: "POST", body: b })
+    },
+    async search(q: string): Promise<{ kind: string; id: string; title: string; sub: string; said?: string }[]> { return (await api(`/v1/search?q=${encodeURIComponent(q)}&limit=30`)).data },
     /** a project, started. A date the workflow has no question for goes on it afterwards, and a refusal there is said without losing the project */
     async begin(f: Flow, client: string, x: Answers): Promise<string> {
       const { path, body } = startOf(f, client, x, await synced(client, x)), p = await (path === "fire" ? post(`/v1/triggers/${f.id}/fire`, body) : post("/v1/projects", body))

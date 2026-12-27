@@ -1,6 +1,17 @@
 // The stand-in API's cuts (mock.ts): a project as a matrix of hooks and sizes, with marks, comments, dates and one send,
 // answering as the Worker does (raea-platform's cut-routes.ts), so raea cloud's app (next/) runs with no account.
 type J = Record<string, any>
+/** a client's files, and the ones everyone shares: two folders, one inside the other, and a file of each kind */
+export function mockFiles(path: string, q: URLSearchParams): Response | null {
+  const c = q.get("client") === "none" ? "" : q.get("client") ?? "", own = c ? `-${c}` : "", list = (data: unknown[]) => Response.json({ object: "list", data })
+  const file = (n: number, name: string, type: string, folder: string | null, x: J = {}): J => ({ id: `it-${String(n).padStart(16, "0")}`, object: "item", library: "lb-1", folder: folder && folder + own, name, type, src: type === "image" ? `/mock-pic/${n}.svg` : null, client: c || null, created_at: Date.now() - n, ...x })
+  const all = [file(1, "Opening frame.png", "image", null), file(2, "The sign.png", "image", "fd-1"), file(3, "Street, take 2.mov", "video", "fd-2", { source: "sr-1", ref: "x", src: "https://drive.test/x", thumb_src: "/mock-pic/5.svg" }), file(4, "Brief.pdf", "doc", null), file(5, "Voice.wav", "audio", "fd-1")]
+  if (path === "/v1/folders") return list([{ id: `fd-1${own}`, library: "lb-1", parent: null, name: "Spring shoot", source: "sr-1", files: 2 }, { id: `fd-2${own}`, library: "lb-1", parent: `fd-1${own}`, name: "Day 2", source: null, files: 1 }])
+  if (path === "/v1/library") return list(all.filter((f) => (!q.get("folder") || f.folder === q.get("folder") || (q.get("q") && f.folder)) && f.name.toLowerCase().includes((q.get("q") ?? "").toLowerCase())))
+  if (path === "/v1/search") return list([{ kind: "item", id: all[2].id, title: all[2].name, sub: "video", said: "would you ask him that" }])
+  const m = /^\/v1\/library\/(it-\d{16})(\/play)?$/.exec(path), f = m && all.find((x) => x.id === m[1])
+  return !f ? null : m![2] ? Response.json({ error: { message: "This file can't be played here." } }, { status: 409 }) : Response.json({ ...f, client: "cl-0" })
+}
 interface Cuts { rounds: number; type: "video" | "image" | "playable"; hooks: string[]; sizes: string[]; marks: Map<string, J>; comments: J[]; dates: J[]; sent: Set<string> }
 const HOOKS = ["Cold open", "Price first", "Founder story", "The sign"], SIZES = ["9:16", "4:5", "1:1"]
 const slug = (s: string) => s.toLowerCase().replace(/\W+/g, "-")
