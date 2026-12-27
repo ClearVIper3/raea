@@ -44,7 +44,7 @@ function Story({ p, home, act, onOpen }: { p: Project; home?: S; act: Act; onOpe
     {face && <Shot cut={face} className="absolute inset-0 size-full transition-transform duration-300 group-hover:scale-[1.03]" />}
     <span aria-hidden className="absolute inset-0 bg-linear-to-t from-black/85 via-black/20 to-black/10" />
     {home && <Logo src={home.logo} name={home.name} className="absolute top-3 left-3 size-8" />}{sign && <Badge s={sign} className="absolute top-3 right-3 size-7 [&_svg]:size-4" />}
-    <span className="absolute inset-x-3 bottom-3 flex flex-col gap-2"><span className="line-clamp-3 text-[15px] leading-5 font-semibold text-balance">{p.name}</span>{due && <span className="text-[13px] leading-4 text-white/85">Due {short(due)}</span>}
+    <span className="absolute inset-x-3 bottom-3 flex flex-col gap-2"><span className="line-clamp-3 text-[15px] leading-5 font-semibold text-balance">{p.name}</span>{due && <span className="text-[13px] leading-4 text-white/85">Due {short(due).replace(/^T/, "t")}</span>}
       {cuts.length > 1 && <span role="img" aria-label={standing(p).text} title={standing(p).text} className="flex h-1.5 overflow-hidden rounded-full bg-white/25">{FILL.map(([s, c]) => { const n = cuts.filter(x => x.status === s).length; return n > 0 && <i key={s} className={c} style={{ flexGrow: n }} /> })}</span>}</span>
   </button></ContextMenuTrigger><MenuBody m={{ name: p.name, groups: [projectItems(p, act)] }} /></ContextMenu>
 }
