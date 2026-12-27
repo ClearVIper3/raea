@@ -23,13 +23,14 @@ const values = (now: Now) => (now.source === 2 ? { exposure: 0.4, temperature: -
 // what the video being made is: { opening: "price", size: "1080x1080" }
 const Badge = () => (useFactors().opening === "price" ? <div style={{ position: "absolute", left: 60, bottom: 60 }}>From $9</div> : null);
 
+// fonts are files: import face from "./Inter.woff2", and fonts: [face] beside width
 // as long as the cut and `tail` seconds more of the last shot, silent; `lufs` is how loud it all is (-14 unless said)
 export default film({ width: 1080, height: 1920, fps: 30, tail: 0.3, lufs: -14, view: () => (
   <>
     <Cut frame={frame} shader={shader} values={values} />
     {/* up to 4 words a line, 0.25 s after the last; line.words has each word's own frames, line.source where it's from */}
     <Captions words={4} after={0.25}>{(line) => <div style={{ position: "absolute", bottom: 400, width: 1080, textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
-    {/* words 12 to 20; "12-" is from 12 to the end of its shot, "p3" all of a pick; add optional if it may be cut */}
+    {/* words 12 to 20; "12-" is from 12 until its pick ends, and through `tail` if that's the last, "p3" all of a pick; add optional if it may be cut */}
     <During of="12-"><Tag /></During>
     {/* on 0.1 s before its words and 2 s after them */}
     <During of="30-38" before={0.1} after={2}><Card /></During>

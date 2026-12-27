@@ -160,3 +160,11 @@ test("words off the picture, over a face, or wrapped unlike the rest are said", 
   scene(150, 3); assert.match(says(), /^0 broken, 0 to look at/m); scene(40, 3); assert.match(says(), /over a face/); scene(120, 3, '<div style={{ position: "absolute", left: 280, top: 0, fontSize: 30, whiteSpace: "nowrap" }}>New today</div>'); assert.match(says(), /0:00\.00 "New today" runs off the picture/);
   raea(dir, "fix", "13", "extraordinarily-goodness-gracious-me"); scene(110, 3); assert.match(says(), /takes \d lines, and most take 1/);
 });
+test("a word put right takes the picks that begin and end on it along", async () => {
+  const { p, dir } = await fresh(); p.close(); const ok = (...a) => { const r = raea(dir, ...a); assert.equal(r.code, 0, r.out); return r.out; }, pick = () => { const q = open(join(dir, "raea.db")), k = q.cut().picks[0]; q.close(); return [k.from / RATE, k.to / RATE]; };
+  ok("keep", "5-10"); const [from, to] = pick(); assert.match(ok("fix", "5", "--at", "3.7-4.2"), /replace p1 with "and this/); const [f2, t2] = pick(); assert.ok(f2 < 3.7 && f2 > 3.5 && from > 3.8, `from ${from} to ${f2}`); assert.equal(t2, to);
+  ok("fix", "10", "--at", "5.7-6.25"); assert.ok(pick()[1] >= 6.25); ok("fix", "8", "--at", "5.02-5.28"); assert.equal(pick()[0], f2, "a word inside moves nothing");
+  // a cut through a word says where it's quiet, and how to put it there
+  ok("replace", "p1", "s1:3.6-6"); const said = ok("check"), fix = said.match(/quiet is at 6\.2\d \(raea (replace p1 s1:3\.60-6\.2\d)\)/); assert.ok(fix, said); ok(...fix[1].split(" ")); assert.doesNotMatch(ok("check"), /middle of a sound/);
+  writeFileSync(join(dir, "f.tsx"), `import { film } from "raea"; export default film({ width: 160, height: 96, frames: 3, view: () => <div style={{ fontFamily: "Nowhere Sans, serif" }}>Hi</div> });`); assert.match(ok("check", "f.tsx"), /no font "Nowhere Sans"/);
+});

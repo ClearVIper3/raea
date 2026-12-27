@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { type El, world } from "./scene";
 
 const painter = new Renderer(), files = new Map<string, Buffer>();
-export const font = (file: string) => painter.registerFont(readFileSync(file));
+/** The names of the fonts there are to draw with. */
+export const families = new Set<string>();
+export const font = async (file: string) => { for (const f of await painter.registerFont(readFileSync(file))) families.add(f.name.toLowerCase()); };
 
 const plain: Record<string, object> = { span: {}, b: { fontWeight: 700 }, i: { fontStyle: "italic" } };
 function node(el: El, images: Set<string>, reach: { by: number }): Node {

@@ -84,5 +84,6 @@ test("a game played live is the video it exports", async () => {
   const game = here("../proofs/crates/game.tsx"), input = ["--input", here("../proofs/crates/played.json")];
   await Promise.all([raea(["render", game, at("game.mp4"), ...input, "--prints", at("a.json")]), raea(["play", game, ...input, "--prints", at("b.json")])]);
   const [a, b] = ["a.json", "b.json"].map((n) => JSON.parse(readFileSync(at(n), "utf8")));
-  assert.equal(new Set(a.frames).size, 420); assert.deepEqual(b, a);
+  assert.equal(new Set(a.frames).size, 420); assert.deepEqual(b.sound, a.sound);
+  assert.deepEqual(a.frames.flatMap((h, f) => (h === b.frames[f] ? [] : [`frame ${f}: ${h} exported, ${b.frames[f]} played`])), []);
 });

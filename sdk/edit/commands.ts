@@ -1,7 +1,7 @@
 // The commands that work on a project: raea add, find, keep, remove and the rest. What they print is for whoever typed them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { around, type Box, type Cut, type Edit, type Entry, type Factors, type Op, RATE, standing, without } from "./cut.ts";
+import { around, type Box, type Cut, type Edit, type Entry, type Factors, type Op, RATE, spoken, standing, without } from "./cut.ts";
 import { answers, type By, find, named, open, type Project, Refused } from "./project.ts";
 import { entry, examples, job, note, where } from "./review.ts";
 
@@ -75,7 +75,7 @@ function sightings(p: Project, one?: number, want = "") {
 
 /** Every command here: how it's used, how many words it needs, and what it does. */
 const LIST: Record<string, [usage: string, needs: number, run: (g: Given) => string | Promise<string>]> = {
-  add: ["add FILE... [--words FILE.json]        read footage into the project", 1, async ({ p, args, v }) => { const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, now fixed: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`); } return out.join("\n");
+  add: ["add FILE... [--words FILE.json]        read footage into the project", 1, async ({ p, args, v }) => { const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, so where they are is a guess: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`); } return out.join("\n");
   }],
   find: ["find [sN] [IDS|TEXT] [--seen]          what's said, with the numbers edits use; what's seen; or where TEXT is", 0, ({ p, args, v }) => {
     const only = /^s\d+$/.test(args[0] ?? "") ? +args.shift()!.slice(1) : undefined, all = p.spoken(), want = args.join(" ").toLowerCase(); if (only && !all.has(only)) throw new Refused(`there's no source s${only}`);
@@ -92,9 +92,13 @@ const LIST: Record<string, [usage: string, needs: number, run: (g: Given) => str
     const times = v.at?.split(",").map((t: string) => { const m = t.trim().match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/); if (!m || +m[2] <= +m[1]) throw new Refused(`"${t}" isn't a stretch like 1.5-1.9`); return [Math.round(+m[1] * RATE), Math.round(+m[2] * RATE)]; }); if (times && times.length !== mine.length) throw new Refused(`${mine.length} words need ${mine.length} stretches: this is ${times.length}`);
     const said = (w: { id: number; text: string; from: number; to: number }) => `"${w.text}" (${w.id}), at ${(w.from / RATE).toFixed(2)}-${(w.to / RATE).toFixed(2)}`, before = words[a - 1], next = words[b + 1];
     if (times) { times.forEach((t: number[], i: number) => { if (i && t[0] < times[i - 1][1]) throw new Refused("those run into each other"); }); if (before && times[0][0] <= before.from) throw new Refused(`that starts before ${said(before)}: fix them together`); if (next && times.at(-1)[1] >= next.to) throw new Refused(`that runs past ${said(next)}: fix them together`); if (times.at(-1)[1] > p.sources().get(r.source)!.length) throw new Refused("that's past the end of the file"); }
-    return edit(() => mine.map((w, i) => ({ op: "say", word: w.id, ...(text && { text }), ...(times && { from: times[i][0], to: times[i][1] }) })));
+    const says = mine.map((w, i): Op & { op: "say" } => ({ op: "say", word: w.id, ...(text && { text }), ...(times && { from: times[i][0], to: times[i][1] }) }));
+    // a pick that begins or ends on a word still does, wherever the word turns out to be
+    const was = p.spoken().get(r.source)!, now = spoken(new Map([[r.source, was]]), says.map((o, i) => ({ ...o, id: i + 1, by: "agent", who: "" }))).get(r.source)!, near = was.words.flatMap((_, i) => (i >= a - 1 && i <= b + 1 && now.words[i] ? [i] : []));
+    const edge = (at: number, end: "from" | "to") => { const i = near.find((n) => around(was, n, n)[end] === at); return i === undefined ? at : around(now, i, i)[end]; };
+    return edit((cut) => [...says, ...cut.picks.flatMap((k): Op[] => { const from = edge(k.from, "from"), to = edge(k.to, "to"); return k.gone || k.source !== r.source || to <= from || (from === k.from && to === k.to) ? [] : [{ op: "replace", pick: k.id, source: k.source, from, to }]; })]);
   }],
-  keep: ["keep IDS [--after pN|start] [--in F=V] [--over IDS]  put words (212-240), seconds (s2:1.5-4) or a name (dog) in the cut; only for some videos (--in opening=price); or only its picture, over what's said", 1, ({ p, args, v, edit }) => edit((cut) => {
+  keep: ["keep IDS [--after pN|start] [--in F=V] [--over IDS]  put words (212-240), seconds (s2:1.5-4) or a name (dog) in the cut; only for some videos (--in opening=price); or only its picture, over what's said, until either ends", 1, ({ p, args, v, edit }) => edit((cut) => {
     const only = v.in && factorsOf(v.in), names = only && named(Object.fromEntries(Object.keys(only).map((k) => [k, ""]))), over = v.over && p.ranges(v.over), first = p.head() + 1;
     if (over?.some((r: Span) => r.source !== over[0].source)) throw new Refused("--over is one stretch of one source");
     // another opening goes where the openings are
@@ -109,8 +113,8 @@ const LIST: Record<string, [usage: string, needs: number, run: (g: Given) => str
     return edit((cut) => { const k = pick(args[0], cut), at = /^\d+$/.test(v.at) ? p.ranges(v.at)[0] : { source: k.source, from: Math.round(+v.at * RATE) }; if (at.source !== k.source || !(at.from > k.from && at.from < k.to)) throw new Refused(`that isn't inside p${k.id}, which is ${stretch(k)}`); return [{ op: "split", pick: k.id, at: at.from }]; });
   }],
   replace: ["replace pN IDS                         another take in a pick's place; what's tied to the pick stays", 2, ({ p, args, edit }) => edit((cut) => { const [r, more] = p.ranges(args.slice(1).join(",")); if (more) throw new Refused("one stretch at a time"); return [{ op: "replace", pick: pick(args[0], cut).id, ...bare(r) }]; })],
-  picture: ["picture pN --early S|--late S           a pick's picture starts this long before or after its sound", 1, ({ args, v, edit }) => { const late = +(v.late ?? -v.early); if (!Number.isFinite(late)) throw new Refused("by how long? raea picture p7 --early 0.3"); return edit((cut) => [{ op: "picture", pick: pick(args[0], cut).id, late: Math.round(late * RATE) }]); }],
-  use: ["use NAME [--set key=value]...          turn on an automation, or run it again: pauses, fillers, repeats, or automations/NAME.ts", 1, ({ args, v, edit }) => {
+  picture: ["picture pN --early S|--late S           a pick's picture starts this long before or after its sound; the one beside it fills in", 1, ({ args, v, edit }) => { const late = +(v.late ?? -v.early); if (!Number.isFinite(late)) throw new Refused("by how long? raea picture p7 --early 0.3"); return edit((cut) => [{ op: "picture", pick: pick(args[0], cut).id, late: Math.round(late * RATE) }]); }],
+  use: ["use NAME [--set key=value]...          turn on an automation, or run it again: pauses (longest=0.5 leave=0.25, in seconds), fillers, repeats, or automations/NAME.ts", 1, ({ args, v, edit }) => {
     const options = Object.fromEntries([v.set ?? []].flat().map((s: string) => { const [k, ...r] = s.split("="), x = r.join("="); return [k, x !== "" && Number.isFinite(+x) ? +x : x]; })); return edit(() => [{ op: "use", name: args[0], options }]);
   }],
   undo: ["undo [N|NAME]                          undo an edit: the last, number N, or an automation", 0, ({ p, args, edit }) => edit((_, log) => p.undoing(log, args[0] && /^\d+$/.test(args[0]) ? +args[0] : args[0]))],

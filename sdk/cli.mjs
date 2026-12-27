@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { build } from "esbuild";
 import { transform } from "@solidjs/compiler";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -72,17 +73,18 @@ if (!file || (command === "render" && !out)) { console.error(HELP); process.exit
 let at = 0, want; try { want = factorsOf(v.in); at = v.at === undefined ? 0 : /^f\d+$/.test(v.at) ? { frame: +v.at.slice(1) } : { seconds: moment(v.at) / 48000 }; } catch (e) { fail(e.message); }
 const played = v.input && JSON.parse(readFileSync(v.input, "utf8")), db = find(dirname(resolve(file)));
 const files = await made(file, command === "play" ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
-  : `import { write } from "./render"; const { all, done, models } = globalThis.raea; if (!all?.(film)) { console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, models)); await done?.(film); } process.exit(0);`);
+  : `import { write } from "./render"; const { all, done, models } = globalThis.raea; if (!(await all?.(film))) { console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, models)); await done?.(film); } process.exit(0);`);
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
-/** Renders each video on its own, named for what it is. True when that was asked for. */
-const all = (p) => (film) => {
+/** Renders each video on its own, three at a time, named for what it is. True when that was asked for. */
+const all = (p) => async (film) => {
   if (!v.all) return false; const each = (p?.videos(want) ?? [{}]).flatMap((f) => (want.size || !film.sizes ? [{ ...f, ...(want.size && { size: want.size }) }] : film.sizes.map((size) => ({ ...f, size }))));
-  for (const f of each) { const to = out.replace(/(\.\w+)$/, `${Object.values(f).map((x) => `-${x.replace(/[^\p{L}\p{N}]+/gu, "-")}`).join("")}$1`); const { status } = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "render", file, to, ...(named(f) ? ["--in", named(f)] : [])], { stdio: "inherit" }); if (status) process.exit(status); }
+  const next = async () => { for (let f; (f = each.shift()); ) { const to = out.replace(/(\.\w+)$/, `${Object.values(f).map((x) => `-${x.replace(/[^\p{L}\p{N}]+/gu, "-")}`).join("")}$1`); const [status] = await once(spawn(process.execPath, [fileURLToPath(import.meta.url), "render", file, to, ...(named(f) ? ["--in", named(f)] : [])], { stdio: "inherit" }), "close"); if (status) process.exit(status); } };
+  await Promise.all([next(), next(), next()]);
   return true;
 };
 try {
   const p = db && open(db), wrong = p ? (await p.check(want)).filter((f) => f.level === "broken") : []; if (wrong.length) throw new Refused(`not rendered:\n${wrong.map((f) => f.what).join("\n")}`);
   const factors = p ? which(p, want) : want, head = p?.head(), project = p && loaded(p, factors);
-  const done = async (film) => { if (!p || !film.frames || !/\.(mp4|mov)$/.test(out)) return; p.still = false; console.log(`r${await rendered(p, out, head, factors, project.cut, Math.round((film.frames * 48000) / (film.fps ?? 30)), p.kept(files))}`); };
+  const done = async (film) => { if (named(factors)) console.log(`the video is ${named(factors)}`); if (!p || !film.frames || !/\.(mp4|mov)$/.test(out)) return; p.still = false; console.log(`r${await rendered(p, out, head, factors, project.cut, Math.round((film.frames * 48000) / (film.fps ?? 30)), p.kept(files))}`); };
   globalThis.raea = { sounds, models, project, factors, all: all(p), done }; await import(pathToFileURL(join(dir, "film.mjs")).href);
 } catch (e) { fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e)); }
