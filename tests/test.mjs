@@ -34,7 +34,8 @@ test("sound lands on its sample and its picture", async () => {
   assert.equal(ticks.length, 3, `heard ticks at ${ticks}`);
   ticks.forEach((t, i) => assert.ok(Math.abs(t - want[i]) <= 1, `tick ${i} is ${t - want[i]} samples off`));
   assert.deepEqual([...light].flatMap((l, i) => (l > 128 ? [i] : [])), [42, 80]);
-  assert.equal(s.length, 192000);
+  // some FFmpegs read the codec's last, silent block too
+  assert.ok(s.length >= 192000 && s.length < 193024, `${s.length} samples`);
 });
 test("music goes 6 dB under a voice and comes back", async () => {
   const s = await heard(await film("dips")), [alone, under, back] = [[1, 1.9], [3, 3.9], [5.7, 5.95]].map(([a, b]) => level(s, a, b, 1000));
@@ -46,7 +47,7 @@ test("a gap between lines keeps the room's sound", async () => {
 });
 test("a game played live is the video it exports", async () => {
   const game = here("../proofs/crates/game.tsx"), input = ["--input", here("../proofs/crates/played.json")];
-  await Promise.all([raea(["render", game, at("game.mp4"), ...input, "--prints", at("a.json")]), raea(["play", game, ...input, "--hidden", "--prints", at("b.json")])]);
+  await Promise.all([raea(["render", game, at("game.mp4"), ...input, "--prints", at("a.json")]), raea(["play", game, ...input, "--prints", at("b.json")])]);
   const [a, b] = ["a.json", "b.json"].map((n) => JSON.parse(readFileSync(at(n), "utf8")));
   assert.equal(new Set(a.frames).size, 420); assert.deepEqual(b, a);
 });
