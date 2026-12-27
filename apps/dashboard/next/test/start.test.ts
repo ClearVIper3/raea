@@ -7,7 +7,8 @@ const file = { name: "brief.pdf", url: "https://files.test/b" }
 
 test("a client sees its own workflows and the shared ones, never another client's", () => {
   expect(flowsFor([flow("a"), flow("b"), flow(null)], "a").map(f => f.client)).toEqual(["a", null])
-  expect(() => startOf(flow("b"), "a", { said: {}, files: {} })).toThrow("another client")
+  // one that got through anyway names the client, so the server refuses it rather than starting it for the other one
+  expect(startOf(flow("b"), "a", { said: {}, files: {} })).toMatchObject({ path: "project", body: { client: "a" } })
 })
 test("its own workflow is fired; a shared one is told whose project it is", () => {
   const x = { said: { brief: " Ask people " }, files: {} }, long = ask("brief", "long")

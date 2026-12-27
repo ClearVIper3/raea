@@ -33,11 +33,11 @@ const answer = (a: Ask, x: Answers): string | Sent[] => { const l = x.files[a.ke
 export const answered = (a: Ask, x: Answers) => !!answer(a, x)
 export const ready = (f: Flow, x: Answers) => f.asks.every(a => !a.required || answered(a, x) || (!!x.footage && a === footageAsk(f)))
 
-/** the request that starts it. A workflow with a client of its own is fired; a shared one is told whose project it is */
+/** the request that starts it. A client's own workflow is fired; any other is
+ *  told whose project it is, and the server refuses one that is another client's */
 export function startOf(f: Flow, client: string, x: Answers, synced: { library: string; source: string }[] = []): { path: "fire" | "project"; body: Record<string, unknown> } {
-  if (f.client && client && f.client !== client) throw new Error("This workflow belongs to another client.")
   const values = Object.fromEntries(f.asks.map(a => [a.key, answer(a, x) || (a === footageAsk(f) && x.footage?.name) || ""]).filter(([, v]) => v)), attachments = Object.values(x.files).flat()
   const footage = [...(x.footage ? [{ library: x.footage.library, ...(x.footage.folder && { folder: x.footage.folder }) }] : []), ...synced]
   const body = { values, ...(attachments.length && { attachments }), ...(footage.length && { footage }) }
-  return client && !f.client ? { path: "project", body: { ...body, client, workflow: f.id, from: "dashboard" } } : { path: "fire", body }
+  return client && f.client !== client ? { path: "project", body: { ...body, client, workflow: f.id, from: "dashboard" } } : { path: "fire", body }
 }

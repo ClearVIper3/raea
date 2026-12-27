@@ -84,7 +84,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     enter, list, read,
 
     /** a file for a form, and where it is then */
-    async upload(file: File): Promise<string> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); if (!r.url) throw new Error("raea cloud kept no link to it"); return r.url },
+    async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
     /** where a client's footage can come from, for a workflow */
     async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
     /** a project, started. A date the workflow has no question for goes on it afterwards, and a refusal there is said without losing the project */
