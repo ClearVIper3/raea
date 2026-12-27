@@ -32,11 +32,11 @@ export function Cut(props: { hold?: (now: Now) => Held; volume?: number; style?:
         const pick = cut.picks.find((k) => k.id === p.pick)!, first = Math.floor((p.start * world.fps) / RATE);
         return <Part from={first} frames={Math.ceil((end(p) * world.fps) / RATE) - first}><sound voice volume={props.volume} src={files.get(p.source)!.path} stretch={{ at: p.start, from: p.from, to: p.to, whole: [Math.min(pick.from, p.from), Math.max(pick.to, p.to)] }} /></Part>;
       }}</For>
-      <For each={pictures}>{(p) => {
+      <For each={pictures}>{(p, i) => {
         const file = files.get(p.source)!, inside = p.from + (p.first * RATE) / world.fps - p.start, jump = cut.parts.filter((q) => q.pick === p.pick && q.start < p.start).length;
         const size: [number, number] = [Number(props.style?.width ?? world.W), Number(props.style?.height ?? world.H)], own = about(subject(file.faces, p.from, p.to), [file.width, file.height], size);
         const held = (): Held => ({ ...own, ...props.hold?.({ pick: p.pick, source: p.source, seconds: (inside + ((at() - p.first) * RATE) / world.fps) / RATE, jump }) });
-        return <Part from={p.first} frames={p.frames}><video src={file.path} start={inside / RATE} volume={0} position={held().position} zoom={held().zoom} origin={held().origin} style={props.style} /></Part>;
+        return <Part from={p.first} frames={i() === pictures.length - 1 ? Infinity : p.frames}><video src={file.path} start={inside / RATE} volume={0} position={held().position} zoom={held().zoom} origin={held().origin} style={props.style} /></Part>;
       }}</For>
     </>
   );
@@ -56,11 +56,12 @@ export function when(of: string): Shown[] {
   }
   return out.map(({ from, to, text }) => ({ from: frame(from), frames: Math.max(1, frame(to) - frame(from)), text }));
 }
-/** There for as long as something is on, with its own clock, `lead` seconds early and `hold` seconds after. If what it's
+/** There for as long as something is on, with its own clock, `lead` seconds early and `hold` seconds after; one
+ *  that lasts to the end of the cut lasts to the end of the film. If what it's
  *  tied to has been cut the render stops and says so, unless it's `optional`. */
 export function During(props: { of: string; lead?: number; hold?: number; optional?: boolean; children: any }) {
   const shown = when(props.of), last = cutFrames(world.fps); world.ties.push({ of: props.of, shown, lost: !shown.length && !props.optional ? project().gone(props.of) : undefined });
-  return <For each={shown}>{(s) => { const from = Math.max(0, s.from - Math.round((props.lead ?? 0) * world.fps)), to = Math.min(Math.max(last, s.from + s.frames), s.from + s.frames + Math.round((props.hold ?? 0) * world.fps)); return <Part from={from} frames={to - from}>{props.children}</Part>; }}</For>;
+  return <For each={shown}>{(s) => { const from = Math.max(0, s.from - Math.round((props.lead ?? 0) * world.fps)), end = s.from + s.frames, to = end >= last ? Infinity : end + Math.round((props.hold ?? 0) * world.fps); return <Part from={from} frames={to - from}>{props.children}</Part>; }}</For>;
 }
 
 export type Line = { text: string; words: { id: number; text: string; from: number; to: number }[]; pick: number; /** where it starts, in its source's own time */ source: number; seconds: number; frames: number };

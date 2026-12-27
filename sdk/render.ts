@@ -33,13 +33,13 @@ export async function write(film: Film, out: string, when: { frame?: number; sec
   const events = (f: number) => played?.events.filter((e) => e[0] === f), seen: string[] = [];
   if (wantsStill) {
     for (let f = 0; f <= at; f++) await step(f, events(f));
-    draw(at); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "-", out], { input: await still(target), stdio: ["pipe", "inherit", "inherit"] });
+    draw(at); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "pipe:0", out], { input: await still(target), stdio: ["pipe", "inherit", "inherit"] });
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
   const DEVICE = process.env.RAEA_VIDEO_DEVICE, silent = `${out}.silent.mp4`;
   const codec = DEVICE ? ["-c:v", "h264_qsv", "-low_power", "1", "-preset", "veryslow", "-g", "60"] : process.platform === "darwin" ? ["-c:v", "h264_videotoolbox"] : ["-c:v", "libx264"];
   const hw = DEVICE ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-init_hw_device", "qsv=qs@va"] : [];
-  const file = spawn("ffmpeg", ["-v", "error", "-y", ...hw, "-f", "rawvideo", "-pix_fmt", "nv12", "-s", `${W}x${H}`, "-r", `${fps}`, "-i", "-", ...codec, "-b:v", "20M", "-maxrate", "30M", "-bufsize", "40M", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", silent], { stdio: ["pipe", "inherit", "inherit"] });
+  const file = spawn("ffmpeg", ["-v", "error", "-y", ...hw, "-f", "rawvideo", "-pix_fmt", "nv12", "-s", `${W}x${H}`, "-r", `${fps}`, "-i", "pipe:0", ...codec, "-b:v", "20M", "-maxrate", "30M", "-bufsize", "40M", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", silent], { stdio: ["pipe", "inherit", "inherit"] });
   let way: ReturnType<typeof video> | undefined;
   lap("start");
   for (let f = 0; f < frames; f++) {

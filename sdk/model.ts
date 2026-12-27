@@ -13,7 +13,7 @@ export type ModelProps = { src: string; play?: string; at?: number };
 const loaded = new Map<string, GLTF>();
 // a model's pictures come through the same door as every other file
 Object.assign(globalThis, { createImageBitmap: async (blob: Blob) => {
-  const { stdout } = spawnSync("ffmpeg", ["-v", "error", "-i", "-", "-frames:v", "1", "-c:v", "pam", "-pix_fmt", "rgba", "-f", "image2pipe", "-"], { input: Buffer.from(await blob.arrayBuffer()), maxBuffer: 1 << 29 }), head = stdout.indexOf("ENDHDR\n") + 7;
+  const { stdout } = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-frames:v", "1", "-c:v", "pam", "-pix_fmt", "rgba", "-f", "image2pipe", "-"], { input: Buffer.from(await blob.arrayBuffer()), maxBuffer: 1 << 29 }), head = stdout.indexOf("ENDHDR\n") + 7;
   const [width, height] = ["WIDTH", "HEIGHT"].map((k) => +stdout.toString("latin1", 0, head).match(new RegExp(`${k} (\\d+)`))![1]);
   return { width, height, data: new Uint8ClampedArray(stdout.subarray(head)), close() {} };
 } });

@@ -117,4 +117,6 @@ test("the commands: every mistake is said in words, and changes nothing", async 
   ok("remove", "1,2"); ok("undo"); assert.equal(ok("cut"), cut, "one command is undone as one");
   writeFileSync(join(dir, "s.tsx"), `import { Cut, film } from "raea"; export default film({ width: 160, height: 90, view: () => <Cut /> });`); renameSync(join(dir, "clip.mp4"), join(dir, "away.mp4")); const none = raea(dir, "render", "s.tsx", "o.mp4"); assert.equal(none.code, 1); assert.match(none.out, /not rendered:\n.*gone/); renameSync(join(dir, "away.mp4"), join(dir, "clip.mp4"));
   ok("version", "first"); ok("remove", "3"); assert.doesNotMatch(ok("cut"), /um/); ok("note", "0:02", "too slow", "--person", "sam"); ok("back", "first"); assert.equal(ok("cut"), cut); assert.match(ok("notes"), /too slow/); ok("undo"); assert.doesNotMatch(ok("cut"), /um/);
+  const short = ok("cut"); ok("version", "first"); ok("remove", "4"); ok("back", "first"); assert.equal(ok("cut"), short, "a name used again means the newer cut");
+  const late = raea(dir, "fix", "12", "--at", "6.7-7.6"); assert.equal(late.code, 1); assert.match(late.out, /past "good" \(13\)/); ok("fix", "12-13", "--at", "6.7-7.2,7.2-7.6"); assert.match(ok("words", "12-13"), /12 +s1:6\.70-7\.20 +very\n +13 +s1:7\.20-7\.60 +good/);
 });

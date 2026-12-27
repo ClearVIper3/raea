@@ -29,7 +29,7 @@ function talk(p: Project) {
 /** Every command here, with how it's used. */
 export const COMMANDS: Record<string, string> = {
   add: "add FILE... [--words FILE.json]        read footage into the project",
-  words: "words [sN]                             what's said, with the numbers edits use",
+  words: "words [sN|IDS]                         what's said, with the numbers edits use; for IDS, each word's times",
   cut: "cut                                    the cut as it is, pick by pick",
   keep: "keep IDS [--after pN|start]            put words (212-240) or seconds (s2:1.5-4) in the cut",
   remove: "remove IDS [--in pN]                   take them out",
@@ -37,7 +37,7 @@ export const COMMANDS: Record<string, string> = {
   move: "move pN --after pN|start               put a pick somewhere else",
   split: "split pN --at WORD|SECONDS             make two picks of one, before a word or at a second of the source",
   drop: "drop pN                                take a pick out",
-  fix: "fix WORD [TEXT] [--at 1.5-1.9]         correct what a word says, or where in its source it's said",
+  fix: "fix WORD [TEXT] [--at 1.5-1.9]         correct what a word says, or where in its source it's said; or fix 63-65 --at 3.9-4.8,5.1-5.2,5.2-5.7",
   use: "use NAME [--set key=value]...          turn on an automation: pauses, fillers, repeats, or automations/NAME.ts",
   stop: "stop NAME                              turn it off, with all it did",
   rerun: "rerun                                  run the automations again after changing one",
@@ -47,7 +47,7 @@ export const COMMANDS: Record<string, string> = {
   note: "note TIME TEXT                         say something about a moment",
   notes: "notes                                  what's been said, where it is now, and what was done",
   answer: "answer N TEXT                          say what was done about note N",
-  version: "version NAME [SCENE.tsx]               keep the cut and the scene as they are now",
+  version: "version NAME [SCENE.tsx]               keep the cut and the scene as they are now, over an older NAME",
   back: "back NAME                              go back to a version",
   check: "check [SCENE.tsx]                      what's wrong, before drawing anything",
 };
@@ -68,6 +68,9 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
   switch (name) {
     case "add": { need(1); const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, now fixed: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.faces ? "" : ", no faces seen"}`); } return out.join("\n"); }
     case "words": {
+      if (args[0] && !/^s\d+$/.test(args[0])) {
+        const all = p.spoken(); return p.ranges(args.join(",")).flatMap((r) => all.get(r.source)!.words.filter((w, i) => (r.words ? i >= r.words[0] && i <= r.words[1] : w.to > r.from && w.from < r.to)).map((w) => `${`${w.id}`.padStart(5)}  s${w.source}:${(w.from / RATE).toFixed(2)}-${(w.to / RATE).toFixed(2)}  ${w.text}`)).join("\n") || "nothing is said there";
+      }
       const cut = p.cut(), used = new Set(cut.words.filter((w) => w.heard >= 0.5).map((w) => w.id)), out: string[] = [], only = args[0] && number(args[0].replace(/^s/, ""));
       const spoken = p.spoken(); if (only && !spoken.has(only)) throw new Refused(`there's no source s${only}`);
       for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
@@ -81,10 +84,12 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
     case "split": need(1); if (!v.at) throw new Refused("where? --at WORD, or --at SECONDS of the source, as 12.5"); return edit((cut) => { const id = pick(args[0], cut), k = cut.picks.find((q) => q.id === id)!, at = /^\d+$/.test(v.at) ? p.ranges(v.at)[0] : { source: k.source, from: Math.round(+v.at * RATE) }; if (at.source !== k.source || !(at.from > k.from && at.from < k.to)) throw new Refused(`that isn't inside p${id}, which is s${k.source}:${(k.from / RATE).toFixed(2)}-${(k.to / RATE).toFixed(2)}`); return [{ op: "split", pick: id, at: at.from }]; });
     case "drop": need(1); return edit((cut) => [{ op: "drop", pick: pick(args[0], cut) }]);
     case "fix": {
-      need(1); const word = number(args[0]), text = args.slice(1).join(" "), [r] = p.ranges(args[0]), t = `${v.at ?? ""}`.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/), s = p.spoken().get(r.source)!, i = r.words![0]; if (!text && !v.at) throw new Refused("to what? raea fix 212 Text, or --at 1.5-1.9");
-      if (v.at && !t) throw new Refused(`"${v.at}" isn't a stretch like 1.5-1.9`); const from = t ? Math.round(+t[1] * RATE) : 0, to = t ? Math.round(+t[2] * RATE) : 0;
-      if (t && !(to > from && to <= s.length && from > (s.words[i - 1]?.from ?? -1) && to < (s.words[i + 1]?.to ?? Infinity))) throw new Refused(`${v.at} would put it over the words beside it`);
-      return edit(() => [{ op: "say", word, ...(text && { text }), ...(t && { from, to }) }]);
+      need(1); const text = args.slice(1).join(" "), [r, more] = p.ranges(args[0]); if (!r.words || more) throw new Refused("which word? raea fix 212, or 212-214 in one source"); const { words } = p.spoken().get(r.source)!, [a, b] = r.words, mine = words.slice(a, b + 1);
+      if (!text && !v.at) throw new Refused("to what? raea fix 212 Text, or --at 1.5-1.9"); if (text && a !== b) throw new Refused("one word's text at a time");
+      const times = v.at?.split(",").map((t: string) => { const m = t.trim().match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/); if (!m || +m[2] <= +m[1]) throw new Refused(`"${t}" isn't a stretch like 1.5-1.9`); return [Math.round(+m[1] * RATE), Math.round(+m[2] * RATE)]; }); if (times && times.length !== mine.length) throw new Refused(`${mine.length} words need ${mine.length} stretches: this is ${times.length}`);
+      const said = (w: { id: number; text: string; from: number; to: number }) => `"${w.text}" (${w.id}), at ${(w.from / RATE).toFixed(2)}-${(w.to / RATE).toFixed(2)}`, before = words[a - 1], next = words[b + 1];
+      if (times) { times.forEach((t: number[], i: number) => { if (i && t[0] < times[i - 1][1]) throw new Refused("those run into each other"); }); if (before && times[0][0] <= before.from) throw new Refused(`that starts before ${said(before)}: fix them together`); if (next && times.at(-1)[1] >= next.to) throw new Refused(`that runs past ${said(next)}: fix them together`); if (times.at(-1)[1] > p.sources().get(r.source)!.length) throw new Refused("that's past the end of the file"); }
+      return edit(() => mine.map((w, i) => ({ op: "say", word: w.id, ...(text && { text }), ...(times && { from: times[i][0], to: times[i][1] }) })));
     }
     case "use": { need(1); const options = Object.fromEntries([v.set ?? []].flat().map((s: string) => { const [k, ...r] = s.split("="), x = r.join("="); return [k, x !== "" && Number.isFinite(+x) ? +x : x]; })); return edit(() => [{ op: "use", name: args[0], options }]); }
     case "stop": need(1); return edit((cut) => { if (!cut.uses.some((u) => u.name === args[0])) throw new Refused(`${args[0]} isn't on`); return [{ op: "stop", name: args[0] }]; });
@@ -98,9 +103,9 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
     case "note": need(2); return edit((cut) => { const at = moment(args[0]), here = sourceAt(cut, at); return [{ op: "note", text: args.slice(1).join(" "), shown: at, ...(here && { source: here.part.source, at: here.at }) }]; }).then((s) => s.split("\n")[0]);
     case "notes": { const log = p.log(), on = standing(log), cut = p.cut(); return log.filter((e): e is Edit & { op: "note" } => e.op === "note" && on.has(e.id)).map((n) => { const now = p.where(cut, n), done = log.filter((e) => e.note === n.id && on.has(e.id)), said = log.findLast((e): e is Edit & { op: "answer" } => e.op === "answer" && e.note === n.id && on.has(e.id)); return [`${`${n.id}`.padStart(4)} ${n.who} at ${clock(n.shown)}${n.source === undefined ? " (after the cut)" : now === undefined ? ", which has since been cut" : now !== n.shown ? `, now ${clock(now)}` : ""}: "${n.text}"`, ...done.map((e) => `       ${e.id} ${text(e)}`), said ? `       answered: ${said.text}` : "       not answered yet"].join("\n"); }).join("\n") || "no notes"; }
     case "answer": need(2); return edit((_, log) => { const id = number(args[0]), on = standing(log); if (!log.some((e) => e.id === id && e.op === "note" && on.has(id))) throw new Refused(`there's no note ${id}`); return [{ op: "answer", note: id, text: args.slice(1).join(" ") }]; }).then((s) => s.split("\n")[0]);
-    case "version": { need(1); const files = args[1] ? p.kept(await scene(args[1])) : {}; if (p.log().some((e) => e.op === "version" && e.name === args[0])) throw new Refused(`there's already a version "${args[0]}"`); return edit(() => [{ op: "version", name: args[0], files }]).then((s) => `${s.split("\n")[0]}${args[1] ? `, with ${Object.keys(files).join(", ")}` : ", the cut only: name the scene to keep it too"}`); }
+    case "version": { need(1); const files = args[1] ? p.kept(await scene(args[1])) : {}; return edit(() => [{ op: "version", name: args[0], files }]).then((s) => `${s.split("\n")[0]}${args[1] ? `, with ${Object.keys(files).join(", ")}` : ", the cut only: name the scene to keep it too"}`); }
     case "back": {
-      need(1); const log = p.log(), on = standing(log), to = log.find((e): e is Edit & { op: "version" } => e.op === "version" && e.name === args[0]); if (!to) throw new Refused(`there's no version "${args[0]}": ${log.filter((e) => e.op === "version").map((e: any) => `"${e.name}"`).join(", ") || "none was kept"}`);
+      need(1); const log = p.log(), on = standing(log), to = log.findLast((e): e is Edit & { op: "version" } => e.op === "version" && e.name === args[0] && on.has(e.id)); if (!to) throw new Refused(`there's no version "${args[0]}": ${log.filter((e) => e.op === "version").map((e: any) => `"${e.name}"`).join(", ") || "none was kept"}`);
       // nothing that isn't kept is written over
       const now = Object.keys(to.files).filter((f) => existsSync(join(p.dir, f)) && readFileSync(join(p.dir, f), "utf8") !== to.files[f]), kept = (f: string) => log.some((e) => e.op === "version" && e.files[f] === readFileSync(join(p.dir, f), "utf8")), loose = now.filter((f) => !kept(f));
       if (loose.length) throw new Refused(`${loose.join(", ")} has changes no version has kept: raea version NAME ${relative(process.cwd(), join(p.dir, Object.keys(to.files)[0]))} first`);

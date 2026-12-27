@@ -3,7 +3,7 @@ import { Captions, Cut, During, easeOut, film, mix, type Now, ramp, spring, useF
 
 // <Cut> frames the footage on whoever is talking. To hold it another way, say how for each moment: position is what part of
 // a picture larger than the frame shows (0 is left or top, 1 right or bottom), and zoom goes in on the face, or on origin.
-// It's asked with { pick, source, seconds (of the source), jump (cuts so far in this pick) }
+// It's asked with { pick (its number in `raea cut`: p4 is 4), source, seconds (of the source), jump (cuts so far in this pick) }
 const hold = (now: Now) => ({ zoom: now.jump % 2 ? 1.12 : 1, ...(now.pick === 4 && { position: [0.3, 0.5] as [number, number] }) });
 
 function Card() {
@@ -13,7 +13,7 @@ function Card() {
 function Meter() { const loud = useLoudness(); return <div style={{ position: "absolute", left: 60, top: 60, width: 300, height: 12, background: "#fff", scale: `${loud()} 1` }} />; }
 const Tag = () => { const f = useFrame(); return <div style={{ position: "absolute", top: 150, right: 60, opacity: easeOut(f() / 8) }}>New</div>; };
 
-// as long as the cut and `tail` seconds more; `lufs` is how loud it all is (-14 unless said)
+// as long as the cut and `tail` seconds more of the last shot, silent; `lufs` is how loud it all is (-14 unless said)
 export default film({ width: 1080, height: 1920, fps: 30, tail: 0.3, lufs: -14, view: () => (
   <>
     <Cut hold={hold} />

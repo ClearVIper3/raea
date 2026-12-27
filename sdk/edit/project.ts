@@ -123,7 +123,8 @@ export class Project {
       const next = [...log, ...mine], settled = quiet && !ops.some((o) => ["use", "stop", "say"].includes(o.op)) || ops.some((o) => o.op === "back") ? { rows: [], ran: [] } : await this.automate(next);
       for (const o of ops) { const r = o.op === "use" && settled.ran.find((x) => x.name === o.name); if (r && r.error) no(`${r.name} can't be turned on: ${r.error}`); }
       const after = resolve(this.sources(), [...next, ...settled.rows]);
-      if (!quiet && !ops.some((o) => o.op === "back") && same(before, after) && same(resolve(this.sources(), next), before)) no("that changes nothing: it's how the cut already is");
+      const unsaid = ops.every((o) => o.op === "undo" && ["note", "answer", "version", "say", "use", "stop"].includes(log.find((e) => e.id === o.edit)!.op));
+      if (!quiet && !unsaid && !ops.some((o) => o.op === "back") && same(before, after) && same(resolve(this.sources(), next), before)) no("that changes nothing: it's how the cut already is");
       const done = this.whole(() => {
         if (this.head() !== head) return false; // someone else's edit came first: make this one again on top of it
         const put = this.db.prepare(`INSERT INTO log (id, "when", "by", who, why, note, op) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ'), ?, ?, ?, ?, ?)`);

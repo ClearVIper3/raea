@@ -12,4 +12,4 @@ const cases = {
   dips: { frames: 180, view: () => (<><music src={steady} /><Part from={60} frames={60}><sound voice src={`${M}/voice.wav`} /></Part></>) },
   room: { frames: 105, lufs: -16, view: () => (<><Part from={0} frames={45}><sound voice src={`${M}/line.wav`} /></Part><Part from={60} frames={45}><sound voice src={`${M}/line.wav`} /></Part></>) },
 };
-export default film({ width: 320, height: 320, ...cases[process.env.CASE as keyof typeof cases] });
+export default film({ lufs: undefined, width: 320, height: 320, ...cases[process.env.CASE as keyof typeof cases] });
