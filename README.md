@@ -23,9 +23,9 @@ export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 | Part | What it does |
 |---|---|
 | `sdk/scene.ts` | Solid to one Three.js scene |
-| `sdk/footage.ts`, `sdk/sound.ts` | Files in through FFmpeg, as textures and as Web Audio |
+| `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
+| `sdk/footage.ts`, `sdk/sound.ts` | Files in through FFmpeg, as textures and as samples |
 | `sdk/gpu.ts`, `sdk/render.ts` | The graphics chip, and a film to a file |
-| `host/` | Rust: HTML and CSS to pixels |
 | `proofs/` | What it has been shown to do |
 
-Build the host with `cargo build --release` in `host/` and copy the library to `host/raea-host.node`. This branch is an experiment and isn't released.
+`bun install` is the whole setup, with FFmpeg on the path. This branch is an experiment and isn't released.

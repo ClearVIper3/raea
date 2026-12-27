@@ -24,8 +24,8 @@ function Shot() {
         <torusGeometry args={[0.8, 0.3, 32, 96]} />
         <meshStandardMaterial color="#38bdf8" roughness={0.2} metalness={0.6} />
       </mesh>
-      <div depth={6.1} style={{ position: "absolute", top: 440, width: 1080, textAlign: "center", font: "800 150px/1.2 Helvetica", whiteSpace: "nowrap", color: "#fff", opacity: shown() }}>NEW SHAPES</div>
-      <div style={{ position: "absolute", left: 80, bottom: 90, padding: "18px 32px", borderRadius: 16, background: "rgba(255,255,255,0.12)", font: "44px Helvetica", color: "#e2e8f0", opacity: shown() }}>Spring collection · in stores now</div>
+      <div depth={6.1} style={{ position: "absolute", top: 440, width: 1080, textAlign: "center", fontSize: 150, fontWeight: 800, whiteSpace: "nowrap", color: "#fff", opacity: shown() }}>NEW SHAPES</div>
+      <div style={{ position: "absolute", left: 80, bottom: 90, padding: "18px 32px", borderRadius: 16, background: "rgba(255,255,255,0.12)", fontSize: 44, color: "#e2e8f0", opacity: shown() }}>Spring collection · in stores now</div>
       <look node={lens} amount={Math.sin(Math.PI * ramp(frame(), 72, 96))} />
     </>
   );

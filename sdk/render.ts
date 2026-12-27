@@ -1,16 +1,16 @@
 // A film to a file. It runs once dry, which tells its cuts and sounds, then frame by frame: Solid moves the scene, clips
 // show their next picture, Three.js draws, and FFmpeg writes.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { PNG } from "pngjs";
+import { rmSync, writeFileSync } from "node:fs";
 import { createSignal, flush } from "solid-js";
 import * as THREE from "three/webgpu";
 import { pass, renderOutput } from "three/tsl";
 import { advance, plan } from "./footage";
 import { canvas, chip, device, still, video } from "./gpu";
 import { Clock, type Film } from "./index";
-import { createComponent, listen, native, place, render, world } from "./scene";
+import { font } from "./paint";
+import { createComponent, listen, place, render, repaint, world } from "./scene";
 import { mix, wav } from "./sound";
 
 function stage(film: Film, dry: boolean) {
@@ -23,7 +23,7 @@ function stage(film: Film, dry: boolean) {
 
 export async function write(film: Film, out: string, at?: number) {
   const { width: W, height: H, frames } = film, fps = film.fps ?? 30, t0 = performance.now(), wantsStill = out.endsWith(".png");
-  for (const f of film.fonts ?? []) native().font(readFileSync(f));
+  for (const f of film.fonts ?? []) await font(f);
   const dry = stage(film, true);
   for (let f = 0; f < frames; f++) { dry.go(f); for (const c of world.clips) c.parts.push({ position: c.props.position, zoom: c.props.zoom, origin: c.props.origin } as any); }
   const cuts = await plan(world.filmed), sound = wantsStill || !world.heard.length ? undefined : mix(world.heard, fps, frames, film.lufs);
@@ -34,9 +34,10 @@ export async function write(film: Film, out: string, at?: number) {
   await gl.init(); gl.setPixelRatio(1); gl.setSize(W, H, false); gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.setClearColor(0, 1); gl.shadowMap.enabled = true;
   const plain = new THREE.PerspectiveCamera(45, W / H, 0.1, 100); plain.position.z = 5;
   let pipeline: any, looks = "";
-  const draw = (f: number) => {
+  const draw = async (f: number) => {
+    await repaint();
     const camera = (scene.children.find((o: any) => o.isPerspectiveCamera) ?? plain) as THREE.PerspectiveCamera;
-    camera.aspect = W / H; camera.updateProjectionMatrix(); place(scene, camera, (f * 1000) / fps);
+    camera.aspect = W / H; camera.updateProjectionMatrix(); place(scene, camera);
     Object.assign((gl as any)._nodes.nodeFrame, { frameId: f + 1, time: f / fps, deltaTime: 1 / fps });
     const now = [...world.looks];
     if (!now.length) return gl.render(scene, camera);
@@ -58,7 +59,7 @@ export async function write(film: Film, out: string, at?: number) {
   };
   if (wantsStill) {
     for (let f = 0; f <= at!; f++) { go(f); await footage(f); }
-    draw(at!); writeFileSync(out, PNG.sync.write(Object.assign(new PNG({ width: W, height: H }), { data: await still(target) })));
+    await draw(at!); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "-", out], { input: await still(target), stdio: ["pipe", "inherit", "inherit"] });
     return `frame ${at} on ${chip}`;
   }
   const DEVICE = process.env.RAEA_VIDEO_DEVICE, silent = `${out}.silent.mp4`;
@@ -68,7 +69,7 @@ export async function write(film: Film, out: string, at?: number) {
   let way: ReturnType<typeof video> | undefined;
   lap("start");
   for (let f = 0; f < frames; f++) {
-    go(f); lap("solid"); await footage(f); lap("footage"); draw(f); lap("draw");
+    go(f); lap("solid"); await footage(f); lap("footage"); await draw(f); lap("draw");
     way ??= video(target, async (planes) => { if (!file.stdin!.write(planes)) await once(file.stdin!, "drain"); });
     await way.frame(); lap("out");
   }

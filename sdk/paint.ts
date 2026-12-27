@@ -1,0 +1,46 @@
+// Page elements to pixels, by Takumi: boxes, text and pictures styled as CSS styles them, with no browser. It has only the
+// film's own fonts, so every computer draws the same.
+import { type Node, Renderer } from "@takumi-rs/core";
+import { readFileSync } from "node:fs";
+import { world } from "./scene";
+
+type El = { el: string; text?: string; props: any; children: El[] };
+const painter = new Renderer(), files = new Map<string, Buffer>();
+export const font = (file: string) => painter.registerFont(readFileSync(file));
+
+const plain: Record<string, object> = { span: {}, b: { fontWeight: 700 }, i: { fontStyle: "italic" } };
+function node(el: El, images: Set<string>, reach: { by: number }): Node {
+  if (el.text !== undefined) return { type: "text", text: el.text };
+  const full = el.el === "video" ? { position: "absolute", left: 0, top: 0, width: world.W, height: world.H } : {};
+  const { opacity, scale, rotate, translate, ...rest } = el.props.style ?? {}, style = (el as any).surface ? rest : el.props.style;
+  // how far ink goes past the boxes: shadows, outlines and overhanging letters
+  const far = [style?.textShadow, style?.boxShadow, style?.filter, style?.WebkitTextStroke].map((v) => Math.max(0, ...`${v ?? ""}`.split(/,(?![^(]*\))/).map((one) => (one.match(/-?[\d.]+(?=px)/g) ?? []).reduce((n, x) => n + Math.abs(+x), 0))));
+  reach.by = Math.max(reach.by, Math.max(...far) + (parseFloat(style?.fontSize) || 0) * 0.3);
+  if (el.el !== "img") return { type: "container", style: { ...(plain[el.el] ?? { display: "block" }), ...full, ...style }, children: el.children.map((c) => node(c, images, reach)) } as Node;
+  images.add(el.props.src);
+  return { type: "image", src: el.props.src, style: { display: "block", ...style } } as Node;
+}
+const box = (style: object, ...children: Node[]) => ({ type: "container", style: { display: "block", ...style }, children }) as Node;
+
+/** An element where the page puts it, its box, and the part of the page its ink covers. */
+export async function paint(el: El, scale: number, pixels: boolean) {
+  const { W, H } = world, used = new Set<string>(), reach = { by: 0 }, page = box({ position: "relative", width: W, height: H }, node(el, used, reach));
+  const images = [...used].map((src) => ({ src, data: files.get(src) ?? files.set(src, readFileSync(src)).get(src)! }));
+  const { children: [root] } = await painter.measure(page, { width: W, height: H, images }), rect = (m: any) => [m.transform[4], m.transform[5], m.width, m.height];
+  if (!root) return { box: [0, 0, 0, 0], at: [] };
+  if (!pixels) return { box: rect(root), at: rect(root) };
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const cover = (m: typeof root) => {
+    const [a, b, c, d, e, f] = m.transform;
+    for (const [x, y] of [[0, 0], [m.width, 0], [0, m.height], [m.width, m.height]]) { const X = a * x + c * y + e, Y = b * x + d * y + f; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    m.children.forEach(cover);
+  };
+  cover(root);
+  const by = Math.ceil(reach.by); x0 = Math.max(Math.floor(x0) - by, -W); y0 = Math.max(Math.floor(y0) - by, -H); x1 = Math.min(Math.ceil(x1) + by, 2 * W); y1 = Math.min(Math.ceil(y1) + by, 2 * H);
+  const w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return { box: rect(root), at: [] };
+  const width = Math.round(w * scale), height = Math.round(h * scale), cut = box({ position: "relative", width: w, height: h, overflow: "hidden" }, box({ position: "absolute", left: -x0, top: -y0, width: W, height: H }, page));
+  const data = await painter.render(cut, { width, height, devicePixelRatio: scale, format: "raw", images });
+  // colours go in already multiplied by their alpha, so soft edges mix as they should
+  for (let i = 3; i < data.length; i += 4) { const a = data[i]; if (a < 255) for (let k = i - 3; k < i; k++) data[k] = (data[k] * a + 127) / 255; }
+  return { box: rect(root), at: [x0, y0, w, h], pixels: data, width, height };
+}
