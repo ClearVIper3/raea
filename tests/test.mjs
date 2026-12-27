@@ -61,6 +61,25 @@ export default film({ width: 320, height: 320, frames: 1, view: () => (<><perspe
   const seen = await ffmpeg("-i", at("model.png"), "-f", "rawvideo", "-pix_fmt", "rgb24", "-");
   [[80, 80], [240, 80], [80, 240], [240, 240]].forEach(([x, y], i) => { const o = (y * 320 + x) * 3, got = [...seen.subarray(o, o + 3)]; assert.ok(got.every((v, k) => Math.abs(v - colours[i][k]) <= 2), `corner ${i} is ${got}, not ${colours[i]}`); });
 });
+test("a shader works on the footage alone, on a model's skin or on everything, and grading by nothing changes nothing", async () => {
+  await ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x320:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_range", "tv", at("bars.mp4"));
+  writeFileSync(at("not.cube"), `LUT_3D_SIZE 2\n${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `${1 - (i & 1)} ${1 - ((i >> 1) & 1)} ${1 - (i >> 2)}`).join("\n")}\n`);
+  const video = (more = "") => `<video src={bars} style={{ position: "absolute", width: 320, height: 320 }} ${more} />`, scenes = {
+    plain: video(), same: video("shader={(f, v) => grade(f.rgb, v)} values={{ exposure: 0, temperature: 0, contrast: 0, saturation: 0, lift: 0, gamma: [1, 1, 1], gain: 1 }}"),
+    not: video("shader={(f) => not(f.rgb)}"), half: video("shader={(f, { k }) => f.rgb.mul(k)} values={{ k: useFrame()() / 20 }}"), turned: video("shader={(f) => f.sample(f.uv.oneMinus())}"),
+    all: `${video()}<effect shader={(p) => not(p.rgb)} />`, twice: `${video()}<effect shader={(p) => not(p.rgb)} /><effect shader={(p) => p.sample(p.uv.oneMinus())} />`,
+    skin: `<perspectiveCamera position={[0, 0, 1]} fov={(2 * Math.atan(0.5) * 180) / Math.PI} /><mesh><planeGeometry /><meshBasicMaterial><video src={bars} size={[320, 320]} shader={(f) => not(f.rgb)} /></meshBasicMaterial></mesh>` };
+  const seen = Object.fromEntries(await Promise.all(Object.entries(scenes).map(async ([name, view]) => {
+    writeFileSync(at(`${name}.tsx`), `import { film, grade, lut, useFrame } from "raea"; import bars from "./bars.mp4"; import cube from "./not.cube"; const not = lut(cube);
+export default film({ width: 320, height: 320, frames: 20, view: () => (<>${view}<div style={{ position: "absolute", left: 100, top: 100, width: 40, height: 40, background: "#c83264" }} /></>) });`);
+    await raea(["render", at(`${name}.tsx`), at(`${name}.png`), "--at", "f10"]); return [name, await ffmpeg("-i", at(`${name}.png`), "-f", "rawvideo", "-pix_fmt", "rgb24", "-")];
+  })));
+  const card = (x, y) => x > 98 && x < 142 && y > 98 && y < 142, is = (name, want, skip = card, near = 2) => { let worst = 0, where; for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) if (!skip(x, y)) for (let c = 0; c < 3; c++) { const d = Math.abs(seen[name][(y * 320 + x) * 3 + c] - want(x, y, c)); if (d > worst) { worst = d; where = [x, y]; } } assert.ok(worst <= near, `${name} is ${worst} out at ${where}`); };
+  const plain = (x, y, c) => seen.plain[(y * 320 + x) * 3 + c], turn = (x, y, c) => plain(319 - x, 319 - y, c), square = (x, y) => !(x > 101 && x < 138 && y > 101 && y < 138), none = () => false;
+  is("same", plain); is("not", (x, y, c) => 255 - plain(x, y, c)); is("half", (x, y, c) => plain(x, y, c) / 2); is("turned", turn, (x, y) => card(x, y) || card(319 - x, 319 - y)); is("all", (x, y, c) => 255 - plain(x, y, c), none); is("twice", (x, y, c) => 255 - turn(x, y, c), none);
+  is("skin", (x, y, c) => 255 - plain(x, y, c), (x, y) => card(x, y) || x < 2 || y < 2 || x > 317 || y > 317, 6);
+  for (const name of ["same", "not", "half", "turned"]) is(name, (x, y, c) => [0xc8, 0x32, 0x64][c], square, 1);
+});
 test("a game played live is the video it exports", async () => {
   const game = here("../proofs/crates/game.tsx"), input = ["--input", here("../proofs/crates/played.json")];
   await Promise.all([raea(["render", game, at("game.mp4"), ...input, "--prints", at("a.json")]), raea(["play", game, ...input, "--prints", at("b.json")])]);

@@ -1,5 +1,5 @@
 // A scene with everything in it that follows a cut. It's type-checked, so it's always right.
-import { Captions, Cut, During, easeOut, film, mix, type Now, ramp, spring, useFactors, useFrame, useLoudness } from "raea";
+import { Captions, Cut, During, easeOut, film, grade, mix, type Now, ramp, type Shader, spring, useFactors, useFrame, useLoudness } from "raea";
 
 // <Cut> frames the footage on whoever is talking. To frame it another way, say so once or for each moment: on: "dog" is a thing raea find --seen
 // shows, and follow: true stays on it as it moves; position is what part of
@@ -14,13 +14,19 @@ function Card() {
 function Meter() { const loud = useLoudness(); return <div style={{ position: "absolute", left: 60, top: 60, width: 300, height: 12, background: "#fff", scale: `${loud()} 1` }} />; }
 const Tag = () => { const f = useFrame(); return <div style={{ position: "absolute", top: 150, right: 60, opacity: easeOut(f() / 8) }}>New</div>; };
 
+// Shaders are TSL, Three.js's own, from "three/tsl". On <Cut>, <video> or a material's <video> one is on the footage alone;
+// <effect shader={...} /> is on everything drawn so far. `picture` has rgb, uv (0,0 is the top left) and sample(uv).
+// grade() is for footage put right shot by shot, or given a feel; lut(file) reads the colours of a .cube.
+const shader: Shader = (picture, values) => grade(picture.rgb, values);
+const values = (now: Now) => (now.source === 2 ? { exposure: 0.4, temperature: -0.1, contrast: 0 } : { exposure: 0, temperature: 0, contrast: 0.08 });
+
 // what the video being made is: { opening: "price", size: "1080x1080" }
 const Badge = () => (useFactors().opening === "price" ? <div style={{ position: "absolute", left: 60, bottom: 60 }}>From $9</div> : null);
 
 // as long as the cut and `tail` seconds more of the last shot, silent; `lufs` is how loud it all is (-14 unless said)
 export default film({ width: 1080, height: 1920, fps: 30, tail: 0.3, lufs: -14, view: () => (
   <>
-    <Cut frame={frame} />
+    <Cut frame={frame} shader={shader} values={values} />
     {/* up to 4 words a line, 0.25 s after the last; line.words has each word's own frames, line.source where it's from */}
     <Captions words={4} after={0.25}>{(line) => <div style={{ position: "absolute", bottom: 400, width: 1080, textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
     {/* words 12 to 20; "12-" is from 12 to the end of its shot, "p3" all of a pick; add optional if it may be cut */}

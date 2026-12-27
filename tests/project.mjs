@@ -96,7 +96,7 @@ test("two that want opposite things settle", async () => {
 });
 
 test("a project's own check says what to look at, and changes nothing", async () => {
-  const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/long-shots.ts"), `import { automation, look } from "raea/automation";\nexport default automation(({ shots }, { longest = 4 }) => shots.filter((s) => s.to - s.from > longest).map((s) => look(s, \`p\${s.pick} holds for \${(s.to - s.from).toFixed(1)} s\`)));`);
+  const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/long-shots.ts"), `import { automation, remark } from "raea/automation";\nexport default automation(({ shots }, { longest = 4 }) => shots.filter((s) => s.to - s.from > longest).map((s) => remark(s, \`p\${s.pick} holds for \${(s.to - s.from).toFixed(1)} s\`)));`);
   await p.edit(me, () => [{ op: "keep", source: 1, from: 0, to: 2 * RATE }, { op: "keep", source: 1, from: 3 * RATE, to: 9 * RATE }]); const was = JSON.stringify(p.cut().parts); await p.edit(agent, () => use("long-shots")); assert.equal(JSON.stringify(p.cut().parts), was);
   const said = async () => (await p.check()).filter((f) => f.what.includes("long-shots")); assert.deepEqual(await said(), [{ level: "look", what: "p2 holds for 6.0 s (long-shots)", at: 2 * RATE }]); await p.edit(agent, () => use("long-shots", { longest: 7 })); assert.deepEqual(await said(), []); p.close();
 });
@@ -106,7 +106,7 @@ test("a check can ask for who and what is seen, when the cut shows it", async ()
   p.close(); const db = new DatabaseSync(join(dir, "raea.db")); db.prepare("UPDATE source SET seen = ?").run(JSON.stringify(seen)); db.close(); const q = open(join(dir, "raea.db"));
   await q.edit(me, () => [{ op: "keep", source: 1, from: 5 * RATE, to: 9 * RATE }, { op: "keep", source: 1, from: 0, to: 2 * RATE }]); const v = q.view(q.cut());
   assert.deepEqual(v.people.map((x) => [x.from, x.pick]), [[0, 1], [1, 1], [2, 1], [4, 2], [5, 2]]); assert.deepEqual(v.things.map((t) => [t.name, t.from, t.to]), [["dog", 0, 3]]); assert.deepEqual(v.writing.map((t) => [t.name, t.from, t.to]), [["FREE", 4, 6]]); assert.equal(v.places.length, 2);
-  mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/edges.ts"), `import { automation, look } from "raea/automation";\nexport default automation(({ people, things }) => [...people.filter((p) => p.face && p.face.x > 0.9).slice(0, 1).map((p) => look(p, "a face is at the edge")), ...(things.some((t) => t.name === "dog" && t.from < 3) ? [] : [look(0, "no dog in the first 3 seconds")])]);`);
+  mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/edges.ts"), `import { automation, remark } from "raea/automation";\nexport default automation(({ people, things }) => [...people.filter((p) => p.face && p.face.x > 0.9).slice(0, 1).map((p) => remark(p, "a face is at the edge")), ...(things.some((t) => t.name === "dog" && t.from < 3) ? [] : [remark(0, "no dog in the first 3 seconds")])]);`);
   await q.edit(agent, () => use("edges")); assert.deepEqual((await q.check()).filter((f) => f.what.includes("edges")), [{ level: "look", what: "a face is at the edge (edges)", at: 0 }]);
   q.close(); assert.match(raea(dir, "find", "dog", "--seen").out, /s1:4\.0-8\.0 +dog \(black\)/); assert.match(raea(dir, "find", "cat").out, /nothing like "cat"/);
 });

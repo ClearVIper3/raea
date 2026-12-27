@@ -46,7 +46,7 @@ const made = async (scene, run) => { if (!existsSync(scene)) fail(`there's no fi
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({ path: three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js") }));
     b.onResolve({ filter: /^three\/addons\// }, (a) => ({ path: three(a.path.replace("three/addons", "../examples/jsm")) }));
     b.onResolve({ filter: /^(@kmamal\/(gpu|sdl)|node-web-audio-api|@takumi-rs\/core)$/ }, (a) => { const url = import.meta.resolve(a.path); return { path: a.kind === "require-call" ? fileURLToPath(url) : url, external: true }; });
-    b.onResolve({ filter: /\.(mp4|mov|webm|wav|mp3|m4a|ogg|png|jpe?g|webp|svg|woff2?|ttf|otf|glb)$/i }, (a) => { const path = resolve(a.resolveDir, a.path); return existsSync(path) ? { path, namespace: "media" } : { errors: [{ text: `there's no file ${a.path}` }] }; });
+    b.onResolve({ filter: /\.(mp4|mov|webm|wav|mp3|m4a|ogg|png|jpe?g|webp|svg|woff2?|ttf|otf|glb|cube)$/i }, (a) => { const path = resolve(a.resolveDir, a.path); return existsSync(path) ? { path, namespace: "media" } : { errors: [{ text: `there's no file ${a.path}` }] }; });
     b.onLoad({ filter: /.*/, namespace: "media" }, (a) => { if (/\.(wav|mp3|m4a|ogg)$/i.test(a.path)) sounds.push(a.path); if (/\.glb$/i.test(a.path)) models.push(a.path); return { contents: `export default ${said(a.path)}` }; });
     b.onLoad({ filter: /\.tsx$/ }, (a) => ({ contents: transform(readFileSync(a.path, "utf8"), { filename: a.path, generate: "universal", moduleName: join(sdk, "scene.ts") }).code, loader: "ts" }));
   } }],

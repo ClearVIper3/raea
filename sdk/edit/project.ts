@@ -198,13 +198,13 @@ export class Project {
   private meant(cut: Cut, row: any): (Op & { why?: string })[] {
     const why = typeof row?.why === "string" ? { why: row.why } : {};
     if (Array.isArray(row?.words) && row.words.length) return row.words.map((id: any) => { const said = cut.words.find((w) => w.id === id) ?? no(`it asked to remove word ${id}, which isn't in the cut`), s = this.spoken().get(said.source)!, i = s.words.findIndex((w) => w.id === id); return { op: "remove", ...without(s, i, i), ...why }; });
-    if (Number.isFinite(row?.look) && typeof row.what === "string") return [];
+    if (Number.isFinite(row?.remark) && typeof row.what === "string") return [];
     if (row?.gap && Number.isFinite(row.gap.from) && Number.isFinite(row.gap.to)) {
       const leave = Number.isFinite(row.leave) && row.leave >= 0 ? row.leave : 0, a = Math.round((row.gap.from + leave / 2) * RATE), b = Math.round((row.gap.to - leave / 2) * RATE);
       if (cut.words.some((w) => w.heard >= 0.5 && w.from < b - 1 && w.to > a + 1)) no("it asked to remove a pause that has words in it");
       return cut.parts.flatMap((p): any[] => { const x = Math.max(a, p.start), y = Math.min(b, p.start + p.to - p.from); return y > x ? [{ op: "remove", source: p.source, from: p.from + x - p.start, to: p.from + y - p.start, pick: p.pick, ...why }] : []; });
     }
-    return no(`it returned ${JSON.stringify(row)?.slice(0, 80)}, not what remove() or look() makes`);
+    return no(`it returned ${JSON.stringify(row)?.slice(0, 80)}, not what remove() or remark() makes`);
   }
   /** An undone automation's edit is what a person or an agent wants back, which it mustn't take out again. */
   undoing(log: Edit[], id?: number | string): Op[] {
@@ -242,7 +242,7 @@ export class Project {
       for (const [at, then, what] of [[p.from, p.start, "starts"], [p.to, p.start + p.to - p.from, "ends"]] as const) if (at > 0 && at < length && loud > -45 && near(at) > loud - 12 && !cut.parts.some((q) => q.source === p.source && (what === "starts" ? q.to : q.from) === at)) say("look", `s${p.source} ${what} in the middle of a sound, at ${(at / RATE).toFixed(2)}: a word, or someone talking over it, is cut through`, then);
     }
     for (const p of cut.parts) if (p.to - p.from < RATE / 10) say("look", `only ${Math.round(((p.to - p.from) * 1000) / RATE)} ms of s${p.source} plays here`, p.start);
-    for (const u of cut.uses) { const r = this.one("SELECT code, error FROM run WHERE name = ?", u.name), now = await runAutomation(this.dir, u, this.view(cut)); for (const row of now.rows) if (Number.isFinite(row?.look) && typeof row.what === "string") say("look", `${row.what} (${u.name})`, Math.round(row.look * RATE)); if (r?.error || now.error) say("look", `the automation ${u.name} failed and its last answer was kept: ${now.error ?? r.error}`); else if (r && now.code !== r.code) say("look", `the automation ${u.name} has changed since it ran: raea use ${u.name} runs it again`); }
+    for (const u of cut.uses) { const r = this.one("SELECT code, error FROM run WHERE name = ?", u.name), now = await runAutomation(this.dir, u, this.view(cut)); for (const row of now.rows) if (Number.isFinite(row?.remark) && typeof row.what === "string") say("look", `${row.what} (${u.name})`, Math.round(row.remark * RATE)); if (r?.error || now.error) say("look", `the automation ${u.name} failed and its last answer was kept: ${now.error ?? r.error}`); else if (r && now.code !== r.code) say("look", `the automation ${u.name} has changed since it ran: raea use ${u.name} runs it again`); }
     for (const k of cut.picks) if (!k.gone && k.over && !spans(cut.parts, k.over).length) say("look", `p${k.id} was to be shown over something that isn't in the cut any more`);
   }
 

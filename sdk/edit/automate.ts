@@ -13,7 +13,7 @@ type On = { pick: number; source: number };
 export type View = { people: (Omit<Person, "at"> & On & { from: number })[]; things: (Thing & On)[]; writing: (Thing & On)[]; places: (Seen["places"][number] & On)[]; words: { id: number; text: string; pick: number; source: number; from: number; to: number }[]; gaps: Gap[]; shots: { pick: number; source: number; from: number; to: number }[] };
 export type Ran = { name: string; code: string; error?: string };
 const HELPERS = `export const automation = (run) => run;
-export const look = (at, what) => ({ look: typeof at === "number" ? at : at.from, what });
+export const remark = (at, what) => ({ remark: typeof at === "number" ? at : at.from, what });
 export const remove = (what, { leave = 0, why } = {}) => what && "after" in what ? { gap: { from: what.from, to: what.to }, leave, why } : { words: [what].flat().map((w) => w.id), why };`;
 const LIMIT = 5000, own = fileURLToPath(new URL("../automations/", import.meta.url));
 

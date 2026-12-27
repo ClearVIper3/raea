@@ -5,10 +5,11 @@ import { promisify } from "node:util";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
+import { nodes, type Picture } from "./shader";
 import { world } from "./scene";
 
 export type Part = [x: number, y: number, w: number, h: number];
-export type Clip = { props: VideoProps; box?: Style; luma: THREE.DataTexture; chroma: THREE.DataTexture; part: any; from: number; parts: Part[]; reader?: Reader };
+export type Clip = { props: VideoProps; box?: Style; luma: THREE.DataTexture; chroma: THREE.DataTexture; part: any; values?: ReturnType<typeof nodes>; /** gives its colour to whatever it's on */ show?: (rgb: any) => void; from: number; parts: Part[]; reader?: Reader };
 type Reader = { part: Part; size: [number, number]; next: () => Promise<Buffer | undefined>; stop: () => void };
 type Info = { width: number; height: number; codec: string; format: string; range: string; turned: boolean };
 
@@ -17,13 +18,18 @@ const plane = (format: any) => { const t = new THREE.DataTexture(new Uint8Array(
 export const clip = (props: VideoProps, box?: Style): Clip => ({ props, box, luma: plane(THREE.RedFormat), chroma: plane(THREE.RGFormat), part: uniform(new THREE.Vector4(0, 0, 1, 1)), from: 0, parts: [] });
 
 /** BT.709 as the file has it, to the colours a page uses. */
-export function filmed(c: Clip) {
-  const at = vec2(uv().x, uv().y.oneMinus()).mul(c.part.zw).add(c.part.xy);
+function filmed(c: Clip, on: any) {
+  const at = on.mul(c.part.zw).add(c.part.xy);
   const y = texture(c.luma, at).r.mul(255).sub(16).div(219), b = texture(c.chroma, at).r.mul(255).sub(128).div(224), r = texture(c.chroma, at).g.mul(255).sub(128).div(224);
   return vec3(y.add(r.mul(1.5748)), y.sub(b.mul(0.1873)).sub(r.mul(0.4681)), y.add(b.mul(1.8556))).clamp(0, 1);
 }
+/** A clip's colour once its own shader has been at it. */
+function developed(c: Clip) {
+  const here = vec2(uv().x, uv().y.oneMinus()), picture: Picture = { uv: here, sample: (p) => filmed(c, p), rgb: filmed(c, here) };
+  c.values = nodes(c.props.values); return c.props.shader ? c.props.shader(picture, c.values.all) : picture.rgb;
+}
 /** The same for a material, which is lit in linear light. */
-export const lit = (c: Clip) => vec4(sRGBTransferEOTF(filmed(c) as any) as any, 1);
+export const lit = (rgb: any) => vec4(sRGBTransferEOTF(rgb) as any, 1);
 
 const reading = new Set<ChildProcess>(); process.on("exit", () => reading.forEach((c) => c.kill("SIGKILL")));
 const run = promisify(execFile), infos = new Map<string, Promise<Info>>();
@@ -87,6 +93,7 @@ function open(p: VideoProps, i: Info, part: Part, [w, h]: [number, number], fram
 
 /** Shows a clip's next frame, held where it's held now. A take that ends early keeps its last. */
 export async function advance(c: Clip) {
+  if (!c.values) c.show!(developed(c)); c.values!.set(c.props.values);
   const r = c.reader!, f = await r.next(), [w, h] = r.size;
   if (f) for (const [t, data, tw, th] of [[c.luma, f.subarray(0, w * h), w, h], [c.chroma, f.subarray(w * h), w / 2, h / 2]] as const) {
     if (t.image.width !== tw || t.image.height !== th) t.dispose();

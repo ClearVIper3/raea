@@ -4,6 +4,7 @@ import { cutFrames } from "./edit/timeline";
 
 export { Captions, Cut, During, type Framing, type Line, type Now, useLoudness, when } from "./edit/timeline";
 export { onFrame, onKey, useKey, usePointer } from "./input";
+export { grade, lut, type Picture, type Shader } from "./shader";
 export { type Music, music } from "./music";
 
 export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; /** what else it's made in, as "1080x1080" */ sizes?: string[]; view: () => unknown };

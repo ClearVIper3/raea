@@ -3,6 +3,7 @@
 import { For } from "solid-js";
 import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
+import type { Shader, Values } from "../shader";
 import { type Cut as Worked, type Factors, RATE, sourceAt, spans } from "./cut";
 import { type Box, type Person, type Spot, spot, subject, type Thing } from "./look";
 
@@ -30,7 +31,7 @@ function along(s: Spot | undefined, at: number): Box | undefined {
 }
 /** The footage and its sound, as cut. It's framed on whoever is talking; what `frame` says goes over that, for the whole
  *  cut or asked at each moment. */
-export function Cut(props: { frame?: Framing | ((now: Now) => Framing); volume?: number; style?: VideoProps["style"] }) {
+export function Cut(props: { frame?: Framing | ((now: Now) => Framing); volume?: number; style?: VideoProps["style"]; /** on the footage alone, under everything else */ shader?: Shader; values?: Values | ((now: Now) => Values) }) {
   const { cut, files } = project(), at = useFrame(), end = (p: { start: number; from: number; to: number }) => p.start + p.to - p.from;
   const pictures = cut.pictures.map((p) => ({ ...p, first: frame(p.start), frames: frame(end(p)) - frame(p.start) })).filter((p) => p.frames > 0 && files.get(p.source)!.width);
   // where one part carries straight on from another there's no cut to hear
@@ -44,11 +45,12 @@ export function Cut(props: { frame?: Framing | ((now: Now) => Framing); volume?:
       <For each={pictures}>{(p, i) => {
         const file = files.get(p.source)!, inside = p.from + (p.first * RATE) / world.fps - p.start, jump = cut.pictures.filter((q) => q.pick === p.pick && q.start < p.start).length;
         const size: [number, number] = [Number(props.style?.width ?? world.W), Number(props.style?.height ?? world.H)], who = subject(file.people, p.from, p.to);
+        const time = () => inside + ((at() - p.first) * RATE) / world.fps, asked = (): Now => ({ pick: p.pick, source: p.source, seconds: time() / RATE, jump });
         const held = (): Placed => {
-          const now = inside + ((at() - p.first) * RATE) / world.fps, { on, follow, ...rest } = (typeof props.frame === "function" ? props.frame({ pick: p.pick, source: p.source, seconds: now / RATE, jump }) : props.frame) ?? {}, spotted = on ? spot(file.things, on, p.from, p.to) ?? who : who;
+          const now = time(), { on, follow, ...rest } = (typeof props.frame === "function" ? props.frame(asked()) : props.frame) ?? {}, spotted = on ? spot(file.things, on, p.from, p.to) ?? who : who;
           return { ...about(follow ? along(spotted, now) : spotted, [file.width, file.height], size), ...rest };
         };
-        return <Part from={p.first} frames={i() === pictures.length - 1 ? Infinity : p.frames}><video src={file.path} start={inside / RATE} volume={0} position={held().position} zoom={held().zoom} origin={held().origin} style={props.style} /></Part>;
+        return <Part from={p.first} frames={i() === pictures.length - 1 ? Infinity : p.frames}><video src={file.path} start={inside / RATE} volume={0} position={held().position} zoom={held().zoom} origin={held().origin} style={props.style} shader={props.shader} values={typeof props.values === "function" ? props.values(asked()) : props.values} /></Part>;
       }}</For>
     </>
   );

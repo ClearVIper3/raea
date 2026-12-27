@@ -16,9 +16,9 @@ export type Thing = On & Box & { to: number; name: string; like?: string };
 export type Place = On & { to: number; name: string };
 export type Seen = { people: Person[]; things: Thing[]; writing: Thing[]; places: Place[] };
 export type Removal = { readonly why?: string };
-export type Look = { readonly what: string };
-export function automation(run: (cut: { words: Word[]; gaps: Gap[]; shots: Shot[] } & Seen, options: any) => (Removal | Look)[] | Promise<(Removal | Look)[]>): unknown;
+export type Remark = { readonly what: string };
+export function automation(run: (cut: { words: Word[]; gaps: Gap[]; shots: Shot[] } & Seen, options: any) => (Removal | Remark)[] | Promise<(Removal | Remark)[]>): unknown;
 /** Words, or a pause less the seconds it should `leave`. */
 export function remove(what: Word | Word[] | Gap, options?: { leave?: number; why?: string }): Removal;
 /** Something `raea check` should say about a moment: a word, a pause, a shot, a second, or anything seen. It changes nothing. */
-export function look(at: { from: number } | number, what: string): Look;
+export function remark(at: { from: number } | number, what: string): Remark;

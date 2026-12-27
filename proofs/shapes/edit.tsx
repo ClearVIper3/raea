@@ -1,11 +1,11 @@
 // A box and a ring, a title that passes through them, a lens that bends it all.
-import { film, ramp, spring, useFrame } from "raea";
-import { screenUV, vec4 } from "three/tsl";
+import { film, ramp, type Shader, spring, useFrame } from "raea";
+import { vec3 } from "three/tsl";
 
-const lens = (picture: any, amount: any) => {
-  const from = screenUV.sub(0.5), bend = from.dot(from).mul(amount);
+const lens: Shader = (picture, { amount }) => {
+  const from = picture.uv.sub(0.5), bend = from.dot(from).mul(amount);
   const at = (k: number) => picture.sample(from.mul(bend.mul(k).add(1)).mul(amount.mul(-0.08).add(1)).add(0.5));
-  return vec4(at(0.5).r, at(0.6).g, at(0.7).b, 1);
+  return vec3(at(0.5).r, at(0.6).g, at(0.7).b);
 };
 
 function Shot() {
@@ -26,7 +26,7 @@ function Shot() {
       </mesh>
       <div depth={6.1} style={{ position: "absolute", top: 440, width: 1080, textAlign: "center", fontSize: 150, fontWeight: 800, whiteSpace: "nowrap", color: "#fff", opacity: shown() }}>NEW SHAPES</div>
       <div style={{ position: "absolute", left: 80, bottom: 90, padding: "18px 32px", borderRadius: 16, background: "rgba(255,255,255,0.12)", fontSize: 44, color: "#e2e8f0", opacity: shown() }}>Spring collection · in stores now</div>
-      <look node={lens} amount={Math.sin(Math.PI * ramp(frame(), 72, 96))} />
+      <effect shader={lens} values={{ amount: Math.sin(Math.PI * ramp(frame(), 72, 96)) }} />
     </>
   );
 }

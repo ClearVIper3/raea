@@ -13,4 +13,5 @@ declare module "*.svg" { const file: string; export default file; }
 declare module "*.woff2" { const file: string; export default file; }
 declare module "*.ttf" { const file: string; export default file; }
 declare module "*.otf" { const file: string; export default file; }
+declare module "*.cube" { const file: string; export default file; }
 declare module "*.glb" { const file: string; export default file; }

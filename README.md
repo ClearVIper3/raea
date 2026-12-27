@@ -43,6 +43,7 @@ raea help                                  everything that edits a cut
 | `sdk/edit/{look,things,models}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
 | `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
 | `sdk/edit/review.ts` | What was made and said about it: renders, notes with their before and after, and what they teach the client's next job |
+| `sdk/shader.ts` | Shaders written in TSL, on the footage alone or on everything, and what grading is made of |
 | `sdk/layout.ts` | Where words land: off the picture, over a face, wrapped unlike the rest |
 | `sdk/edit/commands.ts`, `sdk/edit/timeline.tsx` | The same cut for the command line, and for a scene |
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
