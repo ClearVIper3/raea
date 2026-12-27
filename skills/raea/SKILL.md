@@ -1,7 +1,9 @@
 ---
+
 name: raea
 description: Edit footage and make videos, motion graphics and games in code, with the raea command.
 ---
+
 Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js. Start with `raea brief`: the job, the notes to answer, and what people said of work like it. Look at the pictures it names.
 
 `raea add clips/*.mp4` starts a project, and hears what's said and who says it. If you have a transcript, put it beside its clip first, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
@@ -10,13 +12,36 @@ Several videos from one cut: `raea keep 12-40 --in opening=price` is only in tho
 
 ```tsx
 import { Captions, Cut, During, film } from "raea";
-export default film({ width: 1080, height: 1920, fps: 30, sizes: ["1080x1920", "1080x1080"], view: () => (
-  <>
-    <Cut />
-    <Captions>{(line) => <div style={{ position: "absolute", bottom: 400, width: "100%", textAlign: "center", fontSize: 64, color: "#fff" }}>{line.text}</div>}</Captions>
-    <During of="230-240"><Offer /></During>
-  </>
-) });
+export default film({
+  width: 1080,
+  height: 1920,
+  fps: 30,
+  sizes: ["1080x1920", "1080x1080"],
+  view: () => (
+    <>
+      <Cut />
+      <Captions>
+        {(line) => (
+          <div
+            style={{
+              position: "absolute",
+              bottom: 400,
+              width: "100%",
+              textAlign: "center",
+              fontSize: 64,
+              color: "#fff",
+            }}
+          >
+            {line.text}
+          </div>
+        )}
+      </Captions>
+      <During of="230-240">
+        <Offer />
+      </During>
+    </>
+  ),
+});
 ```
 
 - `raea help scene` shows everything a scene can do. `<Cut>` frames the footage on whoever is talking, unless `frame` says otherwise.

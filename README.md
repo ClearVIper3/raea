@@ -18,11 +18,11 @@ function Ad() {
 export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 ```
 
-Footage is cut by its words. `raea add` reads a file once into the project, `raea.db`; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `SKILL.md` is all an agent needs to use it.
+Footage is cut by its words. `raea add` reads a file once into the project, `raea.db`; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `skills/raea/SKILL.md` is all an agent needs to use it.
 
 Everything in the log may be for some videos only, by factors people name (`opening=price`, `size=1080x1080`). A video is what's for it and what's for all of them, so ten videos are one list of picks. A note takes the factors of the video it was left on, and one said again keeps only what the two have in common. That is how it reaches other work of the same client: projects in a folder with a `client.md` read each other's notes, and no others.
 
-A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `proofs/crates/game.tsx` has all of it.
+A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `tests/unit/films/crates.tsx` has all of it.
 
 ```
 raea render FILE.tsx OUT.mp4               a film to a video
@@ -32,6 +32,17 @@ raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
 raea help                                  everything that edits a cut
 ```
 
+| Folder | What it holds |
+|---|---|
+| `sdk/` | The engine, what films are written with, and the `raea` command |
+| `skills/` | What an agent reads: `skills/raea/SKILL.md` |
+| `zoo/` | Every model, where it comes from and how it's run |
+| `ui/` | The one interface, for the cloud and for a computer of your own |
+| `deploy/` | What goes where: `cloud/` and `local/` |
+| `tests/` | `unit/`, `evals/` (a real job, done by an agent that has only the skill), and `scratch/`, which is never committed |
+
+A folder is made when there's something to go in it.
+
 | Part | What it does |
 |---|---|
 | `sdk/scene.ts` | Solid to one Three.js scene |
@@ -40,7 +51,7 @@ raea help                                  everything that edits a cut
 | `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
 | `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |
 | `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |
-| `sdk/edit/{look,things,models}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
+| `sdk/edit/{look,things}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
 | `sdk/edit/{listen,beats}.ts` | Words (Groq where there's a key, Parakeet where there isn't), whose voice says them, and what else is heard; a song's beats when they're asked for |
 | `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
 | `sdk/edit/review.ts` | What was made and said about it: renders, notes with their before and after, and what they teach the client's next job |
@@ -50,6 +61,5 @@ raea help                                  everything that edits a cut
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
 | `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |
 | `sdk/gpu.ts` | The graphics chip |
-| `proofs/` | What it has been shown to do |
 
-`bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks it. A server needs no screen or speaker; `RAEA_VIDEO_DEVICE=/dev/dri/renderD128` reads and writes video on an Intel chip, with `intel-media-va-driver-non-free` and `libmfx-gen1.2` installed. This branch is an experiment and isn't released.
+raea runs on [Bun](https://bun.sh). `bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks the format, the types and every test, and `bun run format` puts the format right. A server needs no screen or speaker; `RAEA_VIDEO_DEVICE=/dev/dri/renderD128` reads and writes video on an Intel chip, with `intel-media-va-driver-non-free` and `libmfx-gen1.2` installed. This branch is an experiment and isn't released.

@@ -2,21 +2,54 @@
 import { createContext, Show, useContext } from "solid-js";
 import { cutFrames } from "./edit/timeline";
 
-export { Captions, Cut, During, type Framing, type Line, type Now, useLoudness, when } from "./edit/timeline";
+export {
+  Captions,
+  Cut,
+  During,
+  type Framing,
+  type Line,
+  type Now,
+  useLoudness,
+  when,
+} from "./edit/timeline";
 export { onFrame, onKey, useKey, usePointer } from "./input";
 export { grade, lut, type Picture, type Shader } from "./shader";
 export { type Music, music } from "./music";
 /** A song's beats, once it has been heard: `const song = await beats(file)`, then <music src={file} start={song.start} />, and
  *  song.at and song.bars are in seconds of the film. */
-export const beats = (file: string): Promise<{ start: number; at: number[]; bars: number[] }> => (globalThis as any).raea.beats(file);
+export const beats = (file: string): Promise<{ start: number; at: number[]; bars: number[] }> =>
+  (globalThis as any).raea.beats(file);
 
-export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; /** what else it's made in, as "1080x1080" */ sizes?: string[]; view: () => unknown };
-const sized = () => { const size = useFactors().size; if (!size) return {}; const m = size.match(/^(\d+)x(\d+)$/); if (!m) throw new Error(`a size is like 1080x1920, not ${size}`); return { width: +m[1], height: +m[2] }; };
+export type Film = {
+  width: number;
+  height: number;
+  fps?: number;
+  frames?: number;
+  fonts?: string[];
+  lufs?: number /** what else it's made in, as "1080x1080" */;
+  sizes?: string[];
+  view: () => unknown;
+};
+const sized = () => {
+  const size = useFactors().size;
+  if (!size) return {};
+  const m = size.match(/^(\d+)x(\d+)$/);
+  if (!m) throw new Error(`a size is like 1080x1920, not ${size}`);
+  return { width: +m[1], height: +m[2] };
+};
 /** What the video being made is: { opening: "price", size: "1080x1080" }, and what the job's brief.md says. */
-export const useFactors = (): Record<string, string> => { const r = (globalThis as any).raea; return { ...r?.project?.factors, ...r?.factors }; };
+export const useFactors = (): Record<string, string> => {
+  const r = (globalThis as any).raea;
+  return { ...r?.project?.factors, ...r?.factors };
+};
 /** A film: its size and what's in it. It's as long as the cut, and `tail` seconds more, unless it has `frames` of its own. A
  *  file's default export. */
-export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({ lufs: -14, ...f, ...sized(), frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)) });
+export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({
+  lufs: -14,
+  ...f,
+  ...sized(),
+  frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)),
+});
 /** A game: a film with no length, which goes on for as long as it's played. */
 export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({ fps: 60, ...g });
 
@@ -26,20 +59,30 @@ export const useFrame = () => useContext(Clock);
 
 /** Something that's there from one frame for so many, with its own clock. */
 export function Part(props: { from?: number; frames: number; children: any }) {
-  const frame = useFrame(), local = () => frame() - (props.from ?? 0);
-  return <Show when={local() >= 0 && local() < props.frames}><Clock value={local}>{props.children}</Clock></Show>;
+  const frame = useFrame(),
+    local = () => frame() - (props.from ?? 0);
+  return (
+    <Show when={local() >= 0 && local() < props.frames}>
+      <Clock value={local}>{props.children}</Clock>
+    </Show>
+  );
 }
 
 /** How far `x` is from `a` to `b`, 0 to 1. */
-export const ramp = (x: number, a: number, b: number) => Math.min(Math.max((x - a) / (b - a), 0), 1);
+export const ramp = (x: number, a: number, b: number) =>
+  Math.min(Math.max((x - a) / (b - a), 0), 1);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const easeOut = (t: number) => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
-export const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * Math.min(t, 1)) ** 3 / 2);
+export const easeInOut = (t: number) =>
+  t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * Math.min(t, 1)) ** 3 / 2;
 /** 0 to 1 as a spring goes, `seconds` after it's let go. */
 export function spring(seconds: number, { stiffness = 100, damping = 12, mass = 1 } = {}) {
   if (seconds <= 0) return 0;
-  const w = Math.sqrt(stiffness / mass), z = damping / (2 * Math.sqrt(stiffness * mass));
+  const w = Math.sqrt(stiffness / mass),
+    z = damping / (2 * Math.sqrt(stiffness * mass));
   if (z >= 1) return 1 - Math.exp(-w * seconds) * (1 + w * seconds);
   const d = w * Math.sqrt(1 - z * z);
-  return 1 - Math.exp(-z * w * seconds) * (Math.cos(d * seconds) + ((z * w) / d) * Math.sin(d * seconds));
+  return (
+    1 - Math.exp(-z * w * seconds) * (Math.cos(d * seconds) + ((z * w) / d) * Math.sin(d * seconds))
+  );
 }

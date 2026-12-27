@@ -3,8 +3,16 @@
 import gpu from "@kmamal/gpu";
 const { create, renderGPUDeviceToWindow, getWindowCapabilities, ...globals } = gpu as any;
 Object.assign(globalThis, globals);
-Object.defineProperty(globalThis, "navigator", { value: { gpu: create([]), userAgent: "raea" }, configurable: true });
-Object.assign(globalThis, { self: globalThis, window: globalThis, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} });
+Object.defineProperty(globalThis, "navigator", {
+  value: { gpu: create([]), userAgent: "raea" },
+  configurable: true,
+});
+Object.assign(globalThis, {
+  self: globalThis,
+  window: globalThis,
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {},
+});
 const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
 if (!adapter) throw new Error("no graphics chip WebGPU can use");
 export const chip = adapter.info.description || adapter.info.device;
@@ -12,8 +20,32 @@ export const device = await adapter.requestDevice();
 
 export function canvas(width: number, height: number) {
   let texture: GPUTexture;
-  const c: any = { width, height, style: {}, clientWidth: width, clientHeight: height, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getRootNode: () => c };
-  const context = { canvas: c, unconfigure() {}, getCurrentTexture: () => texture, configure: (o: any) => { texture ??= device.createTexture({ size: [width, height], format: o.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING }); } };
+  const c: any = {
+    width,
+    height,
+    style: {},
+    clientWidth: width,
+    clientHeight: height,
+    addEventListener() {},
+    removeEventListener() {},
+    setAttribute() {},
+    getRootNode: () => c,
+  };
+  const context = {
+    canvas: c,
+    unconfigure() {},
+    getCurrentTexture: () => texture,
+    configure: (o: any) => {
+      texture ??= device.createTexture({
+        size: [width, height],
+        format: o.format,
+        usage:
+          GPUTextureUsage.RENDER_ATTACHMENT |
+          GPUTextureUsage.COPY_SRC |
+          GPUTextureUsage.TEXTURE_BINDING,
+      });
+    },
+  };
   c.getContext = () => context;
   return c;
 }
@@ -41,53 +73,148 @@ fn luma(c: vec3f) -> u32 { return u32(round(16 + 219 * dot(c, vec3f(0.2126, 0.71
 }`;
 /** Hands each frame to `take` in order. The chip works on the next while the last few are still on their way. */
 export function video(source: any, take: (planes: Buffer) => Promise<void> | void, deep = 3) {
-  const { width, height } = source, size = (width * height * 3) / 2, module = device.createShaderModule({ code: NV12 });
+  const { width, height } = source,
+    size = (width * height * 3) / 2,
+    module = device.createShaderModule({ code: NV12 });
   const pipeline = device.createComputePipeline({ layout: "auto", compute: { module } });
   const slots = Array.from({ length: deep }, () => {
-    const made = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), read = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: source.getContext().getCurrentTexture().createView() }, { binding: 1, resource: { buffer: made } }] });
+    const made = device.createBuffer({
+        size,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      }),
+      read = device.createBuffer({
+        size,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      });
+    const group = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: source.getContext().getCurrentTexture().createView() },
+        { binding: 1, resource: { buffer: made } },
+      ],
+    });
     return { made, read, group, free: Promise.resolve() };
   });
-  let last = Promise.resolve(), n = 0;
+  let last = Promise.resolve(),
+    n = 0;
   return {
     async frame() {
-      const s = slots[n++ % deep]; await s.free;
-      const e = device.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipeline); p.setBindGroup(0, s.group); p.dispatchWorkgroups(Math.ceil(width / 32), Math.ceil(height / 16)); p.end();
-      e.copyBufferToBuffer(s.made, 0, s.read, 0, size); device.queue.submit([e.finish()]);
+      const s = slots[n++ % deep];
+      await s.free;
+      const e = device.createCommandEncoder(),
+        p = e.beginComputePass();
+      p.setPipeline(pipeline);
+      p.setBindGroup(0, s.group);
+      p.dispatchWorkgroups(Math.ceil(width / 32), Math.ceil(height / 16));
+      p.end();
+      e.copyBufferToBuffer(s.made, 0, s.read, 0, size);
+      device.queue.submit([e.finish()]);
       const mapped = s.read.mapAsync(GPUMapMode.READ);
-      last = s.free = Promise.all([mapped, last]).then(async () => { const bytes = Buffer.from(new Uint8Array(s.read.getMappedRange())); s.read.unmap(); await take(bytes); });
+      last = s.free = Promise.all([mapped, last]).then(async () => {
+        const bytes = Buffer.from(new Uint8Array(s.read.getMappedRange()));
+        s.read.unmap();
+        await take(bytes);
+      });
     },
     done: () => last,
   };
 }
 export async function still(source: any): Promise<Buffer> {
-  const { width, height } = source, row = Math.ceil((width * 4) / 256) * 256, texture = source.getContext().getCurrentTexture(), read = device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  const e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture }, { buffer: read, bytesPerRow: row }, [width, height]); device.queue.submit([e.finish()]);
+  const { width, height } = source,
+    row = Math.ceil((width * 4) / 256) * 256,
+    texture = source.getContext().getCurrentTexture(),
+    read = device.createBuffer({
+      size: row * height,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+  const e = device.createCommandEncoder();
+  e.copyTextureToBuffer({ texture }, { buffer: read, bytesPerRow: row }, [width, height]);
+  device.queue.submit([e.finish()]);
   await read.mapAsync(GPUMapMode.READ);
-  const from = new Uint8Array(read.getMappedRange()), to = Buffer.alloc(width * height * 4);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const i = y * row + x * 4, o = (y * width + x) * 4; to[o] = from[i + 2]; to[o + 1] = from[i + 1]; to[o + 2] = from[i]; to[o + 3] = 255; }
-  read.destroy(); return to;
+  const from = new Uint8Array(read.getMappedRange()),
+    to = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = y * row + x * 4,
+        o = (y * width + x) * 4;
+      to[o] = from[i + 2];
+      to[o + 1] = from[i + 1];
+      to[o + 2] = from[i];
+      to[o + 3] = 255;
+    }
+  read.destroy();
+  return to;
 }
 
 /** Shows the canvas in a native window, as large as fits. */
 export function screen(source: any, window: any) {
   // play.ts keeps time; waiting for the screen would stop a game whose window is covered
-  const modes: string[] = getWindowCapabilities({ device, window }).presentModes, to = renderGPUDeviceToWindow({ device, window, presentMode: ["mailbox", "immediate", "fifo"].find((m) => modes.includes(m)) }), made = new Map<string, GPURenderPipeline>(), sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
-  const module = device.createShaderModule({ code: /* wgsl */ `
+  const modes: string[] = getWindowCapabilities({ device, window }).presentModes,
+    to = renderGPUDeviceToWindow({
+      device,
+      window,
+      presentMode: ["mailbox", "immediate", "fifo"].find((m) => modes.includes(m)),
+    }),
+    made = new Map<string, GPURenderPipeline>(),
+    sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+  const module = device.createShaderModule({
+    code: /* wgsl */ `
 @group(0) @binding(0) var picture: texture_2d<f32>; @group(0) @binding(1) var smooth_: sampler;
 struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 @vertex fn v(@builtin(vertex_index) i: u32) -> V { let p = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1); return V(vec4f(p, 0, 1), vec2f(p.x + 1, 1 - p.y) / 2); }
-@fragment fn f(in: V) -> @location(0) vec4f { return textureSample(picture, smooth_, in.uv); }` });
+@fragment fn f(in: V) -> @location(0) vec4f { return textureSample(picture, smooth_, in.uv); }`,
+  });
   /** Where the picture is in the window, in its pixels. */
-  const fit = () => { const { pixelWidth: w, pixelHeight: h } = window, k = Math.min(w / source.width, h / source.height); return { x: (w - source.width * k) / 2, y: (h - source.height * k) / 2, k }; };
+  const fit = () => {
+    const { pixelWidth: w, pixelHeight: h } = window,
+      k = Math.min(w / source.width, h / source.height);
+    return { x: (w - source.width * k) / 2, y: (h - source.height * k) / 2, k };
+  };
   window.on("resize", () => to.resize());
   return {
     fit,
     show() {
-      const texture = to.getCurrentTexture(), { x, y, k } = fit(), e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: texture.createView(), clearValue: [0, 0, 0, 1], loadOp: "clear", storeOp: "store" }] });
-      const pipeline = made.get(texture.format) ?? made.set(texture.format, device.createRenderPipeline({ layout: "auto", vertex: { module }, fragment: { module, targets: [{ format: texture.format }] } })).get(texture.format)!;
-      p.setPipeline(pipeline); p.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: source.getContext().getCurrentTexture().createView() }, { binding: 1, resource: sampler }] }));
-      p.setViewport(x, y, source.width * k, source.height * k, 0, 1); p.draw(3); p.end(); device.queue.submit([e.finish()]); to.swap();
+      const texture = to.getCurrentTexture(),
+        { x, y, k } = fit(),
+        e = device.createCommandEncoder(),
+        p = e.beginRenderPass({
+          colorAttachments: [
+            {
+              view: texture.createView(),
+              clearValue: [0, 0, 0, 1],
+              loadOp: "clear",
+              storeOp: "store",
+            },
+          ],
+        });
+      const pipeline =
+        made.get(texture.format) ??
+        made
+          .set(
+            texture.format,
+            device.createRenderPipeline({
+              layout: "auto",
+              vertex: { module },
+              fragment: { module, targets: [{ format: texture.format }] },
+            }),
+          )
+          .get(texture.format)!;
+      p.setPipeline(pipeline);
+      p.setBindGroup(
+        0,
+        device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: source.getContext().getCurrentTexture().createView() },
+            { binding: 1, resource: sampler },
+          ],
+        }),
+      );
+      p.setViewport(x, y, source.width * k, source.height * k, 0, 1);
+      p.draw(3);
+      p.end();
+      device.queue.submit([e.finish()]);
+      to.swap();
     },
   };
 }
