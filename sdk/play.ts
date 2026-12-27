@@ -41,7 +41,7 @@ export async function play(film: Film, { record, played, hidden = false, prints,
     const late = performance.now() - began - (f * 1000) / fps;
     // behind by more than a few frames, it lets the clock slip rather than rush
     if (late > 100) began += late;
-    if (late < 1000 / fps || blind) { draw(f); if (glass) glass.show(); else await (way ??= video(target, (p) => void seen.push(md5(p)))).frame(); drawn++; }
+    if (late < 1000 / fps || blind) { draw(f); if (glass) { if (open) glass.show(); } else await (way ??= video(target, (p) => void seen.push(md5(p)))).frame(); drawn++; }
     // the opening frames make the shaders; the clock and the speaker start once they are drawn
     if (f === OPENING) { await device.queue.onSubmittedWorkDone(); began = performance.now() - (f * 1000) / fps; speaker?.play(); }
     const wait = began + ((f + 1) * 1000) / fps - performance.now(); await new Promise((d) => (wait > 1 && !blind ? setTimeout(d, wait - 1) : setImmediate(d)));
