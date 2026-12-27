@@ -4,7 +4,7 @@ import type { Face, Project } from "./model"
 
 export type EntryJson = {
   id: string; kind: string; open: boolean; at: number; project: string; client: string | null; title: string
-  answer?: string; note?: string; by?: string[]; on?: { via: string; id: string } | null; step?: string
+  answer?: string; /** when it was given; `at` is when the round stopped to ask */ answered_at?: number; note?: string; by?: string[]; on?: { via: string; id: string } | null; step?: string
   comments?: { latest?: { name?: string; body?: string; at?: number }[] }
 }
 export type Did = "started" | "approved" | "changes" | "delivered" | "said"
@@ -16,7 +16,7 @@ export const plain = (t: string) => t.replace(/What I marked on the frame: \S+/g
 export function momentsOf(l: EntryJson[], projects: Project[], face: (who: string) => Face): Moment[] {
   const out = l.flatMap((e): Moment[] => {
     const base = { id: e.id, project: e.project, space: e.client ?? projects.find(p => p.id === e.project)?.space ?? "", name: e.title, at: e.at }, who = e.by?.[0] ? face(e.by[0]) : undefined
-    if (e.kind === "round" && e.answer) return [{ ...base, did: e.answer === "approved" ? "approved" : "changes", who, ...(e.note && plain(e.note) && { text: plain(e.note) }) }]
+    if (e.kind === "round" && e.answer) return [{ ...base, at: e.answered_at ?? e.at, did: e.answer === "approved" ? "approved" : "changes", who, ...(e.note && plain(e.note) && { text: plain(e.note) }) }]
     if (e.kind === "delivered") return [{ ...base, did: "delivered" }]
     return (e.comments?.latest ?? []).flatMap((c, i) => c.body ? [{ ...base, id: `${e.id}:${i}`, at: c.at ?? e.at, did: "said" as const, who: face(c.name ?? ""), text: c.body }] : [])
   })

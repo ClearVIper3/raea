@@ -1,10 +1,13 @@
 owner: raea cloud (raea-platform apps/site/cloud/src/harness/workflow-revise.ts, at its raea.pin); reader: an agent calling raea cloud (its API, MCP tools or CLI) or a run in it: what a call or step it made refuses or fails with
 
 ## agents_change_couldnt_used
-The agent's change couldn't be used ({{errors}}). Say it another way, or make the change by hand.
+That change didn't come out right, so nothing was changed. Try again, say it another way, or make it by hand.
 
 ## patch_changed_nothing_put
-patch changed nothing: put each field you change in patch as its whole new value, or ask a question
+patch changed nothing: put each field you change in patch as its new value, or ask a question
+
+## no_such_entry
+the workflow has no "{{id}}": an entry you leave as it is goes by the id (a question: the key) it has now, and a new one is written in full
 
 ## kind_changes_questions
 kind is "changes" or "questions"

@@ -129,7 +129,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     ask: (w: Workflow, x: { ask: string; history: { role: "you" | "agent"; text: string }[]; answers?: Record<string, string | string[]> }): Promise<Revision> => post(`/v1/triggers/${w.id}/revise`, { ...x, draft: Object.fromEntries(ASKED.map(k => [k, w[k]])) }),
     /** a workflow made new, on hold until somebody turns it on */
     async make(name: string, like: Workflow): Promise<string> { const r = await post(`/v1/agents/${like.agent}/triggers`, { kind: "form", name, paused: true, skill: like.skill, input: like.input, steps: like.steps }); set(worked((await api("/v1/triggers")).data)); return r.id },
-    async search(q: string): Promise<{ kind: string; id: string; title: string; sub: string; said?: string }[]> { return (await api(`/v1/search?q=${encodeURIComponent(q)}&limit=30`)).data },
+    async search(q: string): Promise<{ kind: string; id: string; title: string; sub: string; said?: string; match: boolean }[]> { return (await api(`/v1/search?q=${encodeURIComponent(q)}&limit=30`)).data },
     /** a project, started. A date the workflow has no question for goes on it afterwards, and a refusal there is said without losing the project */
     async begin(f: Flow, client: string, x: Answers): Promise<string> {
       const { path, body } = startOf(f, client, x, await synced(client, x)), p = await (path === "fire" ? post(`/v1/triggers/${f.id}/fire`, body) : post("/v1/projects", body))

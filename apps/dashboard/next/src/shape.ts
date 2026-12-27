@@ -84,6 +84,6 @@ export function fromCuts(p: Project, j: CutsJson, comments: CommentJson[], me: M
   const kept = p.whole ? { on: p.view.on.filter(k => m.axes[k]), hide: p.view.hide } : { on: Object.keys(m.axes).filter(k => !m.axes[k].version), hide: {} }
   return {
     ...rest, ...m, view: kept, whole: true, report: j.report, open: j.can_send, marked: j.can_send && j.cuts.some(c => c.mark), ...halted(status),
-    notes: comments.map(c => noteOf(c, m.cuts, me, face)), ...(all && { due: all }), ...(phases.length && { phases }), ...(!m.cuts.length && making(status) && { brief: whole?.input ?? "" }), ...(wait && { wait }), ...(whole && toldOf(whole)),
+    notes: comments.map(c => noteOf(c, m.cuts, me, face)), ...(all && { due: all }), ...(phases.length && { phases }), ...(!m.cuts.length && (making(status) || halted(status).halt) && { brief: whole?.input ?? "" }), ...(wait && { wait }), ...(whole && toldOf(whole)),
   }
 }
