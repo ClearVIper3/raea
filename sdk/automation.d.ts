@@ -1,5 +1,5 @@
 /** What an automation gets, in the order it's said: seconds of the finished video as they are before it runs. */
-export type Word = { id: number; text: string; pick: number; source: number; from: number; to: number };
+export type Word = { id: number; text: string; pick: number; source: number; /** whose voice, where it could be told: "A" talks most in its source, then "B". Short words are often given to the wrong one */ voice?: string; from: number; to: number };
 /** The pause between two words, by their numbers. */
 export type Gap = { from: number; to: number; after: number; before: number };
 /** Each shot of the cut, by the number of its pick. */
@@ -14,7 +14,9 @@ export type Person = On & Box & { id: number; face?: Box; joints: Record<string,
 /** A thing ("dog"; `like`: "black and white, standing"), writing (about what it says), or a kind of place. */
 export type Thing = On & Box & { to: number; name: string; like?: string };
 export type Place = On & { to: number; name: string };
-export type Seen = { people: Person[]; things: Thing[]; writing: Thing[]; places: Place[] };
+/** Something heard ("Music", "Dog", "Applause", "Laughter"). Quiet ones under someone talking are missed. */
+export type Sound = On & { to: number; name: string };
+export type Seen = { people: Person[]; things: Thing[]; writing: Thing[]; places: Place[]; sounds: Sound[] };
 export type Removal = { readonly why?: string };
 export type Look = { readonly what: string };
 export function automation(run: (cut: { words: Word[]; gaps: Gap[]; shots: Shot[] } & Seen, options: any) => (Removal | Look)[] | Promise<(Removal | Look)[]>): unknown;

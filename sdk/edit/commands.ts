@@ -29,8 +29,8 @@ function talk(p: Project) {
 /** Every command here, with how it's used. */
 export const COMMANDS: Record<string, string> = {
   add: "add FILE... [--words FILE.json]        read footage into the project",
-  words: "words [sN|IDS]                         what's said, with the numbers edits use; for IDS, each word's times",
-  seen: "seen [sN] [NAME]                       what's in the footage and when: people, things, writing, places",
+  words: "words [sN|IDS]                         what's said, who says it (A, B), with the numbers edits use; for IDS, each word's times",
+  seen: "seen [sN] [NAME]                       what's in the footage and when: people, things, writing, places, sounds",
   cut: "cut                                    the cut as it is, pick by pick",
   keep: "keep IDS [--after pN|start]            put words (212-240) or seconds (s2:1.5-4) in the cut",
   remove: "remove IDS [--in pN]                   take them out",
@@ -67,25 +67,26 @@ async function act(p: Project, name: string, args: string[], v: any, scene: (fil
     return [...ids.map((id) => `${id}  ${text(log.find((e) => e.id === id)!)}`), ...(auto.length ? [`    and ${auto.length} by ${[...new Set(auto.map((e) => e.who))].join(", ")}`] : []), `    ${clock(before.length)} -> ${clock(after.length)}`, ...failed.map((f) => `    ${f.name} failed, and what it did before was kept: ${f.error}`)].join("\n");
   };
   switch (name) {
-    case "add": { need(1); const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, now fixed: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`); } return out.join("\n"); }
+    case "add": { need(1); const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.voices > 1 ? ` by ${r.voices} people` : ""}${r.fixed.length ? ` (these had times that can't be right, now fixed: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : r.hears ? `no words (${r.deaf}): raea add it again, set GROQ_API_KEY for Groq to hear it, or put a transcript at ${f.replace(/\.[^.]+$/, ".words.json")}` : "no sound"}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}${r.deaf && r.transcribed ? `, but not listened to for whose voice it is or for sounds: ${r.deaf}. raea add it again` : ""}`); } return out.join("\n"); }
     case "words": {
       if (args[0] && !/^s\d+$/.test(args[0])) {
         const all = p.spoken(); return p.ranges(args.join(",")).flatMap((r) => all.get(r.source)!.words.filter((w, i) => (r.words ? i >= r.words[0] && i <= r.words[1] : w.to > r.from && w.from < r.to)).map((w) => `${`${w.id}`.padStart(5)}  s${w.source}:${(w.from / RATE).toFixed(2)}-${(w.to / RATE).toFixed(2)}  ${w.text}`)).join("\n") || "nothing is said there";
       }
       const cut = p.cut(), used = new Set(cut.words.filter((w) => w.heard >= 0.5).map((w) => w.id)), out: string[] = [], only = args[0] && number(args[0].replace(/^s/, ""));
       const spoken = p.spoken(); if (only && !spoken.has(only)) throw new Refused(`there's no source s${only}`);
-      for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
+      for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const by = p.voice(r.id), many = new Set(s.words.map(by)).size > 1; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${many ? `${by(line[0]) ?? "?"}: ` : ""}${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || by(w) !== by(s.words[i - 1]) || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
       return `${out.join("\n")}\n(words in brackets aren't in the cut)`;
     }
     case "seen": {
       const one = /^s\d+$/.test(args[0] ?? "") ? number(args.shift()!.slice(1)) : undefined, want = args.join(" ").toLowerCase(), out: string[] = []; if (one && !p.rows().some((r) => r.id === one)) throw new Refused(`there's no source s${one}`);
       for (const r of p.rows()) {
-        if (one && r.id !== one) continue; const s = p.seen(r.id), rows = new Map<number, { to: number; place: string; names: string[]; says: string[] }>(); if (s.blind) out.push(`s${r.id} wasn't looked at: ${s.blind}`);
+        if (one && r.id !== one) continue; const s = p.seen(r.id), rows = new Map<number, { to: number; place: string; names: string[]; says: string[] }>(), lines: [number, number, string][] = s.sounds.map((h) => [h.from, h.to, `hears ${h.name}`]); if (s.blind) out.push(`s${r.id} wasn't looked at: ${s.blind}`); if (s.deaf) out.push(`s${r.id} wasn't listened to: ${s.deaf}`);
         for (const [kind, list] of [["place", s.places], ["names", s.things], ["says", s.writing]] as const) for (const t of list) { const row = rows.get(t.from) ?? { to: t.to, place: "", names: [], says: [] }; rows.set(t.from, row); if (kind === "place") row.place = t.name; else row[kind].push(kind === "says" ? t.name : (t as any).like ? `${t.name} (${(t as any).like})` : t.name); }
-        for (const [from, row] of [...rows].sort((a, b) => a[0] - b[0])) {
+        for (const [from, row] of rows) {
           const at = s.people.filter((q) => q.at >= from && q.at < row.to), near = Math.max(0, ...[...new Set(at.map((q) => q.at))].map((t) => at.filter((q) => q.at === t && q.h > 0.4).length)), line = [row.place, ...(near ? [`${near} ${near === 1 ? "person" : "people"} near`] : []), ...new Set(row.names), ...(row.says.length ? [`says ${[...new Set(row.says)].map((t) => `"${t}"`).join(" ")}`] : [])].filter(Boolean).join("; ");
-          if (!want || line.toLowerCase().includes(want)) out.push(`s${r.id}:${(from / RATE).toFixed(1)}-${(row.to / RATE).toFixed(1)}`.padEnd(15) + line);
+          lines.push([from, row.to, line]);
         }
+        for (const [from, to, line] of lines.sort((a, b) => a[0] - b[0])) if (!want || line.toLowerCase().includes(want)) out.push(`s${r.id}:${(from / RATE).toFixed(1)}-${(to / RATE).toFixed(1)}`.padEnd(15) + line);
       }
       return out.join("\n") || (want ? `nothing like "${want}" was seen` : "nothing was seen");
     }

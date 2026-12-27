@@ -10,7 +10,7 @@ import type { Person, Seen, Thing } from "./look.ts";
 
 export type Gap = { from: number; to: number; after: number; before: number };
 type On = { pick: number; source: number };
-export type View = { people: (Omit<Person, "at"> & On & { from: number })[]; things: (Thing & On)[]; writing: (Thing & On)[]; places: (Seen["places"][number] & On)[]; words: { id: number; text: string; pick: number; source: number; from: number; to: number }[]; gaps: Gap[]; shots: { pick: number; source: number; from: number; to: number }[] };
+export type View = { people: (Omit<Person, "at"> & On & { from: number })[]; things: (Thing & On)[]; writing: (Thing & On)[]; places: (Seen["places"][number] & On)[]; sounds: (Seen["sounds"][number] & On)[]; words: { id: number; text: string; pick: number; source: number; voice?: string; from: number; to: number }[]; gaps: Gap[]; shots: { pick: number; source: number; from: number; to: number }[] };
 export type Ran = { name: string; code: string; error?: string };
 const HELPERS = `export const automation = (run) => run;
 export const look = (at, what) => ({ look: typeof at === "number" ? at : at.from, what });
