@@ -51,8 +51,6 @@ pub struct GpuView {
     ahead: Option<(i64, u64, Vec<u8>)>,
     /// an HTML composition's page (html.rs): the overlay instead of the 2D rows
     page: Option<raea_runtime_blitz::html::HtmlPage>,
-    /// the page the caller handed for the next frame, already on this device (render_nv12_fed): the overlay as it is
-    fed: Option<wgpu::Buffer>,
     comp: raea_sys_k::Compiled,
     _bg: wgpu::Texture,
     bg_view: wgpu::TextureView,
@@ -62,6 +60,8 @@ pub struct GpuView {
     no_mask: wgpu::Buffer,
     /// the direct render's nv12buf.k and its output, made on first use
     nv12: Option<(raea_sys_k::Compiled, wgpu::Buffer)>,
+    /// nv12.k, which makes a fed page's texture NV12 with nothing between, made on first use
+    nv12_page: Option<raea_sys_k::Compiled>,
     /// the direct render hands P010 (p010buf.k: 10-bit BT.709 limited, w x h x 3 bytes) instead of NV12, for a
     /// 10-bit encoder (RenderOpts.ten_bit)
     pub ten_bit: bool,
@@ -81,11 +81,20 @@ pub struct GpuView {
 }
 
 const COMPOSITE_K: &str = include_str!("../../../systems/k/kernels/composite.k");
+const NV12_K: &str = include_str!("../../../systems/k/kernels/nv12.k");
 const NV12BUF_K: &str = include_str!("../../../systems/k/kernels/nv12buf.k");
 const P010BUF_K: &str = include_str!("../../../systems/k/kernels/p010buf.k");
 
-/// The overlay key of a fed page (no 2D state's digest is all ones in practice; a page's key is rotated).
-const FED: u64 = u64::MAX;
+/// A frame as a fed render's caller hands it, on the device the view runs on: its colours as stored (sRGB-encoded,
+/// premultiplied), over black.
+pub enum Fed {
+    /// the top left of a page's picture (a texture viewable as Rgba8Unorm), for NV12: P010 is made from `Packed`
+    Page(wgpu::Texture),
+    /// packed RGBA8, the frame's size
+    Packed(wgpu::Buffer),
+    /// the frame before it, which nothing has redrawn (never the first)
+    Same,
+}
 
 /// RAEA_FRAME_LOG (raea's fed render): each frame's wait for the GPU (ms), kept when the caller puts a Vec here
 pub static FRAME_WAITS: std::sync::Mutex<Option<Vec<(i64, f64)>>> = std::sync::Mutex::new(None);
@@ -147,7 +156,6 @@ impl GpuView {
             overlays: HashMap::new(),
             ahead: None,
             page: None,
-            fed: None,
             comp,
             _bg: tex,
             bg_view,
@@ -155,6 +163,7 @@ impl GpuView {
             dummy,
             no_mask,
             nv12: None,
+            nv12_page: None,
             ten_bit: false,
             rgba: false,
             ts: None,
@@ -252,6 +261,8 @@ impl GpuView {
 #[derive(Default, Debug)]
 pub struct DirectTimes {
     pub frames: usize,
+    /// of them, those that were the frame before again (`Fed::Same`)
+    pub same: usize,
     pub rules: f64,
     pub overlay: f64,
     pub decode_upload: f64,
@@ -280,7 +291,7 @@ pub struct DirectTimes {
 impl DirectTimes {
     pub fn json(&self) -> serde_json::Value {
         let n = self.frames.max(1) as f64;
-        serde_json::json!({"frames": self.frames, "fps": n / (self.total / 1e3), "ms_per_frame": {"rules": self.rules / n, "overlay": self.overlay / n,
+        serde_json::json!({"frames": self.frames, "same": self.same, "fps": n / (self.total / 1e3), "ms_per_frame": {"rules": self.rules / n, "overlay": self.overlay / n,
             "decode_upload": self.decode_upload / n, "submit": self.submit / n, "wait": self.wait / n, "copy": self.copy / n, "sink": self.sink / n,
             "fed": self.fed / n, "wall": self.total / n}, "uploads": self.uploads,
             "gpu_ms_per_frame": if self.gpu_timed { serde_json::json!({"upload": self.gpu_upload / n, "composite": self.gpu_composite / n, "nv12": self.gpu_nv12 / n, "copy": self.gpu_copy / n, "total": self.gpu_total / n}) } else { serde_json::Value::Null }})

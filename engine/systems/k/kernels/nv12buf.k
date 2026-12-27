@@ -1,14 +1,16 @@
 / RGBA (buffer F, w x h words; the frame tag is texel (8, h) of texture T; w x h, plus a frame-tag texel at (8, h)) to NV12, BT.709 limited range in 8.8 fixed point.
 / One output word per thread: four luma bytes, or two interleaved chroma pairs (each the mean of a 2x2 block),
-/ or, last, the tag texel. Coordinates are clamped so the branch not taken stays in bounds.
+/ or, last, the tag texel; each thread reads only what its own word is made of.
 / Each sample is rounded through a 4x4 Bayer threshold of its pixel (a chroma pair's, of its block's top-left pixel) in
 / place of half-up rounding, so a slow dark gradient steps every pixel instead of every band (#87): the same
 / threshold in play and render, and in nv12_cpu (engine/systems/k/src/native.rs), which stays bit-equal. Samples are clamped to the
 / nominal range (luma 16..235, chroma 16..240): 220/256 overshoots 219/255, and the dither would put some white on 236.
 ny:(w*h)%4
 nuv:(w*h)%8
+px:0
 / luma: pixels 4i..4i+3
-p:(4*i)&(w*h)-4
+when i<ny
+p:4*i
 ly:p%w
 lx:p!w
 c0:word[F;((ly)*w)+lx+0]
@@ -27,9 +29,11 @@ c3:word[F;((ly)*w)+lx+3]
 a3:xor[lx+3;ly]
 d3:or[or[shl[and[a3;1];3];shl[and[ly;1];2]];or[and[a3;2];shr[and[ly;2];1]]]
 y3:clamp[16+shr[(47*and[c3;255])+(157*and[shr[c3;8];255])+(16*and[shr[c3;16];255])+8+(16*d3);8];16;235]
-yw:or[or[y0;shl[y1;8]];or[shl[y2;16];shl[y3;24]]]
+px:or[or[y0;shl[y1;8]];or[shl[y2;16];shl[y3;24]]]
+end
 / chroma: samples 2j and 2j+1 of the (w/2) x (h/2) grid, j counting from the first chroma word
-j:0|(i-ny)&nuv-1
+when (i>ny-1)*(i<ny+nuv)
+j:i-ny
 s:2*j
 cr:s%(w%2)
 cc:s!(w%2)
@@ -57,5 +61,8 @@ aq1:xor[x1;2*cr]
 dq1:or[or[shl[and[aq1;1];3];shl[and[2*cr;1];2]];or[and[aq1;2];shr[and[2*cr;2];1]]]
 u1:clamp[128+shr[(-26*r1)+(-87*g1)+(112*b1)+32+(64*dq1);10];16;240]
 v1:clamp[128+shr[(112*r1)+(-102*g1)+(-10*b1)+32+(64*dq1);10];16;240]
-uvw:or[or[u0;shl[v0;8]];or[shl[u1;16];shl[v1;24]]]
-px:sel[i<ny;yw;sel[i<ny+nuv;uvw;tex[T;8;h]]]
+px:or[or[u0;shl[v0;8]];or[shl[u1;16];shl[v1;24]]]
+end
+when i=ny+nuv
+px:tex[T;8;h]
+end

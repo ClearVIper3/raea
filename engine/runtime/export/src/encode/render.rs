@@ -17,9 +17,9 @@ pub fn render(prog: &Program, rows: &[Tup], dir: &Path, out: &Path, ro: &RenderO
     render_with(prog, rows, dir, out, ro, None)
 }
 
-/// The direct render with its pages handed over on the GPU: `feed` gives frame f's page (premultiplied RGBA8 packed,
-/// on the paint device, quads::page_buffer) just before f composites, so the pages go from the paint to the encoder
-/// with no file and no readback but the NV12 the encoder takes (gate 5 of no-V8: renders hand pages over as
+/// The direct render with its pages handed over on the GPU: `feed` gives frame f's page (on the paint device) just
+/// before f is made NV12, so the pages go from the paint to the encoder with no file and no readback but the NV12 the
+/// encoder takes (gate 5 of no-V8: renders hand pages over as
 /// textures). `prog` is the picture's program (its size, rate, length and background; no rows: the page is the
 /// picture), and `sound_of` the sound's, asked for once the last frame is made (the caller learns it from the frames):
 /// a track mixed and mastered already (the one mixer core's bounce, raea-mixer).
@@ -61,7 +61,7 @@ pub fn render_fed(
     dir: &Path,
     out: &Path,
     ro: &RenderOpts,
-    feed: impl FnMut(i64) -> Result<wgpu::Buffer, String>,
+    feed: impl FnMut(i64) -> Result<gpuview::Fed, String>,
     sound_of: impl FnOnce() -> Result<Option<raea_io_media::Audio>, String>,
 ) -> Result<(), String> {
     if gpuview::paint_device().is_none() {

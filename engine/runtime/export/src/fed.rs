@@ -1,6 +1,7 @@
 //! The fed render: each frame stepped in the App and handed to the engine as it comes.
 
 use super::*;
+use raea_runtime_view::gpuview::Fed;
 
 /// What `scene_program_checked` finds (on its own thread), for the fed render that draws that scene to write in its
 /// manifest.
@@ -225,11 +226,17 @@ pub(crate) fn render_fed(app: &mut App, js: &Path, w: u32, h: u32, fps: f64, tot
     let ahead = !raea_runtime_react::shared::engine_reads();
     let cuts = crate::encode::Cuts::default();
     let alpha = cx.args.alpha;
+    let ro = crate::encode::RenderOpts { cuts: cuts.clone(), ..cx.args.encode_opts() };
+    // a page goes to the encoder's 8 bits as it is; 10, and a width whose rows don't end on a word of four pixels
+    // (nv12.k reads a texture's rows), are made from its packed copy
+    let whole = w % 4 == 0 && h % 2 == 0 && (!ro.wants_10bit() || out.extension().is_some_and(|x| x == "txt"));
+    // the pages' draws as of the last frame handed over
+    let mut drawn: Option<u64> = None;
     let r = crate::encode::render_fed(
         &pic,
         work,
         out,
-        &crate::encode::RenderOpts { cuts: cuts.clone(), ..cx.args.encode_opts() },
+        &ro,
         |f| {
             if f == 0 {
                 raea_runtime_react::startup_mark("the fed render's first frame");
@@ -247,7 +254,7 @@ pub(crate) fn render_fed(app: &mut App, js: &Path, w: u32, h: u32, fps: f64, tot
             let react_ms = t_react.elapsed().as_secs_f64() * 1e3;
             let t_snap = std::time::Instant::now();
             bevy.at_frame(f, fps);
-            let mut fr = bevy_fed(app.world_mut(), bevy, cx, &page, fps)?;
+            let mut fr = bevy_fed(app.world_mut(), bevy, cx, &page, whole, fps)?;
             // a camera in a page element (S3a): the 3D's rows were stepped before the page was laid out, so its parts'
             // on* were picked in the whole frame; with the box known (page.viewBox), they're stepped again in it and
             // this frame drawn again, as a still's render does
@@ -258,11 +265,16 @@ pub(crate) fn render_fed(app: &mut App, js: &Path, w: u32, h: u32, fps: f64, tot
                     if let Some(m) = cx.manifest.as_mut() {
                         m.pop();
                     }
-                    fr = bevy_fed(app.world_mut(), bevy, cx, &page, fps)?;
+                    fr = bevy_fed(app.world_mut(), bevy, cx, &page, whole, fps)?;
                 }
             }
             // a page draw past Vello's bump buffers, painted again at Vello's own sizes before the frame is encoded (#23)
-            fr = raea_gpu_device::check::fed_checked(f, fr, raea_sys_page::wait_drawn, raea_sys_page::redraw_full, || { cx.manifest.as_mut().map(|m| m.pop()); bevy_fed(app.world_mut(), bevy, cx, &page, fps) })?;
+            let (fr, mut fed) = raea_gpu_device::check::fed_checked(f, fr, raea_sys_page::wait_drawn, raea_sys_page::redraw_full, || { cx.manifest.as_mut().map(|m| m.pop()); bevy_fed(app.world_mut(), bevy, cx, &page, whole, fps) })?;
+            // a page no draw has touched since the last frame is that frame again (3D is drawn every frame)
+            let draws = raea_sys_page::DRAWS.load(std::sync::atomic::Ordering::Relaxed);
+            if matches!(fed, Fed::Page(_)) && cx.scene3d.is_none() && cx.live3d.is_none() && drawn.replace(draws) == Some(draws) {
+                fed = Fed::Same;
+            }
             // a shot starts here (an outermost Sequence, a camera cut): the video's next segment does too (RR3)
             cuts.find(f, raea_runtime_page::shot_starts(app.world_mut()), matches!(&cx.scene3d, Some(e) if raea_sys_frame::shots::Cut::at(e.world(), f)));
             // a video's 3D made live: this frame's parts to the end checks (`ends`), with its page (the manifest's newest)
@@ -285,7 +297,7 @@ pub(crate) fn render_fed(app: &mut App, js: &Path, w: u32, h: u32, fps: f64, tot
             if f as usize % raea_runtime_render::engine::mark_every() == 0 {
                 raea_runtime_render::engine::mem_mark(&format!("frame {f}"));
             }
-            Ok(page.clone())
+            Ok(fed)
         },
         || {
             // its sound's rows alone: the 3D was drawn as the frames came (SG4a)

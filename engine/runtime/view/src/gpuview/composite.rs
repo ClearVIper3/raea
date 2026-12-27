@@ -18,14 +18,9 @@ impl GpuView {
 
         // the overlay, rendered once per distinct state
         let t = Instant::now();
-        // a page handed over on the GPU (render_nv12_fed) is this frame's overlay, under a key no state hashes to
-        let fed = self.fed.take();
-        let was_fed = fed.is_some();
-        let dg = if was_fed { FED } else { self.overlay_key(&st, f) };
-        ft.overlay_cached = fed.is_none() && self.overlays.contains_key(&dg);
-        if let Some(b) = fed {
-            self.overlays.insert(FED, b);
-        } else if !ft.overlay_cached {
+        let dg = self.overlay_key(&st, f);
+        ft.overlay_cached = self.overlays.contains_key(&dg);
+        if !ft.overlay_cached {
             let px = match self.ahead.take() {
                 Some((af, adg, px)) if af == f && adg == dg => px,
                 _ => self.render_overlay(&st, f)?,
@@ -39,8 +34,7 @@ impl GpuView {
         }
         // the next frame's row overlay painted on the GPU while this frame's clips decode and composite (a frame
         // waiting on its own paint cost ~5 ms of GPU latency each)
-        // (not for a fed page: the caller paints the next one, and a row paint between would share its compositor)
-        if !was_fed && self.page.is_none() && self.ahead.is_none() && f + 1 < self.prog.frames {
+        if self.page.is_none() && self.ahead.is_none() && f + 1 < self.prog.frames {
             let st1 = self.state(f + 1)?.clone();
             let dg1 = Self::overlay_digest(&st1, f + 1);
             if dg1 != dg && !self.overlays.contains_key(&dg1) && self.page_image_rows(&st1, f + 1).is_none() {

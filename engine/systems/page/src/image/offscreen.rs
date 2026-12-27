@@ -14,6 +14,8 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, T
 pub fn target(images: &mut Assets<Image>, w: u32, h: u32) -> Handle<Image> {
     let mut image = Image::new_fill(Extent3d { width: w, height: h, ..default() }, TextureDimension::D2, &[0, 0, 0, 0], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
     image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT;
+    // read as stored by the pass that makes a render's frame from it (raea-runtime-view's fed render)
+    image.texture_descriptor.view_formats = &[TextureFormat::Rgba8Unorm];
     images.add(image)
 }
 

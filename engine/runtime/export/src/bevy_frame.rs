@@ -1,6 +1,7 @@
 //! A frame's pixels from the Bevy page: the snapshot, the 3D under the page, and the fed GPU path.
 
 use super::*;
+use raea_runtime_view::gpuview::Fed;
 
 /// A frame black on two draws whose page shows `paint`: one the GPU lost, a warning over its run of frames (#96)
 pub(crate) fn lost(f: i64, paint: Option<String>) { if let Some(p) = paint { raea_core_facts::finding::said_frame(raea_core_facts::Finding::new("black-frame", raea_core_facts::Level::Warn, format!("drew all black on two draws, though the page shows {p}"), "raea render").fix("the GPU dropped this frame's drawing: fewer or smaller filter layers at this size, or render it again"), f); } }
@@ -158,17 +159,18 @@ pub(crate) fn bevy_fed_buffer(w: u32, h: u32) -> R<wgpu::Buffer> {
 }
 
 /// One frame of a fed render on the bevy_ui page: the page laid over the frame's 3D (drawn live, bevy_over_3d), or
-/// the page alone, written into the frame buffer raea-runtime-render takes; the frame's sound, mix and screens as Blitz's fed frame carries them.
-pub(crate) fn bevy_fed(world: &mut World, page: &mut raea_runtime_page::BevyPage, cx: &mut Ctx, buf: &wgpu::Buffer, fps: f64) -> R<Frame> {
+/// the page alone, its picture handed over as it is (`whole`; else written into `buf`, as the other two are); the frame's sound, mix and screens as Blitz's fed frame carries them.
+pub(crate) fn bevy_fed(world: &mut World, page: &mut raea_runtime_page::BevyPage, cx: &mut Ctx, buf: &wgpu::Buffer, whole: bool, fps: f64) -> R<(Frame, Fed)> {
     let g = raea_runtime_view::gpuview::paint_device().ok_or("a fed render needs the shared GPU device")?;
     // on the GPU (B1d), unless the frames are dumped as files or RAEA_FEED_CPU=1 asks for the readback it replaced
-    if std::env::var_os("RAEA_PAGE_DUMP").is_none() && std::env::var("RAEA_FEED_CPU").as_deref() != Ok("1") {
-        bevy_fed_gpu(world, page, cx, buf, fps, &g.device, &g.queue)?;
+    let fed = if std::env::var_os("RAEA_PAGE_DUMP").is_none() && std::env::var("RAEA_FEED_CPU").as_deref() != Ok("1") {
+        bevy_fed_gpu(world, page, cx, buf, whole, fps, &g.device, &g.queue)?
     } else {
         let px = if cx.scene3d.is_some() || cx.live3d.is_some() { bevy_over_3d(world, page, cx, fps)? } else { bevy_page_frame(world, page, cx)?.0 };
         g.queue.write_buffer(buf, 0, &px);
-    }
-    Ok(Frame { screens: Vec::new(), mix: cx.mix, page: None, sounds: cx.sounds.clone(), scene: Vec::new(), clear: None, same: false })
+        Fed::Packed(buf.clone())
+    };
+    Ok((Frame { screens: Vec::new(), mix: cx.mix, page: None, sounds: cx.sounds.clone(), scene: Vec::new(), clear: None, same: false }, fed))
 }
 
 thread_local! {
@@ -180,7 +182,7 @@ thread_local! {
 /// buffer by raea-runtime-blitz's feed pass, laid over the 3D's target there with bevy_over_3d's arithmetic, or the 3D's
 /// target put in the page's layered slot as live play puts it. Each <Screen>'s picture goes to the 3D's screen on the
 /// GPU too; read back only on a frame where a screen has no image in the 3D yet (its first).
-pub(crate) fn bevy_fed_gpu(world: &mut World, page: &mut raea_runtime_page::BevyPage, cx: &mut Ctx, buf: &wgpu::Buffer, fps: f64, device: &wgpu::Device, queue: &wgpu::Queue) -> R<()> {
+pub(crate) fn bevy_fed_gpu(world: &mut World, page: &mut raea_runtime_page::BevyPage, cx: &mut Ctx, buf: &wgpu::Buffer, whole: bool, fps: f64, device: &wgpu::Device, queue: &wgpu::Queue) -> R<Fed> {
     live_frame(world, page, cx, fps)?;
     bevy_page_sync(world, page, cx)?;
     page.draw();
@@ -220,9 +222,12 @@ pub(crate) fn bevy_fed_gpu(world: &mut World, page: &mut raea_runtime_page::Bevy
         }
     }
     let tex = page.texture().ok_or("the page's picture isn't on the GPU yet")?;
+    if whole && under.is_none() {
+        return Ok(Fed::Page(tex));
+    }
     let opaque = cx.scene3d.is_some() || cx.live3d.is_some();
     FEED.with(|f| f.borrow_mut().get_or_insert_with(|| raea_runtime_blitz::feed::Feed::new(device)).run(device, queue, &tex, under.as_ref(), opaque, page.w, page.h, buf));
-    Ok(())
+    Ok(Fed::Packed(buf.clone()))
 }
 
 /// The frame's page on bevy_ui, drawn and read back (premultiplied RGBA), with each <Screen>'s picture; the frame's
