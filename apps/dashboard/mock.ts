@@ -124,7 +124,7 @@ export function reset() { live.clear(); resetCuts(); writes.length = 0 }
 /** a client's review link on a stand-in project: its page (/review/<project>) and its routes, as the Worker has them */
 export async function mockReview(req: Request, url: URL, page: string): Promise<Response> {
   const [, , id, sub = ""] = url.pathname.split("/"), P = of(FIRST), p = P.made.find((y) => y.project.id === id)?.project, b = req.method === "POST" ? await req.json() as J : {}
-  if (!p) return Response.json({ error: { message: "This link isn't available any more." } }, { status: 404 })
+  if (!p) return Response.json({}, { status: 404 })
   if (sub && req.method === "POST") writes.push({ at: Date.now(), ws: FIRST, method: "POST", path: url.pathname, body: b })
   return mockLink(FIRST, p, sub, req.method, b, page)
 }

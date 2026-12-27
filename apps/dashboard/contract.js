@@ -76,6 +76,7 @@ export const ROUTES = [
   ["GET","/v1/projects/:project","projects","json"],
   ["PATCH","/v1/projects/:project","projects","json"],
   ["DELETE","/v1/projects/:project","projects","json"],
+  ["POST","/v1/projects/:project/accept","projects","json"],
   ["POST","/v1/projects/:project/again","projects","json"],
   ["GET","/v1/projects/:project/comments","projects","list"],
   ["POST","/v1/projects/:project/comments","projects","json"],

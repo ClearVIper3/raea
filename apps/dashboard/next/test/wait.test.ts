@@ -6,7 +6,7 @@ import { needsYou, standing } from "../src/model"
 import { fromCard } from "../src/shape"
 import { answerOf, sayable, toldOf, waitOf, type WholeJson } from "../src/wait"
 
-const at = (id: string, x: object = {}): WholeJson => ({ status: "needs_you", created_at: 1, updated_at: 1, ...(WAITS.find(w => w.id === id) as any), ...x })
+const at = (id: string, x: object = {}): WholeJson => ({ status: "needs_you", created_at: 1, updated_at: 1, ...(WAITS.find(w => w.id === id)), ...x })
 
 test("each stop asks for its own thing, and nothing is asked once it is over", () => {
   expect(["w-plan", "w-look", "w-pick", "w-fewer", "w-brief"].map(id => waitOf(at(id))?.does)).toEqual(["approve", "seen", "choose", "fewer", "missing"])
@@ -23,9 +23,9 @@ test("a yes needs its questions, a no needs a reason, and the round goes with bo
   expect(answerOf(f, waitOf(f)!, { yes: false })).toMatchObject({ approve: false, note: expect.stringContaining("10") })
 })
 test("a project that waits with nothing to watch stands with what is yours, not with what is finished", () => {
-  const p = fromCard(card("waits", { ...at("w-plan"), created_at: "2026-01-01", updated_at: "2026-01-01" }) as any)
+  const p = fromCard(card("waits", { ...at("w-plan"), created_at: "2026-01-01", updated_at: "2026-01-01" }))
   expect([needsYou(p), standing(p).text]).toEqual([true, "Waiting for you"])
-  expect(needsYou(fromCard(card("waits", { ...at("w-brief"), created_at: "2026-01-01", updated_at: "2026-01-01" }) as any))).toBe(true)
+  expect(needsYou(fromCard(card("waits", { ...at("w-brief"), created_at: "2026-01-01", updated_at: "2026-01-01" })))).toBe(true)
   expect(toldOf(at("w-plan")).things).toEqual([{ url: "https://files.test/spring-script.pdf", name: "spring-script.pdf" }])
 })
 
