@@ -22,6 +22,7 @@ import { Form, Kinds } from "./new"
 import { Project } from "./project"
 import { Rail, type Page } from "./rail"
 import { Space } from "./space"
+import { movedTo } from "./old"
 import type { Draft } from "./tree"
 import { Workflows } from "./workflow"
 import { SpaceHead, Top, type Tab } from "./space-head"
@@ -33,7 +34,9 @@ let ws = localStorage.getItem(KEPT) ?? ""
 workspaceIs(() => ws)
 onSignedOut(() => { location.href = "/" })
 const store = live(api, id => { ws = id; localStorage.setItem(KEPT, id) }, false, async (path, w) => { const r = await request(path, w ? { ws: w } : {}); return r.status === 200 ? URL.createObjectURL(await r.blob()) : "" }), team = admin(api)
-const read = () => { const [kind = "", id = "", flow = ""] = location.hash.replace(/^#\/?/, "").split("/"); return { kind, id: decodeURIComponent(id), flow: decodeURIComponent(flow) } }
+/* an address from before this app, taken where it goes now */
+const moved = () => { const to = movedTo(location.hash); if (to?.startsWith("#")) history.replaceState(null, "", to); else if (to) location.replace(to) }
+const read = () => { moved(); const [kind = "", id = "", flow = ""] = location.hash.replace(/^#\/?/, "").split("/"); return { kind, id: decodeURIComponent(id), flow: decodeURIComponent(flow) } }
 const go = (to: string) => { location.hash = to }
 
 const NONE: Draft = {}

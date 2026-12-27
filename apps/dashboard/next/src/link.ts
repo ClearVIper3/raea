@@ -9,7 +9,7 @@ export type LinkState = {
   view: Pick<WholeJson, "waiting" | "error" | "result" | "delivered"> & { reports: NonNullable<WholeJson["reports"]> }
   stops: { step: string; versions: { report: number; media: { url: string; name: string }[] }[] }[]
   rule: { who: string } | null; delivery: { approved: string | null; email: boolean } | null; rounds: { title: string; status: string; url: string }[]
-  downloads: boolean; brand: { page?: { from: { name: string; logo: string | null }; for: { name: string; logo: string | null } | null; raea: boolean } } | null
+  /** the team lets this link show the work as it happens */ work?: boolean; downloads: boolean; brand: { page?: { from: { name: string; logo: string | null }; for: { name: string; logo: string | null } | null; raea: boolean } } | null
 }
 /** the round that was started from this delivery and is still going */
 export const nextRound = (s: LinkState) => s.rounds.find(r => !["done", "failed", "stopped"].includes(r.status))
@@ -31,6 +31,7 @@ export function guestApi(call: Api, name: () => string, onState: (s: LinkState) 
   return async (path, init = {}) => {
     const at = path.replace(/^\/v1\/projects\/[^/?]+/, "").replace(/\?.*/, ""), b = typeof init.body === "string" ? JSON.parse(init.body) : {}, id = at.split("/")[2]
     if (!init.method) {
+      if (at === "/work") return call("/work")
       if (at === "/cuts") return cuts = call("/cuts")
       if (at === "/comments") return { data: (await cuts).comments ?? [] }
       const s: LinkState = await call(looked ? "/state" : `/state?view=1&name=${encodeURIComponent(name())}`); looked = true; onState(s); return wholeOf(s)

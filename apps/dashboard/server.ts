@@ -123,7 +123,7 @@ Bun.serve({
   async fetch(req) {
     const url = new URL(req.url)
     const ws = req.headers.get("x-raea-workspace") ?? url.searchParams.get("ws") ?? process.env.RAEA_BOARD_WS ?? "default"
-    if (url.pathname === "/") return new Response(withCapabilities(readFileSync(`${here}/index.html`, "utf8")), { headers: { "content-type": "text/html; charset=utf-8" } })
+    if (url.pathname === "/" || url.pathname === "/today") return new Response(withCapabilities(readFileSync(`${here}/index.html`, "utf8")), { headers: { "content-type": "text/html; charset=utf-8" } })
     if (url.pathname === "/next") return new Response(Bun.file(`${here}/next.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })
     // the studio's form editor (Tiptap), one copy in shared/ for the site too: page.js imports ../vendor/tiptap.js
     // and its tool list (apps.js: each tool's own words for its containers and the changes that start work)

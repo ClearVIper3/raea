@@ -50,11 +50,14 @@ for (const f of ["details.css", "review.css", "editor.css"]) writeFileSync(`${ou
 {
   const page = await browserPage(out, readFileSync(`${here}/index.html`, "utf8"))
   const a = page.indexOf("<style>") + "<style>".length, b = page.indexOf("</style>", a)
-  writeFileSync(`${out}/index.html`, withCapabilities(page.slice(0, a - 1) + " data-dark>" + darken(page.slice(a, b)) + page.slice(b)))
+  const today = withCapabilities(page.slice(0, a - 1) + " data-dark>" + darken(page.slice(a, b)) + page.slice(b))
+  // this dashboard keeps an address of its own, /today, whichever app is the front page: RAEA_FRONT=next makes it the new one
+  writeFileSync(`${out}/today.html`, today)
+  writeFileSync(`${out}/index.html`, process.env.RAEA_FRONT === "next" ? readFileSync(`${here}/next.html`, "utf8") : today)
 }
 
 // no caching of the page itself, so a deploy shows at once; and the dashboard is never framed by another site
-writeFileSync(`${out}/_headers`, "/\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n/next*\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n/boot/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+writeFileSync(`${out}/_headers`, "/\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n/next*\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n/today*\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n/boot/*\n  Cache-Control: public, max-age=31536000, immutable\n")
 // which code this is, as the API says it at /v1/health: this repo's commit and raea's (deploy.sh sets both), and when it was built
 writeFileSync(`${out}/version.json`, JSON.stringify({ service: "raea-cloud-app", commit: process.env.DEPLOY_COMMIT ?? "", pin: process.env.RAEA_PIN ?? "", at: new Date().toISOString() }))
 console.log(`built ${readdirSync(out).length} entries into ${out}`)

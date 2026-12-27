@@ -143,6 +143,7 @@ export const API = {
     "PATCH /v1/projects/:project/due": json(),
     "POST /v1/projects/:project/fork": json(),
     "GET /v1/projects/:project/live": get(),
+    "GET /v1/projects/:project/work": get(),
     "POST /v1/projects/:project/mentions": json(),
     "GET /v1/projects/:project/names": get(),
     "POST /v1/projects/:project/note": json(),

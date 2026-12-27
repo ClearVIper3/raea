@@ -22,7 +22,7 @@ export const admin = (api: Api) => {
     limit: (n: number | null) => patch("/v1/settings", { limit_usd: n }),
     run: (on: boolean) => on ? post("/v1/settings/resume") : post("/v1/settings/pause"),
     people: async (): Promise<Member[]> => (await api("/v1/settings/people")).data,
-    invite: (email: string, role: Role) => post("/v1/settings/people", { email, role }), role: (id: string, role: Role) => patch(`/v1/settings/people/${id}`, { role }), drop: (id: string) => off(`/v1/settings/people/${id}`),
+    invite: (email: string, role: Role) => post("/v1/settings/people", { email, role }), role: (id: string, role: Role) => patch(`/v1/settings/people/${id}`, { role }), again: (id: string) => post(`/v1/settings/people/${id}/resend`), drop: (id: string) => off(`/v1/settings/people/${id}`),
     rename: (name: string) => patch("/v1/me", { name }), photo: (f: File) => api("/v1/me/picture", { method: "PUT", body: f, headers: { "content-type": f.type } }),
     mark: (ws: string, f: File) => api(`/v1/workspaces/${ws}/logo`, { method: "PUT", body: f, headers: { "content-type": f.type } }),
     apps: async (): Promise<App[]> => (await api("/v1/composio/accounts")).data, offers: async (q: string): Promise<Offer[]> => (await api(`/v1/composio/toolkits${q ? `?q=${encodeURIComponent(q)}` : ""}`)).data,

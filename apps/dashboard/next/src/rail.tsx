@@ -3,6 +3,7 @@ import { Check, ChevronDown, Layers, LibraryBig, Lightbulb, MessagesSquare, Pane
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import type { Space, Work } from "./live"
+import { today } from "./old"
 import type { Project } from "./model"
 import { IconButton, Logo, Tip } from "./parts"
 
@@ -30,7 +31,7 @@ export function Rail({ works, work, onWork, spaces, projects, needs, at, onSpace
   return <nav aria-label="Workspace" className={cn("quiet flex shrink-0 gap-0.5 bg-sidebar p-2 md:h-full md:flex-col", wide ? "md:w-56" : "md:w-12")}>
     <div className="flex shrink-0 items-center gap-0.5 md:mb-2 max-md:contents"><DropdownMenu>
       <DropdownMenuTrigger asChild><button type="button" aria-label={`Workspace: ${home.name}`} className={cn(line, wide && "md:min-w-0 md:flex-1")}><Logo src={home.logo} name={home.name} className="size-5 rounded-md" /><span className={cn(text, "font-semibold")}>{home.name}</span><ChevronDown className={cn("size-3.5 text-muted-foreground", wide ? "max-md:hidden" : "hidden")} /></button></DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52">{works.map(w => <DropdownMenuItem key={w.id} className="gap-2" onSelect={() => onWork(w.id)}><Logo src={w.logo} name={w.name} className="size-5 rounded-md" /><span className="flex-1">{w.name}</span>{w.id === work && <Check />}</DropdownMenuItem>)}<DropdownMenuSeparator />{TODAY.map(([name, to, Icon]) => <DropdownMenuItem key={to} asChild className="gap-2"><a href={`/#/${to}`}><span className="grid size-5 place-items-center"><Icon /></span>{name}</a></DropdownMenuItem>)}</DropdownMenuContent>
+      <DropdownMenuContent align="start" className="w-52">{works.map(w => <DropdownMenuItem key={w.id} className="gap-2" onSelect={() => onWork(w.id)}><Logo src={w.logo} name={w.name} className="size-5 rounded-md" /><span className="flex-1">{w.name}</span>{w.id === work && <Check />}</DropdownMenuItem>)}<DropdownMenuSeparator />{TODAY.map(([name, to, Icon]) => <DropdownMenuItem key={to} asChild className="gap-2"><a href={today(to)}><span className="grid size-5 place-items-center"><Icon /></span>{name}</a></DropdownMenuItem>)}</DropdownMenuContent>
     </DropdownMenu>{wide && toggle}</div>{!wide && toggle}
     <Line name="Search" onClick={onFind}><Search className={icon} /></Line>
     <Line name="All projects" on={!at && !page} onClick={() => onSpace()}><Layers className={icon} /></Line>

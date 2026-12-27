@@ -22,6 +22,9 @@ export type State = {
   /** what went wrong last, in raea cloud's words, until it is read */ trouble?: string
 }
 const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], moments: [], turns: {}, flows: [], trees: [], ready: false }
+export type LinkJson = { url: string; has_password: boolean; expires_at: number | null; show_work: boolean }
+/** what an agent is doing, told in plain words: the parts so far, and the steps of the one it is on */
+export type WorkJson = { status: string; chapters: { n: number; title: string; line: string }[]; steps: { id: string; title: string | null }[] }
 export type Question = { id: string; label: string; options: string[]; multi: boolean }
 export type Revision = { kind: "questions"; say: string; questions: Question[] } | { kind: "changes"; say: string; patch: Partial<Workflow> }
 /** the work that is for no client */
@@ -102,9 +105,9 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
     /** where a client's footage can come from, for a workflow */
     async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
-    /** a client's folders and its newest files; without a client, what every client shares */
     /** the newest files of the whole workspace */
     async recent(): Promise<FileJson[]> { return (await api("/v1/library?limit=16")).data },
+    /** a client's folders and its newest files; without a client, what every client shares */
     async assets(client: string): Promise<Listing> { const [folders, files] = await Promise.all([api(`/v1/folders?${only(client)}`), api(`/v1/library?${only(client)}`)]); return { folders: folders.data, files: files.data, cut: files.data.length >= MOST } },
     /** what one folder holds, or what a search finds in it and under it */
     async find(client: string, x: { folder?: string; q?: string }): Promise<{ files: FileJson[]; cut: boolean }> { const r = await api(`/v1/library?${only(client)}${x.folder ? `&folder=${encodeURIComponent(x.folder)}` : ""}${x.q ? `&q=${encodeURIComponent(x.q)}` : ""}`); return { files: r.data, cut: r.data.length >= MOST } },
@@ -155,6 +158,12 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     unsay: (id: string, note: string) => queue(id, p => ({ ...p, notes: p.notes.filter(n => n.id !== note) }), async () => { await api(`/v1/projects/${id}/comments/${note}?name=${encodeURIComponent(s.me.name)}`, { method: "DELETE" }); const k = kept.get(id)!; k.comments = k.comments.filter(c => c.id !== note) }),
     /** a date on a group, moved, or taken off */
     due: (id: string, on: Address, due?: number) => queue(id, p => p, async () => { const p = at(id)!; kept.get(id)!.cuts = await patch(`/v1/projects/${id}/due`, { on: toPlace(on, newest(p).filter(c => within(c, on))), due: due ?? null }) }),
+    /** the client's link, what it asks for, and a new one in its place */
+    link: (id: string): Promise<LinkJson> => api(`/v1/projects/${id}/review`),
+    relink: (id: string, x?: { password?: string | null; expires_at?: number | null; show_work?: boolean }): Promise<LinkJson> => x ? patch(`/v1/projects/${id}/review`, x) : post(`/v1/projects/${id}/review`, {}),
+    doing: (id: string): Promise<WorkJson> => api(`/v1/projects/${id}/work`),
+    /** said to the agent while it works */
+    tell: (id: string, text: string) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/note`, { text }) }),
     rename: (id: string, name: string) => queue(id, p => ({ ...p, name }), async () => { await patch(`/v1/projects/${id}`, { title: name }) }),
     stop: (id: string) => queue(id, p => ({ ...p, halt: "stopped" }), async () => { await post(`/v1/projects/${id}/stop`, {}); await read(id) }),
     again: (id: string) => queue(id, p => ({ ...p, halt: undefined, trouble: undefined }), async () => { await post(`/v1/projects/${id}/again`, {}); await read(id) }),

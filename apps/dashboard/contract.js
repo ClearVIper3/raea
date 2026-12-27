@@ -88,6 +88,7 @@ export const ROUTES = [
   ["PATCH","/v1/projects/:project/due","projects","json"],
   ["POST","/v1/projects/:project/fork","projects","json"],
   ["GET","/v1/projects/:project/live","projects","json"],
+  ["GET","/v1/projects/:project/work","projects","json"],
   ["POST","/v1/projects/:project/mentions","projects","json"],
   ["GET","/v1/projects/:project/names","projects","json"],
   ["POST","/v1/projects/:project/note","projects","json"],

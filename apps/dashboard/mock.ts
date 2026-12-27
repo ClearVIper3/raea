@@ -66,6 +66,8 @@ function made(id: string, o: { title: string; state: "waiting" | "working" | "de
   return { project, entries: es }
 }
 
+/** what each project's client link asks for */
+const LINKS = new Map<string, J>()
 interface Persona { you: string; people: J[]; agents: J[]; triggers: J[]; clients: J[]; made: Made[]; seen: Map<string, number> }
 const CLIENTS = ["Kibblecrest", "Spritzwhistle", "Thimblecairn", "Ardenquay", "Inkwhorl", "Wrenmarrow"].map((name, i) => ({ id: `cl-${i}`, name }))
 const persona = (you: string, n: number, made: Made[], extra: Partial<Persona> = {}): Persona => ({ you, people: PEOPLE.slice(0, n), agents: AGENTS, triggers: [form("tr-ads", "Ads"), form("tr-hooks", "Hooks")], clients: [], made, seen: new Map(), ...extra })
@@ -237,6 +239,9 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
   if (path === "/v1/projects" && m === "GET") return list(P.made.map((y) => (url.searchParams.get("view") === "cards" ? card(ws ?? FIRST, y.project) : y.project)))
   if (path === "/v1/projects/clear" && m === "POST") { for (const y of P.made) if ((body as J).ids.includes(y.project.id)) y.project.cleared = (body as J).cleared !== false; return ok({}) }
   if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/(stop|again)$/)) && m === "POST") { const p = P.made.find((y) => y.project.id === x![1])?.project; if (p) p.status = x[2] === "stop" ? "stopped" : "working"; return ok(p ?? {}) }
+  if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/review$/))) { const l = LINKS.get(x[1]) ?? { password: null, expires_at: null, show_work: false }; if (m === "PATCH") Object.assign(l, body); LINKS.set(x[1], l); return ok({ object: "review_link", project: x[1], url: `${url.origin}/review/${ws ?? FIRST}.${x[1]}`, has_password: !!l.password, expires_at: l.expires_at, show_work: l.show_work }) }
+  if (path.match(/^\/v1\/projects\/[\w-]+\/work$/)) return ok({ status: "working", since: Date.now() - 6e5, mood: null, chapters: [{ n: 1, title: "Watching the footage", line: "", at: 0 }, { n: 2, title: "Choosing the best answers", line: "Three strong openings so far.", at: 0 }], steps: [] })
+  if (path.match(/^\/v1\/projects\/[\w-]+\/note$/) && m === "POST") return ok({})
   if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/(cuts|send|due|comments(?:\/\w+)?)$/))) {
     const p = P.made.find((y) => y.project.id === x![1])?.project, r = p && mockCuts(ws ?? FIRST, p, x[2], m, (body ?? {}) as J, me)
     if (r) return r
