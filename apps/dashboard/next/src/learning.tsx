@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
-import { ArrowUpRight, ChevronRight } from "lucide-react"
+import { ArrowUpRight, ChartNoAxesColumn, ChevronRight, Film, Telescope } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { better, examples, fits, grid, meets, nameOf, sameSpot, split, unsorted, worth, type Factor, type Source, type Spot, type Thing } from "./learn"
@@ -12,6 +12,8 @@ import { Shot } from "./parts"
 import { Results, type Money } from "./results"
 
 type Which = "made" | "found" | "results"
+/** The three layers, named for what is in them and in the order the work goes: what others post, the ads made, how they did. */
+const LAYERS = [["found", "Research", Telescope], ["made", "Creative", Film], ["results", "Results", ChartNoAxesColumn]] as const
 const plural = (n: number, w: string, many = w + "s") => `${n.toLocaleString("en")} ${n === 1 ? w : many}`
 /** Everything known about one client's videos, in one matrix, and whatever is picked in it up close. What we made and what
  *  others post are two sources with groups of their own, so they take turns and are never added up. */
@@ -21,12 +23,12 @@ export function Learning({ client, name, goal, act, onOpen }: { client: string; 
   useEffect(load, [client])
   if (wrong) return <div className="grid flex-1 place-items-center p-5"><div className="flex max-w-sm flex-col items-center gap-3 text-center"><p className="text-lg leading-6">{wrong}</p><Button onClick={load}>Try again</Button></div></div>
   if (!got) return <div aria-busy className="grid flex-1 content-start gap-1.5 px-5 pt-4 max-md:px-3">{Array.from({ length: 5 }, (_, i) => <span key={i} className="starting h-12 rounded-lg bg-muted" />)}</div>
-  const tabs: [Which, string, number][] = [["made", "We made", got.made.things.length], ...(got.found?.things.length ? [["found", "Others did", got.found.things.length] as [Which, string, number]] : []), ["results", "Results", 0]], which = pick ?? (got.made.things.length || !got.found ? "made" : "found"), source = which === "found" ? got.found! : got.made
-  const show = <div role="radiogroup" aria-label="Show" className="flex gap-0.5 self-start rounded-lg bg-muted p-0.5">{tabs.map(([id, name, n]) => <button key={id} type="button" role="radio" aria-checked={which === id} onClick={() => { setPick(id); setAt({}) }} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", which === id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>{name}{n > 0 && <span className="font-normal text-muted-foreground tabular-nums">{n}</span>}</button>)}</div>
-  const none = !source.things.length ? "Every video that gets finished lands here, sorted by what it says and how it opens." : ""
+  const count = { found: got.found?.things.length ?? 0, made: got.made.things.length, results: 0 }, which = pick ?? (count.made || !count.found ? "made" : "found"), source = which === "found" ? got.found : got.made
+  const show = <div role="radiogroup" aria-label="Layer" className="flex gap-0.5 self-start rounded-lg bg-muted p-0.5">{LAYERS.map(([id, name, Icon]) => <button key={id} type="button" role="radio" aria-checked={which === id} onClick={() => { setPick(id); setAt({}) }} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", which === id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}><Icon aria-hidden className="size-4" />{name}{count[id] > 0 && <span className="font-normal text-muted-foreground tabular-nums">{count[id]}</span>}</button>)}</div>
+  const none = source?.things.length ? "" : which === "found" ? `What similar companies post, sorted by format and style. Nobody has looked into it for ${name} yet.` : "Every video that gets finished lands here, sorted by what it says and how it opens."
   return <div className="quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-1 pb-6 max-md:px-3">{show}
     {which === "results" ? <Results client={client} name={name} made={got.made} goal={goal} act={act} onOpen={onOpen} /> : none ? <p className="mx-auto grid max-w-md flex-1 place-items-center pb-24 text-center text-lg leading-6 text-pretty text-muted-foreground">{none}</p>
-      : <Matrix key={which} source={source} mine={which === "made"} view={views[which] ?? source.view} onView={v => { setViews(x => ({ ...x, [which]: v })); setAt({}) }} at={at} setAt={setAt} onOpen={onOpen} />}</div>
+      : <Matrix key={which} source={source!} mine={which === "made"} view={views[which] ?? source!.view} onView={v => { setViews(x => ({ ...x, [which]: v })); setAt({}) }} at={at} setAt={setAt} onOpen={onOpen} />}</div>
 }
 
 /** how each part did, when the matrix shows results and not how many there are */
