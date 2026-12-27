@@ -43,16 +43,13 @@ class Cloud(http.server.BaseHTTPRequestHandler):
     def say(self, code, body, kind="application/json"):
         body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code); self.send_header("content-type", kind); self.send_header("content-length", str(len(body))); self.end_headers()
-        try: self.wfile.write(body)
-        except BrokenPipeError: pass
+        self.wfile.write(body)
 
     def do_GET(self):
         fetched.append((self.path, self.headers.get("range")))
         if self.path == "/slow.mp4" and len(fetched) == 1:
             self.send_response(200); self.send_header("content-length", "9999999"); self.end_headers(); self.wfile.write(b"x"); self.wfile.flush(); threading.Event().wait(0.6)
-            try: self.wfile.write(b"x")
-            except OSError: pass
-            return
+            self.wfile.write(b"x"); return
         self.say(200, clip.read_bytes(), "video/mp4") if self.path.split("?")[0] in ("/clip.mp4", "/slow.mp4") else self.say(404, {})
 
     def do_POST(self):
