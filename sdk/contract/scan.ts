@@ -13,7 +13,7 @@ export const HOLE = "\u0000"
 const PATH = /^\/(v1|auth)\//
 /** the calls whose first argument is an API path: transport.js's api and request (their init says the method), and the
  *  dashboard's own small wrappers, each of one method */
-const CALLS: Record<string, string | null> = { api: null, request: null, get: "GET", post: "POST", put: "PUT", del: "DELETE" }
+const CALLS: Record<string, string | null> = { api: null, request: null, get: "GET", post: "POST", patch: "PATCH", put: "PUT", del: "DELETE" }
 // a "/" after one of these starts a regex literal, not a division
 const BEFORE_REGEX = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "<", ">", "~", "^", "=>", "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await", ""])
 

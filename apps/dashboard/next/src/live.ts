@@ -21,7 +21,7 @@ export const OURS = ""
 export function live(api: Api, onWork: (id: string) => void = () => { }) {
   let s = EMPTY
   const subs = new Set<() => void>(), set = (x: Partial<State>) => { s = { ...s, ...x }; for (const f of subs) f() }
-  const post = (path: string, body: unknown, method = "POST") => api(path, { method, body: JSON.stringify(body) })
+  const sent = (method: string) => (path: string, body: unknown) => api(path, { method, body: JSON.stringify(body) }), post = sent("POST"), patch = sent("PATCH")
   const at = (id: string) => s.projects.find(p => p.id === id)
   const put = (p: Project) => set({ projects: s.projects.map(x => (x.id === p.id ? p : x)) })
   const face = (name: string, email?: string, guest?: boolean) => guest ? "" : s.people.find(p => (email ? p.email === email : p.name === name))?.pic ?? ""
@@ -85,15 +85,15 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     move: (id: string, note: string, on: Address) => edit(id, note, n => ({ ...n, on, secs: undefined, to: undefined, ink: undefined }), { on: toPlace(on, newest(at(id)!).filter(c => within(c, on))) }),
     unsay: (id: string, note: string) => queue(id, p => ({ ...p, notes: p.notes.filter(n => n.id !== note) }), async () => { await api(`/v1/projects/${id}/comments/${note}?name=${encodeURIComponent(s.me.name)}`, { method: "DELETE" }); const k = kept.get(id)!; k.comments = k.comments.filter(c => c.id !== note) }),
     /** a date on a group, moved, or taken off */
-    due: (id: string, on: Address, due?: number) => queue(id, p => p, async () => { const p = at(id)!; kept.get(id)!.cuts = await post(`/v1/projects/${id}/due`, { on: toPlace(on, newest(p).filter(c => within(c, on))), due: due ?? null }, "PATCH") }),
-    rename: (id: string, name: string) => queue(id, p => ({ ...p, name }), async () => { await post(`/v1/projects/${id}`, { title: name }, "PATCH") }),
+    due: (id: string, on: Address, due?: number) => queue(id, p => p, async () => { const p = at(id)!; kept.get(id)!.cuts = await patch(`/v1/projects/${id}/due`, { on: toPlace(on, newest(p).filter(c => within(c, on))), due: due ?? null }) }),
+    rename: (id: string, name: string) => queue(id, p => ({ ...p, name }), async () => { await patch(`/v1/projects/${id}`, { title: name }) }),
     stop: (id: string) => queue(id, p => ({ ...p, halt: "stopped" }), async () => { await post(`/v1/projects/${id}/stop`, {}); await read(id) }),
     again: (id: string) => queue(id, p => ({ ...p, halt: undefined, trouble: undefined }), async () => { await post(`/v1/projects/${id}/again`, {}); await read(id) }),
     archive: (id: string, archived: boolean) => queue(id, p => ({ ...p, archived }), async () => { await post("/v1/projects/clear", { ids: [id], cleared: archived }) }),
-    async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await post(`/v1/clients/${space}`, { goal }, "PATCH") } catch (e) { set({ spaces: was, trouble: words(e) }) } },
+    async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await patch(`/v1/clients/${space}`, { goal }) } catch (e) { set({ spaces: was, trouble: words(e) }) } },
   }
   function edit(id: string, note: string, now: (n: Note) => Note, body: object) {
-    return queue(id, p => ({ ...p, notes: p.notes.map(n => (n.id === note ? now(n) : n)) }), async () => { const c = await post(`/v1/projects/${id}/comments/${note}`, { ...body, name: s.me.name }, "PATCH"), k = kept.get(id)!; k.comments = k.comments.map(x => (x.id === note ? c : x)) })
+    return queue(id, p => ({ ...p, notes: p.notes.map(n => (n.id === note ? now(n) : n)) }), async () => { const c = await patch(`/v1/projects/${id}/comments/${note}`, { ...body, name: s.me.name }), k = kept.get(id)!; k.comments = k.comments.map(x => (x.id === note ? c : x)) })
   }
 }
 export type Live = ReturnType<typeof live>
