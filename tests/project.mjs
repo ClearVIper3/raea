@@ -168,3 +168,30 @@ test("a word put right takes the picks that begin and end on it along", async ()
   ok("replace", "p1", "s1:3.6-6"); const said = ok("check"), fix = said.match(/quiet is at 6\.2\d \(raea (replace p1 s1:3\.60-6\.2\d)\)/); assert.ok(fix, said); ok(...fix[1].split(" ")); assert.doesNotMatch(ok("check"), /middle of a sound/);
   writeFileSync(join(dir, "f.tsx"), `import { film } from "raea"; export default film({ width: 160, height: 96, frames: 3, view: () => <div style={{ fontFamily: "Nowhere Sans, serif" }}>Hi</div> });`); assert.match(ok("check", "f.tsx"), /no font "Nowhere Sans"/);
 });
+/** A made-up song: kick, snare and hats at a tempo, a chord that changes each bar, after `lead` seconds of nothing. */
+function song(file, bpm, lead, long) {
+  const x = new Float32Array(long * 44100), hit = (at, len, f) => { const a = Math.round(at * 44100); for (let i = 0; i < len * 44100 && a + i < x.length; i++) x[a + i] += f(i / 44100); }; let n = 1; const noise = () => ((n = (n * 16807) % 2147483647) / 2147483647) * 2 - 1, beat = 60 / bpm;
+  for (let k = 0; lead + k * beat < long; k++) { const t = lead + k * beat, root = [110, 87.3, 130.8, 98][(k >> 2) % 4]; if (k % 2 === 0) hit(t, 0.25, (s) => 0.6 * Math.sin(2 * Math.PI * (45 * s + 6 * (1 - Math.exp(-s * 30)))) * Math.exp(-s * 12)); else hit(t, 0.18, (s) => 0.35 * noise() * Math.exp(-s * 22)); for (const h of [0, 0.5]) hit(t + h * beat, 0.04, (s) => 0.12 * noise() * Math.exp(-s * 90)); if (k % 4 === 0) { hit(t, beat * 3.9, (s) => 0.12 * [1, 1.5, 2, 2.5].reduce((v, r) => v + Math.sin(2 * Math.PI * root * r * s), 0) * Math.exp(-s)); hit(t, 0.8, (s) => 0.2 * noise() * Math.exp(-s * 5)); } }
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", "44100", "-ac", "1", "-i", "-", file], { input: Buffer.from(x.buffer) });
+}
+test("shots end on a song's beats, and no word is cut for it", async () => {
+  const { p, dir } = await fresh(); song(join(dir, "song.wav"), 126, 0.37, 24); const { beatsOf } = await import("../sdk/edit/beats.ts"), s = await beatsOf(join(dir, "song.wav")), beat = 60 / 126;
+  assert.ok(Math.abs(((s.start - 0.37 + beat / 2) % beat) - beat / 2) < 0.03, `it starts at ${s.start}`); assert.ok(s.at.length > 40); s.at.forEach((t, i) => assert.ok(Math.abs(t - i * beat) < 0.035, `beat ${i} is at ${t}, not ${(i * beat).toFixed(3)}`)); assert.ok(s.bars.length > 8); s.bars.forEach((t, i) => assert.ok(Math.abs(t - i * 4 * beat) < 0.035, `bar ${i} at ${t}`));
+  // two with no words in them, one that's all talk, and one more
+  const keep = (from, to) => ({ op: "keep", source: 1, from: from * RATE, to: to * RATE }); await p.edit(me, () => [keep(2.2, 3.9), keep(8, 9.3), keep(3.9, 7.7), keep(7.8, 9.9)]); const said = heard(p);
+  const r = await p.edit(agent, () => use("beats", { song: "song.wav" })); assert.deepEqual(r.failed, []); assert.equal(heard(p), said); const ends = p.cut().picks.map((k) => p.cut().parts.filter((q) => q.pick === k.id).at(-1)).map((q) => (q.start + q.to - q.from) / RATE);
+  for (const i of [0, 1, 3]) assert.ok(s.at.some((b) => Math.abs(b - ends[i]) < 0.002), `shot ${i} ends at ${ends[i]}`); assert.ok(ends[0] > 1.7 - beat - 0.02 && ends[2] >= ends[1] + 3.7);
+  await p.edit(agent, () => use("beats", { song: "song.wav", every: "bar" })); const e = (p.cut().parts.find((q) => q.pick === 2).start) / RATE; assert.ok(s.bars.some((b) => Math.abs(b - e) < 0.002) || Math.abs(e - 1.7) < 0.002, `${e}`);
+  await assert.rejects(p.edit(agent, () => use("beats")), /which song/); await assert.rejects(p.edit(agent, () => use("beats", { song: "no.mp3" })), /there's no song/); p.close();
+  writeFileSync(join(dir, "b.tsx"), `import { beats, film, useFrame } from "raea"; import tune from "./song.wav"; const song = await beats(tune);
+export default film({ width: 160, height: 96, frames: 60, view: () => { const f = useFrame(); return <><music src={tune} start={song.start} /><div style={{ position: "absolute", inset: 0, background: song.at.some((b) => Math.round(b * 30) === f()) ? "#ffffff" : "#000000" }} /></>; } });`);
+  const got = raea(dir, "render", "b.tsx", "b.mp4"); assert.equal(got.code, 0, got.out); const light = execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "b.mp4"), "-vf", "scale=1:1,format=gray", "-f", "rawvideo", "-"]); assert.deepEqual([...light].flatMap((l, i) => (l > 128 ? [i] : [])), s.at.map((b) => Math.round(b * 30)).filter((f) => f < 60));
+});
+test("a file is listened to: music is heard, and whose voice is whose", async () => {
+  const dir = join(root, "ears"); mkdirSync(dir); song(join(dir, "song.wav"), 126, 0, 8); writeFileSync(join(dir, "song.words.json"), "[]"); const p = open(join(dir, "raea.db")), r = await p.add(join(dir, "song.wav")); assert.equal(r.deaf, undefined);
+  assert.ok(p.seen(1).sounds.some((s) => /music|drum|techno|electronic/i.test(s.name)), JSON.stringify(p.seen(1).sounds)); p.close(); assert.match(raea(dir, "find", "--seen").out, /s1:\S+\s+hears /);
+  const { group } = await import("../sdk/edit/listen.ts"), voice = (a, long, off = 0.1) => { const v = [Math.cos(a), Math.sin(a), off], l = Math.hypot(...v); return { v: v.map((x) => x / l), long }; };
+  assert.deepEqual(group([voice(0, 2), voice(1.5, 6), voice(0.1, 3), voice(1.4, 5), voice(0.05, 0.4)]), [1, 0, 1, 0, 1], "whoever talks most comes first, and a short word goes to who it's most like"); assert.deepEqual(group([voice(0, 0.3)]), [0]);
+  // someone still is filled in between two looks; someone who moved is looked at again
+  const { between } = await import("../sdk/edit/look.ts"), body = (x) => ({ x, y: 0.5, w: 0.3, h: 0.8, joints: { nose: [x, 0.2] } }); assert.deepEqual(between([body(0.5)], [body(0.52)], 0.5)[0].joints.nose, [0.51, 0.2]); assert.equal(between([body(0.2)], [body(0.7)], 0.5), undefined); assert.equal(between([body(0.2)], [], 0.5), undefined);
+});

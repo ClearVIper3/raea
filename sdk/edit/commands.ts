@@ -56,26 +56,26 @@ const written = (e: Edit, text: (e: Edit) => string) => `${e.who.padEnd(9)} ${te
 function transcript(p: Project, only?: number) {
   const cut = p.cut(), used = new Set(cut.words.filter((w) => w.heard >= 0.5).map((w) => w.id)), out: string[] = [];
   const spoken = p.spoken(); if (only && !spoken.has(only)) throw new Refused(`there's no source s${only}`);
-  for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text))) flush(); line.push(w); }); flush(); }
+  for (const r of p.rows()) { if (only && r.id !== only) continue; const s = spoken.get(r.id)!; out.push(`s${r.id} ${r.name}, ${(r.length / RATE).toFixed(1)} s${s.words.length ? "" : ", no words"}`); let line: typeof s.words = []; const by = p.voice(r.id), many = new Set(s.words.map(by)).size > 1, flush = () => { if (line.length) out.push(`  ${`${line[0].id}-${line.at(-1)!.id}`.padEnd(11)} ${(line[0].from / RATE).toFixed(2).padStart(7)}  ${many ? `${by(line[0]) ?? "?"}: ` : ""}${line.map((w) => (used.has(w.id) ? w.text : `(${w.text})`)).join(" ").replaceAll(") (", " ")}`); line = []; }; s.words.forEach((w, i) => { if (line.length && (w.from - s.words[i - 1].to > RATE * 0.6 || line.length >= 12 || /[.?!]$/.test(s.words[i - 1].text) || by(w) !== by(line[0]))) flush(); line.push(w); }); flush(); }
   return `${out.join("\n")}\n(words in brackets aren't in the cut)`;
 }
 function sightings(p: Project, one?: number, want = "") {
-
   const out: string[] = [];
   for (const r of p.rows()) {
-    if (one && r.id !== one) continue; const s = p.seen(r.id), rows = new Map<number, { to: number; place: string; names: string[]; says: string[] }>(); if (s.blind) out.push(`s${r.id} wasn't looked at: ${s.blind}`);
+    if (one && r.id !== one) continue; const s = p.seen(r.id), rows = new Map<number, { to: number; place: string; names: string[]; says: string[] }>(), lines: [number, number, string][] = s.sounds.map((h) => [h.from, h.to, `hears ${h.name.toLowerCase()}`]); if (s.deaf && !want) out.push(`s${r.id} wasn't listened to: ${s.deaf}`); if (s.blind && !want) out.push(`s${r.id} wasn't looked at: ${s.blind}`);
     for (const [kind, list] of [["place", s.places], ["names", s.things], ["says", s.writing]] as const) for (const t of list) { const row = rows.get(t.from) ?? { to: t.to, place: "", names: [], says: [] }; rows.set(t.from, row); if (kind === "place") row.place = t.name; else row[kind].push(kind === "says" ? t.name : (t as any).like ? `${t.name} (${(t as any).like})` : t.name); }
-    for (const [from, row] of [...rows].sort((a, b) => a[0] - b[0])) {
+    for (const [from, row] of rows) {
       const at = s.people.filter((q) => q.at >= from && q.at < row.to), near = Math.max(0, ...[...new Set(at.map((q) => q.at))].map((t) => at.filter((q) => q.at === t && q.h > 0.4).length)), line = [row.place, ...(near ? [`${near} ${near === 1 ? "person" : "people"} near`] : []), ...new Set(row.names), ...(row.says.length ? [`says ${[...new Set(row.says)].map((t) => `"${t}"`).join(" ")}`] : [])].filter(Boolean).join("; ");
-      if (!want || line.toLowerCase().includes(want)) out.push(`s${r.id}:${(from / RATE).toFixed(1)}-${(row.to / RATE).toFixed(1)}`.padEnd(15) + line);
+      lines.push([from, row.to, line]);
     }
+    for (const [from, to, line] of lines.sort((a, b) => a[0] - b[0])) if (!want || line.toLowerCase().includes(want)) out.push(`s${r.id}:${(from / RATE).toFixed(1)}-${(to / RATE).toFixed(1)}`.padEnd(15) + line);
   }
   return out;
 }
 
 /** Every command here: how it's used, how many words it needs, and what it does. */
 const LIST: Record<string, [usage: string, needs: number, run: (g: Given) => string | Promise<string>]> = {
-  add: ["add FILE... [--words FILE.json]        read footage into the project", 1, async ({ p, args, v }) => { const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.fixed.length ? ` (these had times that can't be right, so where they are is a guess: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : `no transcript: put one at ${f.replace(/\.[^.]+$/, ".words.json")} or use --words`}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`); } return out.join("\n");
+  add: ["add FILE... [--words FILE.json]        read footage into the project", 1, async ({ p, args, v }) => { const out: string[] = []; for (const f of args) { const r = await p.add(f, { words: v.words }); out.push(`s${r.id}  ${f} ${r.how}: ${r.seconds.toFixed(2)} s, ${r.transcribed ? `${r.words} words${r.voices > 1 ? ` by ${r.voices} people` : ""}${r.fixed.length ? ` (these had times that can't be right, so where they are is a guess: ${[...new Set(r.fixed)].slice(0, 6).join(", ")}${r.fixed.length > 6 ? ` and ${r.fixed.length - 6} more` : ""})` : ""}` : r.hears ? `no words (${r.deaf}): raea add it again, or put a transcript at ${f.replace(/\.[^.]+$/, ".words.json")}` : "no sound"}${r.shots ? `, already cut in ${r.shots} places` : ""}${r.blind ? `, but not looked at, so it isn't framed on anyone: ${r.blind}. raea add it again` : r.people ? "" : ", no one seen"}`); } return out.join("\n");
   }],
   find: ["find [sN] [IDS|TEXT] [--seen]          what's said, with the numbers edits use; what's seen; or where TEXT is", 0, ({ p, args, v }) => {
     const only = /^s\d+$/.test(args[0] ?? "") ? +args.shift()!.slice(1) : undefined, all = p.spoken(), want = args.join(" ").toLowerCase(); if (only && !all.has(only)) throw new Refused(`there's no source s${only}`);
@@ -114,7 +114,7 @@ const LIST: Record<string, [usage: string, needs: number, run: (g: Given) => str
   }],
   replace: ["replace pN IDS                         another take in a pick's place; what's tied to the pick stays", 2, ({ p, args, edit }) => edit((cut) => { const [r, more] = p.ranges(args.slice(1).join(",")); if (more) throw new Refused("one stretch at a time"); return [{ op: "replace", pick: pick(args[0], cut).id, ...bare(r) }]; })],
   picture: ["picture pN --early S|--late S           a pick's picture starts this long before or after its sound; the one beside it fills in", 1, ({ args, v, edit }) => { const late = +(v.late ?? -v.early); if (!Number.isFinite(late)) throw new Refused("by how long? raea picture p7 --early 0.3"); return edit((cut) => [{ op: "picture", pick: pick(args[0], cut).id, late: Math.round(late * RATE) }]); }],
-  use: ["use NAME [--set key=value]...          turn on an automation, or run it again: pauses (longest=0.5 leave=0.25, in seconds), fillers, repeats, or automations/NAME.ts", 1, ({ args, v, edit }) => {
+  use: ["use NAME [--set key=value]...          turn on an automation, or run it again: pauses (longest=0.5 leave=0.25, in seconds), fillers, repeats, beats (song=FILE every=bar), or automations/NAME.ts", 1, ({ args, v, edit }) => {
     const options = Object.fromEntries([v.set ?? []].flat().map((s: string) => { const [k, ...r] = s.split("="), x = r.join("="); return [k, x !== "" && Number.isFinite(+x) ? +x : x]; })); return edit(() => [{ op: "use", name: args[0], options }]);
   }],
   undo: ["undo [N|NAME]                          undo an edit: the last, number N, or an automation", 0, ({ p, args, edit }) => edit((_, log) => p.undoing(log, args[0] && /^\d+$/.test(args[0]) ? +args[0] : args[0]))],

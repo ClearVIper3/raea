@@ -80,17 +80,20 @@ export class Project {
   };
   /** The sources as corrected. */
   spoken = (log = this.log()) => spoken(this.sources(), log);
-  seen = (id: number): Seen => sound(() => JSON.parse(this.one("SELECT seen FROM source WHERE id = ?", id).seen));
+  seen = (id: number): Seen => { const s = sound(() => JSON.parse(this.one("SELECT seen FROM source WHERE id = ?", id).seen)); return s.sounds ? s : { ...NOTHING, deaf: "an older raea read it", ...s }; };
+  /** Whose voice is on a word, as A or B, where it's known. */
+  voice = (id: number) => { const { voices } = this.seen(id); return (w: { from: number; to: number }) => voices.find((v) => v.to > (w.from + w.to) / 2 && v.from <= (w.from + w.to) / 2)?.who; };
   file = (id: number) => full(this.dir, this.one("SELECT path FROM source WHERE id = ?", id).path);
 
   /** Reads a file into the project. The same file moved is the same source; a word read again keeps its number. */
   async add(given: string, options: { words?: string; shots?: boolean } = {}) {
-    const at = full(given), r = await readFile(at, options), where = relative(this.dir, at), changed = statSync(at).mtimeMs;
+    const at = full(given), before = (hash: string) => this.one("SELECT id, transcribed FROM source WHERE hash = ?", hash), had = (hash: string) => { const s = before(hash); return s?.transcribed ? this.sources().get(s.id)!.words : undefined; }, r = await readFile(at, { ...options, had }), where = relative(this.dir, at), changed = statSync(at).mtimeMs;
     return this.whole(() => {
       const same = this.one("SELECT id, path FROM source WHERE hash = ?", r.hash), here = this.one("SELECT id FROM source WHERE path = ? AND hash <> ?", where, r.hash);
+      const was = same && this.seen(same.id), eyes = was && (r.seen.blind || r.seen === NOTHING) ? was : r.seen, { voices, sounds, deaf } = was && r.heard.deaf ? was : r.heard, seen = JSON.stringify({ ...eyes, voices, sounds, deaf });
       let id: number = same?.id, how = same ? (same.path === where ? "read again" : `moved from ${same.path}`) : "added";
-      if (same) this.db.prepare("UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?), seen = CASE WHEN ? THEN seen ELSE ? END WHERE id = ?").run(where, r.size, changed, +r.transcribed, +(!!r.seen.blind || r.seen === NOTHING), JSON.stringify(r.seen), id);
-      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level, JSON.stringify(r.seen)).lastInsertRowid);
+      if (same) this.db.prepare("UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?), seen = ? WHERE id = ?").run(where, r.size, changed, +r.transcribed, seen, id);
+      else id = Number(this.db.prepare("INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(where, r.hash, r.size, changed, r.length, r.fps, r.width, r.height, +r.transcribed, r.level, seen).lastInsertRowid);
       if (here) how += `; s${here.id} was another file at this path, and what used it still means that one`;
       const put = this.db.prepare('INSERT INTO fact (source, kind, "from", "to", text) VALUES (?, ?, ?, ?, ?)');
       if (r.transcribed) {
@@ -102,7 +105,7 @@ export class Project {
         }
       }
       if (!same) for (const s of r.shots) put.run(id, "shot", s, s, "");
-      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, people: r.seen.people.length, blind: r.seen.blind, seconds: r.length / RATE };
+      return { id, how, words: r.words.length, fixed: r.fixed, transcribed: r.transcribed, shots: r.shots.length, people: r.seen.people.length, blind: r.seen.blind, hears: r.hears, deaf: r.heard.deaf, voices: new Set(r.heard.voices.map((v) => v.who)).size, seconds: r.length / RATE };
     });
   }
 
@@ -189,11 +192,12 @@ export class Project {
     const words = cut.words.filter((w) => w.heard >= 0.5), gaps: View["gaps"] = [], talks = new Set(words.map((w) => w.pick));
     words.forEach((w, i) => { const n = words[i + 1]; if (!n || n.from <= w.to) return; const between = cut.parts.filter((p) => p.start < n.from && p.start + p.to - p.from > w.to); if (between.every((p) => talks.has(p.pick))) gaps.push({ from: w.to / RATE, to: n.from / RATE, after: w.id, before: n.id }); });
     const shots = cut.picks.flatMap((k) => { const parts = cut.parts.filter((p) => p.pick === k.id), last = parts.at(-1); return last ? [{ pick: k.id, source: k.source, from: parts[0].start / RATE, to: (last.start + last.to - last.from) / RATE }] : []; });
-    // what was seen in the footage, where the cut shows it
+    // what was seen and heard in the footage, where the cut shows it
+    const voices = new Map([...talks].map((k) => cut.picks.find((q) => q.id === k)!.source).map((s) => { const by = this.voice(s); return [s, new Map(this.spoken().get(s)!.words.map((w) => [w.id, by(w)]))]; }));
     const shown = cut.parts.map((p) => ({ p, seen: this.seen(p.source), on: { pick: p.pick, source: p.source } })), when = (p: (typeof cut.parts)[number], at: number) => (p.start + at - p.from) / RATE;
     const held = <T extends { from: number; to: number }>(kind: (s: Seen) => T[]) => shown.flatMap(({ p, seen, on }) => kind(seen).filter((t) => t.from < p.to && t.to > p.from).map((t) => ({ ...t, ...on, from: when(p, Math.max(t.from, p.from)), to: when(p, Math.min(t.to, p.to)) })));
     const people = shown.flatMap(({ p, seen, on }) => seen.people.filter((q) => q.at >= p.from && q.at < p.to).map(({ at, ...q }) => ({ ...q, ...on, from: when(p, at) })));
-    return { people, things: held((s) => s.things), writing: held((s) => s.writing), places: held((s) => s.places), words: words.map((w) => ({ id: w.id, text: w.text, pick: w.pick, source: w.source, from: w.from / RATE, to: w.to / RATE })), gaps, shots };
+    return { people, things: held((s) => s.things), writing: held((s) => s.writing), places: held((s) => s.places), sounds: held((s) => s.sounds), words: words.map((w) => ({ id: w.id, text: w.text, pick: w.pick, source: w.source, voice: voices.get(w.source)?.get(w.id), from: w.from / RATE, to: w.to / RATE })), gaps, shots };
   }
   private meant(cut: Cut, row: any): (Op & { why?: string })[] {
     const why = typeof row?.why === "string" ? { why: row.why } : {};

@@ -1,9 +1,12 @@
-// Reads a file once: what it is, how loud it is every 5 ms, where its shots change and who and what is in it, and its words.
+// Reads a file once: what it is, how loud it is every 5 ms, where its shots change, who and what is seen and heard in it,
+// and its words.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 import { RATE } from "./cut.ts";
+import type { Heard } from "./listen.ts";
 import { lookThrough, NOTHING } from "./look.ts";
 
 /** Something asked for that can't be done, said in words for whoever asked. */
@@ -12,7 +15,7 @@ const run = promisify(execFile), big = { maxBuffer: 1 << 30, encoding: "buffer" 
 export async function hashOf(path: string) { const h = createHash("sha256"); for await (const b of createReadStream(path, { highWaterMark: 1 << 22 })) h.update(b); return h.digest("hex"); }
 export type Told = { text: string; from: number; to: number };
 
-export async function readFile(path: string, { words, shots = true }: { words?: string; shots?: boolean } = {}) {
+export async function readFile(path: string, { words, shots = true, had }: { words?: string; shots?: boolean; /** the words of a file read before */ had?: (hash: string) => Told[] | undefined } = {}) {
   if (!existsSync(path)) throw new Refused(`there's no file ${path}`);
   const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height,avg_frame_rate,duration:stream_side_data=rotation:format=duration", "-of", "json", path]).catch(() => { throw new Refused(`${path} isn't a video or a sound FFmpeg can read`); });
   const probed = JSON.parse(stdout), video = probed.streams.find((s: any) => s.codec_type === "video"), hears = probed.streams.some((s: any) => s.codec_type === "audio"), seconds = +(video?.duration ?? probed.format.duration);
@@ -20,13 +23,20 @@ export async function readFile(path: string, { words, shots = true }: { words?: 
   const [a, b] = (video?.avg_frame_rate ?? "0/1").split("/").map(Number), length = Math.floor(seconds * RATE);
   // a phone held upright writes its picture on its side, and says so
   const turned = Math.abs(video?.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) % 180 === 90, [width, height] = turned ? [video.height, video.width] : [video?.width ?? 0, video?.height ?? 0];
-  const [hash, level, looked] = await Promise.all([hashOf(path), hears ? levels(path, length) : new Int8Array(Math.ceil(length / 240)).fill(-99), video && shots ? lookThrough(path, width, height, length) : { shots: [], seen: NOTHING }]);
-  const beside = words ?? path.replace(/\.[^.]+$/, ".words.json");
-  const told = existsSync(beside) ? transcript(JSON.parse(readFileSync(beside, "utf8")), length, level) : words ? fail(`there's no file ${words}`) : undefined;
-  return { hash, size: statSync(path).size, length, fps: b ? a / b : 0, width, height, level, ...looked, words: told?.words ?? [], fixed: told?.fixed ?? [], transcribed: !!told };
+  const beside = words ?? path.replace(/\.[^.]+$/, ".words.json"), given = existsSync(beside) ? JSON.parse(readFileSync(beside, "utf8")) : words ? fail(`there's no file ${words}`) : undefined;
+  const sound = async () => {
+    const [hash, level] = await Promise.all([hashOf(path), hears ? levels(path, length) : new Int8Array(Math.ceil(length / 240)).fill(-99)]), old = given ? undefined : had?.(hash); let told = given ? transcript(given, length, level) : old && { words: old, fixed: [] };
+    if (!hears) return { hash, level, told, heard: NOTHING };
+    const heard = await listen(path, told?.words.map((w) => ({ text: w.text, from: w.from / RATE, to: w.to / RATE }))), at = <T extends { from: number; to: number }>(l: T[]) => l.map((t) => ({ ...t, from: Math.round(t.from * RATE), to: Math.min(length, Math.round(t.to * RATE)) }));
+    // its own hearing is put right as anyone's transcript is, but that's nothing to be told of
+    if (heard.words) told = { words: transcript(heard.words, length, level).words, fixed: [] }; return { hash, level, told, heard: { voices: at(heard.voices), sounds: at(heard.sounds), deaf: heard.deaf } };
+  };
+  const [{ hash, level, told, heard }, looked] = await Promise.all([sound(), video && shots ? lookThrough(path, width, height, length) : { shots: [], seen: NOTHING }]);
+  return { hash, size: statSync(path).size, length, fps: b ? a / b : 0, width, height, level, hears, ...looked, heard, words: told?.words ?? [], fixed: told?.fixed ?? [], transcribed: !!told };
 }
 const fail = (m: string): never => { throw new Refused(m); };
 
+const listen = (path: string, told?: { text: string; from: number; to: number }[]) => new Promise<Heard>((done) => { const w = new Worker(new URL("./listen.ts", import.meta.url), { workerData: { listen: path, told } }), end = (h: Heard) => { done(h); w.terminate(); }; w.on("message", end).on("error", (e: any) => end({ voices: [], sounds: [], deaf: e.message })).on("exit", () => end({ voices: [], sounds: [], deaf: "it stopped before it was done" })); });
 async function levels(path: string, length: number) {
   const { stdout: b } = await run("ffmpeg", ["-v", "error", "-i", path, "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", `${RATE}`, "-f", "s16le", "-"], big), n = b.length >> 1, out = new Int8Array(Math.ceil(length / 240)).fill(-99);
   for (let h = 0; h < out.length; h++) { let p = 0; const end = Math.min(n, (h + 1) * 240); for (let i = h * 240; i < end; i++) { const v = b.readInt16LE(i * 2) / 32768; p += v * v; } out[h] = Math.max(-99, Math.round(10 * Math.log10(p / 240 + 1e-12))); }

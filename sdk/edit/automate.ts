@@ -6,21 +6,23 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { type Beats, beatsOf } from "./beats.ts";
 import type { Person, Seen, Thing } from "./look.ts";
 
 export type Gap = { from: number; to: number; after: number; before: number };
 type On = { pick: number; source: number };
-export type View = { people: (Omit<Person, "at"> & On & { from: number })[]; things: (Thing & On)[]; writing: (Thing & On)[]; places: (Seen["places"][number] & On)[]; words: { id: number; text: string; pick: number; source: number; from: number; to: number }[]; gaps: Gap[]; shots: { pick: number; source: number; from: number; to: number }[] };
+export type View = { people: (Omit<Person, "at"> & On & { from: number })[]; things: (Thing & On)[]; writing: (Thing & On)[]; places: (Seen["places"][number] & On)[]; sounds: (Seen["sounds"][number] & On)[]; words: { id: number; text: string; pick: number; source: number; voice?: string; from: number; to: number }[]; gaps: Gap[]; /** when its `song` option names one */ song?: Beats; shots: { pick: number; source: number; from: number; to: number }[] };
 export type Ran = { name: string; code: string; error?: string };
 const HELPERS = `export const automation = (run) => run;
 export const remark = (at, what) => ({ remark: typeof at === "number" ? at : at.from, what });
-export const remove = (what, { leave = 0, why } = {}) => what && "after" in what ? { gap: { from: what.from, to: what.to }, leave, why } : { words: [what].flat().map((w) => w.id), why };`;
+export const remove = (what, { leave = 0, why } = {}) => what && "to" in what && !("text" in what) ? { gap: { from: what.from, to: what.to }, leave, why } : { words: [what].flat().map((w) => w.id), why };`;
 const LIMIT = 5000, own = fileURLToPath(new URL("../automations/", import.meta.url));
 
 /** The project's own automations/NAME.ts, or else raea's. */
 export const fileOf = (dir: string, name: string) => [join(dir, "automations", `${name}.ts`), join(own, `${name}.ts`)].find((f) => /^[\w-]+$/.test(name) && existsSync(f));
 export async function runAutomation(dir: string, use: { name: string; options: Record<string, unknown> }, view: View): Promise<{ code: string; rows: any[]; error?: string }> {
   const file = fileOf(dir, use.name); if (!file) return { code: "", rows: [], error: `there's no automations/${use.name}.ts` };
+  if (typeof use.options.song === "string") try { view = { ...view, song: await beatsOf(join(dir, use.options.song)) }; } catch (e: any) { return { code: "", rows: [], error: e.message }; }
   let text: string;
   try { text = (await build({ entryPoints: [file], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent", plugins: [{ name: "raea", setup(b) { b.onResolve({ filter: /^raea\/automation$/ }, () => ({ path: "raea", namespace: "raea" })); b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({ contents: HELPERS })); } }] })).outputFiles[0].text; }
   catch (e: any) { return { code: "", rows: [], error: e.errors?.[0]?.text ?? e.message }; }

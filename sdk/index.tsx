@@ -6,6 +6,9 @@ export { Captions, Cut, During, type Framing, type Line, type Now, useLoudness, 
 export { onFrame, onKey, useKey, usePointer } from "./input";
 export { grade, lut, type Picture, type Shader } from "./shader";
 export { type Music, music } from "./music";
+/** A song's beats, once it has been heard: `const song = await beats(file)`, then <music src={file} start={song.start} />, and
+ *  song.at and song.bars are in seconds of the film. */
+export const beats = (file: string): Promise<{ start: number; at: number[]; bars: number[] }> => (globalThis as any).raea.beats(file);
 
 export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; /** what else it's made in, as "1080x1080" */ sizes?: string[]; view: () => unknown };
 const sized = () => { const size = useFactors().size; if (!size) return {}; const m = size.match(/^(\d+)x(\d+)$/); if (!m) throw new Error(`a size is like 1080x1920, not ${size}`); return { width: +m[1], height: +m[2] }; };

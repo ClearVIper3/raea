@@ -4,7 +4,7 @@ description: Edit footage and make videos, motion graphics and games in code, wi
 ---
 Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js. Start with `raea brief`: the job, the notes to answer, and what people said of work like it. Look at the pictures it names.
 
-`raea add clips/*.mp4` starts a project. A transcript goes beside its clip, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
+`raea add clips/*.mp4` starts a project, and hears what's said and who says it. If you have a transcript, put it beside its clip first, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
 `raea find` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A stretch is also `s2:1.5-4`, a pick `p7`, or a thing `raea find --seen` shows, `dog`. `raea help` has the rest.
 Several videos from one cut: `raea keep 12-40 --in opening=price` is only in those, and what has no `--in` is in all of them. `raea render scene.tsx out.mp4 --all` makes every one.
 
@@ -25,4 +25,6 @@ export default film({ width: 1080, height: 1920, fps: 30, sizes: ["1080x1920", "
 - Before you change a cut, see why it is so: `raea why 0:14`. What a person decided stays, unless their note asks for it.
 - For each note: make the edit with `--note N`, or change the scene and `raea answer N "what you did"`. If someone has said it before, add `--like` with the name `raea brief` gives that one.
 - Before you send it: `raea check scene.tsx`, look at frames (`raea render scene.tsx a.png --at 0:14`), then render. Each video gets a number, `r12`, and `raea back r12` brings back its cut and scene.
+- To cut to music: `raea use beats --set song=song.mp3`, and in the scene `beats(song)` has the same beats to move things by.
+- For footage that's dull, or doesn't match: `<Cut shader>` with `grade()`, shot by shot. It leaves captions and graphics alone.
 - For something you'd check or cut twice, write a small automation: `raea help use` shows how.

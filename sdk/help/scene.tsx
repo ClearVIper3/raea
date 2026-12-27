@@ -20,6 +20,9 @@ const Tag = () => { const f = useFrame(); return <div style={{ position: "absolu
 const shader: Shader = (picture, values) => grade(picture.rgb, values);
 const values = (now: Now) => (now.source === 2 ? { exposure: 0.4, temperature: -0.1, contrast: 0 } : { exposure: 0, temperature: 0, contrast: 0.08 });
 
+// a song: const song = await beats(file), and <music src={file} start={song.start} />. Then song.at (every beat) and song.bars are in
+// seconds of the film, to move things by. `raea use beats --set song=song.mp3` ends every shot on one.
+
 // what the video being made is: { opening: "price", size: "1080x1080" }
 const Badge = () => (useFactors().opening === "price" ? <div style={{ position: "absolute", left: 60, bottom: 60 }}>From $9</div> : null);
 
