@@ -86,7 +86,9 @@ workspace has clients, a note on work that names none is heard and never tried: 
 
 A rerun pays for nothing: every paid tool in it is refused, on both sides alike.
 
-**No worse** means every rerun got to where a person would look, with its files there to look at, and that raea check's
+**No worse** means every rerun got to where a person would look, with every cut it planned made and checked (one held back
+for its errors, or by a question only a person can answer, still counts: errors are what's compared, and nobody answers a
+rerun), and that raea check's
 errors and the failed run audits stayed inside what the same brief gives without the lesson. One brief run three times with
 no lesson gave 10, 32 and 42 errors, so one worse run proves nothing: the same briefs are run a second round, and a lesson is
 worse only when every run with it did worse than every run without it. A brief that finishes only with the lesson counts for
