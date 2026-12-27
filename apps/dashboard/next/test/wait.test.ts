@@ -32,7 +32,9 @@ test("it says which questions are open, and a file that goes by an id is called 
   expect(waitOf(at("w-brief"))).toMatchObject({ does: "missing", open: ["What should they do after watching?", "Footage"], url: "https://files.test/form" })
   const w = at("w-plan", { reports: [{ links: ["https://files.test/f/ag_1/file-a8681a45?exp=1&sig=2"] }] })
   expect([nameless(w), nameless(at("w-plan"))]).toEqual([true, false])
-  expect(toldOf(w).things[0].name).toBe("File 1"); expect(toldOf({ ...w, names: { "file-a8681a45": "Pitch.raeadeck" } }).things[0].name).toBe("Pitch.raeadeck")
+  expect(toldOf(w).things[0].name).toBe("File 1"); expect(toldOf({ ...w, names: { "file-a8681a45": "Plan.pdf" } }).things[0].name).toBe("Plan.pdf")
+  // a deck opens where it is drawn
+  expect(toldOf({ ...w, names: { "file-a8681a45": "Pitch.deck.json" } }).things).toEqual([{ url: "https://files.test/deck/ag_1/file-a8681a45?exp=1&sig=2", name: "Pitch" }])
 })
 
 /** a link over one project with a comment thread on it */

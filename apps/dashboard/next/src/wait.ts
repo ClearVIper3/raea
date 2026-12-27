@@ -54,10 +54,12 @@ export function answerOf(w: WholeJson, wait: Wait, r: Reply): Record<string, unk
 
 /** some of its files go by an id, so what they are called has to be asked for */
 export const nameless = (w: WholeJson) => (w.reports?.at(-1)?.links ?? []).concat(w.delivered ?? []).some(u => ID.test(nameIn(u)))
-const ID = /^file-[0-9a-f]+$/
+const ID = /^file-[0-9a-f]+$/, DECK = ".deck.json"
 const nameIn = (u: string) => { try { return decodeURIComponent(new URL(u, "https://x").pathname.split("/").at(-1)!) } catch { return "" } }
 /** what raea said last, and the files that came with it: shown where there is no video to watch */
 export function toldOf(w: WholeJson): { told?: string; things: Thing[] } {
   const last = w.reports?.at(-1), done = w.status === "done", links = (done ? w.delivered : undefined) ?? last?.links ?? [], told = (done ? w.result || last?.summary : w.waiting?.summary) || undefined
-  return { ...(told && { told }), things: links.map((url, i) => { const own = nameIn(url); return { url, name: last?.names?.[i] || w.names?.[own] || (!own || ID.test(own) ? `File ${i + 1}` : own) } }) }
+  return { ...(told && { told }), things: links.map((url, i) => { const own = nameIn(url), name = last?.names?.[i] || w.names?.[own] || (!own || ID.test(own) ? `File ${i + 1}` : own)
+    // a deck is a file of words: raea cloud draws it at an address of its own, with the same signature
+    return name.endsWith(DECK) ? { url: url.replace(/\/f\/(?=[\w-]+\/file-)/, "/deck/"), name: name.slice(0, -DECK.length) } : { url, name } }) }
 }
