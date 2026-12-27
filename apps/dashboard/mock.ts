@@ -7,7 +7,7 @@
 // What the page writes (fire, PATCH, decide) is kept and read back at GET /__mock/writes, so a WebKit check can see
 // what was sent. Anything not modelled answers an empty list (GET) or {} (other methods), printed once so a gap shows.
 import { bands } from "./bands"
-import { card, mockCuts, mockFiles, resetCuts } from "./mock-cuts"
+import { card, mockCuts, mockFiles, mockLink, resetCuts, WAITS } from "./mock-cuts"
 import type { Entry } from "./shapes"
 
 type J = Record<string, any>
@@ -101,6 +101,8 @@ const PERSONAS: Record<string, () => Persona> = {
   failing: () => persona("ana@studio.test", 2, Array.from({ length: 12 }, (_, i) => made(`p${i}`, { title: `Retry ${i + 1}: launch cut`, state: "failed", at: now - i * 2 * H }))),
   // five hundred things in its history
   history: () => persona("ana@studio.test", 3, Array.from({ length: 500 }, (_, i) => made(`p${i}`, { title: `Delivery ${i + 1}`, state: "delivered", at: now - i * 2 * H, rounds: i % 3 }))),
+  // one project at each kind of stop that isn't a mark on a video
+  waits: () => persona("ana@studio.test", 2, WAITS.map((w, i) => { const mk = made(w.id, { title: w.title, state: w.done ? "delivered" : "waiting", at: now - i * H, client: "cl-0" }); const { id: _i, title: _t, done: _d, waiting, ...rest } = w; Object.assign(mk.project, rest, waiting && { waiting: { ...mk.project.waiting, ...waiting } }); return mk }), { clients: CLIENTS.slice(0, 1) }),
   // a workspace agent assigned a stop
   agent: () => persona("ana@studio.test", 2, [
     made("p1", { title: "Rough cut for the Reviewer", state: "waiting", at: now - 1 * H, on: REVIEWER }),
@@ -119,6 +121,13 @@ const of = (ws: string | null): Persona => {
 export const writes: { at: number; ws: string; method: string; path: string; body: unknown }[] = []
 /** every persona as it began, and nothing written: a run of checks starts here (POST /__mock/reset) */
 export function reset() { live.clear(); resetCuts(); writes.length = 0 }
+/** a client's review link on a stand-in project: its page (/review/<project>) and its routes, as the Worker has them */
+export async function mockReview(req: Request, url: URL, page: string): Promise<Response> {
+  const [, , id, sub = ""] = url.pathname.split("/"), P = of(FIRST), p = P.made.find((y) => y.project.id === id)?.project, b = req.method === "POST" ? await req.json() as J : {}
+  if (!p) return Response.json({ error: { message: "This link isn't available any more." } }, { status: 404 })
+  if (sub && req.method === "POST") writes.push({ at: Date.now(), ws: FIRST, method: "POST", path: url.pathname, body: b })
+  return mockLink(FIRST, p, sub, req.method, b, page)
+}
 /** something new arrives in a persona: n projects delivered just now (POST /__mock/arrive {ws, n}) */
 export function arrive(ws: string, n = 1) {
   const P = of(ws)

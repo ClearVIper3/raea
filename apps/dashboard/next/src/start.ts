@@ -1,7 +1,7 @@
 // Starting a project: a workflow's own questions, and what is sent for the answers. The server checks them again and
 // says what's missing; nothing here decides more than what to ask first.
 export type Kind = "text" | "long" | "email" | "url" | "choice" | "date" | "file" | "document"
-export type Ask = { key: string; label: string; type: Kind; required: boolean; hint?: string; options?: string[]; preset?: string; logos?: Record<string, string> }
+export type Ask = { key: string; label: string; type: Kind; required: boolean; hint?: string; options?: string[]; preset?: string; logos?: Record<string, string>; /** the answer may be none of its options */ open?: boolean }
 /** a workflow a person can start, and the client it belongs to when it has one */
 export type Flow = { id: string; name: string; client: string | null; asks: Ask[] }
 export type Sent = { name: string; url: string }

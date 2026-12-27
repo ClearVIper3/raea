@@ -1,3 +1,5 @@
+import type { Thing, Wait } from "./wait"
+
 /** Who wrote or did something, as a page shows them. */
 export type Face = { name: string; pic: string }
 /** A mark drawn on a frame, as raea cloud keeps it: its points across and down the picture, 0 to 1. */
@@ -24,6 +26,9 @@ export type Project = {
   /** when the client needs it, or the last of it */ due?: number
   /** groups of it that are due on a day of their own */ phases?: Phase[]
   halt?: "stopped" | "cancelled" | "failed"; /** why it could not be finished, in plain words */ trouble?: string; archived?: boolean
+  /** what it needs from you besides marks on its videos */ wait?: Wait
+  /** what was said last, and its files, for when there is no video */ told?: string; things?: Thing[]
+  /** on a client's link: who makes it, and whether its files stay here */ maker?: string; locked?: boolean
   /** a list only knows how many cuts stand where; the rest is read when it is opened */ whole: boolean
 }
 
@@ -77,6 +82,7 @@ export const contents = (p: Project) => {
 export const standing = (p: Project): { status: Status | "started" | "stopped" | "cancelled" | "failed"; text: string } => {
   if (p.halt) return { status: p.halt, text: { stopped: "Stopped", cancelled: "Cancelled", failed: "Couldn’t finish" }[p.halt] }
   if (p.brief !== undefined) return { status: "started", text: "Just started" }
+  if (!p.cuts.length && needsYou(p)) return { status: "review", text: "Waiting for you" }
   if (!p.cuts.length) return { status: "approved", text: "Finished" }
   const l = newest(p), n = (s: Status) => l.filter(c => c.status === s).length
   return n("review") ? { status: "review", text: `${n("review")} to review` } : n("changes") || p.marked ? { status: "review", text: "Ready to send on" } : n("changing") ? { status: "changing", text: `${n("changing")} being changed` } : { status: "approved", text: "Approved" }
@@ -106,4 +112,4 @@ export const tagsOf = (p: Project, n: Note): { k: string; name: string }[] => {
 }
 
 /** It waits on somebody here: a review to finish, or a failure to look at. */
-export const needsYou = (p: Project) => !p.archived && (p.open || p.halt === "failed")
+export const needsYou = (p: Project) => !p.archived && (p.open || !!p.wait || p.halt === "failed")

@@ -1,6 +1,6 @@
 import { Check, Clock, Eye, Pause, TriangleAlert, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { nextDue, openOn, standing, type Project } from "./model"
+import { needsYou, nextDue, openOn, standing, type Project } from "./model"
 import { days } from "./when"
 
 /** What a colour means, everywhere: red went wrong, amber is due, blue is ready for you, green is done. Grey is only news. */
@@ -16,6 +16,6 @@ export const signOf = (p: Project): Sign | undefined => {
   if (p.halt === "failed") return { Icon: TriangleAlert, tone: "bad", says: "Couldn’t finish" }
   if (p.halt) return { Icon: Pause, tone: "calm", says: standing(p).text }
   if (n) return { Icon: Clock, tone: "bad", says: `${n} day${n > 1 ? "s" : ""} late` }
-  if (p.open) return { Icon: Eye, tone: "you", says: "Ready for you" }
+  if (needsYou(p)) return { Icon: Eye, tone: "you", says: "Ready for you" }
   return standing(p).status === "approved" && !openOn(p).length ? { Icon: Check, tone: "good", says: "Approved" } : undefined
 }

@@ -4,6 +4,7 @@
 import { newest, within, type Address, type Cut, type Ink, type Note, type Project, type Status } from "./model"
 import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
 import { MOST, only, type FileJson, type Listing } from "./assets"
+import { answerOf, type Reply, type WholeJson } from "./wait"
 import { folderLink, sourceDraft } from "../../source-draft.js"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
@@ -21,7 +22,7 @@ const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces
 /** the work that is for no client */
 export const OURS = ""
 
-export function live(api: Api, onWork: (id: string) => void = () => { }) {
+export function live(api: Api, onWork: (id: string) => void = () => { }, /** a client on their review link, who marks and comments by name */ guest = false) {
   let s = EMPTY
   const subs = new Set<() => void>(), set = (x: Partial<State>) => { s = { ...s, ...x }; for (const f of subs) f() }
   const sent = (method: string) => (path: string, body: unknown) => api(path, { method, body: JSON.stringify(body) }), post = sent("POST"), patch = sent("PATCH")
@@ -31,8 +32,8 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
   const words = (e: unknown) => e instanceof Error ? e.message : String(e)
 
   /* one project's changes go one after another, so a slow answer never undoes a newer mark */
-  const line = new Map<string, Promise<unknown>>(), kept = new Map<string, { cuts: CutsJson; comments: CommentJson[]; brief: string }>()
-  const draw = (id: string) => { const p = at(id), k = kept.get(id); if (p && k) put(fromCuts(p, k.cuts, k.comments, s.me, face, k.brief)) }
+  const line = new Map<string, Promise<unknown>>(), kept = new Map<string, { cuts: CutsJson; comments: CommentJson[]; whole: WholeJson }>()
+  const draw = (id: string) => { const p = at(id), k = kept.get(id); if (p && k) put(fromCuts(p, k.cuts, k.comments, s.me, face, k.whole)) }
   const queue = (id: string, now: (p: Project) => Project, go: () => Promise<void>): Promise<boolean> => {
     const was = at(id); if (was) put(now(was))
     const mine: Promise<boolean> = (line.get(id) ?? Promise.resolve()).then(go).then(() => { if (line.get(id) === mine) draw(id); return true }, async e => {
@@ -45,7 +46,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
   async function read(id: string) {
     const ws = s.work, [cuts, comments, whole] = await Promise.all([api(`/v1/projects/${id}/cuts`), api(`/v1/projects/${id}/comments`), api(`/v1/projects/${id}`)])
     if (ws !== s.work) return
-    kept.set(id, { cuts, comments: comments.data, brief: String(whole.input ?? "") })
+    kept.set(id, { cuts, comments: comments.data, whole })
     // opened from a link before the list was read, or older than what the list holds
     if (!at(id)) set({ projects: [...s.projects, { ...fromCard({ id, title: whole.title, status: whole.status, client: whole.client ?? null, workflow: whole.from ?? null, created_at: whole.created_at, updated_at: whole.updated_at, cleared: !!whole.cleared, cuts: { review: 0, changes: 0, changing: 0, approved: 0 }, axes: [], face: null, due: null }) }] })
     const p = at(id)!; put({ ...p, ...(whole.error && { trouble: String(whole.error) }) }); draw(id)
@@ -82,7 +83,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
   return {
     get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }),
     async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
-    enter, list, read,
+    enter, list, read, /** the name a guest goes by */ am: (name: string) => set({ me: { name } }),
 
     /** a file for a form, and where it is then */
     async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
@@ -111,11 +112,15 @@ export function live(api: Api, onWork: (id: string) => void = () => { }) {
     /** a mark on every cut given that isn't being changed. Off again with undefined */
     mark: (id: string, on: Address, cuts: Cut[], to?: "approved" | "changes") => queue(id, p => ({ ...p, marked: true, cuts: p.cuts.map(c => cuts.some(x => x.id === c.id) && c.status !== "changing" ? { ...c, status: (to ?? "review") as Status } : c) }), async () => { kept.get(id)!.cuts = await post(`/v1/projects/${id}/cuts`, { on: toPlace(on, cuts), state: to ?? null, report: at(id)!.report }) }),
     /** the review, sent: what is marked goes on, and nothing else does */
-    send: (id: string, note: string) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/send`, { report: at(id)!.report, note }); await read(id) }),
+    send: (id: string, x: Reply) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/send`, { report: at(id)!.report, note: x.note ?? "", ...(x.said && { answers: x.said }), ...(x.email && { email: x.email }) }); await read(id) }),
+    /** what it waits on that isn't a mark: a yes, a no, a pick or an answer */
+    decide: (id: string, x: Reply) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/decide`, answerOf(kept.get(id)!.whole, at(id)!.wait!, x)); await read(id) }),
+    /** started with what its brief has */
+    accept: (id: string) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/accept`, {}); await read(id) }),
     /** a comment on one file, at a moment of it, or on a group */
     say: (id: string, x: { on: Address; cuts: Cut[]; text: string; secs?: number; to?: number; ink?: Ink[]; re?: string }) => {
       const one = typeof x.on.id === "string" ? x.cuts.find(c => c.id === x.on.id) : undefined, name = s.me.name
-      const note: Note = { id: `new-${Date.now()}`, on: x.on, by: { name, pic: face(name, s.me.email) }, guest: false, mine: false, text: x.text, at: Date.now(), secs: x.secs, to: x.to, ink: x.ink, re: x.re }
+      const note: Note = { id: `new-${Date.now()}`, on: x.on, by: { name, pic: face(name, s.me.email) }, guest, mine: false, text: x.text, at: Date.now(), secs: x.secs, to: x.to, ink: x.ink, re: x.re }
       return queue(id, p => ({ ...p, notes: [...p.notes, note] }), async () => {
         const c = await post(`/v1/projects/${id}/comments`, { body: x.text, name, ...(x.re ? { parent: x.re } : one ? { report: one.report, media: one.media, ...(x.secs !== undefined && { t: x.secs }), ...(x.to !== undefined && { t_out: x.to }), ...(x.ink?.length && { draw: x.ink }) } : { on: toPlace(x.on, x.cuts) }) })
         kept.get(id)!.comments.push(c)

@@ -5,9 +5,9 @@ export type Gate = true | false | { waits: string }
 /** Everything a menu offers follows from these, so no menu has rules of its own. raea cloud holds the same rules
  *  (cut-routes.ts, review-routes.ts): here they only decide what is shown. */
 export const allowed = (p: Project, cuts: Cut[], guest = false) => {
-  // what raea has, and a file that has a newer one, are nobody's to mark
-  const free = p.open ? cuts.filter(c => c.status !== "changing") : [], all = (s: Cut["status"]) => free.length > 0 && free.every(c => c.status === s)
-  return { mark: free, approved: all("approved"), changes: all("changes"), due: !guest && !p.halt && cuts.some(c => c.status !== "approved") }
+  // what raea has, a file that has a newer one, and what is only to be looked at are nobody's to mark
+  const free = p.open && p.wait?.does !== "seen" ? cuts.filter(c => c.status !== "changing") : [], all = (s: Cut["status"]) => free.length > 0 && free.every(c => c.status === s)
+  return { mark: free, approved: all("approved"), changes: all("changes"), save: !p.locked, due: !guest && !p.halt && cuts.some(c => c.status !== "approved") }
 }
 /** Your own words can be changed or taken back until they go to the agent or somebody answers. */
 export const allowedOn = (p: Project, n: Note, guest = false) => {

@@ -160,6 +160,7 @@ Bun.serve({
     if (MOCK && url.pathname === "/__mock/reset" && req.method === "POST") { MOCK.reset(); return Response.json({ ok: true }) }
     if (MOCK && url.pathname === "/__mock/arrive" && req.method === "POST") { const b = await req.json(); MOCK.arrive(b.ws, b.n); return Response.json({ ok: true }) }
     if (MOCK && url.pathname.startsWith("/mock-pic/")) { const n = Number(url.pathname.match(/(\d+)/)?.[1] ?? 0); return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160"><rect width="90" height="160" fill="hsl(${n * 70 + 20} 55% 55%)"/><text x="45" y="86" font-size="28" text-anchor="middle" fill="#fff" font-family="sans-serif">${n + 1}</text></svg>`, { headers: { "content-type": "image/svg+xml" } }) }
+    if (MOCK && url.pathname.startsWith("/review/")) return MOCK.mockReview(req, url, readFileSync(`${here}/next.html`, "utf8"))
     if (MOCK && url.pathname.startsWith("/v1/")) return MOCK.mockApi(req, url)
     if (url.pathname.startsWith("/v1/")) {
       if (HIDDEN.has(ws)) return Response.json({ error: { message: "this workspace is out of the dev server's reach (RAEA_BOARD_HIDE)" } }, { status: 403 })

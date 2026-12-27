@@ -1,0 +1,58 @@
+// What a project waits on, besides marks on its videos: a plan to approve, questions, a pick, something only to look at,
+// or a brief with something missing. raea cloud says which; here it is one shape, and one answer back. No network here.
+import { briefQuestion, replyToBrief } from "../../brief-questions.js"
+import type { Ask } from "./start"
+
+export type Thing = { name: string; url: string }
+export type Wait = {
+  /** what it needs from a person */ does: "approve" | "seen" | "choose" | "answer" | "fewer" | "missing"
+  asks: Ask[]
+  /** a pick between these, one of them maybe the agent's own */ picks?: { name: string; best?: boolean }[]
+  /** fewer videos were planned than were asked for */ fewer?: { count: number; asks: number }
+  /** the form that has what is missing */ url?: string
+  /** a yes on this link is given with an address */ email?: boolean
+  /** finished work, signed off or sent round again */ done?: boolean
+}
+/** what a person says to it */
+export type Reply = { yes: boolean; note?: string; said?: Record<string, string>; pick?: number; email?: string }
+
+type Question = { key: string; text: string; options?: { label: string; value?: string }[] }
+export type WholeJson = {
+  id: string; title: string; status: string; client?: string | null; from?: string | null; created_at: number; updated_at: number; cleared?: boolean; error?: string | null; input?: string; result?: string | null; fill_url?: string | null
+  waiting?: { step: string; summary?: string; links?: string[]; decides?: string; delivery_state?: string; questions?: Ask[] } | null
+  reports?: { step?: string; summary?: string; links?: string[]; names?: string[]; at?: number; answer?: string | null; intent?: string; options?: { label: string; recommended?: boolean }[] }[]
+  /** on a client's link: finished work nobody has signed off, and whether that takes an address */ sign?: { email: boolean }
+  rule?: { who: string } | null; delivered?: string[]
+}
+type Planned = { title: string; short: boolean; count: number; asks: number; fields: Question[]; report: number }
+
+export function waitOf(w: WholeJson, guest = false): Wait | undefined {
+  if (w.sign) return { does: "approve", asks: [], email: w.sign.email, done: true }
+  if (w.status === "needs_info") return guest ? undefined : { does: "missing", asks: [], ...(w.fill_url && { url: w.fill_url }) }
+  if (w.status !== "needs_you" || !w.waiting) return
+  const last = w.reports?.at(-1), q = briefQuestion(w) as Planned | null
+  if (q) return { does: q.short ? "fewer" : "answer", asks: q.fields.map(f => ({ key: f.key, label: f.text, required: false, ...(f.options?.length ? { type: "choice" as const, options: f.options.map(o => o.value ?? o.label), open: true } : { type: "text" as const }) })), ...(q.short && { fewer: { count: q.count, asks: q.asks } }) }
+  if (w.waiting.decides === "ack") return { does: "seen", asks: [] }
+  // a client's link is told nothing of the options, so there it is a yes or a no
+  if (last?.intent === "choose" && last.options?.length) return { does: "choose", asks: [], picks: last.options.map(o => ({ name: o.label, ...(o.recommended && { best: true }) })) }
+  return { does: "approve", asks: w.waiting.questions ?? [], ...(guest && w.rule && w.rule.who !== "assignee" && { email: true }) }
+}
+/** whether it can go: a yes needs its questions answered, a no needs to say what should change */
+export const sayable = (w: Wait, r: Reply) => w.does === "choose" ? r.pick !== undefined : w.does === "answer" ? !!r.note?.trim() || Object.values(r.said ?? {}).some(v => v.trim())
+  : w.does === "fewer" || w.does === "seen" ? true : r.yes ? w.asks.every(a => !a.required || !!r.said?.[a.key]?.trim()) && (!w.email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email?.trim() ?? "")) : !!r.note?.trim()
+
+/** the answer in raea cloud's words. The round goes with it, so a newer one is never answered by mistake */
+export function answerOf(w: WholeJson, wait: Wait, r: Reply): Record<string, unknown> {
+  const report = wait.done ? -1 : (w.reports?.length ?? 0) - 1, note = r.note?.trim() ?? ""
+  if (wait.does === "seen") return { ack: true, approve: true, note, report }
+  if (wait.does === "choose") return { choice: r.pick, note, report }
+  if (wait.does === "answer" || wait.does === "fewer") return replyToBrief(briefQuestion(w), wait.does === "answer" || r.yes, note, r.said ?? {})
+  return { approve: r.yes, note, report, ...(r.said && Object.keys(r.said).length && { answers: r.said }), ...(r.email && { email: r.email.trim() }) }
+}
+
+const nameIn = (u: string) => { try { return decodeURIComponent(new URL(u, "https://x").pathname.split("/").at(-1)!) } catch { return "" } }
+/** what raea said last, and the files that came with it: shown where there is no video to watch */
+export function toldOf(w: WholeJson): { told?: string; things: Thing[] } {
+  const last = w.reports?.at(-1), done = w.status === "done", links = (done ? w.delivered : undefined) ?? last?.links ?? [], told = (done ? w.result || last?.summary : w.waiting?.summary) || undefined
+  return { ...(told && { told }), things: links.map((url, i) => { const own = nameIn(url); return { url, name: last?.names?.[i] || (/^file-[0-9a-f]+$|^$/.test(own) ? `File ${i + 1}` : own) } }) }
+}

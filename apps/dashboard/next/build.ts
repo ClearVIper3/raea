@@ -5,11 +5,15 @@ import { cpSync, rmSync } from "node:fs"
 import { $ } from "bun"
 const here = import.meta.dir, out = `${here}/../vendor/next`
 rmSync(out, { recursive: true, force: true })
-const r = await Bun.build({
-  entrypoints: [`${here}/src/main.tsx`], outdir: out, target: "browser", format: "esm", splitting: true, minify: !process.env.DEV, external: ["/transport.js", "/thumbs.js"],
-  naming: { entry: "app.js", chunk: "[name]-[hash].js" }, define: { "process.env.NODE_ENV": JSON.stringify(process.env.DEV ? "development" : "production") },
+const shared = {
+  outdir: out, target: "browser", format: "esm", minify: !process.env.DEV, external: ["/transport.js", "/thumbs.js"],
+  define: { "process.env.NODE_ENV": JSON.stringify(process.env.DEV ? "development" : "production") },
   plugins: [{ name: "styles", setup(b) { b.onLoad({ filter: /next\.css$/ }, () => ({ contents: "", loader: "js" })) } }], // Tailwind makes them, below
-})
+} satisfies Partial<Bun.BuildConfig>
+const r = await Bun.build({ ...shared, entrypoints: [`${here}/src/main.tsx`], splitting: true, naming: { entry: "app.js", chunk: "[name]-[hash].js" } })
+// a client's review link is one file, which raea cloud's API serves itself (../guest-build.ts)
+const g = await Bun.build({ ...shared, entrypoints: [`${here}/src/guest.tsx`], naming: "guest.js" })
+if (!g.success) { for (const l of g.logs) console.error(l); process.exit(1) }
 if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1) }
 await $`bunx @tailwindcss/cli -i ${here}/src/next.css -o ${out}/app.css ${process.env.DEV ? [] : ["--minify"]}`.cwd(here).quiet()
 cpSync(`${here}/node_modules/react/LICENSE`, `${out}/react-LICENSE`)

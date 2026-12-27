@@ -1,5 +1,6 @@
 // What raea cloud answers, as the screens draw it, and a place on the matrix back in its words. No network and no React
 // here, so all of it is tested on made-up projects (test/shape.test.ts).
+import { toldOf, waitOf, type WholeJson } from "./wait"
 import { list, type Address, type Axis, type Cut, type Ink, type Note, type Project, type Status } from "./model"
 
 /** a group of cuts in raea cloud's words: values by axis, or cuts by id; {} is all of them */
@@ -64,13 +65,13 @@ export function noteOf(c: CommentJson, cuts: Cut[], me: Me, face: (name: string,
 
 /** how a project is held up, when it is */
 const halted = (status: string): Pick<Project, "halt"> => status === "failed" ? { halt: "failed" } : status === "stopped" ? { halt: "stopped" } : {}
-const making = (status: string) => status === "queued" || status === "working" || status === "needs_info"
+const making = (status: string) => status === "queued" || status === "working"
 
 /** A project in a list: how many cuts stand where, and the one picture it goes by. */
 export function fromCard(c: CardJson): Project {
   const cuts = (Object.keys(c.cuts) as Status[]).flatMap(status => Array.from({ length: c.cuts[status] }, () => status))
   return {
-    id: c.id, space: c.client ?? "", name: c.title, at: c.updated_at, axes: {}, view: { on: [], hide: {} }, notes: [], report: -1, open: c.status === "needs_you", marked: false, whole: false, archived: c.cleared, ...halted(c.status), ...(c.workflow && { flow: c.workflow }), ...(c.due && { due: c.due }),
+    id: c.id, space: c.client ?? "", name: c.title, at: c.updated_at, axes: {}, view: { on: [], hide: {} }, notes: [], report: -1, open: c.status === "needs_you" || c.status === "needs_info", marked: false, whole: false, archived: c.cleared, ...halted(c.status), ...(c.workflow && { flow: c.workflow }), ...(c.due && { due: c.due }),
     ...(!cuts.length && making(c.status) && { brief: "" }),
     // the picture is the first one still to look at, which is the one poster() takes
     cuts: cuts.map((status, i): Cut => ({ id: `~${i}`, of: `~${i}`, n: i + 1, name: "", type: c.face?.type ?? "video", at: {}, status, src: c.face?.url ?? "", file: "", report: -1, media: i })),
@@ -78,11 +79,11 @@ export function fromCard(c: CardJson): Project {
 }
 
 /** A project that is open: its matrix, its comments and its dates. */
-export function fromCuts(p: Project, j: CutsJson, comments: CommentJson[], me: Me, face: Parameters<typeof noteOf>[3], brief = ""): Project {
-  const m = matrixOf(j), all = j.dates?.find(d => !Object.keys(d.on).length)?.due, phases = (j.dates ?? []).filter(d => Object.keys(d.on).length).map(d => ({ on: fromPlace(d.on), due: d.due })), { due: _d, brief: _b, halt: _h, ...rest } = p
+export function fromCuts(p: Project, j: CutsJson, comments: CommentJson[], me: Me, face: Parameters<typeof noteOf>[3], whole?: WholeJson): Project {
+  const m = matrixOf(j), all = j.dates?.find(d => !Object.keys(d.on).length)?.due, phases = (j.dates ?? []).filter(d => Object.keys(d.on).length).map(d => ({ on: fromPlace(d.on), due: d.due })), { due: _d, brief: _b, halt: _h, wait: _w, told: _t, things: _g, ...rest } = p, wait = whole && waitOf(whole, !me.email), status = whole?.status ?? j.status
   const kept = p.whole ? { on: p.view.on.filter(k => m.axes[k]), hide: p.view.hide } : { on: Object.keys(m.axes).filter(k => !m.axes[k].version), hide: {} }
   return {
-    ...rest, ...m, view: kept, whole: true, report: j.report, open: j.can_send, marked: j.can_send && j.cuts.some(c => c.mark), ...halted(j.status),
-    notes: comments.map(c => noteOf(c, m.cuts, me, face)), ...(all && { due: all }), ...(phases.length && { phases }), ...(!m.cuts.length && making(j.status) && { brief }),
+    ...rest, ...m, view: kept, whole: true, report: j.report, open: j.can_send, marked: j.can_send && j.cuts.some(c => c.mark), ...halted(status),
+    notes: comments.map(c => noteOf(c, m.cuts, me, face)), ...(all && { due: all }), ...(phases.length && { phases }), ...(!m.cuts.length && making(status) && { brief: whole?.input ?? "" }), ...(wait && { wait }), ...(whole && toldOf(whole)),
   }
 }

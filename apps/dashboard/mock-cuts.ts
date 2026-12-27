@@ -20,7 +20,7 @@ export const resetCuts = () => kept.clear()
 const key = (v: J) => JSON.stringify(Object.entries(v).sort())
 
 function of(ws: string, p: J): Cuts {
-  const k = `${ws} ${p.id}`, n = [...p.id].reduce((s, c) => s + c.charCodeAt(0), 0), making = p.status === "working" || p.status === "failed"
+  const k = `${ws} ${p.id}`, n = [...p.id].reduce((s, c) => s + c.charCodeAt(0), 0), making = p.status === "working" || p.status === "failed" || p.bare
   if (!kept.has(k)) kept.set(k, {
     rounds: making ? 0 : 1 + (n % 2), type: n % 5 === 0 ? "playable" : "image", hooks: n % 5 === 0 ? ["Play"] : HOOKS.slice(0, 2 + (n % 3)), sizes: n % 5 === 0 ? ["9:16"] : SIZES.slice(0, 1 + (n % 3)), marks: new Map(), dates: n % 3 === 0 ? [{ on: {}, due: Date.now() + 864e5 }] : [], sent: new Set(),
     comments: making ? [] : [
@@ -34,7 +34,7 @@ const planned = (c: Cuts) => c.hooks.flatMap((h) => c.sizes.map((s) => ({ id: `$
 const inside = (x: J, on: J) => Object.entries(on ?? {}).every(([k, v]) => [v].flat().includes(k === "cut" ? x.id : x.at[k]))
 
 function view(p: J, c: Cuts): J {
-  const list = c.rounds ? planned(c) : [], last = c.rounds - 1, waits = p.status === "needs_you"
+  const list = c.rounds ? planned(c) : [], last = c.rounds - 1, waits = p.status === "needs_you" && !["scope", "questions"].includes(p.waiting?.delivery_state)
   const state = (id: string, i: number) => p.status === "done" ? "approved" : p.status === "working" && c.sent.has(id) ? "changing" : c.marks.get(id)?.state ?? (last && i % 4 === 3 ? "approved" : "review")
   return {
     object: "project.cuts", project: p.id, status: p.status, report: last, can_send: waits, dates: c.dates,
@@ -72,4 +72,30 @@ export function mockCuts(ws: string, p: J, rest: string, method: string, b: J, y
   if (b.body !== undefined) x.body = b.body
   if (b.on !== undefined) Object.assign(x, { on: b.on, media: null, t: null, t_out: null, draw: null })
   return ok(x)
+}
+
+const said = (step: string, summary: string, x: J = {}): J => ({ step, summary, links: [], at: 1, ...x })
+const scope = (count: number, asks: number) => ({ delivery: { state: "scope", scope: JSON.stringify({ cuts: Array.from({ length: count }, (_, i) => ({ id: `c${i}` })), asks }), files: [] }, brief: { cuts: [], rows: [{ key: "open:0", group: "Questions", state: "open", text: "Which end card should these use?", options: [{ label: "The spring one" }, { label: "The plain one" }] }] } })
+/** a project at each kind of stop: words to approve, a question with it, something only to look at, a pick, fewer videos than asked for, a brief with something missing, and finished words */
+export const WAITS: J[] = [
+  { id: "w-plan", title: "The plan for spring", bare: true, waiting: { step: "Plan", decides: "approve", summary: "## Four hooks\n\nEach opens on the sign, then the **price**.\n\n- Cold open\n- Price first\n- Founder story\n- The sign", questions: [{ key: "size", label: "First size", type: "choice", options: ["9:16", "1:1"], required: true, hint: "" }] }, reports: [said("Plan", "", { links: ["https://files.test/spring-script.pdf"] })] },
+  { id: "w-look", title: "Six cuts, for your eyes", waiting: { step: "Look", decides: "ack", summary: "Six cuts from the shoot." }, reports: [said("Look", "", { intent: "fyi" })] },
+  { id: "w-cuts", title: "Six cuts to approve", waiting: { step: "Cuts", decides: "approve", summary: "Six cuts." }, reports: [said("Cuts", ""), said("Cuts", "")] },
+  { id: "w-pick", title: "Pick an opening", bare: true, waiting: { step: "Pick", decides: "approve", summary: "Three ways in. The first tested best." }, reports: [said("Pick", "", { intent: "choose", options: [{ label: "Cold open", files: [], recommended: true }, { label: "Price first", files: [] }] })] },
+  { id: "w-fewer", title: "Ten from one shoot", bare: true, waiting: { step: "Question", decides: "fill", delivery_state: "scope", summary: "Only three takes have usable sound." }, reports: [said("Question", "", scope(3, 10))] },
+  { id: "w-brief", title: "Autumn hooks", bare: true, status: "needs_info", waiting: null, fill_url: "https://files.test/form" },
+  { id: "w-done", title: "Names for the range", bare: true, done: true, waiting: null, result: "Three names:\n\n1. Kindling\n2. Ember\n3. Hearth" },
+]
+/** a client's link: its state and its routes over the same stand-in project, with nothing the team said among themselves */
+export function mockLink(ws: string, p: J, sub: string, method: string, b: J, page: string): Response {
+  const last = (p.reports ?? []).length - 1, planning = p.status === "needs_info" || ["scope", "questions"].includes(p.waiting?.delivery_state)
+  const state = { project: { id: p.id, title: p.title, status: planning ? "needs_info" : p.status, updated_at: 1 }, view: { waiting: planning ? null : p.waiting, error: null, result: p.result ?? null, delivered: [], reports: p.reports ?? [] }, stops: [], rule: { who: "link" }, delivery: p.status === "done" ? { approved: p.signed ?? null, email: true } : null, rounds: [], downloads: true, brand: { page: { from: { name: "Northlight Studio", logo: null }, for: null, raea: true } } }
+  if (!sub) return new Response(page.replace("</head>", `<script type="importmap">${JSON.stringify({ imports: { "/transport.js": "/transport.js" } })}</script></head>`).replace("app.js", "guest.js").replace('<div id="root"></div>', `<div id="root"></div><script id="state" type="application/json">${JSON.stringify(state).replace(/</g, "\\u003c")}</script>`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })
+  if (sub === "state") return Response.json(state)
+  if (sub === "decide") { if (p.status === "done") p.signed = b.name; else Object.assign(p, { status: "working", waiting: null, reports: p.reports.map((r: J, i: number) => i === last ? { ...r, answer: b.approve ? "approved" : "changes" } : r) }); return Response.json(state) }
+  const c = of(ws, p), mine = b.update ?? b.remove, path = mine ? `comments/${mine}` : sub, r = mockCuts(ws, p, path, b.remove ? "DELETE" : b.update ? "PATCH" : method, b, { name: b.name })
+  if (sub === "comments" && method === "POST") { const x = b.remove ? null : c.comments.at(-1)!; if (x && !mine) Object.assign(x, { owner: false, email: undefined }); return Response.json({ comment: mine ? c.comments.find((y) => y.id === mine) ?? null : x, comments: [] }) }
+  if (!r) return Response.json({}, { status: 404 })
+  const { dates: _d, ...v } = view(p, c), root = (x: J) => x.parent ? c.comments.find((y) => y.id === x.parent) ?? x : x
+  return Response.json(r.ok ? { ...v, comments: c.comments.filter((x) => !root(x).owner) } : {}, { status: r.status })
 }

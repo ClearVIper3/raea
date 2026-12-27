@@ -19,7 +19,7 @@ export function Space({ space, spaces, projects, ready, act, onOpen }: Props) {
   const [q, setQ] = useState(""), [put, setPut] = useState(false), [many, setMany] = useState(PAGE)
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean), l = projects.filter(p => !!p.archived === put && words.every(w => `${p.name} ${spaces.find(s => s.id === p.space)?.name ?? ""}`.toLowerCase().includes(w)))
-    const of = (p: Project) => p.open || p.halt === "failed" ? 0 : p.halt ? 2 : standing(p).status === "approved" ? 2 : 1
+    const of = (p: Project) => p.open || p.wait || p.halt === "failed" ? 0 : p.halt ? 2 : standing(p).status === "approved" ? 2 : 1
     const soon = (a: Project, b: Project) => (nextDue(a) ?? Infinity) - (nextDue(b) ?? Infinity) || b.at - a.at
     return put ? [["", l]] as const : (["For you", "raea is on it", "Finished"].map((name, i) => [name, l.filter(p => of(p) === i).sort(i === 2 ? (a, b) => b.at - a.at : soon)] as const)).filter(([, x]) => x.length)
   }, [projects, spaces, q, put]), away = projects.filter(p => p.archived).length
