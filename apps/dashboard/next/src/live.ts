@@ -4,7 +4,7 @@
 import { newest, within, type Address, type Cut, type Face, type Ink, type Note, type Project, type Status } from "./model"
 import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
 import { MOST, only, type FileJson, type Listing } from "./assets"
-import { answerOf, type Reply, type WholeJson } from "./wait"
+import { nameless, answerOf, type Reply, type WholeJson } from "./wait"
 import { folderLink, sourceDraft } from "../../source-draft.js"
 import { ASKED, type Draft, type Version, type Workflow } from "./tree"
 import type { Aim } from "./kpis"
@@ -53,6 +53,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
   }
   async function read(id: string) {
     const ws = s.work, [cuts, comments, whole] = await Promise.all([api(`/v1/projects/${id}/cuts`), api(`/v1/projects/${id}/comments`), api(`/v1/projects/${id}`)])
+    if (nameless(whole)) whole.names = await api(`/v1/projects/${id}/names`).then(r => r.names, () => undefined)
     if (ws !== s.work) return
     kept.set(id, { cuts, comments: comments.data, whole })
     // opened from a link before the list was read, or older than what the list holds

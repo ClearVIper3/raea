@@ -10,6 +10,7 @@ export type Wait = {
   /** a pick between these, one of them maybe the agent's own */ picks?: { name: string; best?: boolean }[]
   /** fewer videos were planned than were asked for */ fewer?: { count: number; asks: number }
   /** the form that has what is missing */ url?: string
+  /** the questions it is missing an answer to */ open?: string[]
   /** a yes on this link is given with an address */ email?: boolean
   /** finished work, signed off or sent round again */ done?: boolean
 }
@@ -18,7 +19,8 @@ export type Reply = { yes: boolean; note?: string; said?: Record<string, string>
 
 type Question = { key: string; text: string; options?: { label: string; value?: string }[] }
 export type WholeJson = {
-  id: string; title: string; status: string; client?: string | null; from?: string | null; created_at: number; updated_at: number; cleared?: boolean; error?: string | null; input?: string; result?: string | null; fill_url?: string | null
+  id: string; title: string; status: string; client?: string | null; from?: string | null; created_at: number; updated_at: number; cleared?: boolean; error?: string | null; input?: string; result?: string | null; fill_url?: string | null; unanswered?: string[]
+  /** what its files are called, by the id in their address */ names?: Record<string, string>
   waiting?: { step: string; summary?: string; links?: string[]; decides?: string; delivery_state?: string; questions?: Ask[] } | null
   reports?: { step?: string; summary?: string; links?: string[]; names?: string[]; at?: number; answer?: string | null; intent?: string; options?: { label: string; recommended?: boolean }[] }[]
   /** on a client's link: finished work nobody has signed off, and whether that takes an address */ sign?: { email: boolean }
@@ -28,7 +30,7 @@ type Planned = { title: string; short: boolean; count: number; asks: number; fie
 
 export function waitOf(w: WholeJson, guest = false): Wait | undefined {
   if (w.sign) return { does: "approve", asks: [], email: w.sign.email, done: true }
-  if (w.status === "needs_info") return guest ? undefined : { does: "missing", asks: [], ...(w.fill_url && { url: w.fill_url }) }
+  if (w.status === "needs_info") return guest ? undefined : { does: "missing", asks: [], ...(w.fill_url && { url: w.fill_url }), ...(w.unanswered?.length && { open: w.unanswered }) }
   if (w.status !== "needs_you" || !w.waiting) return
   const last = w.reports?.at(-1), q = briefQuestion(w) as Planned | null
   if (q) return { does: q.short ? "fewer" : "answer", asks: q.fields.map(f => ({ key: f.key, label: f.text, required: false, ...(f.options?.length ? { type: "choice" as const, options: f.options.map(o => o.value ?? o.label), open: true } : { type: "text" as const }) })), ...(q.short && { fewer: { count: q.count, asks: q.asks } }) }
@@ -50,9 +52,12 @@ export function answerOf(w: WholeJson, wait: Wait, r: Reply): Record<string, unk
   return { approve: r.yes, note, report, ...(r.said && Object.keys(r.said).length && { answers: r.said }), ...(r.email && { email: r.email.trim() }) }
 }
 
+/** some of its files go by an id, so what they are called has to be asked for */
+export const nameless = (w: WholeJson) => (w.reports?.at(-1)?.links ?? []).concat(w.delivered ?? []).some(u => ID.test(nameIn(u)))
+const ID = /^file-[0-9a-f]+$/
 const nameIn = (u: string) => { try { return decodeURIComponent(new URL(u, "https://x").pathname.split("/").at(-1)!) } catch { return "" } }
 /** what raea said last, and the files that came with it: shown where there is no video to watch */
 export function toldOf(w: WholeJson): { told?: string; things: Thing[] } {
   const last = w.reports?.at(-1), done = w.status === "done", links = (done ? w.delivered : undefined) ?? last?.links ?? [], told = (done ? w.result || last?.summary : w.waiting?.summary) || undefined
-  return { ...(told && { told }), things: links.map((url, i) => { const own = nameIn(url); return { url, name: last?.names?.[i] || (/^file-[0-9a-f]+$|^$/.test(own) ? `File ${i + 1}` : own) } }) }
+  return { ...(told && { told }), things: links.map((url, i) => { const own = nameIn(url); return { url, name: last?.names?.[i] || w.names?.[own] || (!own || ID.test(own) ? `File ${i + 1}` : own) } }) }
 }

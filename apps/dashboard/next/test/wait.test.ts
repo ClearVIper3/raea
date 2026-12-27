@@ -4,7 +4,7 @@ import { guestApi, wholeOf } from "../src/link"
 import { live } from "../src/live"
 import { needsYou, standing } from "../src/model"
 import { fromCard } from "../src/shape"
-import { answerOf, sayable, toldOf, waitOf, type WholeJson } from "../src/wait"
+import { answerOf, nameless, sayable, toldOf, waitOf, type WholeJson } from "../src/wait"
 
 const at = (id: string, x: object = {}): WholeJson => ({ status: "needs_you", created_at: 1, updated_at: 1, ...(WAITS.find(w => w.id === id)), ...x })
 
@@ -27,6 +27,12 @@ test("a project that waits with nothing to watch stands with what is yours, not 
   expect([needsYou(p), standing(p).text]).toEqual([true, "Waiting for you"])
   expect(needsYou(fromCard(card("waits", { ...at("w-brief"), created_at: "2026-01-01", updated_at: "2026-01-01" })))).toBe(true)
   expect(toldOf(at("w-plan")).things).toEqual([{ url: "https://files.test/spring-script.pdf", name: "spring-script.pdf" }])
+})
+test("it says which questions are open, and a file that goes by an id is called what it is called", () => {
+  expect(waitOf(at("w-brief"))).toMatchObject({ does: "missing", open: ["What should they do after watching?", "Footage"], url: "https://files.test/form" })
+  const w = at("w-plan", { reports: [{ links: ["https://files.test/f/ag_1/file-a8681a45?exp=1&sig=2"] }] })
+  expect([nameless(w), nameless(at("w-plan"))]).toEqual([true, false])
+  expect(toldOf(w).things[0].name).toBe("File 1"); expect(toldOf({ ...w, names: { "file-a8681a45": "Pitch.raeadeck" } }).things[0].name).toBe("Pitch.raeadeck")
 })
 
 /** a link over one project with a comment thread on it */

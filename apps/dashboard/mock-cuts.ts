@@ -105,7 +105,7 @@ export const WAITS: J[] = [
   { id: "w-cuts", title: "Six cuts to approve", waiting: { step: "Cuts", decides: "approve", summary: "Six cuts." }, reports: [said("Cuts", ""), said("Cuts", "")] },
   { id: "w-pick", title: "Pick an opening", bare: true, waiting: { step: "Pick", decides: "approve", summary: "Three ways in. The first tested best." }, reports: [said("Pick", "", { intent: "choose", options: [{ label: "Cold open", files: [], recommended: true }, { label: "Price first", files: [] }] })] },
   { id: "w-fewer", title: "Ten from one shoot", bare: true, waiting: { step: "Question", decides: "fill", delivery_state: "scope", summary: "Only three takes have usable sound." }, reports: [said("Question", "", scope(3, 10))] },
-  { id: "w-brief", title: "Autumn hooks", bare: true, status: "needs_info", waiting: null, fill_url: "https://files.test/form" },
+  { id: "w-brief", title: "Autumn hooks", bare: true, status: "needs_info", waiting: null, fill_url: "https://files.test/form", unanswered: ["What should they do after watching?", "Footage"] },
   { id: "w-done", title: "Names for the range", bare: true, done: true, waiting: null, result: "Three names:\n\n1. Kindling\n2. Ember\n3. Hearth" },
 ]
 /** a client's link: its state and its routes over the same stand-in project, with nothing the team said among themselves */
