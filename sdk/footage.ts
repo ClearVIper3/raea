@@ -1,0 +1,84 @@
+// Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
+// read ahead of the frame that shows it.
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import * as THREE from "three/webgpu";
+import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import type { Style, VideoProps } from "./scene";
+import { world } from "./scene";
+
+export type Part = [x: number, y: number, w: number, h: number];
+export type Clip = { props: VideoProps; box?: Style; luma: THREE.DataTexture; chroma: THREE.DataTexture; part: any; from: number; parts: Part[]; reader?: Reader };
+type Reader = { part: Part; size: [number, number]; next: () => Promise<Buffer | undefined>; stop: () => void };
+type Info = { width: number; height: number; codec: string; format: string; range: string };
+
+const DEVICE = process.env.RAEA_VIDEO_DEVICE;
+const plane = (format: any) => { const t = new THREE.DataTexture(new Uint8Array(format === THREE.RGFormat ? 2 : 1), 1, 1, format); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
+export const clip = (props: VideoProps, box?: Style): Clip => ({ props, box, luma: plane(THREE.RedFormat), chroma: plane(THREE.RGFormat), part: uniform(new THREE.Vector4(0, 0, 1, 1)), from: 0, parts: [] });
+
+/** BT.709 as the file has it, to the colours a page uses. */
+export function filmed(c: Clip) {
+  const at = vec2(uv().x, uv().y.oneMinus()).mul(c.part.zw).add(c.part.xy);
+  const y = texture(c.luma, at).r.mul(255).sub(16).div(219), b = texture(c.chroma, at).r.mul(255).sub(128).div(224), r = texture(c.chroma, at).g.mul(255).sub(128).div(224);
+  return vec3(y.add(r.mul(1.5748)), y.sub(b.mul(0.1873)).sub(r.mul(0.4681)), y.add(b.mul(1.8556))).clamp(0, 1);
+}
+/** The same for a material, which is lit in linear light. */
+export const lit = (c: Clip) => vec4(sRGBTransferEOTF(filmed(c) as any) as any, 1);
+
+const run = promisify(execFile), infos = new Map<string, Promise<Info>>();
+const info = (src: string) => infos.get(src) ?? infos.set(src, run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt,color_range", "-of", "json", src]).then(({ stdout }) => {
+  const s = JSON.parse(stdout).streams[0]; if (!s) throw new Error(`${src} has no picture`);
+  return { width: s.width, height: s.height, codec: s.codec_name, format: s.pix_fmt, range: s.color_range };
+})).get(src)!;
+
+const boxOf = (c: Clip): [number, number] => c.props.size ?? (c.box === undefined && !c.props.style ? [720, 720] : [Number(c.box?.width ?? world.W), Number(c.box?.height ?? world.H)]);
+/** The part of the source a clip shows now, in its own pixels: it covers its box. */
+function shown(c: Clip, i: Info): Part {
+  const [W, H] = boxOf(c), { position: [px, py] = [0.5, 0.5], zoom = 1, origin: [ox, oy] = [0.5, 0.5] } = c.props;
+  const k = Math.max(W / i.width, H / i.height), w = W / k, h = H / k;
+  return [(i.width - w) * px + w * ox * (1 - 1 / zoom), (i.height - h) * py + h * oy * (1 - 1 / zoom), w / zoom, h / zoom];
+}
+/** After the dry run: opens nothing yet, but knows every clip, when it's on and what is drawn of it. */
+export async function plan(clips: Clip[]) {
+  await Promise.all(clips.map((c) => info(c.props.src)));
+  return Promise.all(clips.map(async (c) => {
+    const i = await info(c.props.src), all = c.parts.map((held) => shown({ ...c, props: { ...c.props, ...(held as any) } }, i));
+    const x = Math.min(...all.map((p) => p[0])), y = Math.min(...all.map((p) => p[1])), r = Math.max(...all.map((p) => p[0] + p[2])), b = Math.max(...all.map((p) => p[1] + p[3]));
+    const [W] = boxOf(c), k = Math.min(1, W / Math.min(...all.map((p) => p[2]))), even = (n: number) => Math.round(n / 2) * 2;
+    const part: Part = [even(x), even(y), Math.min(even(r - x), i.width - even(x)), Math.min(even(b - y), i.height - even(y))];
+    return { from: c.from, frames: c.parts.length, open: () => open(c.props, i, part, [even(part[2] * k), even(part[3] * k)], c.parts.length) };
+  }));
+}
+
+function open(p: VideoProps, i: Info, part: Part, [w, h]: [number, number], frames: number): Reader {
+  const chip = DEVICE && i.range !== "pc" && /^yuv420p/.test(i.format) && /^(h264|hevc)$/.test(i.codec), crop = `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
+  const scale = chip ? `${crop},scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12` : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
+  const hw = chip ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi"] : process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : [];
+  const child: ChildProcess = spawn("ffmpeg", ["-v", "error", ...hw, "-ss", `${p.start ?? 0}`, "-i", p.src, "-an", "-vf", `fps=${world.fps},${scale}`, "-frames:v", `${frames}`, "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "inherit"] });
+  const size = (w * h * 3) / 2, chunks = child.stdout![Symbol.asyncIterator]();
+  let rest: Buffer = Buffer.alloc(0);
+  const read = async () => {
+    const whole = Buffer.allocUnsafe(size); let have = rest.copy(whole); rest = rest.subarray(have);
+    while (have < size) {
+      const { value, done } = await chunks.next(); if (done) return;
+      const n = value.copy(whole, have); have += n; rest = value.subarray(n);
+    }
+    return whole;
+  };
+  // a few frames ahead, so reading and drawing overlap
+  const ahead: Promise<Buffer | undefined>[] = []; let last = Promise.resolve<Buffer | undefined>(undefined);
+  const fill = () => { while (ahead.length < 6) ahead.push((last = last.then(read))); };
+  fill();
+  return { part, size: [w, h], next: () => { const f = ahead.shift()!; fill(); return f; }, stop: () => { child.kill(); } };
+}
+
+/** Shows a clip's next frame, held where it's held now. A take that ends early keeps its last. */
+export async function advance(c: Clip) {
+  const r = c.reader!, f = await r.next(), [w, h] = r.size;
+  if (f) for (const [t, data, tw, th] of [[c.luma, f.subarray(0, w * h), w, h], [c.chroma, f.subarray(w * h), w / 2, h / 2]] as const) {
+    if (t.image.width !== tw || t.image.height !== th) t.dispose();
+    Object.assign(t.image, { data, width: tw, height: th }); t.needsUpdate = true;
+  }
+  const now = shown(c, await info(c.props.src));
+  c.part.value.set((now[0] - r.part[0]) / r.part[2], (now[1] - r.part[1]) / r.part[3], now[2] / r.part[2], now[3] / r.part[3]);
+}

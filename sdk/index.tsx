@@ -1,0 +1,30 @@
+// What a film is written with, beside Solid and Three.js themselves.
+import { createContext, Show, useContext } from "solid-js";
+
+export type Film = { width: number; height: number; fps?: number; frames: number; fonts?: string[]; lufs?: number; view: () => unknown };
+/** A film: its size, its length and what's in it. A file's default export. */
+export const film = (f: Film) => f;
+
+export const Clock = createContext<() => number>(() => 0);
+/** The frame being drawn, counted from the start of the part it's read in. */
+export const useFrame = () => useContext(Clock);
+
+/** Something that's there from one frame for so many, with its own clock. */
+export function Part(props: { from?: number; frames: number; children: any }) {
+  const frame = useFrame(), local = () => frame() - (props.from ?? 0);
+  return <Show when={local() >= 0 && local() < props.frames}><Clock value={local}>{props.children}</Clock></Show>;
+}
+
+/** How far `x` is from `a` to `b`, 0 to 1. */
+export const ramp = (x: number, a: number, b: number) => Math.min(Math.max((x - a) / (b - a), 0), 1);
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const easeOut = (t: number) => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
+export const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * Math.min(t, 1)) ** 3 / 2);
+/** 0 to 1 as a spring goes, `seconds` after it's let go. */
+export function spring(seconds: number, { stiffness = 100, damping = 12, mass = 1 } = {}) {
+  if (seconds <= 0) return 0;
+  const w = Math.sqrt(stiffness / mass), z = damping / (2 * Math.sqrt(stiffness * mass));
+  if (z >= 1) return 1 - Math.exp(-w * seconds) * (1 + w * seconds);
+  const d = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * seconds) * (Math.cos(d * seconds) + ((z * w) / d) * Math.sin(d * seconds));
+}
