@@ -10,7 +10,7 @@ export function mockFiles(path: string, q: URLSearchParams): Response | null {
   if (path === "/v1/library") return list(all.filter((f) => (!q.get("folder") || f.folder === q.get("folder") || (q.get("q") && f.folder)) && f.name.toLowerCase().includes((q.get("q") ?? "").toLowerCase())))
   if (path === "/v1/search") return list([{ kind: "item", id: all[2].id, title: all[2].name, sub: "video", said: "would you ask him that" }])
   const m = /^\/v1\/library\/(it-\d{16})(\/play)?$/.exec(path), f = m && all.find((x) => x.id === m[1])
-  return !f ? null : m![2] ? Response.json({ error: { message: "This file can't be played here." } }, { status: 409 }) : Response.json({ ...f, client: "cl-0" })
+  return !f ? null : m![2] ? Response.json({}, { status: 409 }) : Response.json({ ...f, client: "cl-0" })
 }
 interface Cuts { rounds: number; type: "video" | "image" | "playable"; hooks: string[]; sizes: string[]; marks: Map<string, J>; comments: J[]; dates: J[]; sent: Set<string> }
 const HOOKS = ["Cold open", "Price first", "Founder story", "The sign"], SIZES = ["9:16", "4:5", "1:1"]
