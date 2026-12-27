@@ -166,3 +166,32 @@ fn the_hardware_hands_over_only_the_part() {
         assert!(intel::reads(codec, pix_fmt, range).is_none(), "{codec} {pix_fmt} {range}");
     }
 }
+
+/// The colours asked for are the ones a player shows: BT.709 and tagged so, whether the frames come as the GPU's NV12 or
+/// as RGBA. They went out as BT.601 with no tag, and a pink #cc3366 played as #d64463.
+#[test]
+fn a_video_keeps_its_colours_and_says_which_they_are() {
+    let dir = std::env::temp_dir().join(format!("raea-ffmpeg-colours-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (w, h) = (64usize, 64usize);
+    for (rgb, y, cb, cr) in [([255u8, 0, 0], 63u8, 102u8, 240u8), ([0, 255, 0], 173, 42, 26), ([204, 51, 102], 91, 135, 193)] {
+        for nv12 in [true, false] {
+            let out = dir.join("c.mp4");
+            let o = EncodeOpts { width: w as u32, height: h as u32, fps: 30.0, kbps: 4000, quality: None, nv12, realtime: false };
+            let Ok(mut e) = Ffmpeg.encoder(&out, &o) else { return eprintln!("skipped: no ffmpeg with an H.264 encoder here") };
+            for _ in 0..5 {
+                match nv12 {
+                    true => e.push_nv12(&[vec![y; w * h], [cb, cr].repeat(w * h / 4)].concat(), w, h).unwrap(),
+                    false => e.push(&[rgb[0], rgb[1], rgb[2], 255].repeat(w * h)).unwrap(),
+                }
+            }
+            e.finish(None).unwrap();
+            let said = Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream=color_range,color_space,color_transfer,color_primaries", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&said.stdout).trim(), "tv,bt709,bt709,bt709", "nv12 {nv12}");
+            let shown = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&out).args(["-frames:v", "1", "-vf", "scale=in_color_matrix=bt709:in_range=tv", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+            let px = &shown[(32 * w + 32) * 3..][..3];
+            assert!(px.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 4), "nv12 {nv12}: {px:?}, not {rgb:?}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

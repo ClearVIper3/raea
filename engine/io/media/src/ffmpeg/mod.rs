@@ -306,8 +306,13 @@ struct Encoder {
     child: Child,
     video: PathBuf,
     out: PathBuf,
+    size: (usize, usize),
     frames: usize,
 }
+
+/// What the video says of its colours: BT.709 in limited range, as every other encoder's here. An HD file that says
+/// nothing is read as BT.709 by players, whatever it was made with.
+const BT709: &str = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
 
 /// The audio columns as AAC in `out`, beside `video`'s stream as it is when there's one
 fn aac(a: &Audio, video: Option<&Path>, out: &Path) -> R<()> {
@@ -333,12 +338,20 @@ pub fn aac_round_trip(a: &Audio) -> R<Audio> {
 }
 
 impl VideoEncoder for Encoder {
+    /// Made BT.709 here: ffmpeg's own choice is BT.601, which moved a pink from #cc3366 to #d64463
     fn push(&mut self, rgba: &[u8]) -> R<()> {
+        let (w, h) = self.size;
+        let ((y, u, v), mut nv12) = (crate::codec::yuv::rgba_to_i420(rgba, w, h), Vec::new());
+        crate::codec::yuv::i420_to_nv12(&y, &u, &v, w, w / 2, w / 2, w, h, &mut nv12);
+        self.push_nv12(&nv12, w, h)
+    }
+    /// As the GPU made it: through RGBA and back it took 16 ms a frame of 1080x1920
+    fn push_nv12(&mut self, nv12: &[u8], _: usize, _: usize) -> R<()> {
         self.child
             .stdin
             .as_mut()
             .unwrap()
-            .write_all(rgba)
+            .write_all(nv12)
             .map_err(|e| format!("ffmpeg stdin: {e}"))?;
         self.frames += 1;
         Ok(())
@@ -442,7 +455,7 @@ impl Backend for Ffmpeg {
                 "-f",
                 "rawvideo",
                 "-pix_fmt",
-                "rgba",
+                "nv12",
                 "-s",
                 &format!("{}x{}", o.width, o.height),
                 "-framerate",
@@ -450,6 +463,7 @@ impl Backend for Ffmpeg {
                 "-i",
                 "-",
             ])
+            .args(["-vf", BT709])
             .args(video_args(enc, o))
             .args([
                 "-pix_fmt",
@@ -466,6 +480,7 @@ impl Backend for Ffmpeg {
             child,
             video,
             out: out.to_path_buf(),
+            size: (o.width as usize, o.height as usize),
             frames: 0,
         }))
     }
