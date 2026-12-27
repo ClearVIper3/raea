@@ -29,6 +29,8 @@ const form = (id: string, name: string, extra: J = {}) => ({
   id, object: "trigger", kind: "form", name, agent: "ag-main", paused: false, fired: 0, client: null, assignee: null, loop: [],
   input: [
     { key: "What to make", label: "What to make", type: "long", required: true },
+    { key: "client", label: "Client", type: "choice", options: ["Kibblecrest", "Spritzwhistle"], required: false },
+    { key: "footage", label: "Raw footage", type: "file", required: false, hint: "A folder, a link or files" },
     { key: "Format", label: "Format", type: "choice", options: ["9:16", "1:1", "16:9"], required: false },
     { key: "Due", label: "Due", type: "date", required: false },
   ],
