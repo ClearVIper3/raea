@@ -19,6 +19,12 @@ test("a wordy card up for a second is an error; held long enough, it passes", ()
   expect(reading(blocksOf(frames(16, (t) => (t < 6 ? card : [])), 2, none))).toEqual([])
 })
 
+test("a line short by less than a tenth of a second isn't short: no finding asks for 0.0 s more", () => {
+  const up = (s: number) => reading([{ text: "Every repair is guaranteed for a year", words: 7, from: 12.2, to: 12.2 + s }])
+  expect(up(need(7) - 0.03)).toEqual([])
+  expect(up(need(7) - 0.1)[0].says).toContain("Hold it 0.1 s longer")
+})
+
 test("a phone's screen and small print are texture: a warning that asks, never an error", () => {
   const screen = [line(40, "12:59", 18), line(300, "Awesome, your exchange is created! Invite everyone", 18)]
   const f = reading(blocksOf(frames(6, (t) => (t < 0.5 ? screen : [])), 2, none))

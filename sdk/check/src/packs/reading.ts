@@ -96,7 +96,8 @@ export function reading(blocks: Block[]): Finding[] {
     if (b.words < FEW) continue
     const up = b.to - b.from
     const n = need(b.words)
-    if (up >= n) continue
+    // short by less than the finding can say ("hold it 0.0 s longer", 12-26) isn't short
+    if (n - up < 0.05) continue
     const said = quote(b.text, 67)
     const load = `${b.words} words up ${up.toFixed(1)} s (${(b.words / up).toFixed(1)} words a second; reading takes about ${n.toFixed(1)} s at ${WPS} a second)`
     if (b.words >= GLOSS || CLOCK.test(b.text) || (b.size !== undefined && b.size < SMALL)) out.push({ level: "warn", at: b.from, block: b, says: `"${said}" at ${b.from.toFixed(1)} s: ${load}. That's texture, not reading (a screen, a page, fine print): fine if it's shown for context, but if a viewer is meant to read it, cut it to the words that matter and hold them ${need(Math.min(b.words, 8)).toFixed(1)} s or more` })
