@@ -50,7 +50,7 @@ test("space info waits for skills before binding the contact menu",()=>{
 })
 
 test("Identity URLs route to the account, exact listing or website before filling the kit",()=>{
-  expect(identityKit("instagram.com/nobs.routines/?utm_campaign=demo")).toEqual({accounts:{instagram:"nobs.routines"}})
+  expect(identityKit("instagram.com/fernbrook.home/?utm_campaign=demo")).toEqual({accounts:{instagram:"fernbrook.home"}})
   expect(identityKit("https://www.tiktok.com/@routines")).toEqual({accounts:{tiktok:"routines"}})
   expect(identityKit("facebook.com/routines")).toEqual({accounts:{facebook:"routines"}})
   expect(identityKit("https://apps.apple.com/us/app/brush/id1234?utm=ads")).toEqual({listing:"https://apps.apple.com/us/app/brush/id1234"})

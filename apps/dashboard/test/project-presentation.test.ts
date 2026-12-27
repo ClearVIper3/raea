@@ -7,8 +7,8 @@ import { briefDetails } from "../document/info.js"
 
 test("project credit uses the Space or an outside poster, including older projects with a worker", async () => {
   const project = { agent: "a-1", agent_name: "Creative Strategist" }
-  const space = { name: "NOBS", primary: { name: project.agent_name } }
-  expect(projectCredit(project, space)).toBe("NOBS")
+  const space = { name: "Fernbrook", primary: { name: project.agent_name } }
+  expect(projectCredit(project, space)).toBe("Fernbrook")
   expect(projectCredit({ ...project, poster: "Claude Code" }, space)).toBe("Claude Code")
   expect(projectCredit(project)).toBe("RAEA")
   const chat = await Bun.file(new URL("../space-chat.js", import.meta.url)).text()
