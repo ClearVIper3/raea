@@ -9,7 +9,7 @@ import { folderLink, sourceDraft } from "../../source-draft.js"
 import { ASKED, type Draft, type Version, type Workflow } from "./tree"
 import type { Aim } from "./kpis"
 import { momentsOf, turnsOf, type EntryJson, type Moment } from "./moments"
-import { foundOf, madeOf, type Source } from "./learn"
+import { foundOf, madeOf, type Source, type ResultsJson } from "./learn"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
 export type Api = (path: string, init?: { method?: string; body?: string | FormData | File; headers?: Record<string, string> }) => Promise<any>
@@ -173,6 +173,9 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
       const [made, graphs] = await Promise.all([api(`/v1/clients/${client}/made`), api(`/v1/swipe?client=${encodeURIComponent(client)}`)]), best = (graphs.data as { id: string; client: string | null; posts: number; updated: number }[]).filter(g => g.client === client && g.posts > 0).sort((a, b) => b.updated - a.updated)[0]
       return { made: madeOf(made), found: best && foundOf(await api(`/v1/swipe/${best.id}`)) }
     },
+    /** how those videos did as ads, and which ad account that is read from */
+    results: (client: string): Promise<ResultsJson> => api(`/v1/clients/${client}/results`),
+    ads: (client: string, account: string | null): Promise<ResultsJson> => patch(`/v1/clients/${client}/results`, { account }),
     async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await patch(`/v1/clients/${space}`, { goal }) } catch (e) { set({ spaces: was, trouble: words(e) }) } },
   }
   function edit(id: string, note: string, now: (n: Note) => Note, body: object) {

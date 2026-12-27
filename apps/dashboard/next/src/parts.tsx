@@ -7,6 +7,9 @@ import { keepThumb, thumbable, thumbOf } from "/thumbs.js"
 import { Pic } from "./cat"
 import { clock, type Cut, type Face } from "./model"
 
+/** another site's page in a tab of its own, which opens on the click, before its address comes back, or the browser would block it */
+export const goTo = (address: Promise<string | undefined>, onWhy: (e: unknown) => void) => { const tab = window.open("about:blank", "_blank"); address.then(u => { if (u && tab) tab.location.href = u; else tab?.close() }, e => { tab?.close(); onWhy(e) }) }
+
 /** A client's or a workspace's logo, always the same shape; its first letter until it has one. */
 export const Logo = ({ src, name = "", className }: { src: string; name?: string; className?: string }) => {
   const [bad, setBad] = useState(""), look = cn("size-8 shrink-0 rounded-lg ring-1 ring-foreground/10", className)

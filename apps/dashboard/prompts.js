@@ -223,6 +223,8 @@ export const PROMPTS = {
   "err.acp.offer_thought_level_offers": {"version": "err.acp.offer_thought_level_offers@7f22008110fe", "text": "{{agent}} doesn't offer the thought level {{effort}} (it offers {{offered}})"},
   "err.acp.offer_model_offers": {"version": "err.acp.offer_model_offers@c51157801c31", "text": "{{agent}} doesn't offer the model {{model}} (it offers {{offered}})"},
   "err.acp.box_didnt_open_agent": {"version": "err.acp.box_didnt_open_agent@669f65d76e69", "text": "the agent VM didn't open an agent: {{status}} {{body}}"},
+  "err.ad_results.account": {"version": "err.ad_results.account@7d4da9bb4d60", "text": "account is an ad account the connected Meta Ads sign-in sees, like act_123456789, or null for none"},
+  "err.ad_results.signed_out": {"version": "err.ad_results.signed_out@8db45692fe94", "text": "Meta Ads is signed out. Connect it again."},
   "err.admin_clients.persons_id_om_invitation": {"version": "err.admin_clients.persons_id_om_invitation@c125f8fc596d", "text": "a person's id (om_…, invitation_…, pm_…) or their email"},
   "err.admin_clients.no_client": {"version": "err.admin_clients.no_client@7f4b94896925", "text": "no client {{id}}"},
   "err.admin_clients.only_raeas_staff_partners": {"version": "err.admin_clients.only_raeas_staff_partners@7ada5587072e", "text": "only raea's staff and partners manage clients"},
@@ -2676,7 +2678,7 @@ export const PROMPTS = {
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "f6d9ed1021bb";
+export const BUNDLE = "f29e930b7e62";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say(key, ...vars) {

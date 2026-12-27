@@ -14,7 +14,7 @@ import { field, Line, Part } from "./line"
 import type { Space } from "./live"
 import { and } from "./model"
 import { today } from "./old"
-import { Logo, Off } from "./parts"
+import { goTo, Logo, Off } from "./parts"
 import { Top } from "./space-head"
 
 type Me = { name: string; email?: string; pic: string }
@@ -64,8 +64,7 @@ function People({ l, mine, onRole, onDrop, onAgain, onAdd }: { onAgain: (p: Memb
 function Offers({ act, has, onWhy }: { act: Admin; has: string[]; onWhy: (e: unknown) => void }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [l, setL] = useState<Offer[]>()
   useEffect(() => { if (!open) return; let live = true; const t = setTimeout(() => act.offers(q.trim()).then(x => live && setL(x), onWhy), q ? 250 : 0); return () => { live = false; clearTimeout(t) } }, [open, q])
-  /* the tab opens on the click, before the address comes back, or the browser would block it */
-  const go = (o: Offer) => { const tab = open_(); act.connect(o.slug).then(u => { if (u && tab) tab.location.href = u; else tab?.close(); setOpen(false) }, e => { tab?.close(); setOpen(false); onWhy(e) }) }
+  const go = (o: Offer) => { setOpen(false); goTo(act.connect(o.slug), onWhy) }
   return <><Button variant="ghost" className="-ml-2 self-start px-2" onClick={() => setOpen(true)}><Plus />Connect an app</Button>
     <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) setQ("") }}><DialogContent className="flex h-[70dvh] flex-col gap-3 rounded-xl p-4 sm:max-w-md" aria-describedby={undefined}><DialogTitle className="text-lg font-semibold">Connect an app</DialogTitle><label className="flex h-8 shrink-0 items-center gap-2 rounded-lg bg-muted px-2.5 focus-within:ring-3 focus-within:ring-ring/50"><Search aria-hidden className="size-4 text-muted-foreground" /><input autoFocus aria-label="Search apps" placeholder="Search apps" value={q} onChange={e => setQ(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
       <ul className="quiet -mx-1 min-h-0 flex-1 overflow-y-auto">{l?.filter(o => !has.includes(o.slug) && o.slug !== "composio").map(o => <li key={o.slug}><button type="button" onClick={() => go(o)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring"><Mark src={o.logo} name={o.name} className="size-6" /><span className="min-w-0 flex-1"><b className="block font-medium">{o.name}</b>{o.description && <span className="block truncate text-xs text-muted-foreground">{o.description}</span>}</span></button></li>)}</ul></DialogContent></Dialog></>

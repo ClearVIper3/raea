@@ -1,14 +1,17 @@
 // What is known about one client's videos, as a matrix: which angle, hook or kind each was. Two sources, never added up:
 // what was made for them (raea cloud's /v1/clients/:client/made) and what others in their field post (their swipe graph).
+import type { Count, Kpi } from "./kpis"
 import type { Cut, View } from "./model"
 
 export type Spot = Record<string, string>
 export type Factor = { id: string; name: string; values: { id: string; name: string; means?: string }[] }
-export type Thing = { id: string; name: string; at: Spot; src: string; type: Cut["type"]; /** the project it is from, or the company that posted it */ from: string; when?: number; /** where to watch somebody else's */ link?: string; /** how it did against that account's usual */ did?: string; score?: number }
+export type Thing = { id: string; name: string; at: Spot; src: string; type: Cut["type"]; /** the project it is from, or the company that posted it */ from: string; when?: number; /** where to watch somebody else's */ link?: string; /** how it did against that account's usual */ did?: string; score?: number; /** what its ads counted */ counts?: Counts }
+export type Counts = Partial<Record<Count, number>>
 export type From = { id: string; name: string; at?: number }
 export type Source = { factors: Factor[]; things: Thing[]; from: From[]; view: View; /** finished runs of a brief that is already counted */ again?: number }
 
 export type MadeJson = { again: number; factors: { id: string; name: string; values: { id: string; name: string }[] }[]; projects: { id: string; title: string; at: number; cuts: { id: string; name: string; type: Cut["type"]; at: Spot; url: string }[] }[] }
+export type ResultsJson = { connected: boolean; account: { id: string; name: string; currency: string } | null; accounts: { id: string; name: string }[]; read_at: number | null; error: string | null; ads: { project: string; cut: string; anySize?: boolean; counts: Counts }[]; others: { id: string; name: string; spend: number }[] }
 export type GraphJson = { axes: { id: string; name: string; labels: { id: string; name: string; what: string }[] }[]; map?: { rows: string; cols: string }; brands: { id: string; name: string; flag?: string | null }[]; items: { id: string; url: string; brand: string; by: string; caption: string; posted_at: number | null; result?: { score?: number | null; label?: string }; cover: string | null; read?: { labels: Spot; summary: string }; added?: unknown }[] }
 
 /** a group with the values something has, the most common first */
@@ -22,6 +25,28 @@ export const madeOf = (j: MadeJson): Source => {
   const things = j.projects.flatMap(p => p.cuts.map((c): Thing => ({ id: `${p.id}/${c.id}`, name: c.name, at: c.at, src: c.url, type: c.type, from: p.id, when: p.at }))), factors = j.factors.map(f => factor(f.id, f.name, f.values, things)).filter(f => f.values.length)
   return { factors, things, from: j.projects.map(p => ({ id: p.id, name: p.title, at: p.at })), view: start(factors), again: j.again }
 }
+/** What was made, as its ads did: only videos that ran, each with everything its ads counted. */
+export const resultsOf = (made: Source, j: ResultsJson): Source => {
+  const ran = new Map<string, Thing>()
+  for (const a of j.ads) {
+    const id = `${a.project}/${a.cut}`, was = ran.get(id), t = was ?? made.things.find(x => x.id === id); if (!t) continue
+    const { size: _s, ...at } = t.at, counts: Counts = { ...was?.counts }
+    for (const [k, n] of Object.entries(a.counts) as [Count, number][]) counts[k] = (counts[k] ?? 0) + n
+    ran.set(id, { ...t, at: a.anySize ? at : t.at, counts })
+  }
+  const things = [...ran.values()], factors = made.factors.map(f => factor(f.id, f.name, f.values, things)).filter(f => f.values.length)
+  return { factors, things, from: made.from.filter(p => things.some(t => t.from === p.id)), view: start(factors) }
+}
+const FEW = 10
+/** One KPI over some videos: everything their ads counted, added up before it is divided. Nothing without both counts, and thin while so few have signed up, bought or clicked that the next one would move it. */
+export function worth(l: Thing[], k: Kpi): { n: number; thin: boolean } | undefined {
+  const sum = (c: Count) => l.reduce((n, t) => n + (t.counts?.[c] ?? 0), 0), under = sum(k.under), top = sum(k.top)
+  if (!under || !l.some(t => t.counts?.[k.top] !== undefined)) return
+  const real = ([k.top, k.under] as Count[]).filter(c => c !== "spend" && c !== "value")
+  return { n: top / under, thin: Math.min(...(real.length ? real : ["sales" as const]).map(sum)) < FEW }
+}
+export const better = (k: Kpi) => (a: number, b: number) => (k.low ? a - b : b - a)
+export const meets = (k: Kpi, goal: number, n: number) => (k.low ? n <= goal : n >= goal)
 /** Only posts pulled from an account and read: one somebody added by hand was picked, so it can't be counted. */
 export const foundOf = (j: GraphJson): Source => {
   const out = new Set(j.brands.filter(b => b.flag).map(b => b.id))

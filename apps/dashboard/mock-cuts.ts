@@ -12,6 +12,16 @@ export function mockFiles(path: string, q: URLSearchParams): Response | null {
   const m = /^\/v1\/library\/(it-\d{16})(\/play)?$/.exec(path), f = m && all.find((x) => x.id === m[1])
   return !f ? null : m![2] ? Response.json({}, { status: 409 }) : Response.json({ ...f, client: "cl-0" })
 }
+/** how those videos did as ads: the first client's account is picked, the second has none connected */
+const ADS = new Map<string, string | null>()
+export async function mockResults(path: string, m: string, body: J): Promise<Response | null> {
+  const c = /^\/v1\/clients\/([\w-]+)\/results$/.exec(path)?.[1]; if (!c) return null
+  if (m === "PATCH") ADS.set(c, body.account)
+  const LIST = [{ id: "act_10", name: "Main account", currency: "USD" }, { id: "act_11", name: "Europe", currency: "EUR" }], connected = c !== "cl-1", account = connected ? LIST.find((a) => a.id === (ADS.has(c) ? ADS.get(c) : "act_10")) ?? null : null
+  const { projects } = await mockLearned(`/v1/clients/${c}/made`, new URLSearchParams())!.json() as J
+  const ads = account ? projects.flatMap((p: J, i: number) => p.cuts.filter((_: J, j: number) => (i + j) % 3 !== 1).map((x: J, j: number) => { const seen = 9000 + ((i * 7 + j * 13) % 11) * 2400, spend = Math.round(seen / 70), clicks = Math.round(seen * (0.008 + ((j * 5) % 7) / 700)), signups = Math.round(clicks * (0.02 + ((i + j * 3) % 5) / 90)); return { id: `${p.id}-${j}`, name: x.id, project: p.id, cut: x.id, counts: { spend, seen, clicks, signups, held: Math.round(seen * (0.2 + (j % 4) / 20)), ended: Math.round(seen * 0.06), shares: Math.round(seen / 900) } } })) : []
+  return Response.json({ object: "client.results", client: c, connected, account, accounts: connected && !account ? LIST : [], read_at: account && Date.now() - 36e5, error: null, ads, others: account ? [{ id: "o1", name: "Spring sale, still picture", spend: 412 }, { id: "o2", name: "Untitled ad (3)", spend: 88 }] : [] })
+}
 /** what was made for a client over a season, and what others in its field post: the second client has neither yet */
 export function mockLearned(path: string, q: URLSearchParams): Response | null {
   const made = /^\/v1\/clients\/([\w-]+)\/made$/.exec(path), empty = (c?: string | null) => c === "cl-1", val = (l: string[]) => l.map((name) => ({ id: slug(name), name })), DAY = 864e5
