@@ -41,6 +41,8 @@ export function grid({ factors, things }: Source, view: View): Grid {
   const cells = rows.flatMap((r, row) => (column ? cols : [undefined]).map((v, col) => { const at = v ? { ...r, [column!.id]: v.id } : r; return { row, col, at, n: seen.filter(t => fits(t.at, at)).length } }))
   return { column, levels, cols, rows, seen, cells, most: Math.max(1, ...cells.map(c => c.n)) }
 }
+/** what has no place while these groups are on, because nobody wrote down which it was: never guessed at, and never left out without saying so */
+export const unsorted = ({ things }: Source, view: View) => things.filter(t => view.on.some(k => !t.at[k])).length
 /** What is open, taken apart by every group it doesn't name, the most common first. */
 export const split = (factors: Factor[], l: Thing[], at: Spot) => factors.filter(f => !(f.id in at)).map(f => ({ f, l: f.values.map(v => ({ v, n: l.filter(t => t.at[f.id] === v.id).length })).filter(x => x.n).sort((a, b) => b.n - a.n) })).filter(p => p.l.length > 1)
 export const nameOf = (at: Spot, factors: Factor[]) => Object.keys(at).map(k => factors.find(f => f.id === k)?.values.find(v => v.id === at[k])?.name).filter(Boolean).join(" + ") || "Everything"

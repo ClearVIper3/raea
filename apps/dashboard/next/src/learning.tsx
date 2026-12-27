@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { ArrowUpRight, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { fits, grid, nameOf, sameSpot, split, type Factor, type Source, type Spot, type Thing } from "./learn"
+import { fits, grid, nameOf, sameSpot, split, unsorted, type Factor, type Source, type Spot, type Thing } from "./learn"
 import type { Live } from "./live"
 import { Filter } from "./matrix"
 import { tone, type View } from "./model"
@@ -38,12 +38,12 @@ function Matrix({ source, mine, view, onView, at, setAt, onOpen }: { source: Sou
       {g.column && g.cols.map((v, c) => { const pic = g.seen.find(t => t.at[g.column!.id] === v.id && t.src); return <div key={v.id} className="flex min-w-0 flex-col justify-end gap-1.5" style={{ gridArea: `1/${H + 1 + c}` }}>{pic && <Shot cut={pic} className="h-20 w-full rounded-lg" />}{head(g.column!, v.id, { [g.column!.id]: v.id })}</div> })}
       {side}{g.cells.map(c => <button key={`${c.row},${c.col}`} type="button" data-spot={c.n} aria-label={`${nameOf(c.at, factors)}: ${c.n || "none"}`} aria-pressed={is(c.at)} onClick={() => see(c.at)} style={{ gridArea: `${2 + c.row}/${H + 1 + c.col}`, background: c.n ? `color-mix(in oklab, var(--foreground) ${Math.round(6 + c.n / g.most * 20)}%, var(--background))` : undefined }}
         className={cn("grid min-w-0 place-items-center rounded-lg text-[17px] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring", !c.n && "hover:bg-foreground/5", Object.keys(at).length > 0 && fits(c.at, at) && "shadow-[inset_0_0_0_2px_var(--muted-foreground)]", is(c.at) && "z-1 shadow-[0_0_0_2px_var(--background),0_0_0_5px_var(--foreground)]")}>{c.n || <i className="size-1 rounded-full bg-foreground/25" />}</button>)}</div></section>
-    <Close key={JSON.stringify(at)} source={source} mine={mine} l={g.seen.filter(t => fits(t.at, at))} at={at} setAt={setAt} onOpen={onOpen} /></div>
+    <Close key={JSON.stringify(at)} lost={unsorted(source, view)} source={source} mine={mine} l={g.seen.filter(t => fits(t.at, at))} at={at} setAt={setAt} onOpen={onOpen} /></div>
 }
 
 const SOME = 9
 /** Whatever is picked, up close: how much of it there is, what it is made of, when, and the videos themselves. */
-function Close({ source, mine, l, at, setAt, onOpen }: { source: Source; mine: boolean; l: Thing[]; at: Spot; setAt: (s: Spot) => void; onOpen: (project: string) => void }) {
+function Close({ source, lost, mine, l, at, setAt, onOpen }: { source: Source; /** how many have no place in the matrix as it is */ lost: number; mine: boolean; l: Thing[]; at: Spot; setAt: (s: Spot) => void; onOpen: (project: string) => void }) {
   const { factors } = source, [many, setMany] = useState(SOME), from = new Set(l.map(t => t.from)), keys = Object.keys(at), one = keys.length === 1 ? factors.find(f => f.id === keys[0])?.values.find(v => v.id === at[keys[0]])?.means : undefined
   const films = mine ? l : [...l].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)), parts = split(factors, l, at)
   return <aside id="close" aria-label="Up close" className="quiet flex min-w-0 scroll-mt-2 flex-col gap-7 lg:-mx-2 lg:min-h-0 lg:overflow-y-auto lg:px-2"><header><h2 className="text-2xl leading-8 font-semibold tracking-tight text-balance">{nameOf(at, factors)}</h2><p className="mt-1 text-[15px] leading-6 text-pretty text-muted-foreground">{one && `${one[0].toUpperCase()}${one.slice(1)}. `}{l.length ? mine ? `${plural(l.length, "video")} from ${plural(from.size, "project")}.` : `${plural(l.length, "post")} from ${plural(from.size, "company", "companies")}.` : mine ? "We haven’t made this." : "Nobody here has posted this."}</p></header>
@@ -53,6 +53,7 @@ function Close({ source, mine, l, at, setAt, onOpen }: { source: Source; mine: b
       return mine ? <button key={t.id} type="button" title={t.name} onClick={() => onOpen(t.from)} className={look}>{inner}</button> : t.link ? <a key={t.id} href={t.link} target="_blank" rel="noreferrer" title={t.name} className={look}>{inner}<ArrowUpRight aria-hidden className="absolute top-2 right-2 size-4" /></a> : <span key={t.id} title={t.name} className={look}>{inner}</span> })}</div>
       {films.length > many && <Button variant="ghost" className="self-start text-muted-foreground" onClick={() => setMany(n => n + 30)}>Show more</Button>}</section>}
     {!mine && l.length > 0 && <p className="text-sm text-pretty text-muted-foreground">Posts that flop are often taken down, so this looks better than it is.</p>}
+    {!keys.length && lost > 0 && <p className="text-sm text-pretty text-muted-foreground">{lost === 1 ? "One more isn’t here, because nothing says which of these it was." : `${lost} more aren’t here, because nothing says which of these they were.`}</p>}
     {mine && !keys.length && !!source.again && <p className="text-sm text-pretty text-muted-foreground">{source.again === 1 ? "One project that ran the same brief again isn’t counted." : `${source.again} projects that ran the same brief again aren’t counted.`}</p>}</aside>
 }
 

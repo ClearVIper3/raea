@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { inWords, kpiOf, own } from "../src/kpis"
-import { foundOf, grid, madeOf, nameOf, split, type GraphJson, type MadeJson } from "../src/learn"
+import { foundOf, grid, madeOf, nameOf, split, unsorted, type GraphJson, type MadeJson } from "../src/learn"
 
 const cut = (angle: string, hook: string | undefined, size = "9:16") => ({ id: `${angle}_${hook}@${size}`, name: `${angle}, ${hook}`, type: "video" as const, at: { angle, size, ...(hook && { hook }) }, url: "https://x.test/a.mp4" })
 const made: MadeJson = { again: 2, factors: ["angle", "hook", "size"].map((id, i) => ({ id, name: id, values: [["price", "story", "never"], ["host", "sign", "text"], ["9:16"]][i].map(v => ({ id: v, name: v })) })),
@@ -11,7 +11,7 @@ test("what was made is counted where it sits, and a value nothing has isn't show
   expect(s.factors[0].values.map(v => v.id)).toEqual(["price", "story"]); expect(s.view.on).toEqual(["angle", "hook"])
   expect(g.column?.id).toBe("angle"); expect(g.rows).toEqual([{ hook: "host" }, { hook: "sign" }, { hook: "text" }])
   expect(g.cells.find(c => c.at.angle === "price" && c.at.hook === "host")?.n).toBe(2); expect(g.cells.find(c => c.at.angle === "story" && c.at.hook === "sign")?.n).toBe(0)
-  expect(g.seen).toHaveLength(5) // one has no hook, so it has no place while hooks are on
+  expect([unsorted(s, s.view), unsorted(s, { on: ["angle"], hide: {} })]).toEqual([1, 0]); expect(g.seen).toHaveLength(5) // one has no hook, so it has no place while hooks are on
 })
 test("turning groups off and hiding values leaves the rest in, down to one spot for everything", () => {
   const s = madeOf(made)
