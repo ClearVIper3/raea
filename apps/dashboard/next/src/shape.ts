@@ -22,11 +22,9 @@ export type CommentJson = {
 export type Me = { name: string; /** the team's sign-in; a guest has only the name they gave */ email?: string }
 
 const PLURAL: Record<string, string> = { angle: "angles", hook: "hooks", kind: "kinds", size: "sizes", group: "groups" }
-/** a place on the matrix, from raea cloud's words */
-export const fromPlace = (on: Place): Address => {
-  const { cut, ...rest } = on
-  return !Object.keys(on).length ? { "*": "all" } : { ...rest, ...(cut && { id: cut.length === 1 ? cut[0] : cut }) }
-}
+/** a place on the matrix, from raea cloud's words. One value is just that value, as a heading of the matrix has it, so a
+ *  comment or a date on a row is found by the row */
+export const fromPlace = (on: Place): Address => !Object.keys(on).length ? { "*": "all" } : Object.fromEntries(Object.entries(on).map(([k, v]) => [k === "cut" ? "id" : k, v.length === 1 ? v[0] : v]))
 /** and back. What raea cloud has no word for (a status, one version) goes as the cuts it covers now */
 export const toPlace = (on: Address, covers: Cut[]): Place => {
   if (on["*"]) return {}

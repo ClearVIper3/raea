@@ -124,13 +124,14 @@ Bun.serve({
     const url = new URL(req.url)
     const ws = req.headers.get("x-raea-workspace") ?? url.searchParams.get("ws") ?? process.env.RAEA_BOARD_WS ?? "default"
     if (url.pathname === "/") return new Response(withCapabilities(readFileSync(`${here}/index.html`, "utf8")), { headers: { "content-type": "text/html; charset=utf-8" } })
+    if (url.pathname === "/next") return new Response(Bun.file(`${here}/next.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })
     // the studio's form editor (Tiptap), one copy in shared/ for the site too: page.js imports ../vendor/tiptap.js
     // and its tool list (apps.js: each tool's own words for its containers and the changes that start work)
     if (url.pathname === "/document.js") return new Response(await (await import("./document-build")).documentBundle(), {headers:{"content-type":"text/javascript","cache-control":"no-store"}})
     if (url.pathname === "/studio/page.js" || url.pathname === "/studio/apps.js") return new Response(Bun.file(`${here}/shared${url.pathname}`), { headers: { "content-type": "text/javascript", "cache-control": "no-store" } })
     if (url.pathname === "/vendor/tiptap.js") return new Response(Bun.file(`${here}/shared/vendor/tiptap.js`), { headers: { "content-type": "text/javascript", "cache-control": "max-age=3600" } })
     // the React bundles (built into vendor/ by ai/, deck/ and raea3d/ build.ts; build.ts runs them)
-    if (/^\/vendor\/ai(-home|-stage|-pages)?\/[\w.-]+\.(js|css)$/.test(url.pathname)) return new Response(Bun.file(`${here}${url.pathname}`), { headers: { "content-type": url.pathname.endsWith(".css") ? "text/css" : "text/javascript", "cache-control": "no-store" } })
+    if (/^\/vendor\/(ai(-home|-stage|-pages)?|next)\/[\w.-]+\.(js|css)$/.test(url.pathname)) return new Response(Bun.file(`${here}${url.pathname}`), { headers: { "content-type": url.pathname.endsWith(".css") ? "text/css" : "text/javascript", "cache-control": "no-store" } })
     if (url.pathname === "/sprite.svg") return new Response(Bun.file(`${here}/sprite.svg`), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })
     if (url.pathname === "/vendor/tone.js") return new Response(Bun.file(`${here}/shared/vendor/tone.js`), { headers: { "content-type": "text/javascript", "cache-control": "max-age=3600" } })
     // the studio's pixel heads, shared rather than copied

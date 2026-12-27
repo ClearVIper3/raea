@@ -41,7 +41,7 @@ test("a comment sits on its file, its group or everything, and is yours only by 
   const [file, old, group, all, theirs, client] = whole({}, [said({ media: 0, t: 2, t_out: 4, draw: [{ k: "rect", c: "#fff000", p: [0, 0, 1, 1] }] }), said({ report: 0, media: 0 }), said({ on: { hook: ["b"] } }), said(), said({ email: "lee@studio.test" }), said({ owner: false, email: undefined })]).notes
   expect(file).toMatchObject({ on: { id: "a-1" }, secs: 2, to: 4, mine: true, guest: false, ink: [{ k: "rect" }] })
   expect(old.on).toEqual({ id: "a-1~0" })
-  expect(group.on).toEqual({ hook: ["b"] })
+  expect(group.on).toEqual({ hook: "b" }) // as the row's own heading has it, so its face shows there
   expect(all.on).toEqual({ "*": "all" })
   expect(theirs.mine).toBe(false)
   expect(client).toMatchObject({ mine: false, guest: true })

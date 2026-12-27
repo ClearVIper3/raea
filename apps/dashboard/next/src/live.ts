@@ -1,0 +1,100 @@
+// The open workspace as the screens read it, and everything a person can do in it. It is raea cloud's: a change shows at
+// once and goes there; the answer is what stays, and a refusal puts the screen back as it was and says why. The network
+// is handed in (main.tsx: the dashboard's transport.js), so the tests run it on a stand-in.
+import { newest, within, type Address, type Cut, type Ink, type Note, type Project, type Status } from "./model"
+import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
+
+export type Api = (path: string, init?: { method?: string; body?: string }) => Promise<any>
+export type Aim = { kpi: string; at: number }
+export type Space = { id: string; name: string; logo: string; about?: string; goal?: Aim }
+export type Work = { id: string; name: string; logo: string }
+export type Person = { email: string; name: string; pic: string }
+export type State = {
+  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]
+  /** read once, so an empty list means there is nothing */ ready: boolean
+  /** what went wrong last, in raea cloud's words, until it is read */ trouble?: string
+}
+const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], ready: false }
+/** the work that is for no client */
+export const OURS = ""
+
+export function live(api: Api, onWork: (id: string) => void = () => { }) {
+  let s = EMPTY
+  const subs = new Set<() => void>(), set = (x: Partial<State>) => { s = { ...s, ...x }; for (const f of subs) f() }
+  const post = (path: string, body: unknown, method = "POST") => api(path, { method, body: JSON.stringify(body) })
+  const at = (id: string) => s.projects.find(p => p.id === id)
+  const put = (p: Project) => set({ projects: s.projects.map(x => (x.id === p.id ? p : x)) })
+  const face = (name: string, email?: string, guest?: boolean) => guest ? "" : s.people.find(p => (email ? p.email === email : p.name === name))?.pic ?? ""
+  const words = (e: unknown) => e instanceof Error ? e.message : String(e)
+
+  /* one project's changes go one after another, so a slow answer never undoes a newer mark */
+  const line = new Map<string, Promise<unknown>>(), kept = new Map<string, { cuts: CutsJson; comments: CommentJson[]; brief: string }>()
+  const draw = (id: string) => { const p = at(id), k = kept.get(id); if (p && k) put(fromCuts(p, k.cuts, k.comments, s.me, face, k.brief)) }
+  const queue = (id: string, now: (p: Project) => Project, go: () => Promise<void>): Promise<boolean> => {
+    const was = at(id); if (was) put(now(was))
+    const mine: Promise<boolean> = (line.get(id) ?? Promise.resolve()).then(go).then(() => { if (line.get(id) === mine) draw(id); return true }, async e => {
+      set({ trouble: words(e) })
+      // what is there now is raea cloud's to say; without an answer, it is what it was before
+      await read(id).catch(() => { if (was) put(was) }); return false
+    })
+    line.set(id, mine); return mine
+  }
+  async function read(id: string) {
+    const ws = s.work, [cuts, comments, whole] = await Promise.all([api(`/v1/projects/${id}/cuts`), api(`/v1/projects/${id}/comments`), api(`/v1/projects/${id}`)])
+    if (ws !== s.work) return
+    kept.set(id, { cuts, comments: comments.data, brief: String(whole.input ?? "") })
+    // opened from a link before the list was read, or older than what the list holds
+    if (!at(id)) set({ projects: [...s.projects, { ...fromCard({ id, title: whole.title, status: whole.status, client: whole.client ?? null, workflow: whole.from ?? null, created_at: whole.created_at, updated_at: whole.updated_at, cleared: !!whole.cleared, cuts: { review: 0, changes: 0, changing: 0, approved: 0 }, axes: [], face: null, due: null }) }] })
+    const p = at(id)!; put({ ...p, ...(whole.error && { trouble: String(whole.error) }) }); draw(id)
+  }
+  /** the list again, all of it: raea cloud has no next page to ask for, and a card is small. A project that is open keeps
+   *  what was read of it */
+  async function list() {
+    const ws = s.work, r: { data: CardJson[] } = await api("/v1/projects?view=cards"); if (ws !== s.work) return
+    const cards = r.data.map(fromCard).sort((a, b) => b.at - a.at)
+    set({ projects: [...cards.map(c => { const p = at(c.id); return p?.whole ? { ...p, name: c.name, at: c.at, archived: c.archived } : c }), ...s.projects.filter(p => p.whole && !cards.some(c => c.id === p.id))], ready: true })
+  }
+  async function enter(id: string) {
+    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], people: [], ready: false })
+    const [me, people, clients] = await Promise.all([api("/v1/me"), api("/v1/settings/people"), api("/v1/clients")]); if (id !== s.work) return
+    const l: Person[] = people.data.map((p: any) => ({ email: p.email, name: p.name || p.email, pic: /^https?:/.test(p.picture ?? "") ? p.picture : "" }))
+    set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf) })
+    await list()
+  }
+
+  return {
+    get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }),
+    async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
+    enter, list, read,
+
+    /** a mark on every cut given that isn't being changed. Off again with undefined */
+    mark: (id: string, on: Address, cuts: Cut[], to?: "approved" | "changes") => queue(id, p => ({ ...p, marked: true, cuts: p.cuts.map(c => cuts.some(x => x.id === c.id) && c.status !== "changing" ? { ...c, status: (to ?? "review") as Status } : c) }), async () => { kept.get(id)!.cuts = await post(`/v1/projects/${id}/cuts`, { on: toPlace(on, cuts), state: to ?? null, report: at(id)!.report }) }),
+    /** the review, sent: what is marked goes on, and nothing else does */
+    send: (id: string, note: string) => queue(id, p => p, async () => { await post(`/v1/projects/${id}/send`, { report: at(id)!.report, note }); await read(id) }),
+    /** a comment on one file, at a moment of it, or on a group */
+    say: (id: string, x: { on: Address; cuts: Cut[]; text: string; secs?: number; to?: number; ink?: Ink[]; re?: string }) => {
+      const one = typeof x.on.id === "string" ? x.cuts.find(c => c.id === x.on.id) : undefined, name = s.me.name
+      const note: Note = { id: `new-${Date.now()}`, on: x.on, by: { name, pic: face(name, s.me.email) }, guest: false, mine: false, text: x.text, at: Date.now(), secs: x.secs, to: x.to, ink: x.ink, re: x.re }
+      return queue(id, p => ({ ...p, notes: [...p.notes, note] }), async () => {
+        const c = await post(`/v1/projects/${id}/comments`, { body: x.text, name, ...(x.re ? { parent: x.re } : one ? { report: one.report, media: one.media, ...(x.secs !== undefined && { t: x.secs }), ...(x.to !== undefined && { t_out: x.to }), ...(x.ink?.length && { draw: x.ink }) } : { on: toPlace(x.on, x.cuts) }) })
+        kept.get(id)!.comments.push(c)
+      })
+    },
+    reword: (id: string, note: string, text: string) => edit(id, note, n => ({ ...n, text }), { body: text }),
+    settle: (id: string, note: string, done: boolean) => edit(id, note, n => ({ ...n, done }), { resolved: done }),
+    move: (id: string, note: string, on: Address) => edit(id, note, n => ({ ...n, on, secs: undefined, to: undefined, ink: undefined }), { on: toPlace(on, newest(at(id)!).filter(c => within(c, on))) }),
+    unsay: (id: string, note: string) => queue(id, p => ({ ...p, notes: p.notes.filter(n => n.id !== note) }), async () => { await api(`/v1/projects/${id}/comments/${note}?name=${encodeURIComponent(s.me.name)}`, { method: "DELETE" }); const k = kept.get(id)!; k.comments = k.comments.filter(c => c.id !== note) }),
+    /** a date on a group, moved, or taken off */
+    due: (id: string, on: Address, due?: number) => queue(id, p => p, async () => { const p = at(id)!; kept.get(id)!.cuts = await post(`/v1/projects/${id}/due`, { on: toPlace(on, newest(p).filter(c => within(c, on))), due: due ?? null }, "PATCH") }),
+    rename: (id: string, name: string) => queue(id, p => ({ ...p, name }), async () => { await post(`/v1/projects/${id}`, { title: name }, "PATCH") }),
+    stop: (id: string) => queue(id, p => ({ ...p, halt: "stopped" }), async () => { await post(`/v1/projects/${id}/stop`, {}); await read(id) }),
+    again: (id: string) => queue(id, p => ({ ...p, halt: undefined, trouble: undefined }), async () => { await post(`/v1/projects/${id}/again`, {}); await read(id) }),
+    archive: (id: string, archived: boolean) => queue(id, p => ({ ...p, archived }), async () => { await post("/v1/projects/clear", { ids: [id], cleared: archived }) }),
+    async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await post(`/v1/clients/${space}`, { goal }, "PATCH") } catch (e) { set({ spaces: was, trouble: words(e) }) } },
+  }
+  function edit(id: string, note: string, now: (n: Note) => Note, body: object) {
+    return queue(id, p => ({ ...p, notes: p.notes.map(n => (n.id === note ? now(n) : n)) }), async () => { const c = await post(`/v1/projects/${id}/comments/${note}`, { ...body, name: s.me.name }, "PATCH"), k = kept.get(id)!; k.comments = k.comments.map(x => (x.id === note ? c : x)) })
+  }
+}
+export type Live = ReturnType<typeof live>
+const spaceOf = (c: any): Space => ({ id: c.id, name: c.name, logo: c.kit?.logo ?? "", ...(c.goal && { goal: c.goal }) })

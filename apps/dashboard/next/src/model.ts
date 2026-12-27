@@ -50,9 +50,6 @@ export const plan = (p: Project): Stage[] => {
 }
 /** The date that matters now: the first with something left to approve. */
 export const nextDue = (p: Project) => newest(p).length ? plan(p).find(s => s.cuts.some(c => c.status !== "approved"))?.due ?? p.due : [...(p.phases ?? []).map(x => x.due), ...(p.due ? [p.due] : [])].sort((a, b) => a - b)[0]
-/** Give a group a date, move it, or take it off. Everything is the project's own date. */
-export const datePut = (p: Project, on: Address, due?: number): Project => on["*"] ? { ...p, due } : { ...p, phases: [...(p.phases ?? []).filter(x => !same(x.on, on)), ...(due ? [{ on, due }] : [])] }
-
 /** Turn a group of the matrix on or off. What was hidden in it comes back with it. */
 export const turn = (v: View, k: string): View => { const { [k]: _, ...hide } = v.hide; return { hide, on: v.on.includes(k) ? v.on.filter(x => x !== k) : [...v.on, k] } }
 export type Block = { row: number; col: number; at: Address; cuts: Cut[] }
@@ -68,12 +65,13 @@ export const arrange = ({ axes, cuts, view }: Pick<Project, "axes" | "cuts" | "v
   return { all, column, cols, levels, rows, blocks, seen: [...new Set(blocks.flatMap(b => b.cuts))] }
 }
 
-const joined = (l: string[]) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l.at(-1))
+export const and = (l: string[]) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l.at(-1))
+export const things = (p: Project, n: number) => `${n} ${Object.keys(p.axes).length ? "cut" : "video"}${n === 1 ? "" : "s"}`
 /** "48 cuts from 6 hooks, 4 bodies and 2 endings" */
 export const contents = (p: Project) => {
   if (p.brief !== undefined) return p.brief
   const n = newest(p).length, groups = Object.values(p.axes).filter(a => !a.version).map(a => `${a.values.length} ${a.plural}`)
-  return `${n} ${n === 1 ? "video" : groups.length ? "cuts" : "videos"}${groups.length ? " from " + joined(groups) : ""}`
+  return `${n} ${n === 1 ? "video" : groups.length ? "cuts" : "videos"}${groups.length ? " from " + and(groups) : ""}`
 }
 /** A project's status is only ever worked out from its cuts, so the two can't disagree. */
 export const standing = (p: Project): { status: Status | "started" | "stopped" | "cancelled" | "failed"; text: string } => {
@@ -106,3 +104,6 @@ export const tagsOf = (p: Project, n: Note): { k: string; name: string }[] => {
   if (Array.isArray(id)) return [{ k: "", name: `${id.length} videos` }]
   return Object.keys(at).flatMap(k => list(at[k]).flatMap(v => all[k]?.values.find(x => x.id === v)?.name ?? []).map(name => ({ k, name })))
 }
+
+/** It waits on somebody here: a review to finish, or a failure to look at. */
+export const needsYou = (p: Project) => !p.archived && (p.open || p.halt === "failed")

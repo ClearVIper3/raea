@@ -4,7 +4,6 @@
   "description": "raea cloud's app: spaces, projects as testing matrices, their review. React, bundled into ../vendor/next by build.ts when the dashboard builds.",
   "type": "module",
   "dependencies": {
-    "@fontsource-variable/geist": "^6.0.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",

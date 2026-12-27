@@ -7,6 +7,7 @@
 // What the page writes (fire, PATCH, decide) is kept and read back at GET /__mock/writes, so a WebKit check can see
 // what was sent. Anything not modelled answers an empty list (GET) or {} (other methods), printed once so a gap shows.
 import { bands } from "./bands"
+import { card, mockCuts, resetCuts } from "./mock-cuts"
 import type { Entry } from "./shapes"
 
 type J = Record<string, any>
@@ -115,7 +116,7 @@ const of = (ws: string | null): Persona => {
 
 export const writes: { at: number; ws: string; method: string; path: string; body: unknown }[] = []
 /** every persona as it began, and nothing written: a run of checks starts here (POST /__mock/reset) */
-export function reset() { live.clear(); writes.length = 0 }
+export function reset() { live.clear(); resetCuts(); writes.length = 0 }
 /** something new arrives in a persona: n projects delivered just now (POST /__mock/arrive {ws, n}) */
 export function arrive(ws: string, n = 1) {
   const P = of(ws)
@@ -200,7 +201,13 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
     return ok(mk.project)
   }
   if (path === "/v1/inbox/seen" && m === "POST") { for (const [id, at] of ((body as any)?.ids ?? [])) P.seen.set(id, at); return ok({ seen: true }) }
-  if (path === "/v1/projects" && m === "GET") return list(P.made.map((y) => y.project))
+  if (path === "/v1/projects" && m === "GET") return list(P.made.map((y) => (url.searchParams.get("view") === "cards" ? card(ws ?? FIRST, y.project) : y.project)))
+  if (path === "/v1/projects/clear" && m === "POST") { for (const y of P.made) if ((body as J).ids.includes(y.project.id)) y.project.cleared = (body as J).cleared !== false; return ok({}) }
+  if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/(stop|again)$/)) && m === "POST") { const p = P.made.find((y) => y.project.id === x![1])?.project; if (p) p.status = x[2] === "stop" ? "stopped" : "working"; return ok(p ?? {}) }
+  if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/(cuts|send|due|comments(?:\/\w+)?)$/))) {
+    const p = P.made.find((y) => y.project.id === x![1])?.project, r = p && mockCuts(ws ?? FIRST, p, x[2], m, (body ?? {}) as J, me)
+    if (r) return r
+  }
   if ((x = path.match(/^\/v1\/projects\/([\w-]+)\/decide$/)) && m === "POST") {
     // answered: the stop leaves, the project carries on
     const mk = P.made.find((y) => y.project.id === x![1])
