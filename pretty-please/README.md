@@ -86,9 +86,12 @@ workspace has clients, a note on work that names none is heard and never tried: 
 
 A rerun pays for nothing: every paid tool in it is refused, on both sides alike.
 
-**No worse** means every rerun got to where a person would look, with its files there to look at, and with no more raea check errors and no more failed run
-audits than without the lesson. A brief that finishes only with the lesson counts for it; one that finishes on neither
-side says nothing. Nobody answers a rerun, and both sides are told so. Something nobody measured is unknown, and unknown holds a lesson back: it is
+**No worse** means every rerun got to where a person would look, with its files there to look at, and that raea check's
+errors and the failed run audits stayed inside what the same brief gives without the lesson. One brief run three times with
+no lesson gave 10, 32 and 42 errors, so one worse run proves nothing: the same briefs are run a second round, and a lesson is
+worse only when every run with it did worse than every run without it. A brief that finishes only with the lesson counts for
+it; one that finishes on neither side says nothing. A person can have a lesson its reruns dropped tried again. The two sides
+are always reruns: a brief's own project is answered by a person, so it never stands in for one. Nobody answers a rerun, and both sides are told so. Something nobody measured is unknown, and unknown holds a lesson back: it is
 tried again on other briefs, then a day later or on another raea. An older brief's own files are given to its rerun
 afresh, as their links run out. Lessons one note
 teaches are tried together; when that is worse, they are tried in halves until the one to blame is alone.

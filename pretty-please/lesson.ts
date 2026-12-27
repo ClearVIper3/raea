@@ -27,7 +27,7 @@ export interface Why { note: string; quote: string; at: number; by: Note["by"]; 
 export interface Seen { run: string; project: string; at: number; level: Level; again: boolean; broke: boolean }
 export interface Event {
   at: number;
-  did: "heard" | "said" | "trying" | "live" | "again" | "stronger" | "holding" | "wider" | "undone" | "dropped" | "built";
+  did: "heard" | "said" | "trying" | "live" | "again" | "stronger" | "holding" | "wider" | "undone" | "dropped" | "reopened" | "built";
   why: string;
   /** the exact words an agent read before and after, with how strongly they were put; null for no words */
   was: { words: string; level: Level } | null;
@@ -196,6 +196,14 @@ export const tried = (l: Lesson, rows: Rerun[]): Lesson => ({ ...l, rerun: rows 
 export function undo(l: Lesson, why: string, at: number): Lesson {
   const e = [...l.events].reverse().find((x) => x.did !== "undone" && JSON.stringify(x.was) !== JSON.stringify(x.now) && JSON.stringify(x.now) === JSON.stringify(face(l)));
   return e?.was ? move(l, { ...e.was, status: "live" }, "undone", why, at) : move(l, { status: "dropped" }, "undone", why, at);
+}
+
+/** One its reruns dropped, tried again because a person asked: what they taught is theirs to insist on, and what found it
+ *  worse is measured afresh. Anything else that was dropped stays so. */
+export function reopen(l: Lesson, by: string, at: number): Lesson | null {
+  const last = l.events.at(-1);
+  if (l.status !== "dropped" || last?.did !== "dropped" || !/^the rerun was worse/.test(last.why)) return null;
+  return move({ ...l, rerun: [] }, { status: "heard" }, "reopened", `${by} asked for it to be tried again`, at);
 }
 
 /** A reviewed run that read it: kept once a run, and "said again" is never overwritten by silence. */

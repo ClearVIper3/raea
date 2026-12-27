@@ -475,7 +475,7 @@
 .ls-page main button {min-height:40px;padding:0 14px;border-radius:12px;font-weight:530;color:var(--blue)}
 .ls-page main button:hover {background:var(--fill)}
 .ls-page [data-all] {margin:14px 0 0 -14px}
-.ls-page [data-undo] {border:1px solid var(--border);margin-top:16px}
+.ls-page [data-undo],.ls-page [data-again] {border:1px solid var(--border);margin-top:16px}
 .ls-cols {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;margin-top:12px}
 .ls-page figure {display:flex;gap:16px;margin:0;padding:12px 0}
 .ls-frame {width:104px;flex:none;align-self:flex-start;border-radius:10px}

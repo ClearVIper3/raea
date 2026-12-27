@@ -29,18 +29,32 @@ export interface Rerun {
   with: Side
 }
 
-/** Whether the lesson made the reruns worse. `unknown` when either side wasn't measured or nothing was rerun, which
- *  holds a lesson back as "worse" does. A brief that only finished with the lesson isn't worse with it, and has no other
- *  side to count against. */
-export function worse(rows: Rerun[]): { answer: "no" | "yes" | "unknown"; why: string } {
+/** Whether the lesson made the reruns worse. One brief run twice the same way can differ by dozens of errors (12-26: 10,
+ *  32 and 42 on one brief, no lesson on any), so one worse run proves nothing: `again` asks for a second round of the same
+ *  briefs, and worse is every run with it doing worse than every run without it, over two rounds. `unknown` when nothing
+ *  was rerun or measured, which holds a lesson back. A brief that only finished with the lesson isn't worse with it. */
+export function worse(rows: Rerun[]): { answer: "no" | "yes" | "unknown"; why: string; again?: boolean } {
   if (!rows.length) return { answer: "unknown", why: "nothing has been rerun" }
-  for (const r of rows) {
-    if (!r.without.finished && !r.with.finished) return { answer: "unknown", why: `${r.brief} didn't finish with the lesson or without it, so there is nothing to compare` }
-    if (!r.with.finished) return { answer: "yes", why: `${r.brief} didn't finish with the lesson` }
-    for (const k of ["errors", "failed"] as const) if (r.without.finished && (r.with[k] === null || r.without[k] === null)) return { answer: "unknown", why: `${r.brief} has no ${k === "errors" ? "raea check" : "run audit"} on one side` }
+  const briefs = new Map<string, Rerun[]>(), said: string[] = [], once: string[] = []
+  for (const r of rows) briefs.set(r.brief, [...(briefs.get(r.brief) ?? []), r])
+  for (const [brief, rs] of briefs) {
+    const on = rs.map((r) => r.with).filter((s) => s.finished), off = rs.map((r) => r.without).filter((s) => s.finished)
+    if (!on.length && !off.length) return { answer: "unknown", why: `${brief} didn't finish with the lesson or without it, so there is nothing to compare` }
+    if (!on.length) {
+      if (rs.length > 1) return { answer: "yes", why: `${brief} didn't finish with the lesson, ${rs.length} times` }
+      once.push(`${brief} didn't finish with the lesson`)
+      continue
+    }
+    if (!off.length) { said.push(`${brief} finished only with it`); continue }
+    for (const [k, name] of [["errors", "errors"], ["failed", "failed audits"]] as const) {
+      const a = off.map((s) => s[k]).filter((n) => n !== null), b = on.map((s) => s[k]).filter((n) => n !== null)
+      if (!a.length || !b.length) return { answer: "unknown", why: `${brief} has no ${k === "errors" ? "raea check" : "run audit"} on one side` }
+      const line = `${brief} ${name} ${a.join(", ")} without it and ${b.join(", ")} with it`
+      if (Math.min(...b) <= Math.max(...a)) { if (k === "errors") said.push(line) }
+      else if (a.length > 1 && b.length > 1) return { answer: "yes", why: line }
+      else once.push(line)
+    }
   }
-  const sum = (side: "with" | "without", k: "errors" | "failed") => rows.reduce((t, r) => t + (r.without.finished ? (r[side][k] ?? 0) : 0), 0)
-  const e = [sum("without", "errors"), sum("with", "errors")], f = [sum("without", "failed"), sum("with", "failed")]
-  const said = `errors ${e[0]} to ${e[1]}, failed audits ${f[0]} to ${f[1]}, over ${rows.length} brief${rows.length === 1 ? "" : "s"}`
-  return { answer: e[1] > e[0] || f[1] > f[0] ? "yes" : "no", why: said }
+  if (once.length) return { answer: "unknown", again: true, why: `one round isn't enough to say: ${once.join("; ")}` }
+  return { answer: "no", why: said.join("; ") }
 }

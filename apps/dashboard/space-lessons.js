@@ -5,7 +5,7 @@ import { api, esc } from "/base.js"
 import { icon, toast, ask } from "/ui.js"
 import { setDocTitle } from "/app.js"
 import { backLink } from "/space-navigation.js"
-import { part, status, story, times, voices } from "./lesson-words.js"
+import { part, retry, status, story, times, voices } from "./lesson-words.js"
 
 const FIRST = 8
 const day = (ms) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" })
@@ -52,7 +52,7 @@ const EDIT = { yes: "The next version made it", partly: "The next version made p
 
 function one(l, face) {
   const steps = story(l), can = ["live", "holding", "trying"].includes(l.status)
-  return `<h1>${esc(l.says)}</h1><p class="ls-now">${esc(status(l))}</p>${can ? `<button data-undo>${icon("undo", 16)} Take it back</button>` : ""}
+  return `<h1>${esc(l.says)}</h1><p class="ls-now">${esc(status(l))}</p>${can ? `<button data-undo>${icon("undo", 16)} Take it back</button>` : retry(l) ? `<button data-again>${icon("undo", 16)} Try it again</button>` : ""}
     <div class="ls-cols"><section><h2>Who said it</h2>${l.notes.map((w) => {
       const f = face(w), pic = marked(w)
       return `<figure>${pic ? `<img class="ls-frame" src="${esc(pic)}" alt="The frame ${esc(f.name)} marked">` : ""}<div><blockquote>${esc(w.quote)}</blockquote>
@@ -75,8 +75,9 @@ export async function learnedPage(host, ctx, id) {
     if (id && !l) throw Error("This lesson isn't here any more.")
     main.innerHTML = l ? one(l, face) : all ? list(s, all, face, open) : "<h1>Learning is off</h1>"
     for (const i of main.querySelectorAll(".ls-frame")) i.onerror = () => i.remove()
-    const more = main.querySelector("[data-all]"), undo = main.querySelector("[data-undo]")
+    const more = main.querySelector("[data-all]"), undo = main.querySelector("[data-undo]"), again = main.querySelector("[data-again]")
     if (more) more.onclick = () => { open = !open; draw().catch((e) => toast(e.message)) }
+    if (again) again.onclick = () => { again.disabled = true; api(`/v1/lessons/${l.id}/again`, { ws: ctx.ws, method: "POST", body: "{}" }).then(draw).catch((e) => { again.disabled = false; toast(e.message) }) }
     if (undo) undo.onclick = async () => {
       if (!await ask({ title: "Take this lesson back?", body: "Agents go back to the words they read before it changed last.", ok: "Take it back" })) return
       await api(`/v1/lessons/${l.id}/undo`, { ws: ctx.ws, method: "POST", body: "{}" }).then(draw).catch((e) => toast(e.message))

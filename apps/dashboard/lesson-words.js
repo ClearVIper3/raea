@@ -6,6 +6,8 @@ const many = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`
 export const part = (l) => l.status === "dropped" ? "dropped" : l.status === "heard" ? "heard" : l.status === "trying" ? "trying" : l.level === 4 && !l.built ? "build" : "learned"
 /** the times a person said it */
 export const times = (l) => [...new Map(l.why.filter((w) => w.by.kind !== "agent").map((w) => [w.note, w])).values()]
+/** its own reruns dropped it, so a person may ask for another try (pretty-please/lesson.ts reopen) */
+export const retry = (l) => l.status === "dropped" && /^the rerun was worse/.test(l.events.at(-1)?.why ?? "")
 /** who said it, each once, newest last; everyone who didn't sign is one */
 export const voices = (said) => [...new Map(said.map((w) => [w.by.kind === "person" ? w.by.name : "", w])).values()]
 /** the reviewed projects that read it as it is now, and how many of those had to say it again */
@@ -35,7 +37,7 @@ export const story = (l) => l.events.map((e) => ({
   at: e.at,
   says: {
     heard: "Heard", said: "Said again", trying: "Tried on earlier briefs, with it and without it",
-    live: "Went live. The tries with it were no worse", again: "Had to be said again", holding: "Holding. Nobody has had to say it since",
+    live: "Went live. The tries with it were no worse", again: "Had to be said again", reopened: "Someone asked for it to be tried again", holding: "Holding. Nobody has had to say it since",
     stronger: e.now?.level === 3 ? "Made stronger: raea checks it before anyone sees the work" : "Made stronger: said at its step, and again before the work is shown",
     wider: "Now for the whole workspace", undone: /took it back/.test(e.why) ? "Taken back" : "Undone",
     dropped: gone({ events: [e] }), built: /^Done in/.test(e.why) ? "Built into raea" : "Given to a developer",

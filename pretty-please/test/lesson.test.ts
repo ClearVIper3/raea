@@ -1,6 +1,6 @@
 // The README's rules, held: what a note may teach, what it never may, and how a lesson moves.
 import { describe, expect, test } from "bun:test";
-import { above, BREAKS, done, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson, unmade } from "../lesson.ts";
+import { reopen, above, BREAKS, done, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson, unmade } from "../lesson.ts";
 import { marksOf, NOWHERE, placeOf, placeText, speaker, type Note } from "../note.ts";
 import { build } from "../prompt.ts";
 import { worse, type Read, type Rerun, type Side } from "../run.ts";
@@ -36,17 +36,34 @@ describe("one space, no approval", () => {
     expect(b.read).toEqual([{ lesson: l.id, version: 1, level: 1 }]);
     expect(l.events.at(-1)).toMatchObject({ did: "live", was: null, now: { words: "Let every word finish before a cut.", level: 1 } });
   });
+  test("one its reruns dropped is tried again when a person asks; one dropped for anything else isn't", () => {
+    const r = { brief: "b", without: fine, with: { ...fine, errors: 2 } };
+    const l = reopen(step(tried(step(one()), [r, r])), "Ada", ++n)!;
+    expect([l.status, l.rerun, l.events.at(-1)!.did, next(l).do]).toEqual(["heard", [], "reopened", "rerun"]);
+    expect(reopen(step(one()), "Ada", ++n)).toBeNull();
+    expect(reopen(one({ item: { words: "Publish it to TikTok." } }), "Ada", ++n)).toBeNull();
+  });
   test("a worse rerun drops it, and one nobody measured holds it back", () => {
     const t = step(one());
-    expect(step(tried(t, [{ brief: "b", without: fine, with: { ...fine, errors: 2 } }])).status).toBe("dropped");
-    expect(step(tried(t, [{ brief: "b", without: fine, with: { ...fine, finished: false } }])).status).toBe("dropped");
+    // one worse run proves nothing: it asks for a second round, and every run worse over two is worse
+    const bad = { brief: "b", without: fine, with: { ...fine, errors: 2 } }, lost = { brief: "b", without: fine, with: { ...fine, finished: false } };
+    for (const r of [bad, lost]) {
+      expect(worse([r])).toMatchObject({ answer: "unknown", again: true });
+      expect(step(tried(t, [r])).status).toBe("trying");
+      expect(step(tried(t, [r, r])).status).toBe("dropped");
+      expect(step(tried(t, [r, { ...r, with: fine }])).status).toBe("live");
+    }
+    // a brief that swings on its own says nothing against it (12-26: 10, 32 and 42 errors with no lesson)
+    const e = (errors: number) => ({ ...fine, errors });
+    expect(worse([{ brief: "b", without: e(10), with: e(17) }, { brief: "b", without: e(42), with: e(29) }]).answer).toBe("no");
+    expect(worse([{ brief: "b", without: e(2), with: e(9) }, { brief: "b", without: e(3), with: e(8) }, { brief: "c", without: e(9), with: e(1) }]).answer).toBe("yes");
     expect(step(tried(t, [{ brief: "b", without: { ...fine, errors: null }, with: fine }])).status).toBe("trying");
     expect(worse([]).answer).toBe("unknown");
     // finished only with the lesson: for it; on neither side: nothing to compare
     const not = { ...fine, finished: false, errors: 7 };
     expect(worse([{ brief: "b", without: not, with: fine }]).answer).toBe("no");
     expect(worse([{ brief: "b", without: not, with: { ...fine, finished: false } }]).answer).toBe("unknown");
-    expect(worse([{ brief: "a", without: not, with: fine }, { brief: "b", without: fine, with: { ...fine, errors: 2 } }]).answer).toBe("yes");
+    expect(worse([{ brief: "a", without: not, with: fine }, bad, bad]).answer).toBe("yes");
   });
   test("not clearly 'always' waits until it's said twice, by two notes", () => {
     const l = one({ item: { lasts: "unclear" } });
