@@ -1,32 +1,29 @@
 // Search: spaces and projects by name, and footage by what's said in it.
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
-import { ask, RATE, type Space } from "./api.ts";
-import { Clip, type Said } from "./footage.tsx";
-import { clock, Icon, Sheet } from "./parts.tsx";
+import { ask, file, here, of, RATE } from "./api.ts";
+import { Clip, type Said } from "./files.tsx";
+import { logo } from "./main.tsx";
+import { clock, Icon, Logo, Sheet } from "./parts.tsx";
 
-export function Search(p: {
-  spaces: Space[];
-  onOpen: (...to: string[]) => void;
-  onClose: () => void;
-}) {
+export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => void }) {
   const [want, setWant] = createSignal(""),
     [clip, setClip] = createSignal<{ space: string; of: Said; from: number }>(),
     has = (s: string) => s.toLowerCase().includes(want().trim().toLowerCase());
   const places = () =>
-    p.spaces.flatMap((s) => [
-      ...(has(s.title) ? [{ to: [s.name], name: s.title, in: "" }] : []),
+    here().spaces.flatMap((s) => [
+      ...(has(s.title) ? [{ to: [s.name], name: s.title, in: "", s }] : []),
       ...s.projects.flatMap((x) =>
-        has(x.title) ? [{ to: [s.name, x.name], name: x.title, in: s.title }] : [],
+        has(x.title) ? [{ to: [s.name, x.name], name: x.title, in: s.title, s }] : [],
       ),
     ]);
   const said = createMemo(async () => {
     const text = want().trim();
     if (text.length < 3) return [];
     const all = await Promise.all(
-      p.spaces.map(async (s) => {
+      here().spaces.map(async (s) => {
         const { said } = await ask(s.name, "find", { args: [text] });
         if (!said.length) return [];
-        const { sources } = await ask(s.name, "find");
+        const { sources } = await of(s.name, "find");
         return said.map((hit) => {
           const of = sources.find((c) => c.id === hit.source)!,
             at = of.words.findIndex((w) => w.id === hit.first);
@@ -57,7 +54,7 @@ export function Search(p: {
         />
       }
     >
-      <Sheet name="Search" onClose={p.onClose}>
+      <Sheet name="Search" class="find" onClose={p.onClose}>
         <div class="search">
           <input
             autofocus
@@ -75,6 +72,7 @@ export function Search(p: {
                     p.onClose();
                   }}
                 >
+                  <Logo src={logo(x.s)} name={x.s.title} />
                   <b>{x.name}</b>
                   <small>{x.in}</small>
                 </button>
@@ -87,7 +85,12 @@ export function Search(p: {
                     type="button"
                     onClick={() => setClip({ space: x.space, of: x.of, from: x.from })}
                   >
-                    <Icon name="play" />
+                    <Show when={x.of.file} fallback={<Icon name="play" />}>
+                      <img
+                        src={`${file(x.space, x.of.file!)}?still=${(x.from / RATE).toFixed(1)}`}
+                        alt=""
+                      />
+                    </Show>
                     <span>{x.text}</span>
                     <small>
                       {x.in} {clock(x.from / RATE)}

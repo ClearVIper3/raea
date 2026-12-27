@@ -235,6 +235,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       [
         ...part("The space", d.about),
         ...part("The job", [named(d.factors), ...lists, d.brief].filter(Boolean).join("\n")),
+        ...d.skills.flatMap((s) => part(s.title, s.text)),
         ...part("Notes to answer", notes(d.notes)),
         ...part(
           "What people said before",

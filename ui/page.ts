@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { transform } from "@solidjs/compiler";
 
 const here = import.meta.dir;
+/** All there is to ask for. */
+export const PAGE = ["", "app.js", "app.css", "geist.woff2"];
 let made: Promise<string> | undefined,
   from = 0;
 async function script() {
@@ -32,7 +34,9 @@ export async function page(what: string): Promise<Response> {
       headers: { "cache-control": "no-cache" },
     });
   const newest = Math.max(
-    ...[...new Bun.Glob("*.{ts,tsx}").scanSync(here)].map((f) => statSync(join(here, f)).mtimeMs),
+    ...[...new Bun.Glob("*.{ts,tsx,js}").scanSync(here)].map(
+      (f) => statSync(join(here, f)).mtimeMs,
+    ),
   );
   if (newest > from) {
     from = newest;

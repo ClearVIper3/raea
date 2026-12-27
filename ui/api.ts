@@ -1,33 +1,43 @@
 // What the page asks of raea serve: the same commands anyone types, and the files. What it shows is read again whenever a
 // space changes, whoever changed it.
 import { createSignal } from "solid-js";
-import type { Answers } from "../sdk/edit/commands.ts";
+import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
+import type { Video } from "../sdk/edit/review.ts";
 import type { Job } from "../sdk/serve.ts";
+import { arrange } from "./arrange.ts";
 
-type Page = {
+export type Page = {
   /** its folder */
   name: string;
   /** what it's called */
   title: string;
   /** put away */
   archived: boolean;
+  /** a day, as 2027-01-09 */
+  due?: string;
   text: string;
   factors: Record<string, string>;
 };
 export type Space = Page & { projects: Page[] };
+/** Something written down for the whole workspace: a person, or a skill. */
+export type Written = { name: string; title: string; text: string; photo?: string };
 export type Workspace = {
   name: string;
+  logo?: string;
   person: string;
   /** who does the work, of the agents there are */
   agent: string;
   agents: string[];
   spaces: Space[];
   identities: Identity[];
+  people: Written[];
+  skills: Written[];
   jobs: Job[];
 };
 /** What takes long enough to be a job. */
 type Heavy = { add: Job; render: Job; work: Job };
+type All = Answers & Heavy;
 /** A second, in samples. */
 export const RATE = 48000;
 
@@ -37,12 +47,18 @@ const answer = async (r: Response) => {
   return is;
 };
 export const workspace = (): Promise<Workspace> => fetch("/api").then(answer);
+let held: () => Workspace;
+/** The workspace as it is now. The page's first part reads it, and everything else asks for it here. */
+export const here = () => held();
+export const hold = (w: () => Workspace) => {
+  held = w;
+};
 export const stop = (job: number) => fetch(`/api/stop/${job}`, { method: "POST" }).then(answer);
-export const ask = <K extends keyof (Answers & Heavy)>(
+export const ask = <K extends keyof All>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
-): Promise<(Answers & Heavy)[K]> =>
+): Promise<All[K]> =>
   fetch(`/api/${encodeURIComponent(space)}/${command}`, {
     method: "POST",
     body: JSON.stringify(body),
@@ -54,17 +70,38 @@ export const file = (...parts: string[]) =>
     .join("/")}`;
 export const write = (body: BodyInit, ...parts: string[]) =>
   fetch(file(...parts), { method: "PUT", body }).then(answer);
+/** What's in a folder, or nothing if there's no such folder. */
+export const list = (...parts: string[]): Promise<string[]> =>
+  fetch(file(...parts)).then((r) => (r.ok ? r.json() : []));
 
 /** Sets a name and its value in the first lines of a page, or takes it away, and leaves the rest as it's written. */
 export async function set(name: string, value: string | undefined, ...parts: string[]) {
-  const r = await fetch(file(...parts)),
-    text = r.ok ? await r.text() : "",
-    head = /^---\n([^]*?)\n---\n?/.exec(text),
-    lines = (head?.[1] ?? "").split("\n").filter((l) => l && !l.startsWith(`${name}:`));
+  const { head, rest } = await split(...parts),
+    lines = head.filter((l) => !l.startsWith(`${name}:`));
   if (value) lines.push(`${name}: ${value.replaceAll("\n", " ").trim()}`);
-  const rest = text.slice(head?.[0].length ?? 0);
   return write(`${lines.length ? `---\n${lines.join("\n")}\n---\n` : ""}${rest}`, ...parts);
 }
+/** Writes what a page says, and leaves its first lines. */
+export async function say(text: string, ...parts: string[]) {
+  const { head } = await split(...parts);
+  return write(`${head.length ? `---\n${head.join("\n")}\n---\n` : ""}${text.trim()}\n`, ...parts);
+}
+async function split(...parts: string[]) {
+  const r = await fetch(file(...parts)),
+    text = r.ok ? await r.text() : "",
+    head = /^---\n([^]*?)\n---\n?/.exec(text);
+  return {
+    head: (head?.[1] ?? "").split("\n").filter(Boolean),
+    rest: text.slice(head?.[0].length ?? 0),
+  };
+}
+/** A folder's name for what someone called it. */
+export const folder = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
 
 const [changes, change] = createSignal<Record<string, number>>({});
 /** Read inside whatever shows a space, this has it read again when the space changes. */
@@ -84,4 +121,75 @@ events.onopen = () => {
   // back after being cut off: anything may have happened
   if (was) location.reload();
   was = true;
+};
+
+const read = new Map<string, { at: number; is: Promise<any> }>();
+/** What a command says of a space, asked once until the space changes, however many parts of the page want it. */
+export function of<K extends keyof Answers>(
+  space: string,
+  command: K,
+  project = "",
+): Promise<Answers[K]> {
+  const at = changed(space),
+    key = [space, project, command].join("/"),
+    had = read.get(key);
+  if (had?.at === at) return had.is;
+  const is = ask(space, command, { project });
+  is.catch(() => read.delete(key));
+  read.set(key, { at, is });
+  return is;
+}
+/** A project with all there is to show of it. */
+export type Loaded = {
+  id: string;
+  space: Space;
+  project: Page;
+  videos: Video[];
+  notes: Noted[];
+  log: (Logged & { stands: boolean })[];
+};
+export const load = (spaces: Space[]): Promise<Loaded[]> =>
+  Promise.all(
+    spaces.flatMap((space) =>
+      space.projects.map(async (project) => {
+        const [videos, said, log] = await Promise.all([
+          of(space.name, "videos", project.name),
+          of(space.name, "note", project.name),
+          of(space.name, "log", project.name),
+        ]);
+        return {
+          id: `${space.name}/${project.name}`,
+          space,
+          project,
+          // numbered as they're read: along each row of the matrix, and down
+          videos: arrange(videos, { off: [], hidden: {} }).cells.flatMap((c) => c.videos),
+          notes: "notes" in said ? said.notes : [],
+          log,
+        };
+      }),
+    ),
+  );
+/** The agent's work on a project: what it's doing, or what it last did. */
+export const workOn = (space: string, project: string) =>
+  here().jobs.find((j) => j.space === space && j.project === project && j.args[0] === "work");
+export const busy = (j?: Job) => ["waiting", "running"].includes(j?.state ?? "");
+/** The newest of a video there's a file of, and pictures of it. */
+export const newest = (v?: Video) => v?.versions.findLast((r) => r.there);
+export const still = (l: { space: Space; project: Page }, v?: Video, at = 1) => {
+  const r = newest(v);
+  return r && `${file(l.space.name, l.project.name, r.file)}?still=${at}&r=${r.id}`;
+};
+/** The video a project goes by: the first still to look at, or else its first. */
+export const face = (l: Loaded) =>
+  l.videos.find((v) => v.standing === "review" && newest(v)) ?? l.videos.find((v) => newest(v));
+/** Has the browser keep a file. */
+export const download = (l: { space: Space; project: Page }, videos: Video[]) => {
+  for (const v of videos) {
+    const r = newest(v),
+      a = document.createElement("a");
+    if (!r) continue;
+    a.href = file(l.space.name, l.project.name, r.file);
+    a.download = r.file;
+    a.click();
+  }
 };

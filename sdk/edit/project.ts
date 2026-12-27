@@ -151,7 +151,7 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
 }
 
 /** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`.
- *  `name` is what it's called, where a folder's name won't do, and `archived: yes` puts it away. */
+ *  `name` is what it's called, where a folder's name won't do, `due` is a date, and `archived: yes` puts it away. */
 export function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
     head = text.match(/^---\n([\s\S]*?)\n---\n?/),
@@ -163,10 +163,11 @@ export function page(file: string) {
     if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
     else if (m) factors[m[1]] = m[2];
   }
-  const { name: title = basename(dirname(file)), archived, ...others } = factors;
+  const { name: title = basename(dirname(file)), archived, due, ...others } = factors;
   return {
     title,
     archived: archived === "yes",
+    due,
     text: text.slice(head?.[0].length ?? 0).trim(),
     factors: others,
     lists,
@@ -275,6 +276,20 @@ export function identity(root: string, name: string): Identity | undefined {
 }
 export const identities = (root: string) =>
   folders(path(root, "identities")).flatMap((name) => identity(root, name) ?? []);
+/** What a workspace has written down in a folder of pages: people/sam.md, with a photo beside it, or skills/captions.md,
+ *  which every agent that works here is told. */
+export const pages = (root: string, folder: "people" | "skills") => {
+  const at = path(root, folder);
+  if (!existsSync(at)) return [];
+  return readdirSync(at)
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => {
+      const { title, text, factors } = page(path(at, f)),
+        name = basename(f, ".md");
+      return { name, title: title === folder ? name : title, text, photo: factors.photo };
+    });
+};
 
 export class Project {
   readonly db: DatabaseSync;
@@ -320,7 +335,7 @@ export class Project {
   log = (project = this.id): Edit[] =>
     sound(() =>
       this.all(
-        'SELECT id, "by", who, why, note, op FROM log WHERE project = ? OR project IS NULL ORDER BY id',
+        'SELECT id, "when", "by", who, why, note, op FROM log WHERE project = ? OR project IS NULL ORDER BY id',
         project,
       ),
     ).map(({ op, why, note, ...e }) => ({

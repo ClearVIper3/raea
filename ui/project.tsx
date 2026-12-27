@@ -1,380 +1,968 @@
-// A project on one screen: its matrix, the video, and what's been said of it. The matrix and the comments open and close
-// on their own.
-import { createMemo, createSignal, For, Show } from "solid-js";
-import type { Box } from "../sdk/edit/cut.ts";
-import type { Job } from "../sdk/serve.ts";
-import { ask, changed, file, RATE, type Space, set, stop } from "./api.ts";
-import { type Axis, axes, called, STANDS, spoken, tone, type View, within } from "./arrange.ts";
+// A project on one screen: its matrix, the video, and what's been said of it, with one row under all three for what's
+// picked, what's decided of it, and what's said next.
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import type { Noted } from "../sdk/edit/commands.ts";
+import type { Ink } from "../sdk/edit/cut.ts";
+import type { Video } from "../sdk/edit/review.ts";
+import {
+  ask,
+  busy,
+  download,
+  file,
+  here,
+  load,
+  newest,
+  RATE,
+  type Space,
+  set,
+  still,
+  stop,
+  workOn,
+} from "./api.ts";
+import {
+  axes,
+  called,
+  day,
+  days,
+  entries,
+  many,
+  named,
+  spoken,
+  type View,
+  within,
+} from "./arrange.ts";
+import { Comment } from "./comment.tsx";
+import { logo } from "./main.tsx";
+import { Marks, Markup } from "./marks.tsx";
 import { type Group, Matrix } from "./matrix.tsx";
-import { clock, Icon, IconButton } from "./parts.tsx";
-import { type Handle, Player } from "./player.tsx";
+import {
+  act,
+  agentOf,
+  Cat,
+  choices,
+  clock,
+  Icon,
+  IconButton,
+  type Item,
+  Logo,
+  Names,
+  Pop,
+  Seg,
+  tell,
+  yes,
+} from "./parts.tsx";
+import { type Handle, type Part, Player } from "./player.tsx";
+
+/* what's open beside the video stays as you left it, from project to project */
+const [panes, setPanes] = createSignal({ grid: true, talk: innerWidth >= 1024 });
+let before = { grid: true, talk: true };
 
 export function Project(p: {
   space: Space;
   name: string;
-  /** what's being done in this project, and what was */
-  jobs: Job[];
   video?: string;
   onVideo: (id: string) => void;
   onBack: () => void;
 }) {
-  const of = <T extends object>(what: T) => ({ project: p.name, ...what }),
-    videos = createMemo(async () => {
-      changed(p.space.name);
-      return ask(p.space.name, "videos", of({}));
-    }),
-    notes = createMemo(async () => {
-      changed(p.space.name);
-      const got = await ask(p.space.name, "note", of({}));
-      return "notes" in got ? got.notes : [];
-    });
-  const [sheet, setSheet] = createSignal(true),
-    [talk, setTalk] = createSignal(true),
-    [view, setView] = createSignal<View>({ off: [], hidden: {} }),
+  const card = () => p.space.projects.find((x) => x.name === p.name)!,
+    of = <T extends object>(what: T) => ({ project: p.name, ...what }),
+    at = { ...p.space, projects: [] as never[] },
+    loaded = createMemo(async () => (await load([{ ...p.space, projects: [card()] }]))[0]),
+    videos = () => loaded().videos,
+    notes = () => loaded().notes,
+    one = () => videos().length < 2,
+    all = createMemo(() => axes(videos()));
+  const [view, setView] = createSignal<View>({ off: [], hidden: {} }),
+    /** the group that was picked, and whether what's decided is about all of it or only the video that's open */
     [group, setGroup] = createSignal<Group>(),
+    [solo, setSolo] = createSignal(false),
     [now, setNow] = createSignal(0),
     /** an earlier version that's being looked at */
     [old, setOld] = createSignal<number>(),
-    [box, setBox] = createSignal<Box>(),
-    [wrong, setWrong] = createSignal("");
-  let player: Handle | undefined;
-  const all = createMemo(() => axes(videos())),
-    video = createMemo(() => videos().find((v) => v.id === p.video) ?? videos()[0]),
-    there = () => video()?.versions.filter((r) => r.there) ?? [],
-    made = () => there().find((r) => r.id === old()) ?? there().at(-1),
-    src = createMemo(() => made() && `${file(p.space.name, p.name, made()!.file)}?r=${made()!.id}`),
-    card = () => p.space.projects.find((x) => x.name === p.name),
+    [part, setPart] = createSignal<Part>(),
+    [shown, setShown] = createSignal<number>(),
+    [every, setEvery] = createSignal(false),
+    [clocked, setClocked] = createSignal<boolean>(),
+    [naming, setNaming] = createSignal(false),
+    [reply, setReply] = createSignal<{ to: number; fix?: string }>();
+  let player: Handle | undefined, field: HTMLInputElement | undefined;
+  const grid = () => panes().grid && !one(),
+    seen = () => videos().filter((v) => within(v.factors, group() ?? {})),
+    video = createMemo(() => videos().find((v) => v.id === p.video) ?? seen()[0] ?? videos()[0]),
+    made = () => video()?.versions.filter((r) => r.there) ?? [],
+    version = () => made().find((r) => r.id === old()) ?? made().at(-1),
+    number = (v?: Video) => videos().indexOf(v!) + 1,
+    wide = () => !!group() && !solo(),
+    /** what's approved, or sent back, by the buttons */
+    picked = () => (wide() ? seen() : [video()]),
+    ready = () => picked().filter((v) => newest(v)),
+    approved = () => ready().length > 0 && ready().every((v) => v.standing === "approved"),
+    sentBack = () => ready().length > 0 && ready().every((v) => v.standing === "changes"),
+    whole = () =>
+      Object.values(group() ?? {})
+        .map(spoken)
+        .join(", ") || "Everything",
     own = () => card()?.factors ?? {},
-    // a comment is about every video that has all its factors
-    about = createMemo(() =>
-      notes()
+    size = () => {
+      const [w, h] = video()?.factors.size?.split("x").map(Number) ?? [];
+      return w && h ? w / h : 9 / 16;
+    };
+  /** what a comment is about, without what every video has */
+  const about = (n: Noted): Group =>
+      Object.fromEntries(called(n.for, all()).map((x) => [x.name, x.value])),
+    when = (n: Noted) => (n.now ?? n.shown) / RATE,
+    timed = (n: Noted) => n.shown > 0.3 * RATE,
+    said = createMemo(() => notes().filter((n) => !n.re)),
+    here1 = createMemo(() =>
+      said()
         .filter((n) => within({ ...own(), ...video()?.factors }, n.for))
-        .map((n) => ({ ...n, at: (n.now ?? n.shown) / RATE })),
-    );
-  /** the comments on any of its videos that nobody has answered */
-  const waiting = () => notes().filter((n) => !n.answers.length).length;
-  const step = (by: number) => {
-      const l = videos(),
-        i = l.indexOf(video());
-      open(l[(i + by + l.length) % l.length].id);
-    },
-    open = (id: string) => {
+        .sort((a, b) => when(a) - when(b)),
+    ),
+    waiting = () => notes().filter((n) => !n.answers.length),
+    listed = () => (every() ? said() : here1()),
+    withTime = () => clocked() ?? (!wide() && now() > 0.3);
+  const job = () => workOn(p.space.name, p.name),
+    working = () => busy(job()),
+    agent = () => agentOf(`${p.space.name}/${p.name}`);
+
+  const open = (id: string) => {
       const to = videos().find((v) => v.id === id);
       if (group() && to && !within(to.factors, group()!)) setGroup();
-      setBox();
+      setSolo(true);
+      setPart();
       setOld();
+      setShown();
       p.onVideo(id);
     },
-    act = async (what: Promise<unknown>) => {
-      try {
-        setWrong("");
-        await what;
-      } catch (e) {
-        setWrong((e as Error).message);
+    step = (by: number) => {
+      const l = seen(),
+        to = l[l.indexOf(video()) + by];
+      if (to) open(to.id);
+    },
+    pick = (g?: Group) => {
+      const first = videos().find((v) => within(v.factors, g ?? {}));
+      setClocked();
+      setPart();
+      if (g && first && !within(video().factors, g)) p.onVideo(first.id);
+      setSolo(false);
+      setGroup(g);
+    },
+    // just the video, and back to what was open
+    alone = () => {
+      const is = panes();
+      if (is.grid || is.talk) before = is;
+      setPanes(is.grid || is.talk ? { grid: false, talk: false } : before);
+    },
+    show = (n: Noted) => {
+      if (n.id === shown()) return setShown();
+      if (!within({ ...own(), ...video().factors }, n.for)) {
+        const to = videos().find((v) => within({ ...own(), ...v.factors }, n.for));
+        if (to) open(to.id);
       }
+      setPart();
+      setPanes((x) => ({ ...x, talk: true }));
+      setShown(n.id);
+      if (timed(n)) {
+        player?.pause();
+        player?.seek(when(n));
+      }
+    },
+    speak = () => {
+      setPanes((x) => ({ ...x, talk: true }));
+      setTimeout(() => field?.focus(), 60);
     };
-  const say = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement,
-      text = `${new FormData(form).get("text")}`.trim();
-    if (!text || !made()) return;
-    await act(
-      ask(
-        p.space.name,
-        "note",
-        of({
-          args: [now().toFixed(2), text],
-          on: `r${made()!.id}`,
-          ...(box() && { box: box()!.join(",") }),
-          ...(group() && {
-            in: Object.entries(group()!)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(","),
+  const undo = (id: number) => ask(p.space.name, "undo", of({ args: [`${id}`] })),
+    approve = async (l: Video[]) => {
+      const can = l.filter((v) => newest(v));
+      if (!can.length) return tell("There’s nothing made to approve yet.");
+      if (can.every((v) => v.standing === "approved")) {
+        for (const v of can) await act(undo(v.yes!));
+        return;
+      }
+      const go = can.filter((v) => v.standing !== "approved"),
+        after = seen(),
+        i = after.indexOf(video()),
+        next = [...after.slice(i + 1), ...after.slice(0, i)].find((v) => v.standing === "review");
+      const ok = await act(
+        ask(p.space.name, "approve", of({ args: go.map((v) => `r${newest(v)!.id}`) })),
+      );
+      // on to the next one that's waiting, when it was only this one
+      if (ok && go.length === 1 && l.length === 1 && next && next !== go[0]) open(next.id);
+    },
+    note = (
+      text: string,
+      more: {
+        from?: number;
+        until?: number;
+        ink?: Ink;
+        all?: Group;
+        on?: number;
+        re?: number;
+        for?: Group;
+      } = {},
+    ) => {
+      const { from = 0, until, ink } = more,
+        whose = more.for ?? more.all;
+      return act(
+        ask(
+          p.space.name,
+          "note",
+          of({
+            args: [`${from.toFixed(2)}${until ? `-${until.toFixed(2)}` : ""}`, text],
+            on: `r${more.on ?? version()!.id}`,
+            ...(ink?.length && {
+              ink: ink.map((l) => l.map((q) => q.join(",")).join(" ")).join(";"),
+            }),
+            ...(more.re && { re: more.re }),
+            ...(whose && {
+              in: Object.entries(whose)
+                .map(([k, v]) => `${k}=${v}`)
+                .join(","),
+            }),
           }),
-        }),
-      ),
-    );
-    if (wrong()) return;
-    form.reset();
-    setBox();
+        ),
+      );
+    },
+    rename = (name: string) => {
+      setNaming(false);
+      if (name.trim() && name.trim() !== card().title)
+        void act(set("name", name, p.space.name, p.name, "brief.md"));
+    },
+    work = () => act(ask(p.space.name, "work", { project: p.name }));
+
+  const videoMenu = (e: MouseEvent, l: Video[], g: Group) => {
+      const can = l.filter((v) => newest(v)),
+        yet = can.filter((v) => v.standing !== "approved").length,
+        name = Object.keys(g).at(-1),
+        axis = all().find((a) => a.name === name),
+        hidden = view().hidden[name ?? ""] ?? [],
+        n = l.length > 1 ? ` ${can.length}` : "";
+      choices(
+        e,
+        [
+          [
+            can.length > 0 && {
+              name: yet ? `Approve${n}` : "Undo approval",
+              icon: yet ? "check" : "close",
+              hint: yet ? "A" : undefined,
+              run: () => void approve(l),
+            },
+            can.length > 0 && {
+              name: "Comment",
+              icon: "comments",
+              hint: "C",
+              run: () => {
+                if (l.length > 1) pick(g);
+                else open(l[0].id);
+                speak();
+              },
+            },
+          ],
+          [
+            l.length > 1 &&
+              axis &&
+              axis.values.length - hidden.length > 1 && {
+                name: `Show only ${spoken(g[name!])}`,
+                icon: "eye",
+                run: () =>
+                  setView({
+                    ...view(),
+                    hidden: {
+                      ...view().hidden,
+                      [name!]: axis.values.filter((x) => x !== g[name!]),
+                    },
+                  }),
+              },
+            hidden.length > 0 && {
+              name: "Show all",
+              icon: "eye",
+              run: () => setView({ ...view(), hidden: { ...view().hidden, [name!]: [] } }),
+            },
+          ],
+          [
+            can.length > 0 && {
+              name: `Download${n}`,
+              icon: "download",
+              run: () => download({ space: at, project: card() }, can),
+            },
+          ],
+        ],
+        l.length > 1
+          ? Object.values(g).map(spoken).join(", ") || "Everything"
+          : `Cut ${number(l[0])}`,
+      );
+    },
+    noteMenu = (e: MouseEvent, n: Noted) => {
+      const mine = n.who === here().person,
+        done = n.answers.length > 0;
+      choices(e, [
+        [
+          { name: "Reply", icon: "reply", run: () => setReply({ to: n.id }) },
+          !done && { name: "Mark as done", icon: "check", run: () => finish(n) },
+          !n.re && { name: "Show in the video", icon: "play", run: () => (setShown(), show(n)) },
+        ],
+        [
+          mine &&
+            !done && {
+              name: "Edit",
+              icon: "pencil",
+              run: () => setReply({ to: n.id, fix: n.text }),
+            },
+          {
+            name: "Copy text",
+            icon: "copy",
+            run: () => void act(navigator.clipboard.writeText(n.text), "Copied"),
+          },
+        ],
+        [
+          mine && {
+            name: "Delete",
+            icon: "trash",
+            danger: true,
+            run: () => void act(undo(n.id), "Comment deleted"),
+          },
+        ],
+      ]);
+    },
+    finish = (n: Noted) => act(ask(p.space.name, "answer", of({ args: [`${n.id}`, "Done"] }))),
+    // a comment somebody marked as done can be opened again; what the agent did about one can't be
+    reopen = (n: Noted) => n.answers.find((a) => a.op === "answer" && a.by === "person"),
+    projectMenu = (e: MouseEvent) =>
+      choices(e, [
+        [
+          { name: "Rename", icon: "pencil", run: () => setNaming(true) },
+          {
+            name: "Download everything",
+            icon: "download",
+            run: () => download({ space: at, project: card() }, videos()),
+          },
+        ],
+        [archive(p.space, card())],
+      ]);
+
+  const keys = (e: KeyboardEvent) => {
+    const t = e.target as Element;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (document.querySelector("dialog[open], .menu:popover-open")) return;
+    if (t.closest("input, textarea, select, [popover]")) return;
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === " " && !t.closest("button")) player?.toggle();
+    else if (e.key === "a") void approve(picked());
+    else if (e.key === "c") speak();
+    else if (e.key === "Escape")
+      part()
+        ? setPart()
+        : group()
+          ? pick()
+          : grid() || one()
+            ? p.onBack()
+            : setPanes((x) => ({ ...x, grid: true }));
+    else return;
+    e.preventDefault();
   };
-  const words = () => {
-    const g = group();
-    return !g
-      ? "this video"
-      : `every ${Object.values(g).map(spoken).join(", ")} video`.replace("  ", " ");
+  addEventListener("keydown", keys);
+  onCleanup(() => removeEventListener("keydown", keys));
+  // a video that was opened from somewhere else is the one the row below is about
+  createEffect(
+    () => p.name,
+    () => {
+      setGroup();
+      setShown();
+      setPart();
+      setOld();
+    },
+  );
+
+  const About = () => (
+    <Show
+      when={group()}
+      fallback={<b>{number(video()) ? `Cut ${number(video())}` : "Nothing made yet"}</b>}
+    >
+      <Seg
+        name="What this is about"
+        at={wide() ? "all" : "one"}
+        onPick={(v) => setSolo(v === "one")}
+        of={[
+          { is: "all", says: whole(), n: seen().length },
+          { is: "one", says: `Cut ${number(video())}` },
+        ]}
+      />
+      <IconButton icon="close" name="Let go of the group" onClick={() => pick()} />
+    </Show>
+  );
+  const Answered = (a: { n: Noted }) => {
+    const told = () => {
+      const words = a.n.answers.filter((x) => x.op === "answer");
+      return (words.length ? words : a.n.answers).filter((x) => x.by !== "person");
+    };
+    return (
+      <For each={told()}>
+        {(x) => (
+          <div class="answered">
+            <Cat of={`${p.space.name}/${p.name}`} />
+            <p>
+              <b>{agent().name}</b> {x.op === "answer" ? x.text : x.why || x.did}
+            </p>
+            <Show when={a.n.after}>
+              <img class="shot" src={file(p.space.name, p.name, a.n.after!)} alt="How it is now" />
+            </Show>
+          </div>
+        )}
+      </For>
+    );
   };
   return (
-    <div class="project">
-      <header>
-        <span>
-          <IconButton icon="back" name="Back" onClick={() => p.onBack()} />
-          <IconButton icon="grid" name="Matrix" on={sheet()} onClick={() => setSheet(!sheet())} />
-          <h1>{card()?.title}</h1>
-        </span>
-        <span class="which">
-          <Show when={videos().length > 1}>
-            <IconButton icon="prev" name="The one before" onClick={() => step(-1)} />
-          </Show>
-          <Names of={called(video()?.factors ?? {}, all())} all={all()} />
-          <Show when={video() && video().standing !== "approved"}>
-            <span class={["stands", video().standing]}>{STANDS[video().standing]}</span>
-          </Show>
-          <Show when={videos().length > 1}>
-            <IconButton icon="next" name="The next one" onClick={() => step(1)} />
-          </Show>
-        </span>
-        <span>
-          <Show when={there().length > 1}>
-            <select
-              aria-label="Version"
-              value={made()!.id}
-              onChange={(e) => setOld(+e.currentTarget.value)}
-            >
-              <For each={there()}>
-                {(r, i) => (
-                  <option value={r.id}>
-                    {i() + 1 === there().length ? "Newest" : `Version ${i() + 1}`}
-                  </option>
-                )}
-              </For>
-            </select>
-          </Show>
-          <Show when={made() && made() === there().at(-1)}>
+    <div
+      class={["project", { grid: grid(), talk: panes().talk, bare: !version() }]}
+      style={{ "--wide": size() }}
+    >
+      <header class="top" onContextMenu={(e) => projectMenu(e)}>
+        <IconButton icon="back" name="Back" onClick={() => p.onBack()} />
+        <Logo src={logo(p.space)} name={p.space.title} />
+        <Show
+          when={naming()}
+          fallback={<h1 onDblClick={() => setNaming(true)}>{card()?.title}</h1>}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              rename(`${new FormData(e.currentTarget).get("name")}`);
+            }}
+          >
+            <input
+              name="name"
+              aria-label="Project name"
+              autocomplete="off"
+              value={card().title}
+              ref={(f) => queueMicrotask(() => f.select())}
+              onKeyDown={(e) => e.key === "Escape" && setNaming(false)}
+              onBlur={(e) => naming() && rename(e.currentTarget.value)}
+            />
+          </form>
+        </Show>
+        <Show when={!one()}>
+          <IconButton
+            icon="grid"
+            name={grid() ? "Hide the matrix" : "Show the matrix"}
+            class="wide"
+            on={grid()}
+            onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
+          />
+        </Show>
+        <span class="gap" />
+        <Due
+          due={card()?.due}
+          onDue={(d) => void act(set("due", d, p.space.name, p.name, "brief.md"))}
+        />
+        <Pop
+          class="rounds"
+          button={(id) => (
             <button
               type="button"
-              class={["main", video().standing]}
-              disabled={video().standing === "approved"}
-              onClick={() =>
-                void act(ask(p.space.name, "approve", of({ args: [`r${made()!.id}`] })))
-              }
+              class="quiet"
+              popovertarget={id}
+              aria-label={agent().name}
+              data-tip={agent().name}
             >
-              <Show when={video().standing === "approved"} fallback="Approve">
-                <Icon name="check" />
-                Approved
+              <Cat of={`${p.space.name}/${p.name}`} live={working()} />
+              <Show when={job()?.state === "failed"}>
+                <span class="badge bad">
+                  <Icon name="alert" />
+                </span>
               </Show>
             </button>
+          )}
+        >
+          <header>
+            <Cat of={`${p.space.name}/${p.name}`} live={working()} />
+            <b>{agent().name}</b>
+          </header>
+          <Show when={job()?.said || working()}>
+            <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
+              {/* what it says comes with two empty lines between */}
+              {job()!.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
+                (job()!.state === "waiting" ? "Waiting its turn" : "Starting")}
+            </p>
           </Show>
+          <ol>
+            <For each={entries(loaded().log)}>
+              {(e) => (
+                <For each={e.acts.filter((a) => a.op === "render")}>
+                  {(a) => (
+                    <li>
+                      Made {many(a.videos.length, "video")}
+                      <small>{named(a.at)}</small>
+                    </li>
+                  )}
+                </For>
+              )}
+            </For>
+          </ol>
+        </Pop>
+        <IconButton
+          icon="comments"
+          name={panes().talk ? "Hide comments" : "Show comments"}
+          class="wide"
+          on={panes().talk}
+          onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
+        >
+          <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
+            <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
+          </Show>
+        </IconButton>
+        <Show when={ready().length}>
           <IconButton
-            icon="archive"
-            name={card()?.archived ? "Bring back" : "Archive"}
-            on={card()?.archived}
-            onClick={() =>
-              void act(
-                set(
-                  "archived",
-                  card()?.archived ? undefined : "yes",
-                  p.space.name,
-                  p.name,
-                  "brief.md",
-                ),
-              )
-            }
-          />
-          <IconButton
-            icon="comments"
-            name="Comments"
-            on={talk()}
-            onClick={() => setTalk(!talk())}
-          />
-        </span>
-      </header>
-      <div class="columns">
-        <Show when={sheet()}>
-          <Matrix
-            videos={videos()}
-            view={view()}
-            onView={setView}
-            current={video()?.id}
-            onVideo={open}
-            group={group()}
-            onGroup={(g) => {
-              // a comment about a group is made looking at one of it
-              const first = videos().find((v) => within(v.factors, g ?? {}));
-              if (g && first && !within(video().factors, g)) open(first.id);
-              setGroup(g);
-            }}
+            icon="download"
+            name={ready().length > 1 ? `Download ${ready().length}` : "Download"}
+            onClick={() => download({ space: at, project: card() }, ready())}
           />
         </Show>
         <Show
-          when={src()}
-          keyed
+          when={working()}
           fallback={
-            <div class="nothing">
-              <p>{video()?.versions.length ? "Its file is gone." : "Nothing has been made yet."}</p>
-              <blockquote>{card()?.text}</blockquote>
-              <Work space={p.space.name} project={p.name} jobs={p.jobs} does="Start" act={act} />
-            </div>
+            <Show
+              when={
+                waiting().length ||
+                !videos().some((v) => v.versions.length) ||
+                job()?.state === "failed"
+              }
+            >
+              <button type="button" class="main" onClick={() => void work()}>
+                {job()?.state === "failed"
+                  ? "Try again"
+                  : waiting().length
+                    ? `Make ${waiting().length > 1 ? `${waiting().length} changes` : "the change"}`
+                    : "Start"}
+              </button>
+            </Show>
           }
         >
-          {(s) => (
-            <Player
-              ref={(h) => (player = h)}
-              src={s}
-              marks={about()}
-              box={box()}
-              onBox={setBox}
-              now={now()}
-              onNow={setNow}
-            />
-          )}
+          <button type="button" class="solid" onClick={() => void act(stop(job()!.id), "Stopped")}>
+            <Icon name="stop" />
+            Stop
+          </button>
         </Show>
-        <Show when={talk()}>
-          <aside aria-label="Comments">
+      </header>
+      <div class="columns">
+        <Show when={grid()}>
+          <section class="sheet" aria-label="Matrix">
+            <Matrix
+              videos={videos()}
+              view={view()}
+              onView={setView}
+              current={video()?.id}
+              onVideo={open}
+              onAlone={alone}
+              group={group()}
+              onGroup={pick}
+              still={(v) => still({ space: at, project: card() }, v)}
+              said={waiting().map((n) => ({ who: n.who, of: about(n) }))}
+              onMenu={(e, g) =>
+                videoMenu(
+                  e,
+                  videos().filter((v) => within(v.factors, g)),
+                  g,
+                )
+              }
+            />
+          </section>
+        </Show>
+        <section class="watch" aria-label="Video">
+          <Show
+            when={version()}
+            fallback={
+              <div class="nothing">
+                <h2>{video()?.versions.length ? "Its file is gone" : "What to make"}</h2>
+                <p>{card()?.text}</p>
+              </div>
+            }
+          >
+            <div class="which">
+              <Show when={!one()}>
+                <IconButton
+                  icon="prev"
+                  name="Previous"
+                  off={seen().indexOf(video()) < 1}
+                  onClick={() => step(-1)}
+                />
+              </Show>
+              <h2>Cut {number(video())}</h2>
+              <Show when={!one()}>
+                <IconButton
+                  icon="next"
+                  name="Next"
+                  off={seen().indexOf(video()) === seen().length - 1}
+                  onClick={() => step(1)}
+                />
+              </Show>
+              <Show when={made().length > 1}>
+                <button
+                  type="button"
+                  class="versions"
+                  onClick={(e) =>
+                    choices(e, [
+                      made()
+                        .map(
+                          (r, i): Item => ({
+                            name: i + 1 === made().length ? "Newest" : `Version ${i + 1}`,
+                            icon: r === version() ? "check" : "clip",
+                            run: () => setOld(i + 1 === made().length ? undefined : r.id),
+                          }),
+                        )
+                        .toReversed(),
+                    ])
+                  }
+                >
+                  {version() === made().at(-1)
+                    ? "Newest"
+                    : `Version ${made().indexOf(version()!) + 1}`}
+                  <Icon name="chevron" />
+                </button>
+              </Show>
+              <span class="gap" />
+              <Names of={called(video()?.factors ?? {}, all())} all={all()} />
+            </div>
+            <div
+              class="screen"
+              onContextMenu={(e) =>
+                videoMenu(
+                  e,
+                  [video()],
+                  Object.fromEntries(called(video().factors, all()).map((x) => [x.name, x.value])),
+                )
+              }
+            >
+              <Player
+                ref={(h) => (player = h)}
+                src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
+                poster={`${file(p.space.name, p.name, version()!.file)}?still=0&r=${version()!.id}`}
+                wide={size()}
+                marks={here1()
+                  .filter((n) => !n.answers.length && timed(n))
+                  .map((n) => ({
+                    id: n.id,
+                    who: n.who,
+                    at: when(n),
+                    until: n.until && when(n) + (n.until - n.shown) / RATE,
+                  }))}
+                onMark={(id) => {
+                  setShown();
+                  show(notes().find((n) => n.id === id)!);
+                }}
+                now={now()}
+                onNow={setNow}
+                part={part()}
+                onPart={(x) => {
+                  setPart(x);
+                  setShown();
+                }}
+                onAlone={alone}
+              >
+                {(wide) => (
+                  <Show
+                    when={part()}
+                    fallback={
+                      <Marks
+                        ink={
+                          here1().find(
+                            (n) =>
+                              n.ink &&
+                              (n.id === shown() ||
+                                (!n.answers.length && Math.abs(when(n) - now()) < 0.1)),
+                          )?.ink ?? []
+                        }
+                      />
+                    }
+                  >
+                    {(x) => (
+                      <Markup
+                        who={here().person}
+                        wide={wide}
+                        at={`${clock(x()[0])}${x()[1] - x()[0] > 0.3 ? `–${clock(x()[1])}` : ""}`}
+                        onSend={async (text, ink) => {
+                          const [from, until] = x();
+                          if (
+                            await note(text, { from, ink, ...(until - from > 0.3 && { until }) })
+                          ) {
+                            setPart();
+                            setPanes((x) => ({ ...x, talk: true }));
+                          }
+                        }}
+                      />
+                    )}
+                  </Show>
+                )}
+              </Player>
+            </div>
+          </Show>
+        </section>
+        <Show when={panes().talk}>
+          <section class="talk" aria-label="Comments">
+            <Show when={said().length > here1().length || every()}>
+              <Seg
+                name="Which comments"
+                at={every() ? "all" : "one"}
+                onPick={(v) => setEvery(v === "all")}
+                of={[
+                  { is: "one", says: `Cut ${number(video())}`, n: here1().length },
+                  { is: "all", says: "All", n: said().length },
+                ]}
+              />
+            </Show>
             <ol>
               <For
-                each={[...about()].sort((a, b) => a.at - b.at)}
+                each={listed()}
                 keyed={(n) => n.id}
-                fallback={<li class="none">No comments yet.</li>}
+                fallback={<li class="none">No comments yet</li>}
               >
                 {(n) => (
-                  <li class={{ done: n().answers.length > 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        player?.pause();
-                        player?.seek(n().at);
-                      }}
-                    >
-                      <span class="by">
-                        <b>{n().who}</b>
-                        <time>{clock(n().at)}</time>
-                      </span>
-                      {n().text}
-                      {/* what it's about, if that's more than this video */}
-                      <Show when={called(n().for, all()).length < all().length}>
-                        <span class="names">
-                          <Show
-                            when={called(n().for, all()).length}
-                            fallback={<small>Every video</small>}
-                          >
-                            <Names of={called(n().for, all())} all={all()} />
+                  <li>
+                    <Comment
+                      who={n().who}
+                      text={n().text}
+                      faded={n().answers.length > 0}
+                      lit={n().id === shown()}
+                      still={
+                        n().picture && (every() || timed(n()) || n().ink)
+                          ? file(p.space.name, p.name, n().picture!)
+                          : undefined
+                      }
+                      tags={
+                        <>
+                          <Show when={timed(n())}>
+                            <time>
+                              {clock(when(n()))}
+                              {n().until
+                                ? `–${clock(when(n()) + (n().until! - n().shown) / RATE)}`
+                                : ""}
+                            </time>
                           </Show>
-                        </span>
+                          {/* what it's about, if that's more than this video */}
+                          <Show when={called(n().for, all()).length < all().length}>
+                            <Show
+                              when={called(n().for, all()).length}
+                              fallback={<span class="tone">Everything</span>}
+                            >
+                              <Names of={called(n().for, all())} all={all()} most={2} />
+                            </Show>
+                          </Show>
+                        </>
+                      }
+                      onOpen={() => show(n())}
+                      onMenu={(e) => noteMenu(e, n())}
+                    >
+                      <IconButton
+                        icon="reply"
+                        name="Reply"
+                        onClick={() => setReply({ to: n().id })}
+                      />
+                      <Show
+                        when={n().answers.length}
+                        fallback={
+                          <IconButton
+                            icon="check"
+                            name="Mark as done"
+                            onClick={() => void finish(n())}
+                          />
+                        }
+                      >
+                        <Show when={reopen(n())}>
+                          <IconButton
+                            icon="undo"
+                            name="Open again"
+                            onClick={() => void act(undo(reopen(n())!.id))}
+                          />
+                        </Show>
                       </Show>
-                    </button>
-                    <For each={told(n().answers)}>
-                      {(a) => (
-                        <p>
-                          <Icon name="check" />
-                          {a.op === "answer" ? a.text : a.why || a.did}
-                        </p>
+                    </Comment>
+                    <Answered n={n()} />
+                    <For each={notes().filter((x) => x.re === n().id)} keyed={(x) => x.id}>
+                      {(x) => (
+                        <div class="under">
+                          <Comment
+                            who={x().who}
+                            text={x().text}
+                            faded={x().answers.length > 0}
+                            onMenu={(e) => noteMenu(e, x())}
+                          />
+                          <Answered n={x()} />
+                        </div>
                       )}
                     </For>
+                    <Show when={reply()?.to === n().id}>
+                      <form
+                        class="under field"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const text =
+                              `${new FormData(e.currentTarget as HTMLFormElement).get("text")}`.trim(),
+                            is = n();
+                          if (!text) return;
+                          const from = is.shown / RATE,
+                            more = { from, on: is.on, for: is.for, re: is.re };
+                          if (reply()!.fix) {
+                            const until = is.until && is.until / RATE;
+                            if (await act(undo(is.id)))
+                              await note(text, { ...more, until, ink: is.ink });
+                          } else await note(text, { ...more, re: is.id });
+                          setReply();
+                        }}
+                      >
+                        <input
+                          name="text"
+                          autocomplete="off"
+                          aria-label={reply()!.fix ? "Your comment" : "Reply"}
+                          placeholder={reply()!.fix ? "Your comment" : "Reply"}
+                          value={reply()!.fix ?? ""}
+                          ref={(f) => queueMicrotask(() => f.focus())}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Escape") return;
+                            e.stopPropagation();
+                            setReply();
+                          }}
+                        />
+                        <button type="submit" class="go" aria-label="Send">
+                          <Icon name="send" />
+                        </button>
+                      </form>
+                    </Show>
                   </li>
                 )}
               </For>
             </ol>
-            <Work
-              space={p.space.name}
-              project={p.name}
-              jobs={p.jobs}
-              does={
-                waiting() ? `Make ${waiting() > 1 ? `the ${waiting()} changes` : "the change"}` : ""
-              }
-              act={act}
-            />
-            <Show when={made()}>
-              <form onSubmit={say}>
-                <textarea
-                  name="text"
-                  rows="2"
-                  aria-label="Comment"
-                  placeholder={`Comment on ${words()}`}
-                  onFocus={() => player?.pause()}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || e.shiftKey) return;
-                    e.preventDefault();
-                    e.currentTarget.form!.requestSubmit();
-                  }}
-                />
-                <span>
-                  <time>{clock(now())}</time>
-                  <Show when={wrong()}>
-                    <span class="wrong" role="alert">
-                      {wrong()}
-                    </span>
-                  </Show>
-                  <button type="submit" class="main" aria-label="Send" title="Send">
-                    <Icon name="send" />
-                  </button>
-                </span>
-              </form>
-            </Show>
-          </aside>
+          </section>
         </Show>
       </div>
+      <Show when={version()}>
+        <footer class="columns" aria-label="Review">
+          <Show when={grid()}>
+            <div class="sheet">
+              <About />
+              <small>
+                {seen().filter((v) => v.standing === "approved").length} of {seen().length} approved
+              </small>
+            </div>
+          </Show>
+          <div class="watch">
+            <Show when={!grid() && group()}>
+              <About />
+            </Show>
+            <button
+              type="button"
+              class="solid"
+              aria-pressed={yes(sentBack())}
+              onClick={() => speak()}
+            >
+              <Icon name="undo" />
+              Needs changes
+            </button>
+            <button
+              type="button"
+              class="solid yes"
+              aria-pressed={yes(approved())}
+              onClick={() => void approve(picked())}
+            >
+              <Icon name="check" />
+              {approved()
+                ? "Approved"
+                : ready().length > 1
+                  ? `Approve ${ready().length}`
+                  : "Approve"}
+            </button>
+          </div>
+          <Show when={panes().talk}>
+            <form
+              class="talk field"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget as HTMLFormElement,
+                  text = `${new FormData(form).get("text")}`.trim();
+                if (!text) return;
+                if (
+                  await note(text, {
+                    from: withTime() ? now() : 0,
+                    ...(wide() && { all: group() }),
+                  })
+                )
+                  form.reset();
+              }}
+            >
+              <button
+                type="button"
+                class={["when", { on: withTime() }]}
+                aria-pressed={yes(withTime())}
+                data-tip={withTime() ? "Leave the time out" : "Add the time"}
+                aria-label={withTime() ? "Leave the time out" : "Add the time"}
+                onClick={() => setClocked(!withTime())}
+              >
+                <Icon name="clock" />
+                <Show when={withTime()}>{clock(now())}</Show>
+              </button>
+              <input
+                name="text"
+                autocomplete="off"
+                aria-label="Comment"
+                placeholder={`Comment on ${wide() ? whole().replace(/^E/, "e") : `Cut ${number(video())}`}`}
+                ref={(f) => (field = f)}
+                onInput={() => withTime() && player?.pause()}
+              />
+              <button type="submit" class="go" aria-label="Send" data-tip="Send">
+                <Icon name="send" />
+              </button>
+            </form>
+          </Show>
+        </footer>
+      </Show>
     </div>
   );
 }
-
-/** Factors by their values, each in its colour. */
-const Names = (p: { of: { name: string; value: string }[]; all: Axis[] }) => (
-  <For each={p.of}>
-    {(x) => <span class={["heading", tone(p.all, x.name)]}>{spoken(x.value)}</span>}
-  </For>
-);
-
-/** What was done about a comment: what they said of it, or else the edits made for it. */
-const told = <A extends { op: string }>(all: A[]) => {
-  const said = all.filter((a) => a.op === "answer");
-  return said.length ? said : all;
+/** What puts a project away, or brings it back. */
+export const archive = (space: Space, x: Space["projects"][number]): Item => {
+  const put = (is: boolean) =>
+    set("archived", is ? "yes" : undefined, space.name, x.name, "brief.md");
+  return {
+    name: x.archived ? "Put back" : "Archive",
+    icon: x.archived ? "restore" : "archive",
+    run: () =>
+      void act(
+        put(!x.archived),
+        x.archived ? "Put back" : "Archived",
+        () => void act(put(x.archived)),
+      ),
+  };
 };
-/** An agent on this project: what it's doing, or the button that has it start. */
-function Work(p: {
-  space: string;
-  project: string;
-  jobs: Job[];
-  /** what there is for it to do, if there is anything */
-  does: string;
-  act: (what: Promise<unknown>) => void;
-}) {
-  const last = () => p.jobs.find((j) => j.args[0] === "work"),
-    on = () => ["waiting", "running"].includes(last()?.state ?? ""),
-    // what it says comes with two empty lines between
-    now = () => last()?.said.split("\n\n\n").at(-1)?.replaceAll("**", "");
-  return (
-    <>
-      <Show when={!on() && last()?.state === "done"}>
-        <details class="said">
-          <summary>What changed, and why</summary>
-          <p>{now()}</p>
-        </details>
-      </Show>
-      <Show when={on() || p.does}>
-        <div class="work">
-          <Show
-            when={on()}
-            fallback={
-              <>
-                <Show when={last()?.state === "failed"}>
-                  <p class="wrong">{now()}</p>
-                </Show>
-                <button
-                  type="button"
-                  class="main"
-                  onClick={() => p.act(ask(p.space, "work", { project: p.project }))}
-                >
-                  {p.does}
-                </button>
-              </>
-            }
-          >
-            <p aria-live="polite">
-              {now() || (last()!.state === "waiting" ? "Waiting its turn" : "Starting")}
-            </p>
-            <button
-              type="button"
-              class="quiet"
-              title="Stop"
-              aria-label="Stop"
-              onClick={() => p.act(stop(last()!.id))}
-            >
-              <Icon name="close" />
-            </button>
-          </Show>
-        </div>
-      </Show>
-    </>
-  );
-}
+/** When it's wanted. Red once it's late, amber today and tomorrow, and quiet before that. */
+export const pressing = (due?: string) => {
+  const n = due ? days(day(due)) : 9;
+  return n < 0 ? "bad" : n < 2 ? "soon" : "";
+};
+export const dueIn = (due: string) => {
+  const n = days(day(due));
+  return n < 0 ? `${many(-n, "day")} late` : `Due ${named(day(due)).replace(/^To/, "to")}`;
+};
+const Due = (p: { due?: string; onDue: (d?: string) => void }) => (
+  <Pop
+    button={(id) => (
+      <button
+        type="button"
+        class={["due", pressing(p.due)]}
+        popovertarget={id}
+        aria-label="Due date"
+        data-tip="Due date"
+      >
+        <Icon name="calendar" />
+        <Show when={p.due}>
+          <span>{dueIn(p.due!)}</span>
+        </Show>
+      </button>
+    )}
+  >
+    <input
+      type="date"
+      aria-label="Due date"
+      value={p.due ?? ""}
+      onChange={(e) => p.onDue(e.currentTarget.value || undefined)}
+    />
+  </Pop>
+);

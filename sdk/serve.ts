@@ -1,7 +1,7 @@
 // raea serve: a workspace over HTTP, the same in the cloud and on a computer of your own. A workspace is a folder of
 // spaces, and what's asked of a space is a raea command, so there's nothing here that the command line doesn't have.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, watch } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, watch } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -11,12 +11,14 @@ import {
   identities,
   open,
   page as told,
+  pages,
   projectsIn,
   Refused,
   spacesIn,
   start,
 } from "./edit/project.ts";
-import { page } from "../ui/page.ts";
+import { PAGE, page } from "../ui/page.ts";
+import { ffmpeg } from "./ffmpeg.ts";
 import { AT_ONCE } from "./turns.ts";
 
 /** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
@@ -24,6 +26,26 @@ const HEAVY = ["add", "render"];
 /** An agent doing a project's work is a job too. It mostly thinks, so several fit, but only one to a project. */
 const WORK = "work",
   AGENTS = 4;
+/** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
+const stills = new Map<string, Promise<Buffer>>();
+let drawing = Promise.resolve<unknown>(0);
+function still(file: string, at: number) {
+  const key = `${file} ${at} ${statSync(file).mtimeMs}`,
+    had = stills.get(key);
+  if (had) return had;
+  const shot = (at: number) =>
+      ffmpeg(["-ss", `${at}`, "-i", file, ..."-frames:v 1 -vf scale=480:-2 -f mjpeg -".split(" ")]),
+    // one at a time, so a full page of them doesn't take the whole computer; past the end, the first will do
+    made = drawing.then(async () => {
+      const got = await shot(Math.max(0, at || 0));
+      return got.length ? got : shot(0);
+    });
+  drawing = made.catch(() => {});
+  made.catch(() => stills.delete(key));
+  stills.set(key, made);
+  if (stills.size > 2000) stills.delete(stills.keys().next().value!);
+  return made;
+}
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export type Job = {
   id: number;
@@ -171,13 +193,18 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
   const settings = () => {
     const { title, factors } = told(join(root, "workspace.md")),
       all = agents();
-    return { name: title, agent: factors.agent ?? all[0] ?? "", agents: all };
+    return { name: title, logo: factors.logo, agent: factors.agent ?? all[0] ?? "", agents: all };
   };
+  /** A file by where it is in the workspace, for the page to ask for. */
+  const at = (f?: string | string[]) =>
+    typeof f === "string" && f.startsWith(root + sep) ? relative(root, f) : undefined;
   const everything = () => ({
     ...settings(),
     person,
     spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
-    identities: identities(root),
+    identities: identities(root).map((i) => ({ ...i, logo: at(i.logo) })),
+    people: pages(root, "people").map((p) => ({ ...p, photo: p.photo && `people/${p.photo}` })),
+    skills: pages(root, "skills"),
     jobs: jobs(),
   });
 
@@ -215,10 +242,16 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
             await Bun.write(at, req);
             return json({ file: relative(root, at) });
           }
+          if (url.searchParams.has("still") && existsSync(at))
+            return new Response(new Uint8Array(await still(at, +url.searchParams.get("still")!)), {
+              headers: { "content-type": "image/jpeg", "cache-control": "max-age=31536000" },
+            });
+          if (existsSync(at) && statSync(at).isDirectory())
+            return json(readdirSync(at).filter((f) => !f.startsWith(".")));
           const file = Bun.file(at);
           return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
         }
-        if (req.method === "GET" && ["", "app.js", "app.css"].includes(what)) return page(what);
+        if (req.method === "GET" && PAGE.includes(what)) return page(what);
         if (what !== "api") return json({ error: "there's nothing here" }, 404);
         if (!space) return json(everything());
         if (space === "events") {

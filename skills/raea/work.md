@@ -4,4 +4,6 @@ Start with `raea brief`. If nothing has been made yet, make what the brief asks 
 
 Render what changed, and only that, under a new name each time (`may-2.mp4` after `may.mp4`), so that what they commented on can still be watched. Look at frames of it before you're done. When it's made, run `raea brief` again: someone may have said more meanwhile.
 
+Numbers like `r48`, `p7` and a note's are yours alone. In an answer, name a video by what sets it apart, such as "the square one with the vet".
+
 Before each step say what you're doing, in a few plain words: they see it while they wait.

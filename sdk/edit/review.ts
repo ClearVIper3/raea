@@ -2,15 +2,15 @@
 // all in the log; beside it, in notes/, is what each note was about to look at, before and after.
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve as full } from "node:path";
-import { ffmpegNow } from "../ffmpeg.ts";
+import { ffmpegNow, probe } from "../ffmpeg.ts";
 import {
-  type Box,
   type Cut,
   type Edit,
   type Entry,
   type Factors,
   type Files,
   fits,
+  type Ink,
   RATE,
   sourceAt,
   standing,
@@ -24,8 +24,32 @@ const stamp = (file: string) => {
 export const entry = <K extends Edit["op"]>(log: Edit[], op: K, id: number) =>
   log.find((e): e is Entry<K> => e.id === id && e.op === op && standing(log).has(id));
 
-/** A picture of a moment of a video, with what was marked, and three seconds around it to watch. */
-function keep(
+/** Lines as they were drawn, yellow with a dark edge so they show on anything. */
+function drawn(ink: Ink, w: number, h: number) {
+  const out = new Uint8Array(w * h * 4);
+  for (const [r, colour] of [
+    [5, [0, 0, 0, 150]],
+    [3, [255, 214, 10, 255]],
+  ] as const)
+    for (const line of ink)
+      line.forEach(([x, y], i) => {
+        const [px, py] = line[i - 1] ?? [x, y],
+          steps = Math.ceil(Math.hypot((x - px) * w, (y - py) * h)) || 1;
+        for (let s = 0; s <= steps; s++) {
+          const cx = Math.round((px + ((x - px) * s) / steps) * w),
+            cy = Math.round((py + ((y - py) * s) / steps) * h);
+          for (let dy = -r; dy <= r; dy++)
+            for (let dx = -r; dx <= r; dx++) {
+              const at = [cx + dx, cy + dy];
+              if (dx * dx + dy * dy <= r * r && at[0] >= 0 && at[1] >= 0 && at[0] < w && at[1] < h)
+                out.set(colour, (at[1] * w + at[0]) * 4);
+            }
+        }
+      });
+  return out;
+}
+/** A picture of a moment of a video, with what was drawn on it, and three seconds around it to watch. */
+async function keep(
   p: Project,
   r: Entry<"render">,
   note: Entry<"note">,
@@ -35,24 +59,21 @@ function keep(
   const file = full(p.dir, r.file);
   if (!existsSync(file) || stamp(file) !== r.stamp) return false;
   const out = join(p.dir, "notes", `${note.id}-${when}`),
-    [x, y, w, h] = note.box ?? [],
     seconds = Math.min(at, r.length - RATE / 20) / RATE;
   mkdirSync(dirname(out), { recursive: true });
-  const mark =
-    note.box && when === "before"
-      ? `,drawbox=x=iw*${x}:y=ih*${y}:w=iw*${w}:h=ih*${h}:color=red:t=4`
-      : "";
-  ffmpegNow([
-    "-ss",
-    `${Math.max(0, seconds)}`,
-    "-i",
-    file,
-    "-frames:v",
-    "1",
-    "-vf",
-    `scale=540:-2${mark}`,
-    `${out}.jpg`,
-  ]);
+  const { width, height } = (await probe(file)).video!,
+    high = Math.round((540 * height) / width / 2) * 2,
+    ink = when === "before" ? note.ink : undefined;
+  ffmpegNow(
+    [
+      ...["-ss", `${Math.max(0, seconds)}`, "-i", file],
+      ...(ink ? ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `540x${high}`, "-i", "pipe:0"] : []),
+      ...["-frames:v", "1", "-filter_complex"],
+      `[0:v]scale=540:${high}${ink ? "[a];[a][1:v]overlay" : ""}`,
+      `${out}.jpg`,
+    ],
+    ink && drawn(ink, 540, high),
+  );
   ffmpegNow([
     "-ss",
     `${Math.max(0, seconds - 1.5)}`,
@@ -111,7 +132,7 @@ export async function rendered(
     )
       continue;
     const now = where(cut, n, length);
-    if (now !== undefined) keep(p, me, n, now, "after");
+    if (now !== undefined) await keep(p, me, n, now, "after");
   }
   return id;
 }
@@ -135,7 +156,7 @@ export async function note(
   by: By,
   shown: number,
   text: string,
-  o: { on?: number; box?: Box; for?: Factors } = {},
+  o: { on?: number; ink?: Ink; until?: number; re?: number; for?: Factors } = {},
 ) {
   const log = p.log(),
     on = standing(log),
@@ -171,11 +192,17 @@ export async function note(
       shown,
       for: o.for ?? { ...job(p).factors, ...factors },
       ...(r && { on: r.id }),
-      ...(o.box && { box: o.box }),
+      ...(o.ink && { ink: o.ink }),
+      ...(o.until && { until: o.until }),
+      ...(o.re && { re: o.re }),
       ...(seen && { pick: seen.part.pick, source: seen.part.source, at: seen.at }),
     },
   ]);
-  return { id, on: r?.id, kept: !!r && keep(p, r, entry(p.log(), "note", id)!, shown, "before") };
+  return {
+    id,
+    on: r?.id,
+    kept: !!r && (await keep(p, r, entry(p.log(), "note", id)!, shown, "before")),
+  };
 }
 
 /** Where a video stands: not made yet, made and to be looked at, sent back, being changed since it was made, or approved. */
@@ -184,6 +211,8 @@ export type Video = {
   /** its factors, which are what it goes by */
   id: string;
   factors: Factors;
+  /** the yes it has, if the newest has one */
+  yes?: number;
   /** every time it was made, the newest last */
   versions: {
     id: number;
@@ -233,6 +262,7 @@ export function videosOf(p: Project): Video[] {
         : yes
           ? "approved"
           : "review";
+    if (yes) v.yes = yes;
   }
   const place = (v: Video) => now.findIndex((f) => fits(f, v.factors));
   return [

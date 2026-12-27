@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { open } from "../../sdk/edit/project.ts";
 import { videosOf } from "../../sdk/edit/review.ts";
-import { arrange, axes, spoken, summary } from "../../ui/arrange.ts";
+import { arrange, axes, entries, named, spoken, summary } from "../../ui/arrange.ts";
 import { page } from "../../ui/page.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-page-"));
@@ -90,4 +90,44 @@ test("where a video stands follows from what was done", async () => {
   assert.deepEqual(stands(), ["approved"]);
   assert.equal(videosOf(p)[0].versions.length, 2);
   p.close();
+});
+
+test("what happened is told by the sitting: who did what, to how many videos", () => {
+  const at = (id, minute, op, by, who, more) => ({
+      id,
+      op,
+      by,
+      who,
+      stands: true,
+      when: new Date(Date.UTC(2026, 0, 5, 10, minute)).toISOString(),
+      for: {},
+      ...more,
+    }),
+    [now, before, ...rest] = entries([
+      at(1, 0, "render", "agent", "a", { for: { size: "tall" } }),
+      at(2, 1, "render", "agent", "a", { for: { size: "wide" } }),
+      at(3, 2, "render", "agent", "a", { for: { size: "wide" } }),
+      at(4, 5, "keep", "agent", "a"),
+      at(5, 9000, "note", "person", "sam", { text: "bigger" }),
+      at(6, 9001, "note", "person", "maya", { text: "slower" }),
+      at(7, 9002, "note", "person", "sam", { text: "gone", stands: false }),
+    ]);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(
+    before.acts.map((a) => [a.op, a.ids.length, a.videos.length]),
+    [["render", 3, 2]],
+  );
+  assert.deepEqual(now.acts.map((a) => [a.who, a.words]).sort(), [
+    ["maya", ["slower"]],
+    ["sam", ["bigger"]],
+  ]);
+  const day = new Date(2026, 0, 7, 9).getTime(),
+    on = (d) => named(new Date(2026, 0, d, 23).getTime(), day);
+  assert.deepEqual([6, 7, 8, 9, 20].map(on), [
+    "Yesterday",
+    "Today",
+    "Tomorrow",
+    "Friday",
+    "Jan 20",
+  ]);
 });

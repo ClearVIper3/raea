@@ -788,7 +788,16 @@ test("five things people do: openings, a late note, another take, going back, an
   const cut = ok("cut");
   ok("remove", "1-2");
   assert.match(
-    ok("note", "0:02.5", "lose this", "--on", r.a160x90, "--box", "0.1,0.1,0.5,0.5", ...sam),
+    ok(
+      "note",
+      "0:02.5",
+      "lose this",
+      "--on",
+      r.a160x90,
+      "--ink",
+      "0.1,0.1 0.5,0.5; 0.9,0.9",
+      ...sam,
+    ),
     /notes\/\d+-before\.jpg/,
   );
   assert.match(

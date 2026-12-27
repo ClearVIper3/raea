@@ -1,12 +1,12 @@
 // A project's videos by their factors. A square is a video and says where it stands; a heading is everything under it.
+import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 import type { Standing, Video } from "../sdk/edit/review.ts";
-import { arrange, called, STANDS, spoken, tone, type View } from "./arrange.ts";
-import { Icon, IconButton, yes } from "./parts.tsx";
+import { type Axis, arrange, called, STANDS, same, spoken, tone, type View } from "./arrange.ts";
+import { Face, Icon, IconButton, Pop, yes } from "./parts.tsx";
 
 const MARK: Partial<Record<Standing, "check" | "undo">> = { approved: "check", changes: "undo" };
 export type Group = Record<string, string>;
-const same = (a: Group | undefined, b: Group) => JSON.stringify(a) === JSON.stringify(b);
 
 export function Matrix(p: {
   videos: Video[];
@@ -14,52 +14,70 @@ export function Matrix(p: {
   onView: (v: View) => void;
   current?: string;
   onVideo: (id: string) => void;
+  /** back to only the video */
+  onAlone: () => void;
   /** what a comment would be about, if it's a group */
   group?: Group;
   onGroup: (g?: Group) => void;
+  /** a picture of a video */
+  still: (v: Video) => string | undefined;
+  /** who said what still waits, and of which videos */
+  said: { who: string; of: Group }[];
+  onMenu: (e: MouseEvent, group: Group) => void;
 }) {
   const m = createMemo(() => arrange(p.videos, p.view)),
-    deep = () => Math.max(1, m().side.length);
-  const Heading = (h: { name: string; value: string; where: Group; area: string }) => (
+    deep = () => Math.max(1, m().side.length),
+    pick = (g: Group) => p.onGroup(same(p.group, g) ? undefined : g),
+    faces = (of: Group) => [...new Set(p.said.filter((s) => same(s.of, of)).map((s) => s.who))],
+    // what a value looks like: the first video that has it
+    looks = (name: string, value: string) => {
+      const v = p.videos.find((x) => x.factors[name] === value && p.still(x));
+      return v && p.still(v);
+    };
+  const Heading = (h: {
+    name?: string;
+    where: Group;
+    style?: JSX.CSSProperties;
+    children: JSX.Element;
+  }) => (
     <button
       type="button"
-      class={["heading", tone(m().axes, h.name)]}
-      style={{ "grid-area": h.area }}
+      class={["tone", h.name ? tone(m().axes, h.name) : "all"]}
+      style={h.style}
       aria-pressed={yes(same(p.group, h.where))}
-      onClick={() => p.onGroup(same(p.group, h.where) ? undefined : h.where)}
+      onClick={() => pick(h.where)}
+      onContextMenu={(e) => p.onMenu(e, h.where)}
     >
-      {spoken(h.value)}
+      <span>{h.children}</span>
+      <Faces who={faces(h.where)} />
     </button>
   );
   return (
     <div
       class="matrix"
       style={{
-        "grid-template-columns": `repeat(${deep()}, minmax(max-content, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(72px, 104px))`,
-        "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(56px, auto))`,
+        "grid-template-columns": `repeat(${deep()}, minmax(76px, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(62px, 1fr))`,
+        "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(40px, 1fr))`,
       }}
     >
       <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
         <Show when={m().axes.length}>
           <Filter axes={m().axes} view={p.view} onView={p.onView} />
         </Show>
-        <button
-          type="button"
-          class="heading"
-          aria-pressed={yes(same(p.group, {}))}
-          onClick={() => p.onGroup(same(p.group, {}) ? undefined : {})}
-        >
-          All <small>{m().seen.length}</small>
-        </button>
+        <Heading where={{}}>
+          Everything <small>{m().seen.length}</small>
+        </Heading>
       </div>
       <For each={m().columns}>
         {(value, i) => (
-          <Heading
-            name={m().column.name}
-            value={value}
-            where={{ [m().column.name]: value }}
-            area={`1 / ${deep() + 1 + i()}`}
-          />
+          <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
+            <Show when={looks(m().column.name, value)}>
+              <img src={looks(m().column.name, value)} alt="" />
+            </Show>
+            <Heading name={m().column.name} where={{ [m().column.name]: value }}>
+              {spoken(value)}
+            </Heading>
+          </div>
         )}
       </For>
       <For each={m().side}>
@@ -67,9 +85,14 @@ export function Matrix(p: {
           <For each={level}>
             {(h) => (
               <Heading
-                {...h}
-                area={`${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`}
-              />
+                name={h.name}
+                where={h.where}
+                style={{
+                  "grid-area": `${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`,
+                }}
+              >
+                {spoken(h.value)}
+              </Heading>
             )}
           </For>
         )}
@@ -78,23 +101,31 @@ export function Matrix(p: {
         {(c) => (
           <div class="cell" style={{ "grid-area": `${c.row + 2} / ${deep() + 1 + c.col}` }}>
             <For each={c.videos}>
-              {(v) => (
-                <button
-                  type="button"
-                  class={v.standing}
-                  title={`${
-                    called(v.factors, m().axes)
-                      .map((x) => spoken(x.value))
-                      .join(", ") || "The video"
-                  }: ${STANDS[v.standing]}`}
-                  aria-current={v.id === p.current ? "true" : undefined}
-                  onClick={() => p.onVideo(v.id)}
-                >
-                  <Show when={MARK[v.standing]} fallback={p.videos.indexOf(v) + 1}>
-                    <Icon name={MARK[v.standing]!} />
-                  </Show>
-                </button>
-              )}
+              {(v) => {
+                const of = Object.fromEntries(
+                  called(v.factors, m().axes).map((x) => [x.name, x.value]),
+                );
+                return (
+                  <button
+                    type="button"
+                    class={[
+                      v.standing,
+                      { of: !!p.group && Object.entries(p.group).every(([k, x]) => of[k] === x) },
+                    ]}
+                    aria-label={`Cut ${p.videos.indexOf(v) + 1}, ${STANDS[v.standing]}`}
+                    title={`${Object.values(of).map(spoken).join(", ") || "The video"}: ${STANDS[v.standing]}`}
+                    aria-current={v.id === p.current ? "true" : undefined}
+                    onClick={() => p.onVideo(v.id)}
+                    onDblClick={() => p.onAlone()}
+                    onContextMenu={(e) => p.onMenu(e, of)}
+                  >
+                    <Show when={MARK[v.standing]} fallback={p.videos.indexOf(v) + 1}>
+                      <Icon name={MARK[v.standing]!} />
+                    </Show>
+                    <Faces who={faces(of)} />
+                  </button>
+                );
+              }}
             </For>
           </div>
         )}
@@ -102,64 +133,66 @@ export function Matrix(p: {
     </div>
   );
 }
+const Faces = (p: { who: string[] }) => (
+  <Show when={p.who.length}>
+    <span class="faces">
+      <For each={p.who.slice(0, 3)}>{(w) => <Face who={w} />}</For>
+    </span>
+  </Show>
+);
 
-function Filter(p: {
-  axes: { name: string; values: string[] }[];
-  view: View;
-  onView: (v: View) => void;
-}) {
-  const less = () => p.view.off.length > 0 || Object.values(p.view.hidden).some((l) => l.length);
-  const flip = (l: string[] = [], x: string) =>
-    l.includes(x) ? l.filter((y) => y !== x) : [...l, x];
+function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void }) {
+  const less = () => p.view.off.length > 0 || Object.values(p.view.hidden).some((l) => l.length),
+    flip = (l: string[] = [], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   return (
-    <>
-      <button type="button" class="quiet" popovertarget="filter" title="Filter" aria-label="Filter">
-        <Icon name="filter" />
-        <Show when={less()}>
-          <i />
-        </Show>
-      </button>
-      <div id="filter" popover="auto">
-        <For each={p.axes}>
-          {(a) => (
-            <fieldset class={tone(p.axes, a.name)}>
-              <label>
-                {a.name}
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={!p.view.off.includes(a.name)}
-                  onChange={() => p.onView({ ...p.view, off: flip(p.view.off, a.name) })}
-                />
-              </label>
-              <For each={a.values}>
+    <Pop
+      class="filter"
+      button={(id) => (
+        <IconButton icon="filter" name="Filter" class="solid" opens={id}>
+          <Show when={less()}>
+            <i />
+          </Show>
+        </IconButton>
+      )}
+    >
+      <For each={p.axes} keyed={(a) => a.name}>
+        {(a) => (
+          <fieldset class={tone(p.axes, a().name)}>
+            <label>
+              {a().name}
+              <input
+                type="checkbox"
+                role="switch"
+                checked={!p.view.off.includes(a().name)}
+                onChange={() => p.onView({ ...p.view, off: flip(p.view.off, a().name) })}
+              />
+            </label>
+            <Show when={!p.view.off.includes(a().name)}>
+              <For each={a().values}>
                 {(value) => (
                   <button
                     type="button"
-                    class="heading"
-                    aria-pressed={yes(!p.view.hidden[a.name]?.includes(value))}
+                    class="tone"
+                    aria-pressed={yes(!p.view.hidden[a().name]?.includes(value))}
                     onClick={() => {
-                      const hidden = flip(p.view.hidden[a.name], value);
-                      if (hidden.length < a.values.length)
-                        p.onView({ ...p.view, hidden: { ...p.view.hidden, [a.name]: hidden } });
+                      const hidden = flip(p.view.hidden[a().name], value);
+                      if (hidden.length < a().values.length)
+                        p.onView({ ...p.view, hidden: { ...p.view.hidden, [a().name]: hidden } });
                     }}
                   >
                     {spoken(value)}
                   </button>
                 )}
               </For>
-            </fieldset>
-          )}
-        </For>
-        <Show when={less()}>
-          {" "}
-          <IconButton
-            icon="undo"
-            name="Show everything"
-            onClick={() => p.onView({ off: [], hidden: {} })}
-          />
-        </Show>
-      </div>
-    </>
+            </Show>
+          </fieldset>
+        )}
+      </For>
+      <Show when={less()}>
+        <button type="button" class="solid" onClick={() => p.onView({ off: [], hidden: {} })}>
+          Reset
+        </button>
+      </Show>
+    </Pop>
   );
 }

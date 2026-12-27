@@ -51,7 +51,12 @@ export const AGENTS: Record<string, Agent> = {
             filesystem: {
               allowWrite: [space, HOME],
               denyRead: ["~", ...SECRETS],
-              allowRead: [space, HOME, here("..")],
+              allowRead: [
+                space,
+                ...["identities", "skills"].map((d) => join(dirname(space), d)),
+                HOME,
+                here(".."),
+              ],
             },
           },
         },

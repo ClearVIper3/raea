@@ -53,8 +53,13 @@ export type Op =
       text: string;
       on?: number;
       shown: number;
+      /** the end of the stretch it's about, if it's more than a moment */
+      until?: number;
       for: Factors;
-      box?: Box;
+      /** what was drawn on the picture */
+      ink?: Ink;
+      /** the note it's a reply to */
+      re?: number;
       pick?: number;
       source?: number;
       at?: number;
@@ -68,10 +73,13 @@ export type Op =
     }
   | { op: "approve"; on: number };
 export type Files = Record<string, string>;
-export type Box = [x: number, y: number, w: number, h: number];
+/** Lines drawn on a picture, each from point to point, in shares of its width and height. */
+export type Ink = [x: number, y: number][][];
 export type Entry<K extends Op["op"]> = Extract<Edit, { op: K }>;
 export type Edit = Op & {
   id: number;
+  /** when it was done, once it's in the log */
+  when?: string;
   by: Who;
   who: string;
   why?: string;

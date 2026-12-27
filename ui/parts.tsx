@@ -1,32 +1,21 @@
 // The small things every screen is made of.
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
+import "./pip.js";
+import { file, here } from "./api.ts";
+import type { Axis } from "./arrange.ts";
+import { spoken, tone } from "./arrange.ts";
+import { ICONS } from "./icons.ts";
 
-/* Lucide's (ISC), as paths */
-const ICONS = {
-  archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
-  back: "m12 19-7-7 7-7M19 12H5",
-  check: "M20 6 9 17l-5-5",
-  chevron: "m6 9 6 6 6-6",
-  close: "M18 6 6 18M6 6l12 12",
-  comments: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z",
-  filter: "M3 6h18M7 12h10M10 18h4",
-  grid: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
-  layers: "m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5",
-  loud: "M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
-  mute: "M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6",
-  next: "m9 18 6-6-6-6",
-  pause: "M7 4h3v16H7zM14 4h3v16h-3z",
-  play: "M6 3v18l15-9z",
-  plus: "M5 12h14M12 5v14",
-  prev: "m15 18-6-6 6-6",
-  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3",
-  send: "m5 12 7-7 7 7M12 19V5",
-  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
-  undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
-  wide: "M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5",
-};
-export const Icon = (p: { name: keyof typeof ICONS }) => (
+declare module "@solidjs/web" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "pip-avatar": { state?: string; color?: string; paused?: boolean };
+    }
+  }
+}
+export type IconName = keyof typeof ICONS;
+export const Icon = (p: { name: IconName }) => (
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <path d={ICONS[p.name]} />
   </svg>
@@ -35,78 +24,382 @@ export const Icon = (p: { name: keyof typeof ICONS }) => (
 export const yes = (is: boolean) => (is ? "true" : "false");
 /** A button that is only an icon, with its name on hover. */
 export const IconButton = (p: {
-  icon: keyof typeof ICONS;
+  icon: IconName;
   name: string;
   on?: boolean;
   off?: boolean;
-  onClick: () => void;
+  class?: string;
+  opens?: string;
+  children?: JSX.Element;
+  onClick?: (e: MouseEvent) => void;
 }) => (
   <button
     type="button"
-    class={["quiet", { on: !!p.on }]}
+    class={["quiet", p.class ?? "", { on: !!p.on }]}
     aria-label={p.name}
     aria-pressed={p.on === undefined ? undefined : yes(p.on)}
-    title={p.name}
+    data-tip={p.name}
     disabled={p.off}
-    onClick={() => p.onClick()}
+    popovertarget={p.opens}
+    onClick={(e) => p.onClick?.(e)}
   >
     <Icon name={p.icon} />
+    {p.children}
   </button>
 );
+/** The name of whatever is under the pointer, if it's only an icon. One for the whole page. */
+export function Tips() {
+  let tip!: HTMLSpanElement;
+  const show = (e: Event) => {
+    const of = (e.target as Element).closest?.("[data-tip]");
+    if (!of || e.type === "pointerdown") return tip.matches(":popover-open") && tip.hidePopover();
+    const r = of.getBoundingClientRect(),
+      beside = !!of.closest("nav.rail");
+    tip.textContent = of.getAttribute("data-tip");
+    tip.showPopover();
+    const w = tip.offsetWidth,
+      h = tip.offsetHeight,
+      below = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : r.top - 8 - h;
+    tip.style.left = `${beside ? r.right + 8 : Math.max(8, Math.min(innerWidth - w - 8, r.left + (r.width - w) / 2))}px`;
+    tip.style.top = `${beside ? r.top + (r.height - h) / 2 : below}px`;
+  };
+  addEventListener("pointerover", (e) => (e as PointerEvent).pointerType === "mouse" && show(e));
+  addEventListener("pointerdown", show, true);
+  return <span ref={tip} class="tip" popover="manual" />;
+}
+
 /** A space's or an identity's logo, or its first letter until it has one. */
-export const Logo = (p: { src?: string; name: string }) => (
-  <span class="logo">
+export const Logo = (p: { src?: string; name: string; class?: string }) => (
+  <span class={["logo", p.class ?? ""]}>
     <Show when={p.src} fallback={p.name[0]?.toUpperCase()}>
       <img src={p.src} alt="" />
     </Show>
   </span>
 );
+
+const NAMES =
+    "Biscuit Mochi Waffles Pepper Ziggy Socks Olive Maple Figaro Noodle Miso Clementine Tofu Marble Juniper Boots Pumpkin Sesame Churro Whiskers Hazel Domino Truffle Gizmo Poppy Mittens Pretzel Cosmo Dumpling Luna Bagel Simba Cricket Nacho Willow Popcorn Felix Crumpet Pixel Ginger Bandit Muffin Toast Smudge Peanut Cleo Bean Tater Sprout Fudge Button Turnip Shadow Nimbus Beans Kiwi Radish".split(
+      " ",
+    ),
+  // kept away from the red, amber, green and blue that say how things stand
+  COLOURS = [
+    "#8b5cf6",
+    "#ec4899",
+    "#f97316",
+    "#06a5b8",
+    "#a3a11a",
+    "#c084fc",
+    "#b5764c",
+    "#64809c",
+  ];
+/** A project's agent goes by a name and a colour of its own, the same every time. */
+export function agentOf(project: string) {
+  let n = 0;
+  for (const c of project) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+  return { name: NAMES[n % NAMES.length], colour: COLOURS[(n >>> 8) % COLOURS.length] };
+}
+/** An agent. It moves while it works, and sits still once it's done. */
+export const Cat = (p: { of: string; live?: boolean }) => (
+  <span class="face cat">
+    <pip-avatar
+      aria-hidden="true"
+      state={p.live ? "working" : "idle"}
+      color={agentOf(p.of).colour}
+      paused={!p.live}
+    />
+  </span>
+);
+/** What someone is called, and their photo if there's one. */
+export const person = (who: string) => {
+  const w = here().people.find((x) => [x.name, x.title].includes(who));
+  return { name: w?.title ?? who, photo: w?.photo && file(w.photo) };
+};
+export const Face = (p: { who: string }) => (
+  <span class="face">
+    <Show when={person(p.who).photo} fallback={<Icon name="user" />}>
+      <img src={person(p.who).photo} alt="" />
+    </Show>
+  </span>
+);
+
+export type Tone = "bad" | "soon" | "you" | "good" | "calm";
+export type Sign = { icon: IconName; tone: Tone; says: string };
+/** How something stands, as a coloured dot with a picture in it. */
+export const Badge = (p: { of: Sign }) => (
+  <span role="img" aria-label={p.of.says} class={["badge", p.of.tone]}>
+    <Icon name={p.of.icon} />
+  </span>
+);
+/** Factors by their values, each in its colour. Two at most, unless there's room. */
+export const Names = (p: { of: { name: string; value: string }[]; all: Axis[]; most?: number }) => (
+  <>
+    <For each={p.of.slice(0, p.most ?? 9)}>
+      {(x) => <span class={["tone", tone(p.all, x.name)]}>{spoken(x.value)}</span>}
+    </For>
+    <Show when={p.of.length > (p.most ?? 9)}>
+      <small>+{p.of.length - p.most!}</small>
+    </Show>
+  </>
+);
+/** A choice between two or three things, one of which is so. */
+export const Seg = <T extends string>(p: {
+  name: string;
+  of: { is: T; says: JSX.Element; icon?: IconName; n?: number }[];
+  at: T;
+  onPick: (is: T) => void;
+}) => (
+  <span class="seg" role="group" aria-label={p.name}>
+    <For each={p.of} keyed={(o) => o.is}>
+      {(o) => (
+        <button type="button" aria-pressed={yes(o().is === p.at)} onClick={() => p.onPick(o().is)}>
+          <Show when={o().icon}>
+            <Icon name={o().icon!} />
+          </Show>
+          <span>{o().says}</span>
+          <Show when={o().n !== undefined}>
+            <small>{o().n}</small>
+          </Show>
+        </button>
+      )}
+    </For>
+  </span>
+);
+/** The top of a page that isn't a space's or a project's. */
+export const Top = (p: {
+  title: string;
+  logo?: JSX.Element;
+  onBack?: () => void;
+  children?: JSX.Element;
+}) => (
+  <header class="top">
+    <Show when={p.onBack}>
+      <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />
+    </Show>
+    {p.logo}
+    <h1>{p.title}</h1>
+    <span class="gap" />
+    {p.children}
+  </header>
+);
+
+let count = 0;
+/** What opens under a button. */
+export function Pop(p: {
+  button: (id: string) => JSX.Element;
+  class?: string;
+  children: JSX.Element;
+}) {
+  const id = `pop${++count}`;
+  return (
+    <>
+      {p.button(id)}
+      <div id={id} popover="auto" class={["pop", p.class ?? ""]}>
+        {p.children}
+      </div>
+    </>
+  );
+}
 /** Something shown over the page, until it's closed or pressed beside. */
-export const Sheet = (p: { name: string; onClose: () => void; children: JSX.Element }) => (
+export const Sheet = (p: {
+  name: string;
+  class?: string;
+  onClose: () => void;
+  children: JSX.Element;
+}) => (
   <dialog
     aria-label={p.name}
+    class={p.class}
     ref={(d) => queueMicrotask(() => d.showModal())}
     onClose={() => p.onClose()}
     onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
   >
+    <IconButton
+      icon="close"
+      name="Close"
+      class="shut"
+      onClick={(e) => (e.currentTarget as Element).closest("dialog")!.close()}
+    />
     {p.children}
   </dialog>
 );
-/** Something to fill in, over the page. It says what went wrong and stays open if it couldn't be done. */
-export function Ask(p: {
+/** Something to fill in, over the page. It stays open if it couldn't be done. */
+export const Ask = (p: {
   title: string;
   does: string;
-  onDo: (given: Record<string, string>) => Promise<unknown>;
+  class?: string;
+  onDo: (given: Record<string, string>, files: Record<string, File>) => Promise<unknown>;
   onClose: () => void;
   children: JSX.Element;
-}) {
-  const [wrong, setWrong] = createSignal("");
-  const go = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const given = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement));
-    try {
-      await p.onDo(given as Record<string, string>);
-      p.onClose();
-    } catch (x) {
-      setWrong((x as Error).message);
-    }
-  };
+}) => (
+  <Sheet name={p.title} class={p.class} onClose={p.onClose}>
+    <form
+      class="ask"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const all = [...new FormData(e.currentTarget as HTMLFormElement)],
+          is = (file: boolean) =>
+            Object.fromEntries(all.filter(([, v]) => v instanceof File === file)) as any;
+        if (await act(p.onDo(is(false), is(true)))) p.onClose();
+      }}
+    >
+      <h2>{p.title}</h2>
+      {p.children}
+      <button type="submit" class="main">
+        {p.does}
+      </button>
+    </form>
+  </Sheet>
+);
+/** A picture to choose, shown as it will be. */
+export const Picture = (p: {
+  name: string;
+  src?: string;
+  class?: string;
+  children?: JSX.Element;
+  onPick?: (f: File) => void;
+}) => {
+  const [mine, setMine] = createSignal<string>();
   return (
-    <Sheet name={p.title} onClose={p.onClose}>
-      <form onSubmit={go}>
-        <h2>{p.title}</h2>
-        {p.children}
-        <Show when={wrong()}>
-          <p class="wrong" role="alert">
-            {wrong()}
-          </p>
-        </Show>
-        <button type="submit" class="main">
-          {p.does}
-        </button>
-      </form>
-    </Sheet>
+    <label class={["pick", p.class ?? ""]} data-tip={p.name}>
+      <Show when={mine() ?? p.src} fallback={p.children ?? <Icon name="image" />}>
+        <img src={mine() ?? p.src} alt="" />
+      </Show>
+      <input
+        type="file"
+        name="picture"
+        accept="image/*"
+        aria-label={p.name}
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          if (!f) return;
+          setMine(URL.createObjectURL(f));
+          p.onPick?.(f);
+        }}
+      />
+    </label>
   );
-}
+};
 export const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${`${Math.floor(seconds % 60)}`.padStart(2, "0")}`;
+
+export type Item = {
+  name: string;
+  icon?: IconName;
+  hint?: string;
+  danger?: boolean;
+  run: () => void;
+};
+type Off = false | undefined | "" | 0;
+const [menu, setMenu] = createSignal<{ x: number; y: number; name?: string; groups: Item[][] }>();
+/** What can be done to whatever was pressed, by a right-click or a button. Groups have a line between them. */
+export function choices(e: MouseEvent, groups: (Item | Off)[][], name?: string) {
+  e.preventDefault();
+  e.stopPropagation();
+  const all = groups.map((g) => g.filter((i): i is Item => !!i)).filter((g) => g.length),
+    r = (e.currentTarget as Element).getBoundingClientRect();
+  if (all.length)
+    setMenu({
+      name,
+      groups: all,
+      ...(e.type === "contextmenu"
+        ? { x: e.clientX, y: e.clientY }
+        : { x: r.right - 220, y: r.bottom + 6 }),
+    });
+}
+const [told, setTold] = createSignal<{ says: string; wrong?: boolean; undo?: () => void }>();
+let later: ReturnType<typeof setTimeout>;
+/** Says what was done, with the way back if there is one. */
+export function tell(says: string, more: { wrong?: boolean; undo?: () => void } = {}) {
+  clearTimeout(later);
+  setTold({ says, ...more });
+  later = setTimeout(() => setTold(), more.undo || more.wrong ? 8000 : 3000);
+}
+/** Does something, and says so if it couldn't be done. */
+export async function act(what: Promise<unknown>, says?: string, undo?: () => void) {
+  try {
+    await what;
+    if (says) tell(says, { undo });
+    return true;
+  } catch (e) {
+    tell((e as Error).message, { wrong: true });
+    return false;
+  }
+}
+/** The menu that's open and the word that's being said, if there are any. */
+export const Said = () => (
+  <>
+    <Show when={menu()} keyed>
+      {(m) => (
+        <div
+          class="pop menu"
+          role="menu"
+          popover="auto"
+          ref={(d) =>
+            queueMicrotask(() => {
+              d.showPopover();
+              d.style.left = `${Math.max(8, Math.min(m.x, innerWidth - d.offsetWidth - 8))}px`;
+              d.style.top = `${Math.max(8, Math.min(m.y, innerHeight - d.offsetHeight - 8))}px`;
+              d.querySelector("button")?.focus();
+            })
+          }
+          onToggle={(e) => (e as ToggleEvent).newState === "closed" && setMenu()}
+          onKeyDown={(e) => {
+            const all = [...e.currentTarget.querySelectorAll("button")],
+              i = all.indexOf(document.activeElement as HTMLButtonElement),
+              by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (!by) return;
+            e.preventDefault();
+            all.at((i + by) % all.length)!.focus();
+          }}
+        >
+          <Show when={m.name}>
+            <b>{m.name}</b>
+          </Show>
+          <For each={m.groups}>
+            {(g) => (
+              <div>
+                <For each={g}>
+                  {(i) => (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class={{ danger: !!i.danger }}
+                      onClick={() => {
+                        setMenu();
+                        i.run();
+                      }}
+                    >
+                      <Show when={i.icon}>
+                        <Icon name={i.icon!} />
+                      </Show>
+                      {i.name}
+                      <small>{i.hint}</small>
+                    </button>
+                  )}
+                </For>
+              </div>
+            )}
+          </For>
+        </div>
+      )}
+    </Show>
+    <Show when={told()}>
+      {(t) => (
+        <div class={["toast", { wrong: !!t().wrong }]} role={t().wrong ? "alert" : "status"}>
+          <span>{t().says}</span>
+          <Show when={t().undo}>
+            <button
+              type="button"
+              onClick={() => {
+                t().undo!();
+                setTold();
+              }}
+            >
+              Undo
+            </button>
+          </Show>
+        </div>
+      )}
+    </Show>
+  </>
+);

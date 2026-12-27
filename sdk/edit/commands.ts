@@ -4,11 +4,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import {
   around,
-  type Box,
   type Cut,
   type Edit,
   type Entry,
   type Factors,
+  type Ink,
   type Op,
   RATE,
   spoken,
@@ -25,6 +25,7 @@ import {
   job,
   named,
   open,
+  pages,
   type Project,
   Refused,
   start,
@@ -68,7 +69,9 @@ export type Noted = Entry<"note"> & {
   /** where its moment is now, if it's still in the cut */
   now?: number;
   render?: { id: number; for: Factors };
+  /** the moment as it was, and as it is since it was answered */
   picture?: string;
+  after?: string;
   answers: Logged[];
 };
 type Where = { source: number; name: string; at: number; pick: number };
@@ -109,7 +112,11 @@ export type Answers = {
   log: (Logged & { stands: boolean })[];
   back: Done & { files: string[] };
   note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
-  brief: ReturnType<typeof job> & { notes: Noted[]; examples: Example[] };
+  brief: ReturnType<typeof job> & {
+    skills: { title: string; text: string }[];
+    notes: Noted[];
+    examples: Example[];
+  };
   check: Finding[];
 } & Record<
   | "fix"
@@ -607,20 +614,32 @@ const LIST: {
     },
   ],
   note: [
-    "note [TIME TEXT] [--on rN] [--box x,y,w,h] [--in F=V]  say something about a moment of a video, and what it's about; or list what's been said",
+    "note [TIME TEXT] [--on rN] [--ink 'X,Y X,Y; ...'] [--in F=V] [--re N]  say something about a moment of a video, or a stretch, 0:02-0:04; or list what's been said",
     0,
     async ({ p, args, v, by, text, one }) => {
       if (!args.length) return { notes: notes(p, text, one()) };
       if (args.length < 2) throw new Refused("raea note 0:14 TEXT");
-      const box = v.box?.split(",").map(Number) as Box | undefined;
-      if (box && (box.length !== 4 || box.some((n) => !(n >= 0 && n <= 1))))
+      const ink = v.ink?.split(";").map((l: string) =>
+          l
+            .trim()
+            .split(/\s+/)
+            .map((p) => p.split(",").map(Number)),
+        ) as Ink,
+        log = p.log(),
+        re = v.re === undefined ? undefined : entry(log, "note", number(v.re));
+      if (ink?.flat().some((p) => p.length !== 2 || !p.every((n) => n >= 0 && n <= 1)))
         throw new Refused(
-          "--box is left, top, width, height, each a share of the picture: 0.1,0.7,0.8,0.15",
+          "--ink is lines on the picture, each from point to point in shares of it: 0.1,0.7 0.9,0.7",
         );
-      return note(p, by, moment(args[0]), args.slice(1).join(" "), {
-        on: v.on && number(v.on.replace(/^r/, "")),
-        box,
-        for: v.in === undefined ? undefined : factorsOf(v.in),
+      if (v.re !== undefined && !re) throw new Refused(`there's no note ${v.re}`);
+      const [from, until] = args[0].split("-").map(moment);
+      if (until !== undefined && until <= from) throw new Refused("a stretch ends after it starts");
+      return note(p, by, from, args.slice(1).join(" "), {
+        on: v.on ? number(v.on.replace(/^r/, "")) : re?.on,
+        ink,
+        until,
+        re: re?.id,
+        for: v.in === undefined ? re?.for : factorsOf(v.in),
       });
     },
   ],
@@ -644,21 +663,27 @@ const LIST: {
     },
   ],
   approve: [
-    "approve rN                             a person's yes to a video",
+    "approve rN...                          a person's yes to a video, or to several",
     1,
     async ({ p, args, by, edit }) => {
-      const id = number(args[0].replace(/^r/, ""));
       if (by.by !== "person") throw new Refused("only a person approves: --person NAME");
-      if (!entry(p.log(), "render", id)) throw new Refused(`there's no video ${args[0]}`);
-      return edit(() => [{ op: "approve", on: id }]);
+      const ids = args.map((a) => number(a.replace(/^r/, ""))),
+        log = p.log(),
+        not = ids.find((id) => !entry(log, "render", id));
+      if (not) throw new Refused(`there's no video r${not}`);
+      return edit(() => ids.map((on) => ({ op: "approve", on })));
     },
   ],
   brief: [
     "brief                                  the job, the notes to answer, and what people said of work like it",
     0,
     ({ p, text, one }) => {
+      const the = job(p),
+        root = dirname(p.space),
+        who = the.factors.identity && identity(root, the.factors.identity);
       return {
-        ...job(p),
+        ...the,
+        skills: [...(who ? [{ title: who.title, text: who.about }] : []), ...pages(root, "skills")],
         notes: notes(p, text, one()).filter((n) => !n.answers.length),
         examples: examples(p, text),
       };
@@ -687,12 +712,13 @@ function notes(p: Project, text: (e: Edit) => string, factors: Factors): Noted[]
     .filter((e): e is Entry<"note"> => e.op === "note" && on.has(e.id))
     .map((n) => {
       const r = n.on && entry(log, "render", n.on),
-        picture = join("notes", `${n.id}-before.jpg`);
+        [picture, after] = ["before", "after"].map((w) => join("notes", `${n.id}-${w}.jpg`));
       return {
         ...n,
         now: where(p.cut(r ? r.for : factors), n),
         ...(r && { render: { id: r.id, for: r.for } }),
         ...(existsSync(join(p.dir, picture)) && { picture }),
+        ...(existsSync(join(p.dir, after)) && { after }),
         answers: answers(log, n.id, on).map((e) => ({ ...e, did: text(e) })),
       };
     });

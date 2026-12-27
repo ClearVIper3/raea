@@ -53,10 +53,7 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
   assert.equal(all.spaces[0].text, "Sells cedar.");
   assert.equal(all.spaces[0].projects[0].factors.identity, "acme");
   assert.equal(all.identities[0].about, "Plain words.");
-  assert.ok(
-    all.identities[0].logo.endsWith("/identities/acme/logo.svg"),
-    "a file of its own is found",
-  );
+  assert.equal(all.identities[0].logo, "identities/acme/logo.svg", "a file of its own is found");
 
   const clip = join(root, "made.mp4");
   execFileSync(
@@ -73,6 +70,22 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
   assert.equal(added.state, "done", added.said);
 
   assert.match((await fetch(s.url)).headers.get("content-type"), /text\/html/, "the page is at /");
+  const still = await fetch(new URL("files/cedar/clip.mp4?still=1", s.url));
+  assert.equal(still.headers.get("content-type"), "image/jpeg", "a picture of a moment in it");
+  assert.deepEqual([...(await still.bytes()).slice(0, 2)], [0xff, 0xd8]);
+  assert.ok((await ok("files/cedar")).includes("clip.mp4"), "a folder says what's in it");
+  await put("people/sam.md", "---\nname: Sam\nphoto: sam.jpg\n---\n");
+  await put("skills/captions.md", "---\nname: Captions\n---\nTwo lines at most.");
+  const { people, skills, spaces } = await ok("api");
+  assert.deepEqual([people[0].title, people[0].photo], ["Sam", "people/sam.jpg"]);
+  assert.equal(spaces.length, 1, "people and skills aren't spaces");
+  assert.equal(skills[0].text, "Two lines at most.");
+  assert.deepEqual(
+    (await ok("api/cedar/brief", { project: "may" })).skills.map((x) => x.text),
+    ["Plain words.", "Two lines at most."],
+    "an agent is told who it's for, and what every agent here should know",
+  );
+
   const heard = await fetch(new URL("api/events", s.url)),
     reader = heard.body.getReader(),
     told = async (what) => {

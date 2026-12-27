@@ -1,132 +1,193 @@
-// The one player. A box drawn on the picture is where a comment is about; dots under it are the comments there are.
-import { createSignal, For, onCleanup, Show } from "solid-js";
-import type { Box } from "../sdk/edit/cut.ts";
-import { clock, IconButton } from "./parts.tsx";
+// The one player. It keeps playing, or stays paused, as you go from video to video.
+import type { JSX } from "@solidjs/web";
+import { createSignal, For, Show } from "solid-js";
+import { clock, Face, Icon, IconButton } from "./parts.tsx";
 
+/** A moment of the video, or the stretch from one to another, in seconds. */
+export type Part = [from: number, to: number];
 export type Handle = { seek: (s: number) => void; toggle: () => void; pause: () => void };
 export function Player(p: {
   src: string;
-  marks: { id: number; at: number; box?: Box }[];
-  box?: Box;
-  onBox: (b?: Box) => void;
+  poster?: string;
+  /** its width over its height, until the video itself says */
+  wide: number;
+  /** the comments on it, as faces on its timeline */
+  marks: { id: number; who: string; at: number; until?: number }[];
+  onMark: (id: number) => void;
   now: number;
   onNow: (s: number) => void;
+  /** what's being drawn on, if something is */
+  part?: Part;
+  onPart: (x?: Part) => void;
+  onAlone: () => void;
   ref: (h: Handle) => void;
+  /** what's over the picture */
+  children: (wide: number) => JSX.Element;
 }) {
-  let video!: HTMLVideoElement, from: [number, number] | undefined;
+  let video!: HTMLVideoElement,
+    want = false,
+    from = 0;
   const [length, setLength] = createSignal(0),
+    [shape, setShape] = createSignal<number>(),
     [playing, setPlaying] = createSignal(false),
-    [quiet, setQuiet] = createSignal(false);
+    [quiet, setQuiet] = createSignal(false),
+    [gone, setGone] = createSignal(false);
   const seek = (s: number) => {
-      video.currentTime = Math.max(0, Math.min(length() - 0.01, s));
+      video.currentTime = Math.max(0, Math.min((video.duration || 1) - 0.01, s));
       p.onNow(video.currentTime);
     },
-    toggle = () => void (video.paused ? video.play().catch(() => {}) : video.pause());
-  p.ref({ seek, toggle, pause: () => video.pause() });
-  const where = (e: PointerEvent): [number, number] => {
-    const r = video.getBoundingClientRect(),
-      share = (n: number) => Math.max(0, Math.min(1, n));
-    return [share((e.clientX - r.left) / r.width), share((e.clientY - r.top) / r.height)];
-  };
-  // the space bar plays and pauses, and the arrows go a second either way, unless something is being typed or pressed
-  const keys = (e: KeyboardEvent) => {
-    if ((e.target as Element).closest("input, textarea, button, dialog")) return;
-    if (e.key === " ") toggle();
-    else if (e.key === "ArrowLeft") seek(p.now - 1);
-    else if (e.key === "ArrowRight") seek(p.now + 1);
-    else return;
-    e.preventDefault();
-  };
-  addEventListener("keydown", keys);
-  onCleanup(() => removeEventListener("keydown", keys));
-  /** the box being drawn, or the one of a comment made at this moment */
-  const shown = () => p.box ?? p.marks.find((m) => m.box && Math.abs(m.at - p.now) < 0.15)?.box;
+    play = () => void video.play().catch(() => {}),
+    toggle = () => {
+      want = video.paused;
+      if (want) play();
+      else video.pause();
+    },
+    pause = () => {
+      want = false;
+      video.pause();
+    },
+    tick = () => {
+      if (!video.isConnected || video.paused) return;
+      p.onNow(video.currentTime);
+      requestAnimationFrame(tick);
+    };
+  p.ref({ seek, toggle, pause });
+  const share = (s: number) => `${Math.min(1, s / (length() || 1)) * 100}%`,
+    wide = () => shape() ?? p.wide,
+    drag = (e: PointerEvent, first = false) => {
+      const el = e.currentTarget as Element;
+      if (!first && !el.hasPointerCapture(e.pointerId)) return;
+      const r = el.getBoundingClientRect(),
+        s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length();
+      if (first) {
+        el.setPointerCapture(e.pointerId);
+        from = s;
+      }
+      seek(s);
+      p.onPart([Math.min(from, s), Math.max(from, s)]);
+    };
   return (
     <div class="player">
       <div class="picture">
-        <div
-          onPointerDown={(e) => {
-            from = where(e);
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (!from) return;
-            const [x, y] = where(e),
-              box: Box = [
-                Math.min(x, from[0]),
-                Math.min(y, from[1]),
-                Math.abs(x - from[0]),
-                Math.abs(y - from[1]),
-              ];
-            if (box[2] > 0.02 && box[3] > 0.02) {
-              video.pause();
-              p.onBox(box.map((n) => +n.toFixed(3)) as Box);
-            }
-          }}
-          onPointerUp={(e) => {
-            const [x, y] = where(e);
-            // a press that didn't go anywhere plays or pauses
-            if (from && Math.hypot(x - from[0], y - from[1]) < 0.02)
-              p.box ? p.onBox(undefined) : toggle();
-            from = undefined;
-          }}
-        >
+        <div style={{ "--wide": wide() }}>
           <video
             ref={video}
             src={p.src}
-            autoplay
+            poster={p.poster}
             loop
             playsinline
             muted={quiet()}
-            onLoadedMetadata={() => setLength(video.duration)}
-            onTimeUpdate={() => p.onNow(video.currentTime)}
-            onPlay={() => setPlaying(true)}
+            preload="auto"
+            onLoadedMetadata={() => {
+              setGone(false);
+              setLength(video.duration);
+              setShape(video.videoWidth / video.videoHeight || undefined);
+              if (want) play();
+            }}
+            // a browser may leave a video black until it's moved
+            onLoadedData={() => !want && seek(video.currentTime)}
+            onEmptied={() => p.onNow(0)}
+            onError={() => setGone(true)}
+            onSeeked={() => p.onNow(video.currentTime)}
+            onPlay={() => {
+              setPlaying(true);
+              tick();
+            }}
             onPause={() => setPlaying(false)}
           />
-          <Show when={shown()}>
-            {(b) => (
-              <span
-                class="box"
-                style={{
-                  left: `${b()[0] * 100}%`,
-                  top: `${b()[1] * 100}%`,
-                  width: `${b()[2] * 100}%`,
-                  height: `${b()[3] * 100}%`,
-                }}
-              />
-            )}
+          <Show when={!p.part}>
+            <button
+              type="button"
+              class={["play", { playing: playing() }]}
+              aria-label={playing() ? "Pause" : "Play"}
+              onClick={toggle}
+              onDblClick={() => p.onAlone()}
+            >
+              <span>
+                <Icon name={playing() ? "pause" : "play"} />
+              </span>
+            </button>
           </Show>
+          <Show when={gone()}>
+            <p>This video didn’t load.</p>
+          </Show>
+          {p.children(wide())}
         </div>
       </div>
       <div class="controls">
-        <IconButton
-          icon={playing() ? "pause" : "play"}
-          name={playing() ? "Pause" : "Play"}
-          onClick={toggle}
-        />
+        <time>{clock(p.now)}</time>
         <span class="track">
-          <input
-            type="range"
-            aria-label="Where it is"
-            min="0"
-            max={length()}
-            step="0.01"
-            value={p.now}
-            onInput={(e) => seek(+e.currentTarget.value)}
-          />
-          <For each={p.marks}>
-            {(m) => <i style={{ left: `${(m.at / (length() || 1)) * 100}%` }} />}
+          <i class="line">
+            <i style={{ width: share(p.now) }} />
+          </i>
+          <For each={p.marks.filter((m) => m.until)} keyed={(m) => m.id}>
+            {(m) => (
+              <i class="span" style={{ left: share(m().at), width: share(m().until! - m().at) }} />
+            )}
           </For>
+          <Show
+            when={p.part}
+            fallback={
+              <>
+                <input
+                  type="range"
+                  aria-label="Where it is"
+                  min="0"
+                  max={length() || 1}
+                  step="0.01"
+                  value={p.now}
+                  onInput={(e) => seek(+e.currentTarget.value)}
+                />
+                <i class="knob" style={{ left: share(p.now) }} />
+                <For each={p.marks} keyed={(m) => m.id}>
+                  {(m) => (
+                    <button
+                      type="button"
+                      class="said"
+                      aria-label={`Comment at ${clock(m().at)}`}
+                      style={{ left: share(m().at) }}
+                      onClick={() => p.onMark(m().id)}
+                    >
+                      <Face who={m().who} />
+                    </button>
+                  )}
+                </For>
+              </>
+            }
+          >
+            {(x) => (
+              <span
+                class="stretch"
+                data-tip="Drag to cover a stretch"
+                onPointerDown={(e) => drag(e, true)}
+                onPointerMove={(e) => drag(e)}
+              >
+                <i style={{ left: share(x()[0]), width: share(x()[1] - x()[0]) }} />
+              </span>
+            )}
+          </Show>
         </span>
-        <time>
-          {clock(p.now)} / {clock(length())}
-        </time>
+        <time>{clock(length())}</time>
+        <IconButton
+          icon="pen"
+          name={p.part ? "Stop marking" : "Mark up the video"}
+          on={!!p.part}
+          onClick={() => {
+            if (p.part) return p.onPart();
+            pause();
+            p.onPart([p.now, p.now]);
+          }}
+        />
         <IconButton
           icon={quiet() ? "mute" : "loud"}
           name={quiet() ? "Sound on" : "Sound off"}
           onClick={() => setQuiet(!quiet())}
         />
-        <IconButton icon="wide" name="Full screen" onClick={() => void video.requestFullscreen()} />
+        <IconButton
+          icon="wide"
+          name="Full screen"
+          onClick={() => void video.requestFullscreen().catch(() => {})}
+        />
       </div>
     </div>
   );
