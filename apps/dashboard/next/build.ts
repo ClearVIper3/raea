@@ -16,5 +16,6 @@ const g = await Bun.build({ ...shared, entrypoints: [`${here}/src/guest.tsx`], n
 if (!g.success) { for (const l of g.logs) console.error(l); process.exit(1) }
 if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1) }
 await $`bunx @tailwindcss/cli -i ${here}/src/next.css -o ${out}/app.css ${process.env.DEV ? [] : ["--minify"]}`.cwd(here).quiet()
+cpSync(`${here}/src/pics`, out, { recursive: true })
 cpSync(`${here}/node_modules/react/LICENSE`, `${out}/react-LICENSE`)
 console.log(`next: ${(r.outputs.reduce((n, o) => n + o.size, 0) / 1024).toFixed(0)} KB of script, ${(Bun.file(`${out}/app.css`).size / 1024).toFixed(0)} KB of styles`)

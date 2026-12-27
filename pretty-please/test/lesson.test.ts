@@ -1,6 +1,6 @@
 // The README's rules, held: what a note may teach, what it never may, and how a lesson moves.
 import { describe, expect, test } from "bun:test";
-import { reopen, above, BREAKS, done, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson, unmade } from "../lesson.ts";
+import { insist, reopen, above, BREAKS, done, forbidden, hear, HOLDS, make, names, next, reviewed, tried, undo, wider, widened, withdraw, type Heard, type Lesson, unmade } from "../lesson.ts";
 import { marksOf, NOWHERE, placeOf, placeText, speaker, type Note } from "../note.ts";
 import { build } from "../prompt.ts";
 import { worse, type Read, type Rerun, type Side } from "../run.ts";
@@ -42,6 +42,12 @@ describe("one space, no approval", () => {
     expect([l.status, l.rerun, l.events.at(-1)!.did, next(l).do]).toEqual(["heard", [], "reopened", "rerun"]);
     expect(reopen(step(one()), "Ada", ++n)).toBeNull();
     expect(reopen(one({ item: { words: "Publish it to TikTok." } }), "Ada", ++n)).toBeNull();
+  });
+  test("one said unclearly waits for a yes; the yes has it tried, never read untried, and isn't given twice", () => {
+    const l = one({ item: { lasts: "unclear" } }); expect(next(l).do).toBe("wait");
+    const yes = insist(l, "Ada", ++n)!; expect([yes.status, next(yes).do, yes.events.at(-1)!.did]).toEqual(["heard", "rerun", "said"]);
+    expect(build([yes], run, { steps: ["Edit"] }).read).toEqual([]);
+    expect(insist(yes, "Ada", ++n)).toBeNull(); expect(insist(live(), "Ada", ++n)).toBeNull();
   });
   test("a worse rerun drops it, and one nobody measured holds it back", () => {
     const t = step(one());

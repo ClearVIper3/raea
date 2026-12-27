@@ -18,6 +18,22 @@ test("nothing on the drawing covers anything else, and a no goes back to what ca
   const d = draw(three)
   for (const a of d.nodes) for (const b of d.nodes) if (a !== b) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
   expect(d.ways.map(w => w.to).sort()).toEqual(["a/a1", "b/b2"]); expect(draw([]).nodes).toEqual([])
+  expect(d.frames).toEqual([])
+})
+test("what somebody fills in is read before work starts, and goes back to them when something is missing", () => {
+  const input = [{ key: "q", label: "Brief", type: "long" as const, required: true, options: [] }], d = draw([flow("a", { input }), flow("b", { input }), flow("c", { input, kind: "schedule", schedule: { at: 1, repeat: "+1w" } })])
+  expect(d.nodes.filter(n => n.kind === "form").map(n => n.on)).toEqual([["a", "b"]]); expect(d.ways.find(w => w.from === "form-a")?.to).toBe("in-a")
+})
+test("two kinds of work stand in two frames, together whatever order they were made in, and never over each other", () => {
+  const d = draw([flow("a"), flow("r", { steps: [made("r1")] }), flow("b")], w => w.id === "r" ? "Research" : "Video")
+  expect(d.frames.map(f => f.name)).toEqual(["Video", "Research"]); const [v, r] = d.frames; expect(v.x + v.w).toBeLessThan(r.x)
+  for (const n of d.nodes) if (n.kind === "work") { const f = n.id === "r" ? r : v; expect(n.x - n.w / 2 > f.x && n.x + n.w / 2 < f.x + f.w && n.y > f.y && n.y + n.h < f.y + f.h).toBe(true) }
+  expect(d.nodes.find(n => n.kind === "step" && n.step?.kind === "person" && n.on.length === 2)?.on).toEqual(["a", "b"])
+})
+test("workflows that finish the same way share every step from there, once, and one before that stays its own", () => {
+  const x = (id: string, first: string[]) => flow(id, { steps: [...first.map(n => made(id + n, n)), made(id + "e", "Edit"), stop("r", "ana@studio.test"), stop("s")] }), d = draw([x("a", []), x("b", ["Film"])]), steps = d.nodes.filter(n => n.kind === "step").sort((p, q) => p.y - q.y)
+  expect(steps.map(n => [n.step!.name, n.on.length])).toEqual([["Film", 1], ["Edit", 2], ["Sign-off", 2], ["Sign-off", 2]]); expect(new Set(d.ways.map(w => w.id)).size).toBe(d.ways.length)
+  for (const a of d.nodes) for (const b of d.nodes) if (a !== b) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
 })
 test("a shared stop is changed in each workflow it is on, and put back it is no change at all", () => {
   const n = draw(three).nodes.find(n => n.id === "a/s")!, d = setStep(three, {}, n, { who: "link" })

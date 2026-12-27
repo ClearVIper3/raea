@@ -206,6 +206,13 @@ export function reopen(l: Lesson, by: string, at: number): Lesson | null {
   return move({ ...l, rerun: [] }, { status: "heard" }, "reopened", `${by} asked for it to be tried again`, at);
 }
 
+/** One heard but not said clearly enough to act on, and a person says yes, every time. It is still tried on old briefs before a run
+ *  reads it: the yes settles what they meant, not whether it helps. Null for one that isn't waiting to be told. */
+export function insist(l: Lesson, by: string, at: number): Lesson | null {
+  if (l.status !== "heard" || people(l).some((w) => w.always)) return null;
+  return move({ ...l, why: [...l.why, { note: "", quote: l.says, at, by: { kind: "person", name: by }, project: l.why.at(-1)?.project ?? "", always: true }] }, {}, "said", `${by} said to do it every time`, at);
+}
+
 /** A reviewed run that read it: kept once a run, and "said again" is never overwritten by silence. */
 export function reviewed(l: Lesson, s: Seen): Lesson {
   const was = l.proof.find((p) => p.project === s.project);

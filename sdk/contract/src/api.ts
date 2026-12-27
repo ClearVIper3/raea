@@ -123,6 +123,7 @@ export const API = {
     "POST /v1/lessons/:lesson/undo": json(),
     "POST /v1/lessons/:lesson/done": json(),
     "POST /v1/lessons/:lesson/again": json(),
+    "POST /v1/lessons/:lesson/keep": json(),
   },
   projects: {
     "GET /v1/projects": list(),

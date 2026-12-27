@@ -107,7 +107,8 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     /** where a client's footage can come from, for a workflow */
     async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
     /** the newest files of the whole workspace */
-    async recent(): Promise<FileJson[]> { return (await api("/v1/library?limit=16")).data },
+    /** a folder kept in step with a client's library, or with what every client shares: how many of the links in it could be */
+    follow: async (client: string, link: string): Promise<number> => (await synced(client, { said: { link }, files: {} })).length,
     /** a client's folders and its newest files; without a client, what every client shares */
     async assets(client: string): Promise<Listing> { const [folders, files] = await Promise.all([api(`/v1/folders?${only(client)}`), api(`/v1/library?${only(client)}`)]); return { folders: folders.data, files: files.data, cut: files.data.length >= MOST } },
     /** what one folder holds, or what a search finds in it and under it */

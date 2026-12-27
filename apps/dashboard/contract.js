@@ -70,6 +70,7 @@ export const ROUTES = [
   ["POST","/v1/lessons/:lesson/undo","notes","json"],
   ["POST","/v1/lessons/:lesson/done","notes","json"],
   ["POST","/v1/lessons/:lesson/again","notes","json"],
+  ["POST","/v1/lessons/:lesson/keep","notes","json"],
   ["GET","/v1/projects","projects","list"],
   ["POST","/v1/projects","projects","json"],
   ["POST","/v1/projects/clear","projects","json"],
