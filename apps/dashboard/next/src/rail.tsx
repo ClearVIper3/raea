@@ -18,7 +18,7 @@ export function Rail({ works, work, onWork, spaces, projects, needs, at, onSpace
   const [more, setMore] = useState(false), home = works.find(w => w.id === work) ?? { id: work, name: "", logo: "" }, busy = new Set(projects.filter(p => !p.archived).map(p => p.space))
   /* with nothing going on anywhere, every client is worth a line */
   const near = busy.size ? spaces.filter(s => busy.has(s.id) || s.id === at) : spaces, rest = spaces.filter(s => !near.includes(s)), shown = more ? [...near, ...rest] : near
-  const line = "flex h-8 shrink-0 items-center gap-2 rounded-lg px-1.5 text-left text-sm outline-none transition-colors hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-10 max-md:px-2.5", text = cn("min-w-0 flex-1 truncate", wide ? "max-md:hidden" : "hidden")
+  const line = "flex h-9 shrink-0 items-center gap-2 rounded-lg px-1.5 text-left text-sm outline-none transition-colors hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-10 max-md:px-2.5", text = cn("min-w-0 flex-1 truncate", wide ? "max-md:hidden" : "hidden")
   const Line = ({ name, on, dot, children, ...p }: { name: string; on?: boolean; dot?: boolean } & React.ComponentProps<"button">) => {
     const b = <button type="button" aria-label={name} aria-current={on ? "page" : undefined} className={cn(line, on && "bg-foreground/9 font-medium hover:bg-foreground/9")} {...p}>
       <span className="relative grid size-5 shrink-0 place-items-center">{children}{dot && <span className={cn("absolute -top-0.5 -right-0.5 size-2 rounded-full bg-(--go) ring-2 ring-sidebar", wide && "md:hidden")} />}</span>

@@ -101,7 +101,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     /** the clients, read again after one was changed */
     async clients() { const ws = s.work, r = await api("/v1/clients"); if (ws === s.work) set({ spaces: r.data.map(spaceOf) }) },
     /** a new client, by name and site: raea cloud finds their logo and colours from the site */
-    async add(name: string, site: string, goal?: Aim): Promise<string> { const c = await post("/v1/clients", { name, ...(site && { kit: { site } }) }); if (goal) await patch(`/v1/clients/${c.id}`, { goal }); set({ spaces: [...s.spaces, { ...spaceOf(c), ...(goal && { goal }) }] }); if (site) void post(`/v1/clients/${c.id}/fill`, {}).then(async () => set({ spaces: (await api("/v1/clients")).data.map(spaceOf) })).catch(() => { }); return c.id },
+    async add(name: string, site: string): Promise<string> { const c = await post("/v1/clients", { name, ...(site && { kit: { site } }) }); set({ spaces: [...s.spaces, { ...spaceOf(c) }] }); if (site) void post(`/v1/clients/${c.id}/fill`, {}).then(async () => set({ spaces: (await api("/v1/clients")).data.map(spaceOf) })).catch(() => { }); return c.id },
     /** a file for a form, and where it is then */
     async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
     /** where a client's footage can come from, for a workflow */
@@ -178,7 +178,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     /** how those videos did as ads, and which ad account that is read from */
     results: (client: string): Promise<ResultsJson> => api(`/v1/clients/${client}/results`),
     ads: (client: string, account: string | null): Promise<ResultsJson> => patch(`/v1/clients/${client}/results`, { account }),
-    async goal(space: string, goal: Aim) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal } : x)) }); try { await patch(`/v1/clients/${space}`, { goal }) } catch (e) { set({ spaces: was, trouble: words(e) }) } },
+    async goal(space: string, goal: Aim | null) { const was = s.spaces; set({ spaces: was.map(x => (x.id === space ? { ...x, goal: goal ?? undefined } : x)) }); try { await patch(`/v1/clients/${space}`, { goal }) } catch (e) { set({ spaces: was, trouble: words(e) }) } },
   }
   function edit(id: string, note: string, now: (n: Note) => Note, body: object) {
     return queue(id, p => ({ ...p, notes: p.notes.map(n => (n.id === note ? now(n) : n)) }), async () => { const c = await patch(`/v1/projects/${id}/comments/${note}`, { ...body, name: s.me.name }), k = kept.get(id)!; k.comments = k.comments.map(x => (x.id === note ? c : x)) })

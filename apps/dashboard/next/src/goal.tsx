@@ -1,23 +1,18 @@
 import { useState } from "react"
 import { Target } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { COUNTS, GROUPS, inWords, KPIS, kpiOf, own, type Aim, type Count, type Kpi } from "./kpis"
+import { inWords, type Aim, type Kpi } from "./kpis"
 
-const Half = ({ name, value, not, onPick }: { name: string; value: Count; not: Count; onPick: (c: Count) => void }) => <Select value={value} onValueChange={v => onPick(v as Count)}><SelectTrigger aria-label={name} className="h-8! min-w-0 flex-1 text-sm"><SelectValue /></SelectTrigger><SelectContent>{(Object.keys(COUNTS) as Count[]).filter(c => c !== not).map(c => <SelectItem key={c} value={c} className="h-8 text-base">{COUNTS[c].name}</SelectItem>)}</SelectContent></Select>
-/** Pick what counts, then how much. */
-export function Fields({ aim, onChange }: { aim?: Aim; onChange: (a: Aim) => void }) {
-  const kpi = kpiOf(aim?.kpi), [making, setMaking] = useState(!!aim && !KPIS.includes(kpi)), by = kpi.unit === "%" ? 100 : 1, turn = (k: Kpi) => onChange({ kpi: k.id, at: k.goal })
-  return <>
-    <Select value={making ? "own" : aim ? kpi.id : ""} onValueChange={v => { setMaking(v === "own"); if (v === "own") { if (!aim) turn(kpi) } else if (v !== aim?.kpi) turn(kpiOf(v)) }}><SelectTrigger aria-label="What counts as working" className="h-8! w-full text-sm"><SelectValue placeholder="Pick one">{making ? "Your own" : aim ? kpi.name : undefined}</SelectValue></SelectTrigger>
-      <SelectContent className="max-h-96">{GROUPS.map(([name, l]) => <SelectGroup key={name}><SelectLabel className="text-xs">{name}</SelectLabel>{l.map(k => <SelectItem key={k.id} value={k.id} textValue={`${k.name} ${k.aka ?? ""}`} className="h-8 text-base"><span className="flex items-baseline gap-2">{k.name}<span className="text-xs text-muted-foreground">{k.aka}</span></span></SelectItem>)}</SelectGroup>)}<SelectSeparator /><SelectItem value="own" className="h-8 text-base">Make your own</SelectItem></SelectContent></Select>
-    {making && aim && <div className="flex items-center gap-2"><Half name="This" value={kpi.top} not={kpi.under} onPick={c => turn(own(c, kpi.under))} /><span className="shrink-0 text-base text-muted-foreground">for each</span><Half name="For each of these" value={kpi.under} not={kpi.top} onPick={c => turn(own(kpi.top, c))} /></div>}
-    {aim && <label className="flex items-center justify-between gap-2.5 text-base">{kpi.low ? "Under" : "Over"}<span className="flex items-center gap-1.5">{kpi.unit === "$" && "$"}<Input key={kpi.id} type="number" min={0} step="any" defaultValue={+(aim.at * by).toFixed(2)} onChange={e => { const n = +e.target.value; if (n > 0) onChange({ ...aim, at: n / by }) }} className="w-24" />{kpi.unit !== "$" && kpi.unit}</span></label>}</>
-}
-/** What a client counts as working, in one line under their name. It is saved once the box closes. */
-export function Goal({ name, aim, onSave }: { name: string; aim?: Aim; onSave: (a: Aim) => void }) {
-  const [draft, setDraft] = useState<Aim>()
-  return <Popover onOpenChange={open => { if (!open && draft) { if (draft.kpi !== aim?.kpi || draft.at !== aim.at) onSave(draft); setDraft(undefined) } }}><PopoverTrigger asChild><button type="button" data-goal aria-label={aim ? `Goal: ${inWords(aim)}` : `Set a goal for ${name}`} className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"><Target aria-hidden className="size-4 shrink-0" /><span className="truncate">{aim ? inWords(aim) : "Set a goal"}</span></button></PopoverTrigger>
-    <PopoverContent align="start" collisionPadding={12} className="flex w-96 max-w-[calc(100vw-24px)] flex-col gap-2.5 rounded-xl p-3"><h3 className="font-semibold">What counts as working for {name}?</h3><Fields aim={draft ?? aim} onChange={setDraft} /></PopoverContent></Popover>
+/** How good the measure on screen has to be to count as working. Only beside real results: it is saved once the box closes. */
+export function Goal({ kpi, aim, sign, onSave }: { kpi: Kpi; /** the client's one goal, whichever measure it is on */ aim?: Aim; /** the money the ad account counts in */ sign: string; onSave: (a: Aim | null) => void }) {
+  const [open, setOpen] = useState(false), [draft, setDraft] = useState<number>(), mine = aim?.kpi === kpi.id ? aim : undefined, by = kpi.unit === "%" ? 100 : 1
+  const turn = (o: boolean) => { setOpen(o); if (!o && draft && draft !== mine?.at) onSave({ kpi: kpi.id, at: draft }); setDraft(undefined) }
+  return <Popover open={open} onOpenChange={turn}>
+    <PopoverTrigger asChild><Button variant="ghost" data-goal className="text-muted-foreground"><Target aria-hidden />{mine ? `Goal: ${kpi.low ? "under" : "over"} ${kpi.say(mine.at).replace("$", sign)}` : "Set a goal"}</Button></PopoverTrigger>
+    <PopoverContent align="start" collisionPadding={12} className="flex w-80 max-w-[calc(100vw-24px)] flex-col gap-3 rounded-xl p-4"><h3 className="text-lg font-semibold">{kpi.name}</h3>
+      <label className="flex items-center justify-between gap-3 text-base">{kpi.low ? "Works under" : "Works over"}<span className="flex items-center gap-1.5">{kpi.unit === "$" && sign}<Input key={kpi.id} type="number" min={0} step="any" defaultValue={mine && +(mine.at * by).toFixed(2)} onChange={e => { const n = +e.target.value; setDraft(n > 0 ? n / by : undefined) }} onKeyDown={e => { if (e.key === "Enter") turn(false) }} className="w-24" />{kpi.unit !== "$" && kpi.unit}</span></label>
+      {aim && !mine && <p className="text-sm text-pretty text-muted-foreground">This takes the place of the goal you have: {inWords(aim).replace("$", sign)}.</p>}
+      {mine && <Button variant="ghost" className="self-start text-muted-foreground" onClick={() => { setOpen(false); onSave(null) }}>Remove goal</Button>}</PopoverContent></Popover>
 }
