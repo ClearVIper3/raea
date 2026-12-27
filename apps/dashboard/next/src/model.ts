@@ -6,7 +6,7 @@ export type Face = { name: string; pic: string }
 export type Ink = { k: "pen" | "arrow" | "rect"; c: string; p: number[] }
 /** Where something sits: one value, or several, on each group. A group left out means all of it. `*` is everything, `id` one cut. */
 export type Address = Record<string, string | string[]>
-export type Value = { id: string; name: string; pic?: string }
+export type Value = { id: string; name: string }
 export type Axis = { name: string; plural: string; version?: boolean; values: Value[] }
 /** "changes" is a mark somebody left; "changing" is raea at work, once it was sent back. */
 export type Status = "review" | "changes" | "changing" | "approved"

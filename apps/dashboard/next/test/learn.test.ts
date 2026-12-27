@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { inWords, kpiOf, own } from "../src/kpis"
-import { foundOf, grid, madeOf, meets, nameOf, resultsOf, split, unsorted, worth, type GraphJson, type ResultsJson, type MadeJson } from "../src/learn"
+import { examples, foundOf, grid, madeOf, meets, nameOf, resultsOf, split, unsorted, worth, type GraphJson, type ResultsJson, type MadeJson } from "../src/learn"
 
 const cut = (angle: string, hook: string | undefined, size = "9:16") => ({ id: `${angle}_${hook}@${size}`, name: `${angle}, ${hook}`, type: "video" as const, at: { angle, size, ...(hook && { hook }) }, url: "https://x.test/a.mp4" })
 const made: MadeJson = { again: 2, factors: ["angle", "hook", "size"].map((id, i) => ({ id, name: id, values: [["price", "story", "never"], ["host", "sign", "text"], ["9:16"]][i].map(v => ({ id: v, name: v })) })),
@@ -40,4 +40,9 @@ test("a video's ads are added up before anything is divided, and too few to tell
   expect(all.n).toBeCloseTo(500 / 22); expect(all.thin).toBe(false); expect(worth([s.things[1]], cost)).toEqual({ n: 50, thin: true })
   expect(worth(s.things, kpiOf("buy"))).toBeUndefined(); expect(worth([], cost)).toBeUndefined()
   expect([meets(cost, 30, all.n), meets(cost, 20, all.n), meets(kpiOf("back"), 2, 3)]).toEqual([true, false, true])
+})
+
+test("a cell shows one from each project before a second from any, and nothing without a picture", () => {
+  const v = (id: string, from: string, src = "x") => ({ id, from, src, name: id, at: {}, type: "video" as const })
+  expect(examples([v("a1", "a"), v("a2", "a"), v("a3", "a"), v("b1", "b"), v("c1", "c", ""), v("c2", "c")], 4).map(t => t.id)).toEqual(["a1", "b1", "c2", "a2"])
 })

@@ -66,6 +66,11 @@ export function grid({ factors, things }: Source, view: View): Grid {
   const cells = rows.flatMap((r, row) => (column ? cols : [undefined]).map((v, col) => { const at = v ? { ...r, [column!.id]: v.id } : r; return { row, col, at, n: seen.filter(t => fits(t.at, at)).length } }))
   return { column, levels, cols, rows, seen, cells, most: Math.max(1, ...cells.map(c => c.n)) }
 }
+/** A few to stand for a part of the matrix: one from each project or company first, so it shows how far they range. */
+export const examples = (l: Thing[], n: number): Thing[] => {
+  const nth = new Map<string, number>(), turn = l.filter(t => t.src).map(t => { const k = nth.get(t.from) ?? 0; nth.set(t.from, k + 1); return { t, k } })
+  return turn.sort((a, b) => a.k - b.k).slice(0, n).map(x => x.t)
+}
 /** what has no place while these groups are on, because nobody wrote down which it was: never guessed at, and never left out without saying so */
 export const unsorted = ({ things }: Source, view: View) => things.filter(t => view.on.some(k => !t.at[k])).length
 /** What is open, taken apart by every group it doesn't name, the most common first. */
