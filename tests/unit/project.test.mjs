@@ -146,6 +146,52 @@ test("a shot every video shares can lose words, or go, in only some of them", as
   p.close();
 });
 
+test("one scene makes a video for each line of a table, and an automation can be for some of them", async () => {
+  const { p, dir } = await fresh();
+  const ok = (...args) => {
+    const r = raea(dir, ...args);
+    assert.equal(r.code, 0, r.out);
+    return r.out;
+  };
+  ok("keep", "1-13");
+  mkdirSync(join(dir, "factors"));
+  writeFileSync(
+    join(dir, "factors/offer.csv"),
+    'offer,color,says\nsummer,#ff0000,"Now, ""half"" off"\n',
+  );
+  writeFileSync(
+    join(dir, "s.tsx"),
+    `import { film, useFactor } from "raea"; export default film({ width: 64, height: 64, frames: 2, view: () => { const o = useFactor("offer"); if (o.value === "summer" && o.says !== 'Now, "half" off') throw new Error(o.says); return <div style={{ width: 64, height: 64, background: o.color }} />; } });`,
+  );
+  assert.equal(p.videos().length, 1);
+  writeFileSync(
+    join(dir, "factors/offer.csv"),
+    `${readFileSync(join(dir, "factors/offer.csv"), "utf8")}winter,#0000ff,Later\n`,
+  );
+  assert.deepEqual(p.videos(), [{ offer: "summer" }, { offer: "winter" }], "a line is a video");
+  ok("render", "s.tsx", "o.mp4", "--all");
+  const color = (f) => {
+    const px = execFileSync(
+      "ffmpeg",
+      `-v error -i ${join(dir, f)} -frames:v 1 -f rawvideo -pix_fmt rgb24 -`.split(" "),
+    );
+    return px[0] > 200 ? "red" : px[2] > 200 ? "blue" : "neither";
+  };
+  assert.deepEqual([color("o-summer.mp4"), color("o-winter.mp4")], ["red", "blue"]);
+
+  const length = (offer) => p.cut({ offer }).length,
+    whole = length("winter");
+  ok("use", "pauses", "--set", "leave=0.1", "--in", "offer=summer");
+  assert.ok(length("summer") < whole, "it's on for one");
+  assert.equal(length("winter"), whole, "and not for the other");
+  ok("use", "pauses", "--set", "leave=0.4", "--in", "offer=winter");
+  assert.ok(length("summer") < length("winter") && length("winter") < whole, "each with its own");
+  ok("undo", "pauses in offer=summer");
+  assert.equal(length("summer"), whole);
+  assert.ok(length("winter") < whole);
+  p.close();
+});
+
 test("eight writers at once lose nothing", async () => {
   const { p, dir, db } = await fresh();
   await p.edit(me, () => all);

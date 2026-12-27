@@ -18,11 +18,13 @@ import {
   spans,
   spoken,
   standing,
+  named,
   usedAs,
   videos,
   type Who,
   without,
 } from "./cut.ts";
+export { named };
 import { type Ran, runAutomation, type View } from "./automate.ts";
 import type { Seen } from "./look.ts";
 import { hashOf, readFile, Refused } from "./read.ts";
@@ -1149,7 +1151,3 @@ export function lineage(cut: Cut, id: number) {
 /** What was done about a note: edits made for it, or words. */
 export const answers = (log: Edit[], note: number, on = standing(log)) =>
   log.filter((e) => e.note === note && on.has(e.id));
-export const named = (f: Factors) =>
-  Object.entries(f)
-    .map(([k, v]) => `${k}=${v}`)
-    .join(",");

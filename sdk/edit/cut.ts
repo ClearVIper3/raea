@@ -78,6 +78,10 @@ export type Edit = Op & {
   note?: number /** the first edit of the command that made it, if it made several */;
   with?: number;
 };
+export const named = (f: Factors) =>
+  Object.entries(f)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(",");
 /** An automation by the videos it's on for: the same one can be on for some with one setting and others with another. */
 export const usedAs = (e: { name: string; for?: Factors }) =>
   e.for ? `${e.name} in ${named(e.for)}` : e.name;
