@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
 import { identities, open, projectsIn, Refused, spacesIn, start } from "./edit/project.ts";
+import { page } from "../ui/page.ts";
 import { AT_ONCE } from "./turns.ts";
 
 /** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
@@ -185,6 +186,7 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
           const file = Bun.file(at);
           return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
         }
+        if (req.method === "GET" && ["", "app.js", "app.css"].includes(what)) return page(what);
         if (what !== "api") return json({ error: "there's nothing here" }, 404);
         if (!space) return json(everything());
         if (space === "events") {

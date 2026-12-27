@@ -29,7 +29,7 @@ import {
   Refused,
   start,
 } from "./project.ts";
-import { entry, type Example, examples, note, where } from "./review.ts";
+import { entry, type Example, examples, note, type Video, videosOf, where } from "./review.ts";
 import { clock, type Span, stretch, talk } from "./say.ts";
 
 /** "0:14.5" or "14.5", in samples. */
@@ -103,6 +103,7 @@ export type Answers = {
     uses: Cut["uses"];
     length: number;
   };
+  videos: Video[];
   why: { at: number; sound: Where; picture?: Where; word?: Cut["words"][number]; edits: Logged[] };
   log: (Logged & { stands: boolean })[];
   back: Done & { files: string[] };
@@ -521,6 +522,11 @@ const LIST: {
       };
     },
   ],
+  videos: [
+    "videos                                 every video there is, the last time it was made, and where it stands",
+    0,
+    ({ p }) => videosOf(p),
+  ],
   why: [
     "why TIME [--in F=V]                    what plays at a moment, and the edits that made it so",
     1,
@@ -603,7 +609,7 @@ const LIST: {
       return note(p, by, moment(args[0]), args.slice(1).join(" "), {
         on: v.on && number(v.on.replace(/^r/, "")),
         box,
-        for: v.in && factorsOf(v.in),
+        for: v.in === undefined ? undefined : factorsOf(v.in),
       });
     },
   ],

@@ -147,7 +147,8 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
   return known.id;
 }
 
-/** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`. */
+/** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`.
+ *  `name` is what it's called, where a folder's name won't do. */
 function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
     head = text.match(/^---\n([\s\S]*?)\n---\n?/),
@@ -159,12 +160,13 @@ function page(file: string) {
     if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
     else if (m) factors[m[1]] = m[2];
   }
-  return { text: text.slice(head?.[0].length ?? 0).trim(), factors, lists };
+  const { name: title = basename(dirname(file)), ...others } = factors;
+  return { title, text: text.slice(head?.[0].length ?? 0).trim(), factors: others, lists };
 }
 /** What a job is: brief.md, whose first lines may name its factors or list them, and the space.md of the space it's in. */
 export function job({ dir, space }: { dir: string; space: string }) {
-  const { text: brief, factors, lists } = page(path(dir, "brief.md"));
-  return { brief, about: page(path(space, "space.md")).text, factors, lists };
+  const { title, text: brief, factors, lists } = page(path(dir, "brief.md"));
+  return { title, brief, about: page(path(space, "space.md")).text, factors, lists };
 }
 
 // A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.
@@ -188,18 +190,22 @@ export const projectsIn = (space: string) => ({
       : [],
   ),
 });
-export type Identity = { name: string; about: string } & Record<string, string | string[]>;
+export type Identity = { name: string; title: string; about: string } & Record<
+  string,
+  string | string[]
+>;
 /** Who or what something is for: a brand, a product. It has whatever its identity.md gives it, and a file beside that is
  *  given by its whole path. It's put on work as a factor, `identity=acme`, in any space, and it learns nothing. */
 export function identity(root: string, name: string): Identity | undefined {
   const dir = path(root, "identities", name),
     file = (v: string) => (existsSync(path(dir, v)) ? path(dir, v) : v);
   if (basename(dir) !== name || !existsSync(path(dir, "identity.md"))) return;
-  const { text, factors, lists } = page(path(dir, "identity.md"));
+  const { title, text, factors, lists } = page(path(dir, "identity.md"));
   return {
     ...Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, file(v)])),
     ...Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.map(file)])),
     name,
+    title,
     about: text,
   };
 }

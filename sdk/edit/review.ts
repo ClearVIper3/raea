@@ -178,6 +178,71 @@ export async function note(
   return { id, on: r?.id, kept: !!r && keep(p, r, entry(p.log(), "note", id)!, shown, "before") };
 }
 
+/** Where a video stands: not made yet, made and to be looked at, sent back, being changed since it was made, or approved. */
+export type Standing = "unmade" | "review" | "changes" | "changing" | "approved";
+export type Video = {
+  /** its factors, which are what it goes by */
+  id: string;
+  factors: Factors;
+  /** every time it was made, the newest last */
+  versions: {
+    id: number;
+    file: string;
+    length: number /** its file is still that one */;
+    there: boolean;
+  }[];
+  standing: Standing;
+};
+/** Every video of a project. Where one stands is never written down: it follows from the log. */
+export function videosOf(p: Project): Video[] {
+  const log = p.log(),
+    on = standing(log),
+    own = job(p).factors,
+    now = p.videos({}, log),
+    all = new Map<string, Video>();
+  for (const r of log)
+    if (r.op === "render" && on.has(r.id) && now.some((f) => fits(f, r.for))) {
+      const id = named(r.for),
+        v = all.get(id) ?? { id, factors: r.for, versions: [], standing: "review" };
+      const file = full(p.dir, r.file);
+      v.versions.push({
+        id: r.id,
+        file: r.file,
+        length: r.length,
+        there: existsSync(file) && stamp(file) === r.stamp,
+      });
+      all.set(id, v);
+    }
+  for (const v of all.values()) {
+    const made = entry(log, "render", v.versions.at(-1)!.id)!,
+      yes = log.findLast((e) => e.op === "approve" && on.has(e.id) && e.on === made.id)?.id ?? 0,
+      about = log.filter(
+        (n) =>
+          n.op === "note" &&
+          n.by === "person" &&
+          on.has(n.id) &&
+          n.id > yes &&
+          fits(n.for, { ...own, ...v.factors }),
+      ),
+      cut = p.cut(v.factors, log);
+    v.standing = about.some((n) => !answers(log, n.id, on).length)
+      ? "changes"
+      : about.some((n) => answers(log, n.id, on).some((e) => e.id > made.id)) ||
+          JSON.stringify([cut.parts, cut.pictures]) !== JSON.stringify([made.parts, made.pictures])
+        ? "changing"
+        : yes
+          ? "approved"
+          : "review";
+  }
+  const place = (v: Video) => now.findIndex((f) => fits(f, v.factors));
+  return [
+    ...all.values(),
+    ...now
+      .filter((f) => ![...all.values()].some((v) => fits(f, v.factors)))
+      .map((f): Video => ({ id: named(f), factors: f, versions: [], standing: "unmade" })),
+  ].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : 1));
+}
+
 export type Example = {
   /** the note's number, and the project it was said in */
   id: number;

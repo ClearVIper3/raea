@@ -133,6 +133,14 @@ const spokenLines = (s: Answers["find"]["sources"][number]) => {
   ];
 };
 
+const STANDS = {
+  unmade: "not made yet",
+  review: "to be looked at",
+  changes: "sent back",
+  changing: "being changed",
+  approved: "approved",
+};
+
 export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
   add: (all) =>
     all
@@ -188,6 +196,13 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       `${many ? `${videos.length} videos` : `${clock(length)} in all`}${uses.length ? `, with ${uses.map((u) => u.name).join(", ")}` : ""}`,
     ].join("\n");
   },
+  videos: (all) =>
+    all
+      .map((v) => {
+        const last = v.versions.at(-1);
+        return `${STANDS[v.standing].padEnd(16)} ${v.id || "the video"}${last ? `  r${last.id} ${last.file}, ${clock(last.length)}` : ""}`;
+      })
+      .join("\n"),
   why: (w) => {
     const is = (h: typeof w.sound) =>
       `s${h.source} (${h.name}) at ${seconds(h.at)} s, in p${h.pick}`;

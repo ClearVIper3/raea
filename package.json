@@ -8,15 +8,16 @@
     "raea": "./sdk/cli.mjs"
   },
   "scripts": {
-    "check": "biome format . && tsc -p . && bun test --parallel=4 --timeout 120000 tests/unit",
+    "check": "biome format . && tsc -p . && tsc -p ui && bun test --parallel=4 --timeout 120000 tests/unit",
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@solidjs/compiler": "2.0.5",
-    "@solidjs/universal": "2.0.6",
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",
     "@kmamal/gpu": "1.0.0-12",
     "@kmamal/sdl": "1.0.0-15",
+    "@solidjs/compiler": "2.0.5",
+    "@solidjs/universal": "2.0.6",
+    "@solidjs/web": "2.0.6",
     "@takumi-rs/core": "2.24.1",
     "esbuild": "0.28.2",
     "node-web-audio-api": "2.3.0",

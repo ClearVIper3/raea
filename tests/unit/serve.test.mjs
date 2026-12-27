@@ -72,6 +72,7 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
   const added = await ends((await ok("api/cedar/add", { args: ["clip.mp4"] })).id);
   assert.equal(added.state, "done", added.said);
 
+  assert.match((await fetch(s.url)).headers.get("content-type"), /text\/html/, "the page is at /");
   const heard = await fetch(new URL("api/events", s.url)),
     reader = heard.body.getReader(),
     told = async (what) => {
