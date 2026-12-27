@@ -112,6 +112,40 @@ const use = (name, options = {}) => [{ op: "use", name, options }],
     }
   };
 
+test("a shot every video shares can lose words, or go, in only some of them", async () => {
+  const { p, dir } = await fresh();
+  const has = (f) =>
+      p
+        .cut(f)
+        .words.filter((w) => w.heard >= 0.5)
+        .map((w) => w.id),
+    ok = (...args) => {
+      const r = raea(dir, ...args);
+      assert.equal(r.code, 0, r.out);
+    };
+  ok("keep", "1-5");
+  ok("keep", "6-13", "--in", "opening=a");
+  ok("keep", "10-13", "--in", "opening=b");
+  ok("remove", "2", "--in", "opening=a");
+  assert.deepEqual([has({ opening: "a" })[1], has({ opening: "b" })[1]], [3, 2]);
+  ok("remove", "p1", "--in", "opening=b");
+  assert.equal(has({ opening: "b" })[0], 10);
+  assert.equal(has({ opening: "a" })[0], 1, "it's still in the other");
+  assert.match(raea(dir, "remove", "p1", "--in", "opening=b").out, /changes nothing/);
+  // a shot for one size leaves the film its other sizes, when it's made and afterwards
+  ok("keep", "7", "--in", "opening=a,size=64x64");
+  writeFileSync(
+    join(dir, "s.tsx"),
+    `import { film } from "raea"; export default film({ width: 64, height: 96, frames: 2, sizes: ["64x96", "64x64"], view: () => <div /> });`,
+  );
+  ok("render", "s.tsx", "o.mp4", "--all");
+  const made = raea(dir, "videos").out;
+  for (const o of ["a", "b"])
+    for (const size of ["64x64", "64x96"])
+      assert.match(made, new RegExp(`looked at  opening=${o},size=${size}  r`));
+  p.close();
+});
+
 test("eight writers at once lose nothing", async () => {
   const { p, dir, db } = await fresh();
   await p.edit(me, () => all);

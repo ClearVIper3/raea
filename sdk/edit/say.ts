@@ -42,7 +42,7 @@ export function says(e: Edit, word: (r: Span) => string): string {
     case "say":
       return `word ${e.word} is${e.text === undefined ? "" : ` "${e.text}"`}${e.to === undefined ? "" : ` at ${seconds(e.from!)}-${seconds(e.to)}`}`;
     case "use":
-      return `turn on ${e.name}${Object.keys(e.options).length ? ` ${JSON.stringify(e.options)}` : ""}`;
+      return `turn on ${e.name}${Object.keys(e.options).length ? ` ${JSON.stringify(e.options)}` : ""}${only}`;
     case "render":
       return `made r${e.id} ${e.file}, ${clock(e.length)}${only}`;
     case "note":
@@ -97,8 +97,13 @@ const notes = (all: Noted[]) =>
               ? `, now ${clock(n.now)}`
               : "",
         of = n.render && ` of r${n.render.id}${named(n.render.for) && ` (${named(n.render.for)})`}`;
+      // it can be about more than the video it was said of
+      const about =
+        n.render && Object.keys(n.render.for).some((k) => n.for[k] !== n.render!.for[k])
+          ? `, about every video${named(n.for) && ` with ${named(n.for)}`}`
+          : "";
       return [
-        `${`${n.id}`.padStart(4)} ${n.who} at ${clock(n.shown)}${of ?? ""}${moved}: "${n.text}"${n.picture ? `  ${n.picture}` : ""}`,
+        `${`${n.id}`.padStart(4)} ${n.who} at ${clock(n.shown)}${of ?? ""}${moved}${about}: "${n.text}"${n.picture ? `  ${n.picture}` : ""}`,
         ...n.answers.map((e) => `       ${e.id} ${e.did}`),
         ...(n.answers.length ? [] : ["       not answered yet"]),
       ].join("\n");
@@ -193,7 +198,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
             ? `${many ? (named(k.for) || "every one").padEnd(18) : clock(k.start!)}  ${seconds(k.length).padStart(6)} s  s${k.source}${k.over ? ", its picture only" : k.parts > 1 ? ` in ${k.parts} parts` : ""}  ${k.words ? `${k.words[0]}-${k.words[1]} ` : ""}${clip(k.text)}`
             : "nothing of it is left"),
       ),
-      `${many ? `${videos.length} videos` : `${clock(length)} in all`}${uses.length ? `, with ${uses.map((u) => u.name).join(", ")}` : ""}`,
+      `${many ? `${videos.length} videos` : `${clock(length)} in all`}${uses.length ? `, with ${uses.map((u) => u.who).join(", ")}` : ""}`,
     ].join("\n");
   },
   videos: (all) =>

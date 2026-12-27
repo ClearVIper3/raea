@@ -2,7 +2,8 @@
 // on their own.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Box } from "../sdk/edit/cut.ts";
-import { ask, changed, file, RATE, type Space } from "./api.ts";
+import type { Job } from "../sdk/serve.ts";
+import { ask, changed, file, RATE, type Space, set, stop } from "./api.ts";
 import { type Axis, axes, called, STANDS, spoken, tone, type View, within } from "./arrange.ts";
 import { type Group, Matrix } from "./matrix.tsx";
 import { clock, Icon, IconButton } from "./parts.tsx";
@@ -11,6 +12,8 @@ import { type Handle, Player } from "./player.tsx";
 export function Project(p: {
   space: Space;
   name: string;
+  /** what's being done in this project, and what was */
+  jobs: Job[];
   video?: string;
   onVideo: (id: string) => void;
   onBack: () => void;
@@ -30,12 +33,15 @@ export function Project(p: {
     [view, setView] = createSignal<View>({ off: [], hidden: {} }),
     [group, setGroup] = createSignal<Group>(),
     [now, setNow] = createSignal(0),
+    /** an earlier version that's being looked at */
+    [old, setOld] = createSignal<number>(),
     [box, setBox] = createSignal<Box>(),
     [wrong, setWrong] = createSignal("");
   let player: Handle | undefined;
   const all = createMemo(() => axes(videos())),
     video = createMemo(() => videos().find((v) => v.id === p.video) ?? videos()[0]),
-    made = () => video()?.versions.findLast((r) => r.there),
+    there = () => video()?.versions.filter((r) => r.there) ?? [],
+    made = () => there().find((r) => r.id === old()) ?? there().at(-1),
     src = createMemo(() => made() && `${file(p.space.name, p.name, made()!.file)}?r=${made()!.id}`),
     card = () => p.space.projects.find((x) => x.name === p.name),
     own = () => card()?.factors ?? {},
@@ -45,6 +51,8 @@ export function Project(p: {
         .filter((n) => within({ ...own(), ...video()?.factors }, n.for))
         .map((n) => ({ ...n, at: (n.now ?? n.shown) / RATE })),
     );
+  /** the comments on any of its videos that nobody has answered */
+  const waiting = () => notes().filter((n) => !n.answers.length).length;
   const step = (by: number) => {
       const l = videos(),
         i = l.indexOf(video());
@@ -54,6 +62,7 @@ export function Project(p: {
       const to = videos().find((v) => v.id === id);
       if (group() && to && !within(to.factors, group()!)) setGroup();
       setBox();
+      setOld();
       p.onVideo(id);
     },
     act = async (what: Promise<unknown>) => {
@@ -116,7 +125,22 @@ export function Project(p: {
           </Show>
         </span>
         <span>
-          <Show when={made()}>
+          <Show when={there().length > 1}>
+            <select
+              aria-label="Version"
+              value={made()!.id}
+              onChange={(e) => setOld(+e.currentTarget.value)}
+            >
+              <For each={there()}>
+                {(r, i) => (
+                  <option value={r.id}>
+                    {i() + 1 === there().length ? "Newest" : `Version ${i() + 1}`}
+                  </option>
+                )}
+              </For>
+            </select>
+          </Show>
+          <Show when={made() && made() === there().at(-1)}>
             <button
               type="button"
               class={["main", video().standing]}
@@ -131,6 +155,22 @@ export function Project(p: {
               </Show>
             </button>
           </Show>
+          <IconButton
+            icon="archive"
+            name={card()?.archived ? "Bring back" : "Archive"}
+            on={card()?.archived}
+            onClick={() =>
+              void act(
+                set(
+                  "archived",
+                  card()?.archived ? undefined : "yes",
+                  p.space.name,
+                  p.name,
+                  "brief.md",
+                ),
+              )
+            }
+          />
           <IconButton
             icon="comments"
             name="Comments"
@@ -163,6 +203,7 @@ export function Project(p: {
             <div class="nothing">
               <p>{video()?.versions.length ? "Its file is gone." : "Nothing has been made yet."}</p>
               <blockquote>{card()?.text}</blockquote>
+              <Work space={p.space.name} project={p.name} jobs={p.jobs} does="Start" act={act} />
             </div>
           }
         >
@@ -212,7 +253,7 @@ export function Project(p: {
                         </span>
                       </Show>
                     </button>
-                    <For each={n().answers}>
+                    <For each={told(n().answers)}>
                       {(a) => (
                         <p>
                           <Icon name="check" />
@@ -224,6 +265,15 @@ export function Project(p: {
                 )}
               </For>
             </ol>
+            <Work
+              space={p.space.name}
+              project={p.name}
+              jobs={p.jobs}
+              does={
+                waiting() ? `Make ${waiting() > 1 ? `the ${waiting()} changes` : "the change"}` : ""
+              }
+              act={act}
+            />
             <Show when={made()}>
               <form onSubmit={say}>
                 <textarea
@@ -264,3 +314,67 @@ const Names = (p: { of: { name: string; value: string }[]; all: Axis[] }) => (
     {(x) => <span class={["heading", tone(p.all, x.name)]}>{spoken(x.value)}</span>}
   </For>
 );
+
+/** What was done about a comment: what they said of it, or else the edits made for it. */
+const told = <A extends { op: string }>(all: A[]) => {
+  const said = all.filter((a) => a.op === "answer");
+  return said.length ? said : all;
+};
+/** An agent on this project: what it's doing, or the button that has it start. */
+function Work(p: {
+  space: string;
+  project: string;
+  jobs: Job[];
+  /** what there is for it to do, if there is anything */
+  does: string;
+  act: (what: Promise<unknown>) => void;
+}) {
+  const last = () => p.jobs.find((j) => j.args[0] === "work"),
+    on = () => ["waiting", "running"].includes(last()?.state ?? ""),
+    // what it says comes with two empty lines between
+    now = () => last()?.said.split("\n\n\n").at(-1)?.replaceAll("**", "");
+  return (
+    <>
+      <Show when={!on() && last()?.state === "done"}>
+        <details class="said">
+          <summary>What changed, and why</summary>
+          <p>{now()}</p>
+        </details>
+      </Show>
+      <Show when={on() || p.does}>
+        <div class="work">
+          <Show
+            when={on()}
+            fallback={
+              <>
+                <Show when={last()?.state === "failed"}>
+                  <p class="wrong">{now()}</p>
+                </Show>
+                <button
+                  type="button"
+                  class="main"
+                  onClick={() => p.act(ask(p.space, "work", { project: p.project }))}
+                >
+                  {p.does}
+                </button>
+              </>
+            }
+          >
+            <p aria-live="polite">
+              {now() || (last()!.state === "waiting" ? "Waiting its turn" : "Starting")}
+            </p>
+            <button
+              type="button"
+              class="quiet"
+              title="Stop"
+              aria-label="Stop"
+              onClick={() => p.act(stop(last()!.id))}
+            >
+              <Icon name="close" />
+            </button>
+          </Show>
+        </div>
+      </Show>
+    </>
+  );
+}

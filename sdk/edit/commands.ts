@@ -1,7 +1,7 @@
 // The commands that work on a space: raea add, find, keep, remove and the rest. Each gives back data, which is the same for
 // the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import {
   around,
   type Box,
@@ -80,6 +80,7 @@ export type Answers = {
     sources: {
       id: number;
       name: string;
+      file?: string;
       length: number;
       words: (Word & { voice?: string; used: boolean })[];
     }[];
@@ -261,6 +262,8 @@ const LIST: {
               return {
                 id,
                 name,
+                /** from the space, if it's in it */
+                file: [relative(p.space, p.file(id))].find((f) => !/^(\.\.|\/)/.test(f)),
                 length,
                 words: words.map((w) => ({ ...w, voice: by(w), used: used.has(w.id) })),
               };
@@ -409,7 +412,13 @@ const LIST: {
     ({ p, args, v, edit }) =>
       edit((cut) =>
         isPick(args[0])
-          ? args.map((a) => ({ op: "drop", pick: pick(a, cut).id }))
+          ? args.map((a) => {
+              const { id, source, from, to } = pick(a, cut);
+              // taken out of some videos, it's still in the others
+              return v.in
+                ? { op: "remove", source, from, to, pick: id, for: factorsOf(v.in) }
+                : { op: "drop", pick: id };
+            })
           : p
               .ranges(args.join(","), without)
               .map((r) => ({ op: "remove", ...bare(r), ...within(v, cut) })),
@@ -471,7 +480,7 @@ const LIST: {
     },
   ],
   use: [
-    "use NAME [--set key=value]...          turn on an automation, or run it again: pauses (longest=0.5 leave=0.25, in seconds), fillers, repeats, beats (song=FILE every=bar), or automations/NAME.ts",
+    "use NAME [--set key=value]... [--in F=V]  turn on an automation, or run it again: pauses (longest=0.5 leave=0.25, in seconds), fillers, repeats, beats (song=FILE every=bar), or automations/NAME.ts; only for some videos, or with other settings for them",
     1,
     ({ args, v, edit }) => {
       const options = Object.fromEntries(
@@ -481,7 +490,9 @@ const LIST: {
           return [k, x !== "" && Number.isFinite(+x) ? +x : x];
         }),
       );
-      return edit(() => [{ op: "use", name: args[0], options }]);
+      return edit(() => [
+        { op: "use", name: args[0], options, ...(v.in && { for: factorsOf(v.in) }) },
+      ]);
     },
   ],
   undo: [
@@ -778,11 +789,13 @@ export function loaded(p: Project, factors: Factors = {}) {
           );
     return `<During of="${of}">${n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`;
   };
-  const all: Factors = { ...job(p).factors, ...factors };
+  const { factors: whole, given } = job(p),
+    all: Factors = { ...whole, ...factors };
   return {
     cut,
     files,
     factors: all,
+    given: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, given[k]?.[v]])),
     identity: all.identity ? identity(dirname(p.space), all.identity) : undefined,
     named: pointed,
     gone,

@@ -227,7 +227,7 @@ export function videosOf(p: Project): Video[] {
       cut = p.cut(v.factors, log);
     v.standing = about.some((n) => !answers(log, n.id, on).length)
       ? "changes"
-      : about.some((n) => answers(log, n.id, on).some((e) => e.id > made.id)) ||
+      : about.some((n) => n.id > made.id) ||
           JSON.stringify([cut.parts, cut.pictures]) !== JSON.stringify([made.parts, made.pictures])
         ? "changing"
         : yes

@@ -6,12 +6,24 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
-import { identities, open, projectsIn, Refused, spacesIn, start } from "./edit/project.ts";
+import { agents } from "./agent.ts";
+import {
+  identities,
+  open,
+  page as told,
+  projectsIn,
+  Refused,
+  spacesIn,
+  start,
+} from "./edit/project.ts";
 import { page } from "../ui/page.ts";
 import { AT_ONCE } from "./turns.ts";
 
 /** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
 const HEAVY = ["add", "render"];
+/** An agent doing a project's work is a job too. It mostly thinks, so several fit, but only one to a project. */
+const WORK = "work",
+  AGENTS = 4;
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export type Job = {
   id: number;
@@ -62,13 +74,21 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
   };
 
   function next() {
-    while (running.size < AT_ONCE) {
-      const j = db
-        .prepare("SELECT * FROM job WHERE state = 'waiting' ORDER BY id LIMIT 1")
-        .get() as any;
+    for (;;) {
+      const all = jobs(),
+        on = all.filter((j) => j.state === "running"),
+        works = (j: Job) => j.args[0] === WORK,
+        j = all.findLast(
+          (j) =>
+            j.state === "waiting" &&
+            on.filter((o) => works(o) === works(j)).length < (works(j) ? AGENTS : AT_ONCE) &&
+            !(
+              works(j) && on.some((o) => works(o) && o.space === j.space && o.project === j.project)
+            ),
+        );
       if (!j) return;
       db.prepare("UPDATE job SET tries = tries + 1 WHERE id = ?").run(j.id);
-      const child = spawn(process.execPath, [CLI, ...JSON.parse(j.args)], {
+      const child = spawn(process.execPath, [CLI, ...j.args], {
         cwd: inside(j.space, j.project),
         env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
         stdio: ["ignore", "pipe", "pipe"],
@@ -106,8 +126,8 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
 
   /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
   async function ask(space: string, name: string, body: any) {
-    if (!Object.hasOwn(COMMANDS, name) && !HEAVY.includes(name))
-      throw new Refused(`there's no command ${name}`);
+    const job = HEAVY.includes(name) || name === WORK;
+    if (!Object.hasOwn(COMMANDS, name) && !job) throw new Refused(`there's no command ${name}`);
     const { project = "", args = [], ...options } = body,
       from = inside(spaceAt(space), project);
     if (!existsSync(from)) throw new Refused(`there's no project ${project} in ${space}`);
@@ -117,8 +137,14 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
     const typed = Object.entries(options).flatMap(([k, v]) =>
         v === true ? [`--${k}`] : [v].flat().flatMap((x) => [`--${k}=${x}`]),
       ),
-      line = [name, ...typed, "--", ...args];
-    if (HEAVY.includes(name)) {
+      line = name === WORK ? [WORK, settings().agent] : [name, ...typed, "--", ...args];
+    if (job) {
+      const same =
+        name === WORK &&
+        jobs(space).find(
+          (j) => j.args[0] === WORK && j.project === project && j.state === "waiting",
+        );
+      if (same) return same;
       const { lastInsertRowid } = db
         .prepare("INSERT INTO job (space, project, who, args) VALUES (?, ?, ?, ?)")
         .run(space, project, person, JSON.stringify(line));
@@ -141,8 +167,14 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
     if (!existsSync(join(root, space, "raea.db"))) open(start(from), from).close();
     return command(name as any, args, { ...options, person }, from);
   }
+  /** What the workspace is called, and which agent works in it: workspace.md. */
+  const settings = () => {
+    const { title, factors } = told(join(root, "workspace.md")),
+      all = agents();
+    return { name: title, agent: factors.agent ?? all[0] ?? "", agents: all };
+  };
   const everything = () => ({
-    name: basename(root),
+    ...settings(),
     person,
     spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
     identities: identities(root),

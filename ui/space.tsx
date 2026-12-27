@@ -1,8 +1,10 @@
 // Projects as cards, each saying where it stands, and under them what happened lately.
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import type { Video } from "../sdk/edit/review.ts";
+import type { Job } from "../sdk/serve.ts";
 import { ask, changed, file, type Space } from "./api.ts";
 import { summary } from "./arrange.ts";
+import { Footage } from "./footage.tsx";
 import { logo } from "./main.tsx";
 import { Icon, Logo } from "./parts.tsx";
 
@@ -14,11 +16,14 @@ const face = (videos: Video[]) =>
 export function Projects(p: {
   spaces: Space[];
   one?: boolean;
+  jobs: Job[];
   onOpen: (space: string, project: string) => void;
   onNew?: () => void;
 }) {
-  const cards = () =>
-    p.spaces.flatMap((s) => s.projects.map((x) => ({ s, x, id: `${s.name}/${x.name}` })));
+  const [old, setOld] = createSignal(false),
+    all = () =>
+      p.spaces.flatMap((s) => s.projects.map((x) => ({ s, x, id: `${s.name}/${x.name}` }))),
+    cards = () => all().filter((c) => c.x.archived === old());
   return (
     <div class="scroll">
       <Show when={p.one}>
@@ -29,7 +34,7 @@ export function Projects(p: {
         </header>
       </Show>
       <section class="cards" aria-label="Projects">
-        <Show when={p.onNew}>
+        <Show when={p.onNew && !old()}>
           <button type="button" class="card new" onClick={() => p.onNew!()}>
             <span>
               <Icon name="plus" />
@@ -45,13 +50,28 @@ export function Projects(p: {
                 name={c().x.name}
                 title={c().x.title}
                 whose={!p.one}
+                doing={p.jobs.some(
+                  (j) =>
+                    j.space === c().s.name &&
+                    j.project === c().x.name &&
+                    ["waiting", "running"].includes(j.state),
+                )}
                 onOpen={() => p.onOpen(c().s.name, c().x.name)}
               />
             </Loading>
           )}
         </For>
       </section>
+      <Show when={old() || all().some((c) => c.x.archived)}>
+        <button type="button" class="put" onClick={() => setOld(!old())}>
+          <Icon name={old() ? "back" : "archive"} />
+          {old() ? "Back to what's going on" : "Archived"}
+        </button>
+      </Show>
       <Show when={p.one}>
+        <Loading>
+          <Footage space={p.spaces[0]} jobs={p.jobs} />
+        </Loading>
         <Loading>
           <Lately space={p.spaces[0]} onOpen={(x) => p.onOpen(p.spaces[0].name, x)} />
         </Loading>
@@ -65,6 +85,8 @@ function Card(p: {
   name: string;
   title: string;
   whose: boolean;
+  /** something is being done in it now */
+  doing: boolean;
   onOpen: () => void;
 }) {
   const videos = createMemo(async () => {
@@ -90,7 +112,7 @@ function Card(p: {
       </Show>
       <span class="says">
         <b>{p.title}</b>
-        <span class={["stands", is().standing]}>{is().text}</span>
+        <span class={["stands", is().standing]}>{p.doing ? "Being worked on" : is().text}</span>
       </span>
     </button>
   );
@@ -129,7 +151,7 @@ function Lately(p: { space: Space; onOpen: (project: string) => void }) {
               : e.op === "approve"
                 ? "approved a video"
                 : e.op === "answer"
-                  ? e.text
+                  ? `said “${e.text}”`
                   : e.op === "render" && e.stands
                     ? "made"
                     : "";

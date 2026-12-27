@@ -10,6 +10,8 @@ type Page = {
   name: string;
   /** what it's called */
   title: string;
+  /** put away */
+  archived: boolean;
   text: string;
   factors: Record<string, string>;
 };
@@ -17,10 +19,15 @@ export type Space = Page & { projects: Page[] };
 export type Workspace = {
   name: string;
   person: string;
+  /** who does the work, of the agents there are */
+  agent: string;
+  agents: string[];
   spaces: Space[];
   identities: Identity[];
   jobs: Job[];
 };
+/** What takes long enough to be a job. */
+type Heavy = { add: Job; render: Job; work: Job };
 /** A second, in samples. */
 export const RATE = 48000;
 
@@ -30,11 +37,12 @@ const answer = async (r: Response) => {
   return is;
 };
 export const workspace = (): Promise<Workspace> => fetch("/api").then(answer);
-export const ask = <K extends keyof Answers>(
+export const stop = (job: number) => fetch(`/api/stop/${job}`, { method: "POST" }).then(answer);
+export const ask = <K extends keyof (Answers & Heavy)>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
-): Promise<Answers[K]> =>
+): Promise<(Answers & Heavy)[K]> =>
   fetch(`/api/${encodeURIComponent(space)}/${command}`, {
     method: "POST",
     body: JSON.stringify(body),
@@ -46,6 +54,17 @@ export const file = (...parts: string[]) =>
     .join("/")}`;
 export const write = (body: BodyInit, ...parts: string[]) =>
   fetch(file(...parts), { method: "PUT", body }).then(answer);
+
+/** Sets a name and its value in the first lines of a page, or takes it away, and leaves the rest as it's written. */
+export async function set(name: string, value: string | undefined, ...parts: string[]) {
+  const r = await fetch(file(...parts)),
+    text = r.ok ? await r.text() : "",
+    head = /^---\n([^]*?)\n---\n?/.exec(text),
+    lines = (head?.[1] ?? "").split("\n").filter((l) => l && !l.startsWith(`${name}:`));
+  if (value) lines.push(`${name}: ${value.replaceAll("\n", " ").trim()}`);
+  const rest = text.slice(head?.[0].length ?? 0);
+  return write(`${lines.length ? `---\n${lines.join("\n")}\n---\n` : ""}${rest}`, ...parts);
+}
 
 const [changes, change] = createSignal<Record<string, number>>({});
 /** Read inside whatever shows a space, this has it read again when the space changes. */

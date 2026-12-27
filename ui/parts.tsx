@@ -4,6 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 /* Lucide's (ISC), as paths */
 const ICONS = {
+  archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
   back: "m12 19-7-7 7-7M19 12H5",
   check: "M20 6 9 17l-5-5",
   chevron: "m6 9 6 6 6-6",
@@ -19,7 +20,9 @@ const ICONS = {
   play: "M6 3v18l15-9z",
   plus: "M5 12h14M12 5v14",
   prev: "m15 18-6-6 6-6",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3",
   send: "m5 12 7-7 7 7M12 19V5",
+  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
   wide: "M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5",
 };
@@ -58,6 +61,17 @@ export const Logo = (p: { src?: string; name: string }) => (
     </Show>
   </span>
 );
+/** Something shown over the page, until it's closed or pressed beside. */
+export const Sheet = (p: { name: string; onClose: () => void; children: JSX.Element }) => (
+  <dialog
+    aria-label={p.name}
+    ref={(d) => queueMicrotask(() => d.showModal())}
+    onClose={() => p.onClose()}
+    onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+  >
+    {p.children}
+  </dialog>
+);
 /** Something to fill in, over the page. It says what went wrong and stays open if it couldn't be done. */
 export function Ask(p: {
   title: string;
@@ -78,11 +92,7 @@ export function Ask(p: {
     }
   };
   return (
-    <dialog
-      ref={(d) => queueMicrotask(() => d.showModal())}
-      onClose={() => p.onClose()}
-      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-    >
+    <Sheet name={p.title} onClose={p.onClose}>
       <form onSubmit={go}>
         <h2>{p.title}</h2>
         {p.children}
@@ -95,7 +105,7 @@ export function Ask(p: {
           {p.does}
         </button>
       </form>
-    </dialog>
+    </Sheet>
   );
 }
 export const clock = (seconds: number) =>

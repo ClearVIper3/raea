@@ -18,6 +18,7 @@ import {
   spans,
   spoken,
   standing,
+  usedAs,
   videos,
   type Who,
   without,
@@ -148,8 +149,8 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
 }
 
 /** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`.
- *  `name` is what it's called, where a folder's name won't do. */
-function page(file: string) {
+ *  `name` is what it's called, where a folder's name won't do, and `archived: yes` puts it away. */
+export function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
     head = text.match(/^---\n([\s\S]*?)\n---\n?/),
     factors: Factors = {},
@@ -160,13 +161,74 @@ function page(file: string) {
     if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
     else if (m) factors[m[1]] = m[2];
   }
-  const { name: title = basename(dirname(file)), ...others } = factors;
-  return { title, text: text.slice(head?.[0].length ?? 0).trim(), factors: others, lists };
+  const { name: title = basename(dirname(file)), archived, ...others } = factors;
+  return {
+    title,
+    archived: archived === "yes",
+    text: text.slice(head?.[0].length ?? 0).trim(),
+    factors: others,
+    lists,
+  };
 }
-/** What a job is: brief.md, whose first lines may name its factors or list them, and the space.md of the space it's in. */
+/** What a factor's values bring with them: factors/offer.csv, whose first column is the values of `offer` and the others
+ *  what each of them has. A space's are there for its projects, and a project's own go over them. */
+export type Given = Record<string, Record<string, Record<string, string>>>;
+function given(dir: string): Given {
+  const at = path(dir, "factors");
+  if (!existsSync(at)) return {};
+  return Object.fromEntries(
+    readdirSync(at)
+      .filter((f) => f.endsWith(".csv"))
+      .map((f) => {
+        const [[, ...names], ...rows] = cells(readFileSync(path(at, f), "utf8"));
+        return [
+          basename(f, ".csv"),
+          Object.fromEntries(
+            rows.map(([value, ...has]) => [
+              value,
+              Object.fromEntries(
+                names.map((n, i) => {
+                  const file = path(at, has[i] || ".");
+                  return [n, has[i] && existsSync(file) ? file : (has[i] ?? "")];
+                }),
+              ),
+            ]),
+          ),
+        ];
+      }),
+  );
+}
+/** A table as spreadsheets write it: a cell with a comma, a quote or a new line in it is in quotes. */
+function cells(text: string) {
+  const rows: string[][] = [[]];
+  for (const [, quoted, plain, end] of `${text.trim()}\n`.matchAll(
+    /(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n)/g,
+  )) {
+    rows.at(-1)!.push((quoted?.replaceAll('""', '"') ?? plain).trim());
+    if (end !== ",") rows.push([]);
+  }
+  return rows.filter((r) => r.some(Boolean));
+}
+/** What a job is: brief.md, whose first lines may name its factors or list them, the values it has a table of, and the
+ *  space.md of the space it's in. */
 export function job({ dir, space }: { dir: string; space: string }) {
   const { title, text: brief, factors, lists } = page(path(dir, "brief.md"));
-  return { title, brief, about: page(path(space, "space.md")).text, factors, lists };
+  const own = given(dir),
+    shared = dir === space ? {} : given(space);
+  for (const [k, values] of Object.entries(own)) lists[k] ??= Object.keys(values);
+  return {
+    title,
+    brief,
+    about: page(path(space, "space.md")).text,
+    factors,
+    lists,
+    given: Object.fromEntries(
+      Object.keys({ ...shared, ...own }).map((k): [string, Given[string]] => [
+        k,
+        { ...shared[k], ...own[k] },
+      ]),
+    ),
+  };
 }
 
 // A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.
@@ -559,7 +621,7 @@ export class Project {
             ? { rows: [], ran: [] }
             : await this.automate(next);
       for (const o of ops) {
-        const r = o.op === "use" && settled.ran.find((x) => x.name === o.name);
+        const r = o.op === "use" && settled.ran.find((x) => x.name === usedAs(o));
         if (r && r.error) no(`${r.name} can't be turned on: ${r.error}`);
       }
       const after = resolve(this.sources(), [...next, ...settled.rows]);
@@ -571,7 +633,19 @@ export class Project {
         !unsaid &&
         !ops.some((o) => o.op === "back") &&
         same(before, after) &&
-        same(resolve(this.sources(), next), before)
+        same(resolve(this.sources(), next), before) &&
+        // it can change some videos and not what they share
+        this.videos({}, next)
+          .flatMap((f) => [
+            f,
+            ...ops.flatMap((o) => ("for" in o && o.for ? [{ ...f, ...o.for }] : [])),
+          ])
+          .every((f) =>
+            same(
+              resolve(this.sources(), log, f),
+              resolve(this.sources(), [...next, ...settled.rows], f),
+            ),
+          )
       )
         no("that changes nothing: it's how the cut already is");
       const done = this.whole(() => {
@@ -649,14 +723,16 @@ export class Project {
     let id = log.at(-1)!.id;
     for (const [i, use] of uses.entries()) {
       const now = [...log, ...rows],
-        cut = resolve(this.sources(), now, undefined, i),
+        cut = resolve(this.sources(), now, use.for, i),
         got = await runAutomation(this.dir, use, this.view(cut)),
-        r: Ran = { name: use.name, code: got.code, error: got.error };
+        r: Ran = { name: use.who, code: got.code, error: got.error };
       ran.push(r);
       if (got.error) continue;
       let want: (Op & { why?: string })[] = [];
       try {
-        want = got.rows.flatMap((row) => this.meant(cut, row));
+        want = got.rows.flatMap((row) =>
+          this.meant(cut, row).map((o) => ({ ...o, ...(use.for && { for: use.for }) })),
+        );
       } catch (e: any) {
         r.error = e.message;
         continue;
@@ -667,12 +743,12 @@ export class Project {
           const trial = resolve(
             this.sources(),
             [
-              ...now.filter((e) => e.who !== use.name || e.by !== "automation"),
+              ...now.filter((e) => e.who !== use.who || e.by !== "automation"),
               ...want.map(
-                (o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.name }) as Edit,
+                (o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.who }) as Edit,
               ),
             ],
-            undefined,
+            use.for,
             i + 1,
           );
           return !trial.parts.some((q) => q.pick === p.id);
@@ -686,16 +762,16 @@ export class Project {
         had = new Map(
           now
             .filter(
-              (e) => e.by === "automation" && e.who === use.name && on.has(e.id) && e.op !== "undo",
+              (e) => e.by === "automation" && e.who === use.who && on.has(e.id) && e.op !== "undo",
             )
             .map((e) => [key(e), e]),
         ),
         wanted = new Map(want.map((o) => [key(o), o]));
       for (const [k, e] of had)
         if (!wanted.has(k))
-          rows.push({ id: ++id, by: "automation", who: use.name, op: "undo", edit: e.id });
+          rows.push({ id: ++id, by: "automation", who: use.who, op: "undo", edit: e.id });
       for (const [k, o] of wanted)
-        if (!had.has(k)) rows.push({ ...o, id: ++id, by: "automation", who: use.name } as Edit);
+        if (!had.has(k)) rows.push({ ...o, id: ++id, by: "automation", who: use.who } as Edit);
     }
     // one turned off takes its answers with it
     const on = standing([...log, ...rows]);
@@ -704,7 +780,7 @@ export class Project {
         e.by === "automation" &&
         e.op !== "undo" &&
         on.has(e.id) &&
-        !uses.some((u) => u.name === e.who)
+        !uses.some((u) => u.who === e.who)
       )
         rows.push({ id: ++id, by: "automation", who: e.who, op: "undo", edit: e.id });
     return { rows, ran };
@@ -835,7 +911,9 @@ export class Project {
   undoing(log: Edit[], id?: number | string): Op[] {
     const on = standing(log);
     if (typeof id === "string") {
-      const all = log.filter((x) => x.op === "use" && x.name === id && on.has(x.id));
+      const all = log.filter(
+        (x) => x.op === "use" && [x.name, usedAs(x)].includes(id) && on.has(x.id),
+      );
       return all.length ? all.map((x) => ({ op: "undo", edit: x.id })) : no(`${id} isn't on`);
     }
     const e =
@@ -853,6 +931,7 @@ export class Project {
               from: e.from,
               to: e.to,
               ...(e.pick && { pick: e.pick }),
+              ...(e.for && { for: e.for }),
             },
           ]
         : no(`edit ${e.id} is ${e.who}'s own`);
@@ -975,7 +1054,7 @@ export class Project {
       const r = this.one(
           "SELECT code, error FROM run WHERE project = ? AND name = ?",
           this.id,
-          u.name,
+          u.who,
         ),
         now = await runAutomation(this.dir, u, this.view(cut));
       for (const row of now.rows)

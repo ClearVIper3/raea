@@ -44,6 +44,7 @@ raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's value
 raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
+raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
 On the project this folder is in, in its space (raea.db):
@@ -90,6 +91,17 @@ if (!command || command === "help") {
           ? `raea ${COMMANDS[on]}`
           : HELP,
   );
+  process.exit(0);
+}
+if (command === "work") {
+  const { work } = await import("./agent.ts");
+  const { Refused } = await import("./edit/project.ts");
+  try {
+    await work(process.cwd(), file, (what) => console.log(`${what}\n\n`));
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    fail(e.message);
+  }
   process.exit(0);
 }
 if (command === "serve") {
@@ -252,9 +264,18 @@ setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
 /** Renders each video on its own, three at a time, named for what it is. True when that was asked for. */
 const all = (p) => async (film) => {
   if (!v.all) return false;
-  const each = (p?.videos(want) ?? [want]).flatMap((f) =>
-    f.size || !film.sizes ? [f] : film.sizes.map((size) => ({ ...f, size })),
-  );
+  // in every size the film has, though the cut may only name one of them
+  const each = [
+    ...new Map(
+      (p?.videos(want) ?? [want])
+        .flatMap((f) =>
+          want.size || !film.sizes
+            ? [f]
+            : [...film.sizes, f.size ?? []].flat().map((size) => ({ ...f, size })),
+        )
+        .map((f) => [named(f), f]),
+    ).values(),
+  ];
   const next = async () => {
     for (let f; (f = each.shift()); ) {
       const to = out.replace(

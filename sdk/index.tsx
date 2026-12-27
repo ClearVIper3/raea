@@ -42,6 +42,14 @@ export const useFactors = (): Record<string, string> => {
   const r = (globalThis as any).raea;
   return { ...r?.project?.factors, ...r?.factors };
 };
+/** One of its factors, with what a table gives that value: for offer=summer, `useFactor("offer")?.code` is what
+ *  factors/offer.csv has under `code` beside `summer`. So a new line in the table is a new video, and the scene is as it was. */
+export const useFactor = (name: string): Record<string, string> | undefined => {
+  const value = useFactors()[name];
+  return value === undefined
+    ? undefined
+    : { ...(globalThis as any).raea?.project?.given?.[name], value };
+};
 /** Who the video is for, by its factor `identity`: whatever their identity.md gives, as `useIdentity()?.logo`. */
 export const useIdentity = (): Record<string, any> | undefined =>
   (globalThis as any).raea?.project?.identity;

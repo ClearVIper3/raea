@@ -2,9 +2,10 @@
 // a space, or a project.
 import { render } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, Match, Show, Switch } from "solid-js";
-import { anything, file, type Space, workspace, write } from "./api.ts";
+import { anything, file, set, type Space, workspace, write } from "./api.ts";
 import { Ask, Icon, Logo } from "./parts.tsx";
 import { Project } from "./project.tsx";
+import { Search } from "./search.tsx";
 import { Projects } from "./space.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -28,12 +29,16 @@ function App() {
       anything();
       return workspace();
     }),
-    [making, setMaking] = createSignal<"space" | "project">(),
+    [making, setMaking] = createSignal<"space" | "project" | "search" | "settings">(),
     space = () => work().spaces.find((s) => s.name === at()[0]);
   return (
     <>
       <nav aria-label="Workspace">
         <b>{work().name}</b>
+        <button type="button" onClick={() => setMaking("search")}>
+          <Icon name="search" />
+          Search
+        </button>
         <button type="button" class={{ on: !at()[0] }} onClick={() => go("")}>
           <Icon name="layers" />
           All projects
@@ -51,23 +56,71 @@ function App() {
           <Icon name="plus" />
           New space
         </button>
+        <span class="gap" />
+        <button type="button" onClick={() => setMaking("settings")}>
+          <Icon name="settings" />
+          Settings
+        </button>
       </nav>
       <main>
-        <Switch fallback={<Projects spaces={work().spaces} onOpen={go} />}>
+        <Switch fallback={<Projects spaces={work().spaces} jobs={work().jobs} onOpen={go} />}>
           <Match when={space() && at()[1]}>
             <Project
               space={space()!}
               name={at()[1]}
+              jobs={work().jobs.filter((j) => j.space === at()[0] && j.project === at()[1])}
               video={at()[2]}
               onVideo={(id) => go(at()[0], at()[1], id)}
               onBack={() => go(at()[0])}
             />
           </Match>
           <Match when={space()}>
-            <Projects spaces={[space()!]} one onOpen={go} onNew={() => setMaking("project")} />
+            <Projects
+              spaces={[space()!]}
+              one
+              jobs={work().jobs.filter((j) => j.space === at()[0])}
+              onOpen={go}
+              onNew={() => setMaking("project")}
+            />
           </Match>
         </Switch>
       </main>
+      <Show when={making() === "search"}>
+        <Search spaces={work().spaces} onOpen={go} onClose={() => setMaking()} />
+      </Show>
+      <Show when={making() === "settings"}>
+        <Ask
+          title="Settings"
+          does="Save"
+          onClose={() => setMaking()}
+          onDo={async ({ name, agent }) => {
+            await set("name", name, "workspace.md");
+            if (agent) await set("agent", agent, "workspace.md");
+          }}
+        >
+          <label>
+            Workspace name
+            <input name="name" required value={work().name} />
+          </label>
+          <Show
+            when={work().agents.length}
+            fallback={<p>There's no agent on this computer: install Claude Code or Codex.</p>}
+          >
+            <label>
+              Agent
+              <select name="agent">
+                <For each={work().agents}>
+                  {(a) => (
+                    <option value={a} selected={a === work().agent}>
+                      {a[0].toUpperCase() + a.slice(1)}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+          </Show>
+        </Ask>
+      </Show>
       <Show when={making() === "space"}>
         <Ask
           title="New space"

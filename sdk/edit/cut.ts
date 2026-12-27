@@ -34,7 +34,7 @@ export type Op =
     }
   | ({ op: "remove" | "restore"; pick?: number; for?: Factors } & Range)
   | { op: "say"; word: number; text?: string; from?: number; to?: number }
-  | { op: "use"; name: string; options: Record<string, unknown> }
+  | { op: "use"; name: string; options: Record<string, unknown>; for?: Factors }
   | { op: "undo"; edit: number }
   | { op: "back"; to: number /** the scene as it was before */; files: Files }
   | {
@@ -78,6 +78,9 @@ export type Edit = Op & {
   note?: number /** the first edit of the command that made it, if it made several */;
   with?: number;
 };
+/** An automation by the videos it's on for: the same one can be on for some with one setting and others with another. */
+export const usedAs = (e: { name: string; for?: Factors }) =>
+  e.for ? `${e.name} in ${named(e.for)}` : e.name;
 /** What happened, which going back to an earlier cut doesn't change. */
 const HAPPENED = ["note", "render", "approve"];
 export const fits = (want: Factors | undefined, have: Factors) =>
@@ -108,7 +111,13 @@ export type Cut = {
   pictures: Part[];
   length: number;
   words: Said[];
-  uses: { name: string; options: Record<string, unknown>; edit: number }[];
+  uses: {
+    name: string;
+    options: Record<string, unknown>;
+    for?: Factors;
+    who: string;
+    edit: number;
+  }[];
 };
 
 /** Which edits count: an undone one doesn't, nor does anything between a `back` and the point it went back to, but for
@@ -283,14 +292,15 @@ export function resolve(
         place(p, e.after);
       }
     } else if (e.op === "use") {
-      const i = uses.findIndex((u) => u.name === e.name),
-        u = { name: e.name, options: e.options, edit: e.id };
+      const who = usedAs(e),
+        i = uses.findIndex((u) => u.who === who),
+        u = { name: e.name, options: e.options, for: e.for, who, edit: e.id };
       if (i < 0) uses.push(u);
       else uses[i] = u;
     }
   }
   // automations first, in the order they were turned on, so whatever a person or an agent says goes over them
-  const rank = new Map(uses.slice(0, automations).map((u, i) => [u.name, i]));
+  const rank = new Map(uses.slice(0, automations).map((u, i) => [u.who, i]));
   const trims = log.filter(
     (e): e is Edit & { op: "remove" | "restore" } =>
       (e.op === "remove" || e.op === "restore") &&
@@ -411,6 +421,9 @@ export function videos(log: Edit[], lists: Lists = {}): Factors[] {
     if (e.op === "keep" && on.has(e.id))
       for (const [k, v] of Object.entries(e.for ?? {}))
         names.set(k, (names.get(k) ?? new Set()).add(v));
+  // a shot for one size doesn't do away with the others there have been
+  for (const e of log)
+    if (e.op === "render" && on.has(e.id) && e.for.size) names.get("size")?.add(e.for.size);
   return [...names].reduce<Factors[]>(
     (all, [k, values]) => all.flatMap((f) => [...values].map((v) => ({ ...f, [k]: v }))),
     [{}],
