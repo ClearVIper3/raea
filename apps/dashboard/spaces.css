@@ -20,6 +20,7 @@
 .sp-main {position:relative;overflow:hidden}
 .sp-avatar {display:inline-flex;overflow:hidden;border-radius:50%;flex:none;align-items:center;justify-content:center}
 .sp-avatar .ui-logo {background:white;color:#242428;border-radius:50%!important;object-fit:contain}
+.sp-avatar .ui-logo-l {display:inline-flex;align-items:center;justify-content:center}
 .sp-general {background:linear-gradient(140deg,#0c82e8,#3431ac);color:white}
 .sp-eyes {flex:none;height:30px;width:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:3px;background:#292932;box-shadow:inset 0 0 0 1px #ffffff29}
 .sp-eyes:after,.sp-eyes:before {content:"";height:9px;width:4px;background:#fff;border-radius:10px}
@@ -481,7 +482,7 @@
 .ls-frame {width:104px;flex:none;align-self:flex-start;border-radius:10px}
 .ls-page blockquote {margin:0;font-size:17px;line-height:1.38;overflow-wrap:anywhere}
 .ls-page figcaption {display:flex;gap:10px;margin-top:10px;font-size:13px;line-height:1.5;color:var(--muted)}
-.ls-page figcaption a {display:inline;color:var(--blue);overflow-wrap:anywhere}
+.ls-page figcaption a {display:inline-block;padding:4px 0;color:var(--blue);overflow-wrap:anywhere}
 .ls-page ol li {display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:9px 0;font-size:15px;line-height:1.4}
 .ls-page ol time {line-height:21px}
 .ls-words {display:grid;gap:4px;margin-top:8px}
