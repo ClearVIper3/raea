@@ -9,6 +9,15 @@
 .spot .name { font-size: clamp(17px, calc(12px / var(--z, 1)), 28px); line-height: 1.15; letter-spacing: -.012em }
 .far .near { display: none }
 
+/* the sizes of words, all of them: 14px is what is read, 13 is a control, 12 is what goes beside it */
+@theme {
+    --text-xs: 12px; --text-xs--line-height: 16px;
+    --text-sm: 13px; --text-sm--line-height: 18px;
+    --text-base: 14px; --text-base--line-height: 20px;
+    --text-lg: 15px; --text-lg--line-height: 22px;
+    --text-xl: 18px; --text-xl--line-height: 24px;
+    --text-2xl: 22px; --text-2xl--line-height: 28px;
+}
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
@@ -81,7 +90,7 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.75rem;
+    --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -131,7 +140,7 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-base text-foreground;
     }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;

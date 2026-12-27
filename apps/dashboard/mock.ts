@@ -180,7 +180,11 @@ export async function mockApi(req: Request, url: URL): Promise<Response> {
   if (path === "/v1/settings/method") return ok({ object: "method", default: METHOD, method: wm.method, method_version: wm.versions[0]?.n ?? null })
   if (path === "/v1/settings/method/versions") return list(wm.versions)
   if (path === "/v1/me") return ok({ email: me.email, name: me.name })
-  if (path === "/v1/settings/people") return list(P.people)
+  if (path === "/v1/settings/people" && m === "GET") return list(P.people.map((p: J, i: number) => ({ id: `mem-${i}`, status: "active", picture: null, ...p })))
+  if (path === "/v1/settings/usage") return ok({ object: "usage.report", total_usd: 42, limit_usd: null })
+  if (path === "/v1/settings/models" && m === "GET") return list([{ id: "cl_1", provider: "claude", how: "subscription", label: "Claude subscription", ok: true, note: null }])
+  if (path === "/v1/composio/accounts") return list([{ id: "ca_1", toolkit: "googledrive", name: "Google Drive", logo: "/mock-pic/2.svg", status: "active" }])
+  if (path === "/v1/skills" && m === "GET") return list([{ id: "sk_1", name: "Street interviews", instructions: "Open on the question, never on the logo. Keep every answer under eight seconds." }])
   if (path === "/v1/agents") return list(P.agents)
   // the agents seen over the workspace's MCP server (apps/dashboard/docs/home.feature HM8): the agent persona has Claude Code connected
   if (path === "/v1/mcp/parties") return list(ws === "agent" ? [{ id: `claude-code:${P.you}`, name: `Claude Code (${P.you})` }] : [])

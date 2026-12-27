@@ -23,6 +23,9 @@
       ],
       "/thumbs.js": [
         "./src/page/thumbs.d.ts"
+      ],
+      "/effectscatalog.js": [
+        "./src/page/effectscatalog.d.ts"
       ]
     }
   },

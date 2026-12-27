@@ -17,7 +17,7 @@ export type View = { on: string[]; hide: Record<string, string[]> }
 /** A date on a group, put there the same way a comment is */
 export type Phase = { on: Address; due: number }
 export type Project = {
-  id: string; space: string; name: string; at: number; axes: Record<string, Axis>; cuts: Cut[]; view: View; notes: Note[]
+  id: string; space: string; name: string; at: number; /** when it was started */ began?: number; axes: Record<string, Axis>; cuts: Cut[]; view: View; notes: Note[]
   /** what was asked, while there is nothing to watch yet */ brief?: string
   /** the workflow it was started from */ flow?: string
   /** the round a mark and a send answer, so a newer one is never answered by mistake */ report: number
@@ -71,7 +71,8 @@ export const arrange = ({ axes, cuts, view }: Pick<Project, "axes" | "cuts" | "v
 }
 
 export const and = (l: string[]) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l.at(-1))
-export const things = (p: Project, n: number) => `${n} ${Object.keys(p.axes).length ? "cut" : "video"}${n === 1 ? "" : "s"}`
+const CALLED: Record<Cut["type"], string> = { video: "video", image: "picture", playable: "playable" }
+export const things = (p: Project, n: number) => { const l = new Set(p.cuts.map(c => c.type)); return `${n} ${l.size > 1 ? "file" : CALLED[[...l][0] ?? "video"]}${n === 1 ? "" : "s"}` }
 /** "48 cuts from 6 hooks, 4 bodies and 2 endings" */
 export const contents = (p: Project) => {
   if (p.brief !== undefined) return p.brief

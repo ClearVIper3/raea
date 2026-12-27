@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react"
-import { Gamepad2, Maximize2, Pause, PenLine, Play, Volume2, VolumeX } from "lucide-react"
+import { Gamepad2, Maximize2, Pause, PenLine, Play, Volume2, VolumeX, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -9,7 +9,7 @@ import { clock, type Cut, type Face } from "./model"
 
 /** A client's or a workspace's logo, always the same shape; its first letter until it has one. */
 export const Logo = ({ src, name = "", className }: { src: string; name?: string; className?: string }) => {
-  const [bad, setBad] = useState(""), look = cn("size-10 shrink-0 rounded-lg ring-1 ring-foreground/10", className)
+  const [bad, setBad] = useState(""), look = cn("size-8 shrink-0 rounded-lg ring-1 ring-foreground/10", className)
   return src && bad !== src ? <img src={src} alt="" onError={() => setBad(src)} className={cn(look, "bg-white object-contain! object-center!")} /> : <span aria-hidden className={cn(look, "@container grid place-items-center bg-muted font-semibold text-muted-foreground")}><span className="text-[45cqw] leading-none">{name.trim()[0]?.toUpperCase()}</span></span>
 }
 
@@ -18,7 +18,7 @@ type Look = Pick<Cut, "src" | "type">
 export const posterOf = (c: Look) => c.type === "image" || thumbable(c.src) ? thumbOf(c.src) : ""
 export function Shot({ cut, className }: { cut: Look; className?: string }) {
   const [none, setNone] = useState(""), pic = posterOf(cut), look = cn("bg-muted", className)
-  if (!cut.src || (cut.type === "playable" && (!pic || none === cut.src))) return <span className={cn(look, "grid place-items-center text-muted-foreground")}>{cut.type === "playable" && <Gamepad2 className="size-5" />}</span>
+  if (!cut.src || (cut.type === "playable" && (!pic || none === cut.src))) return <span className={cn(look, "grid place-items-center text-muted-foreground")}>{cut.type === "playable" && <Gamepad2 className="size-4" />}</span>
   if (pic && none !== cut.src) return <img key={pic} src={pic} alt="" loading="lazy" className={look} onError={() => setNone(cut.src)} />
   return cut.type === "image" ? <img src={cut.src} crossOrigin="anonymous" alt="" loading="lazy" className={look} onLoad={e => void keepThumb(e.currentTarget, cut.src)} />
     : <video src={`${cut.src}#t=1`} crossOrigin="anonymous" muted playsInline preload="metadata" className={look} onSeeked={e => void keepThumb(e.currentTarget, cut.src)} />
@@ -27,6 +27,12 @@ export function Shot({ cut, className }: { cut: Look; className?: string }) {
 /** A name on hover, for a button that is only an icon. */
 export const Tip = ({ name, side = "bottom", children }: { name: string; side?: "bottom" | "right" | "top"; children: ReactNode }) => <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent side={side} sideOffset={8}>{name}</TooltipContent></Tooltip>
 export const IconButton = ({ name, tip, side, children, ...p }: { name: string; tip?: boolean; side?: "bottom" | "right" | "top" } & React.ComponentProps<typeof Button>) => <Tip name={name} side={side}><Button size="icon" variant="ghost" aria-label={name} {...p}>{children}</Button></Tip>
+
+/** An x that takes something away for everyone: the first press asks, the second does it, and looking away lets it go. */
+export function Off({ name, does, className, onDo }: { name: string; /** the word on the second press */ does: string; className?: string; onDo: () => void }) {
+  const [sure, setSure] = useState(false)
+  return sure ? <Button autoFocus size="sm" variant="destructive" aria-label={name} onBlur={() => setSure(false)} onKeyDown={e => e.key === "Escape" && setSure(false)} onClick={() => { setSure(false); onDo() }}>{does}</Button> : <IconButton name={name} side="top" className={className} onClick={() => setSure(true)}><X /></IconButton>
+}
 
 export type PlayerHandle = { now: () => number; seek: (s: number) => void; toggle: () => void; pause: () => void }
 export type Part = { from: number; to: number }
@@ -42,22 +48,22 @@ export function Player({ cut, marks, ref, onOpen, onMark, part, onPart, children
   const drag = (e: React.PointerEvent, first = false) => { if (!part || (!first && !e.currentTarget.hasPointerCapture(e.pointerId))) return; const r = e.currentTarget.getBoundingClientRect(), s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length; if (first) { e.currentTarget.setPointerCapture(e.pointerId); start.current = s } seek(s); onPart({ from: Math.min(start.current, s), to: Math.max(start.current, s) }) }
   return <div className="@container flex size-full min-h-0 flex-col items-center gap-2">
     <div className="@container-size grid min-h-0 w-full flex-1 place-items-center">
-      <div ref={still} className="relative overflow-hidden rounded-3xl bg-black" style={{ aspectRatio: shape, height: `min(100cqh, calc(100cqw / ${shape}))` }}>
+      <div ref={still} className="relative overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: shape, height: `min(100cqh, calc(100cqw / ${shape}))` }}>
         {film ? <video key={cut.src} ref={v} src={cut.src} poster={posterOf(cut) || undefined} muted={muted} loop playsInline preload="auto" autoPlay={want.current} className="size-full object-contain!" onPlay={() => setOn(true)} onPause={() => setOn(false)} onError={() => setFailed(true)} onLoadedMetadata={e => { const x = e.currentTarget; setLength(x.duration); if (x.videoWidth) setShape(x.videoWidth / x.videoHeight) }} />
           : cut.type === "image" ? <img key={cut.src} src={cut.src} alt={cut.name} className="size-full object-contain!" onError={() => setFailed(true)} onLoad={e => setShape(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
           /* somebody else's page: it runs shut off from this one, and only once it is started */
-          : begun ? <iframe key={cut.src} src={cut.src} title={cut.name} sandbox="allow-scripts allow-pointer-lock" allow="autoplay" className="size-full border-0 bg-white" /> : <><Shot cut={cut} className="absolute inset-0 size-full [&_svg]:hidden" /><button type="button" onClick={() => setBegun(true)} className="absolute inset-0 grid place-items-center outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-white/70"><span className="flex h-12 items-center gap-2 rounded-full bg-black/70 px-6 text-base font-semibold text-white"><Play className="size-5 fill-current" />Start</span></button></>}
-        {!part && film && <button type="button" aria-label={on ? "Pause" : "Play"} className="group absolute inset-0 grid place-items-center rounded-3xl outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-white/70" onClick={toggle} onDoubleClick={onOpen}>
-          <span className={cn("grid size-16 place-items-center rounded-full bg-black/60 text-white transition-opacity", on && "opacity-0 group-hover:opacity-100")}>{on ? <Pause className="size-6 fill-current" /> : <Play className="size-6 translate-x-0.5 fill-current" />}</span>
+          : begun ? <iframe key={cut.src} src={cut.src} title={cut.name} sandbox="allow-scripts allow-pointer-lock" allow="autoplay" className="size-full border-0 bg-white" /> : <><Shot cut={cut} className="absolute inset-0 size-full [&_svg]:hidden" /><button type="button" onClick={() => setBegun(true)} className="absolute inset-0 grid place-items-center outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-white/70"><span className="flex h-9 items-center gap-2 rounded-full bg-black/70 px-5 text-base font-semibold text-white"><Play className="size-4 fill-current" />Start</span></button></>}
+        {!part && film && <button type="button" aria-label={on ? "Pause" : "Play"} className="group absolute inset-0 grid place-items-center rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-white/70" onClick={toggle} onDoubleClick={onOpen}>
+          <span className={cn("grid size-12 place-items-center rounded-full bg-black/60 text-white transition-opacity", on && "opacity-0 group-hover:opacity-100")}>{on ? <Pause className="size-5 fill-current" /> : <Play className="size-5 translate-x-0.5 fill-current" />}</span>
         </button>}
-        {failed && <p className="absolute inset-x-4 bottom-4 rounded-lg bg-black/70 p-3 text-center text-sm text-white">This didn’t load. Try again in a moment.</p>}
+        {failed && <p className="absolute inset-x-4 bottom-4 rounded-lg bg-black/70 p-2.5 text-center text-sm text-white">This didn’t load. Try again in a moment.</p>}
         {children?.(shape)}
       </div>
     </div>
-    <div className={cn("flex h-10 w-full max-w-xl shrink-0 items-center gap-2", !film && "justify-center", cut.type === "playable" && "hidden")}>
+    <div className={cn("flex h-8 w-full max-w-xl shrink-0 items-center gap-2", !film && "justify-center", cut.type === "playable" && "hidden")}>
       {film && <>
       <span className="w-10 text-right text-sm text-muted-foreground tabular-nums">{clock(at)}</span>
-      <div className="relative mx-2 flex h-10 min-w-0 flex-1 items-center">
+      <div className="relative mx-2 flex h-8 min-w-0 flex-1 items-center">
         <span className="absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-foreground/15"><span className="block h-full bg-foreground" style={{ width: `${length ? at / length * 100 : 0}%` }} /></span>
         {marks.filter(m => m.to).map(m => <span key={m.id} className="absolute h-1.5 bg-(--go)" style={{ left: pct(m.secs), width: `calc(${pct(m.to!)} - ${pct(m.secs)})` }} />)}
         {part ? <span role="presentation" title="Drag to cover a stretch" className="absolute inset-0 z-1 cursor-ew-resize touch-none" onPointerDown={e => drag(e, true)} onPointerMove={e => drag(e)}><span className="absolute inset-y-2 min-w-1 rounded-sm bg-(--mark)" style={{ left: pct(part.from), width: `calc(${pct(part.to)} - ${pct(part.from)})` }} /></span> : <input type="range" aria-label="Position" min={0} max={length || 1} step={0.01} value={at} onChange={e => seek(+e.target.value)} className="peer absolute inset-0 w-full cursor-pointer opacity-0" />}

@@ -1,32 +1,33 @@
 // The open workspace as the screens read it, and everything a person can do in it. It is raea cloud's: a change shows at
 // once and goes there; the answer is what stays, and a refusal puts the screen back as it was and says why. The network
 // is handed in (main.tsx: the dashboard's transport.js), so the tests run it on a stand-in.
-import { newest, within, type Address, type Cut, type Ink, type Note, type Project, type Status } from "./model"
+import { newest, within, type Address, type Cut, type Face, type Ink, type Note, type Project, type Status } from "./model"
 import { fromCard, fromCuts, toPlace, type CardJson, type CommentJson, type CutsJson, type Me } from "./shape"
 import { MOST, only, type FileJson, type Listing } from "./assets"
 import { answerOf, type Reply, type WholeJson } from "./wait"
 import { folderLink, sourceDraft } from "../../source-draft.js"
 import { ASKED, type Draft, type Version, type Workflow } from "./tree"
 import type { Aim } from "./kpis"
+import { momentsOf, turnsOf, type EntryJson, type Moment } from "./moments"
 import { foundOf, madeOf, type Source } from "./learn"
 import { flowsOf, startOf, type Answers, type Flow, type Folder } from "./start"
 
-export type Api = (path: string, init?: { method?: string; body?: string | FormData }) => Promise<any>
+export type Api = (path: string, init?: { method?: string; body?: string | FormData | File; headers?: Record<string, string> }) => Promise<any>
 export type Space = { id: string; name: string; logo: string; about?: string; goal?: Aim }
 export type Work = { id: string; name: string; logo: string }
 export type Person = { email: string; name: string; pic: string }
 export type State = {
-  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]; flows: Flow[]; /** every workflow whole, as raea cloud keeps it */ trees: Workflow[]
+  works: Work[]; work: string; me: Me; people: Person[]; spaces: Space[]; projects: Project[]; /** what happened, newest first */ moments: Moment[]; /** whose turn it is, by project */ turns: Record<string, string>; flows: Flow[]; /** every workflow whole, as raea cloud keeps it */ trees: Workflow[]
   /** read once, so an empty list means there is nothing */ ready: boolean
   /** what went wrong last, in raea cloud's words, until it is read */ trouble?: string
 }
-const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], flows: [], trees: [], ready: false }
+const EMPTY: State = { works: [], work: "", me: { name: "" }, people: [], spaces: [], projects: [], moments: [], turns: {}, flows: [], trees: [], ready: false }
 export type Question = { id: string; label: string; options: string[]; multi: boolean }
 export type Revision = { kind: "questions"; say: string; questions: Question[] } | { kind: "changes"; say: string; patch: Partial<Workflow> }
 /** the work that is for no client */
 export const OURS = ""
 
-export function live(api: Api, onWork: (id: string) => void = () => { }, /** a client on their review link, who marks and comments by name */ guest = false) {
+export function live(api: Api, onWork: (id: string) => void = () => { }, /** a client on their review link, who marks and comments by name */ guest = false, /** a picture only a signed-in read gives: a workspace’s logo, an uploaded photo */ pic: (path: string, ws?: string) => Promise<string> = async () => "") {
   let s = EMPTY
   const subs = new Set<() => void>(), set = (x: Partial<State>) => { s = { ...s, ...x }; for (const f of subs) f() }
   const sent = (method: string) => (path: string, body: unknown) => api(path, { method, body: JSON.stringify(body) }), post = sent("POST"), patch = sent("PATCH")
@@ -61,6 +62,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
     const ws = s.work, r: { data: CardJson[] } = await api("/v1/projects?view=cards"); if (ws !== s.work) return
     const cards = r.data.map(fromCard).sort((a, b) => b.at - a.at)
     set({ projects: [...cards.map(c => { const p = at(c.id); return p?.whole ? { ...p, name: c.name, at: c.at, archived: c.archived } : c }), ...s.projects.filter(p => p.whole && !cards.some(c => c.id === p.id))], ready: true })
+    if (!guest) void api("/v1/inbox").then(({ data }: { data: EntryJson[] }) => { if (ws === s.work) set({ moments: momentsOf(data, s.projects, who), turns: turnsOf(data) }) }).catch(() => { })
   }
   /** the Drive and Air folders whose links are in the answers, synced into the client's library so the project is pointed
    *  at them. One that can't be is still in the answers, where the agent reads it */
@@ -78,23 +80,31 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
   }
   const worked = (l: any[]) => ({ flows: flowsOf(l), trees: l as Workflow[] })
   async function enter(id: string) {
-    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], flows: [], trees: [], people: [], ready: false })
+    kept.clear(); line.clear(); onWork(id); set({ work: id, spaces: [], projects: [], moments: [], turns: {}, flows: [], trees: [], people: [], ready: false })
     const [me, people, clients, flows] = await Promise.all([api("/v1/me"), api("/v1/settings/people"), api("/v1/clients"), api("/v1/triggers")]); if (id !== s.work) return
     const l: Person[] = people.data.map((p: any) => ({ email: p.email, name: p.name || p.email, pic: /^https?:/.test(p.picture ?? "") ? p.picture : "" }))
     set({ me: { name: me.name || me.email, email: me.email }, people: l, spaces: clients.data.map(spaceOf), ...worked(flows.data) })
+    if (me.picture === "uploaded") void pic("/v1/me/picture").then(p => p && id === s.work && set({ people: s.people.map(x => (x.email === me.email ? { ...x, pic: p } : x)) })).catch(() => { })
     await list()
   }
+  const who = (x: string): Face => { const p = s.people.find(p => p.email === x || p.name === x); return p ? { name: p.name, pic: p.pic } : { name: x.replace(/^your team$/, "The team"), pic: "" } }
 
   return {
     get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }),
-    async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
+    async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); for (const w of works) if (!w.logo) void pic(`/v1/workspaces/${w.id}/logo`, w.id).then(logo => logo && set({ works: s.works.map(x => (x.id === w.id ? { ...x, logo } : x)) })).catch(() => { }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
     enter, list, read, /** the name a guest goes by */ am: (name: string) => set({ me: { name } }),
 
+    /** the clients, read again after one was changed */
+    async clients() { const ws = s.work, r = await api("/v1/clients"); if (ws === s.work) set({ spaces: r.data.map(spaceOf) }) },
+    /** a new client, by name and site: raea cloud finds their logo and colours from the site */
+    async add(name: string, site: string, goal?: Aim): Promise<string> { const c = await post("/v1/clients", { name, ...(site && { kit: { site } }) }); if (goal) await patch(`/v1/clients/${c.id}`, { goal }); set({ spaces: [...s.spaces, { ...spaceOf(c), ...(goal && { goal }) }] }); if (site) void post(`/v1/clients/${c.id}/fill`, {}).then(async () => set({ spaces: (await api("/v1/clients")).data.map(spaceOf) })).catch(() => { }); return c.id },
     /** a file for a form, and where it is then */
     async upload(file: File): Promise<string | undefined> { const b = new FormData(); b.set("file", file); const r = await api("/v1/files", { method: "POST", body: b }); return r.url },
     /** where a client's footage can come from, for a workflow */
     async folders(client: string, flow: string): Promise<Folder[]> { const r = await api(`/v1/libraries/footage?client=${encodeURIComponent(client || "none")}&workflow=${encodeURIComponent(flow)}`); return r.data.filter((f: Folder) => f.files > 0) },
     /** a client's folders and its newest files; without a client, what every client shares */
+    /** the newest files of the whole workspace */
+    async recent(): Promise<FileJson[]> { return (await api("/v1/library?limit=16")).data },
     async assets(client: string): Promise<Listing> { const [folders, files] = await Promise.all([api(`/v1/folders?${only(client)}`), api(`/v1/library?${only(client)}`)]); return { folders: folders.data, files: files.data, cut: files.data.length >= MOST } },
     /** what one folder holds, or what a search finds in it and under it */
     async find(client: string, x: { folder?: string; q?: string }): Promise<{ files: FileJson[]; cut: boolean }> { const r = await api(`/v1/library?${only(client)}${x.folder ? `&folder=${encodeURIComponent(x.folder)}` : ""}${x.q ? `&q=${encodeURIComponent(x.q)}` : ""}`); return { files: r.data, cut: r.data.length >= MOST } },
@@ -161,4 +171,6 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
   }
 }
 export type Live = ReturnType<typeof live>
-const spaceOf = (c: any): Space => ({ id: c.id, name: c.name, logo: c.kit?.logo ?? "", ...(c.goal && { goal: c.goal }) })
+const spaceOf = (c: any): Space => ({ id: c.id, name: c.name, logo: served(c.kit?.logo || c.logo), ...(c.kit?.about && { about: c.kit.about }), ...(c.goal && { goal: c.goal }) })
+/** a picture raea cloud names by its own path, at its whole address */
+const served = (u?: string | null) => u?.startsWith("/") ? `${(globalThis as { RAEA_API?: string }).RAEA_API ?? ""}${u}` : u ?? ""

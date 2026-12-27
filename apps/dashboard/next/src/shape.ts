@@ -71,7 +71,7 @@ const making = (status: string) => status === "queued" || status === "working"
 export function fromCard(c: CardJson): Project {
   const cuts = (Object.keys(c.cuts) as Status[]).flatMap(status => Array.from({ length: c.cuts[status] }, () => status))
   return {
-    id: c.id, space: c.client ?? "", name: c.title, at: c.updated_at, axes: {}, view: { on: [], hide: {} }, notes: [], report: -1, open: c.status === "needs_you" || c.status === "needs_info", marked: false, whole: false, archived: c.cleared, ...halted(c.status), ...(c.workflow && { flow: c.workflow }), ...(c.due && { due: c.due }),
+    id: c.id, space: c.client ?? "", name: c.title, at: c.updated_at, began: c.created_at, axes: {}, view: { on: [], hide: {} }, notes: [], report: -1, open: c.status === "needs_you" || c.status === "needs_info", marked: false, whole: false, archived: c.cleared, ...halted(c.status), ...(c.workflow && { flow: c.workflow }), ...(c.due && { due: c.due }),
     ...(!cuts.length && making(c.status) && { brief: "" }),
     // the picture is the first one still to look at, which is the one poster() takes
     cuts: cuts.map((status, i): Cut => ({ id: `~${i}`, of: `~${i}`, n: i + 1, name: "", type: c.face?.type ?? "video", at: {}, status, src: c.face?.url ?? "", file: "", report: -1, media: i })),
