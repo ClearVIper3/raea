@@ -153,3 +153,18 @@ What it was given:
 
 ## reopen.files
 The delivered files are in media/: {{files}}. Edit those; never look for them in other folders.
+
+## cuts.change
+Change these: {{names}}.
+
+## cuts.keep
+Approved. Deliver these files exactly as they are, never rendered again: {{names}}.
+
+## cuts.unseen
+Not reviewed yet. Leave these as they are: {{names}}.
+
+## cuts.on
+on {{where}} ({{names}})
+
+## cuts.on_all
+on every cut

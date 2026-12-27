@@ -125,3 +125,6 @@ deliver.app is one of {{sources}}
 
 ## email_address_like_name
 email is an address like name@company.com
+
+## goal
+a goal is { kpi, at }: a KPI by its name, or two counts as spend/signups, and a number above 0

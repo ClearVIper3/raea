@@ -71,3 +71,11 @@ pub mod reopen {
     pub const INPUT: Key = Key { key: "run.turns.reopen.input", version: "run.turns.reopen.input@6e6c8bf2aa49", text: "{{who}} reopened \"{{title}}\" for edits:\n{{note}}\n\nWhat was delivered:\n{{was}}{{files}}\n\nWhat it was given:\n{{input}}" }; pub fn input(who: &str, title: &str, note: &str, was: &str, files: &str, input: &str) -> Prompt { INPUT.fill(&[("who", who), ("title", title), ("note", note), ("was", was), ("files", files), ("input", input)]) }
     pub const FILES: Key = Key { key: "run.turns.reopen.files", version: "run.turns.reopen.files@7b95bf63bc6c", text: "The delivered files are in media/: {{files}}. Edit those; never look for them in other folders." }; pub fn files(files: &str) -> Prompt { FILES.fill(&[("files", files)]) }
 }
+pub mod cuts {
+    use crate::{Key, Prompt};
+    pub const CHANGE: Key = Key { key: "run.turns.cuts.change", version: "run.turns.cuts.change@565fffbc3046", text: "Change these: {{names}}." }; pub fn change(names: &str) -> Prompt { CHANGE.fill(&[("names", names)]) }
+    pub const KEEP: Key = Key { key: "run.turns.cuts.keep", version: "run.turns.cuts.keep@3c1ad79cbe8e", text: "Approved. Deliver these files exactly as they are, never rendered again: {{names}}." }; pub fn keep(names: &str) -> Prompt { KEEP.fill(&[("names", names)]) }
+    pub const UNSEEN: Key = Key { key: "run.turns.cuts.unseen", version: "run.turns.cuts.unseen@b5ac9caf9eca", text: "Not reviewed yet. Leave these as they are: {{names}}." }; pub fn unseen(names: &str) -> Prompt { UNSEEN.fill(&[("names", names)]) }
+    pub const ON: Key = Key { key: "run.turns.cuts.on", version: "run.turns.cuts.on@e059ebdebcf6", text: "on {{where}} ({{names}})" }; pub fn on(r#where: &str, names: &str) -> Prompt { ON.fill(&[("where", r#where), ("names", names)]) }
+    pub const ON_ALL: Key = Key { key: "run.turns.cuts.on_all", version: "run.turns.cuts.on_all@4829a96d94f4", text: "on every cut" }; pub fn on_all() -> Prompt { ON_ALL.fill(&[]) }
+}

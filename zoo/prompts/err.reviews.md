@@ -71,3 +71,27 @@ kind is edit or note
 
 ## img_file_link_page
 img is a file link the page uploaded
+
+## mark_state
+state is approved, changes or null
+
+## where
+{{key}} isn't one of this project's groups
+
+## where_value
+{{key}} has no {{value}} in this project
+
+## being_changed
+{{name}} is being changed
+
+## nothing_marked
+mark something first
+
+## some_unmarked
+{{n}} not marked yet: mark them, or ask for changes to something
+
+## say_what_changes
+say what changes in {{names}}
+
+## due
+due is a time in milliseconds, or null

@@ -745,6 +745,7 @@ export type Vars = {
   "err.library.related_clients_brands_libraries": Record<never, never>;
   "err.library.deliver_app_one": { sources: string };
   "err.library.email_address_like_name": Record<never, never>;
+  "err.library.goal": Record<never, never>;
   "err.library_agent.no_file_yours_publish": { file: string };
   "err.library_agent.file_you_published_file": Record<never, never>;
   "err.library_agent.library_you_arrange": { name: string };
@@ -1167,6 +1168,14 @@ export type Vars = {
   "err.reviews.drawing_most_marks": { marks: string };
   "err.reviews.kind_edit_note": Record<never, never>;
   "err.reviews.img_file_link_page": Record<never, never>;
+  "err.reviews.mark_state": Record<never, never>;
+  "err.reviews.where": { key: string };
+  "err.reviews.where_value": { key: string; value: string };
+  "err.reviews.being_changed": { name: string };
+  "err.reviews.nothing_marked": Record<never, never>;
+  "err.reviews.some_unmarked": { n: string };
+  "err.reviews.say_what_changes": { names: string };
+  "err.reviews.due": Record<never, never>;
   "err.rules.label_words_list_words": Record<never, never>;
   "err.rules.values_object_numbers_words": Record<never, never>;
   "err.rules.check_name_form_value": { forms: string };
@@ -2254,6 +2263,11 @@ export type Vars = {
   "run.turns.reopen.team": Record<never, never>;
   "run.turns.reopen.input": { who: string; title: string; note: string; was: string; files: string; input: string };
   "run.turns.reopen.files": { files: string };
+  "run.turns.cuts.change": { names: string };
+  "run.turns.cuts.keep": { names: string };
+  "run.turns.cuts.unseen": { names: string };
+  "run.turns.cuts.on": { where: string; names: string };
+  "run.turns.cuts.on_all": Record<never, never>;
   "tool.account.slide.layout": Record<never, never>;
   "tool.account.slide.kicker": Record<never, never>;
   "tool.account.slide.image": Record<never, never>;
@@ -3405,6 +3419,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "err.library.related_clients_brands_libraries": {"version": "err.library.related_clients_brands_libraries@c6b5561cd721", "text": "related is {clients, brands, libraries}"},
   "err.library.deliver_app_one": {"version": "err.library.deliver_app_one@36ef4a37f87f", "text": "deliver.app is one of {{sources}}"},
   "err.library.email_address_like_name": {"version": "err.library.email_address_like_name@e84221e8a199", "text": "email is an address like name@company.com"},
+  "err.library.goal": {"version": "err.library.goal@02af9e1ba848", "text": "a goal is { kpi, at }: a KPI by its name, or two counts as spend/signups, and a number above 0"},
   "err.library_agent.no_file_yours_publish": {"version": "err.library_agent.no_file_yours_publish@681e17231443", "text": "no file {{file}} of yours: publish it first"},
   "err.library_agent.file_you_published_file": {"version": "err.library_agent.file_you_published_file@745a118b465f", "text": "a file you published (file-…) or a link (url)"},
   "err.library_agent.library_you_arrange": {"version": "err.library_agent.library_you_arrange@9b824fdd7342", "text": "{{name}} isn't in a library you arrange"},
@@ -3827,6 +3842,14 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "err.reviews.drawing_most_marks": {"version": "err.reviews.drawing_most_marks@5be416470743", "text": "a drawing is at most {{marks}} marks"},
   "err.reviews.kind_edit_note": {"version": "err.reviews.kind_edit_note@61f924dd69d7", "text": "kind is edit or note"},
   "err.reviews.img_file_link_page": {"version": "err.reviews.img_file_link_page@f4975aabf055", "text": "img is a file link the page uploaded"},
+  "err.reviews.mark_state": {"version": "err.reviews.mark_state@31bcc08cedf9", "text": "state is approved, changes or null"},
+  "err.reviews.where": {"version": "err.reviews.where@afd9abe1342d", "text": "{{key}} isn't one of this project's groups"},
+  "err.reviews.where_value": {"version": "err.reviews.where_value@e8ebc0d853ce", "text": "{{key}} has no {{value}} in this project"},
+  "err.reviews.being_changed": {"version": "err.reviews.being_changed@88f51e302db9", "text": "{{name}} is being changed"},
+  "err.reviews.nothing_marked": {"version": "err.reviews.nothing_marked@b1d70b119823", "text": "mark something first"},
+  "err.reviews.some_unmarked": {"version": "err.reviews.some_unmarked@683ba53c5da1", "text": "{{n}} not marked yet: mark them, or ask for changes to something"},
+  "err.reviews.say_what_changes": {"version": "err.reviews.say_what_changes@7e305a99d71c", "text": "say what changes in {{names}}"},
+  "err.reviews.due": {"version": "err.reviews.due@9d864afd5110", "text": "due is a time in milliseconds, or null"},
   "err.rules.label_words_list_words": {"version": "err.rules.label_words_list_words@344f55dc3de8", "text": "label_words is a list of words"},
   "err.rules.values_object_numbers_words": {"version": "err.rules.values_object_numbers_words@d91e40a0429d", "text": "values is an object of numbers, words or yes/no"},
   "err.rules.check_name_form_value": {"version": "err.rules.check_name_form_value@b70b792af805", "text": "a check is a name, or { form, value } with form one of {{forms}}"},
@@ -4914,6 +4937,11 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "run.turns.reopen.team": {"version": "run.turns.reopen.team@012a283b46ca", "text": "The team"},
   "run.turns.reopen.input": {"version": "run.turns.reopen.input@6e6c8bf2aa49", "text": "{{who}} reopened \"{{title}}\" for edits:\n{{note}}\n\nWhat was delivered:\n{{was}}{{files}}\n\nWhat it was given:\n{{input}}"},
   "run.turns.reopen.files": {"version": "run.turns.reopen.files@7b95bf63bc6c", "text": "The delivered files are in media/: {{files}}. Edit those; never look for them in other folders."},
+  "run.turns.cuts.change": {"version": "run.turns.cuts.change@565fffbc3046", "text": "Change these: {{names}}."},
+  "run.turns.cuts.keep": {"version": "run.turns.cuts.keep@3c1ad79cbe8e", "text": "Approved. Deliver these files exactly as they are, never rendered again: {{names}}."},
+  "run.turns.cuts.unseen": {"version": "run.turns.cuts.unseen@b5ac9caf9eca", "text": "Not reviewed yet. Leave these as they are: {{names}}."},
+  "run.turns.cuts.on": {"version": "run.turns.cuts.on@e059ebdebcf6", "text": "on {{where}} ({{names}})"},
+  "run.turns.cuts.on_all": {"version": "run.turns.cuts.on_all@4829a96d94f4", "text": "on every cut"},
   "tool.account.slide.layout": {"version": "tool.account.slide.layout@64f98ba97971", "text": "title: cover (title, subtitle, kicker). statement: one big line (text). bullets: title + up to 7 short points. image/video: full-bleed picture (image or video link) with title and caption. stats: up to 4 {value, label}. quote: quote + by. grid: up to 4 items {title, text, image}. close: last slide (title, subtitle, contact)."},
   "tool.account.slide.kicker": {"version": "tool.account.slide.kicker@f84cbb5986bf", "text": "a few words above the title, in capitals"},
   "tool.account.slide.image": {"version": "tool.account.slide.image@59f5b66a0841", "text": "an http(s) link: a file's link from your computer, the library or a reference"},
@@ -5325,7 +5353,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "4bbb00d650e8";
+export const BUNDLE = "fd9ee07b38d5";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say<K extends Key>(key: K, ...vars: keyof Vars[K] extends never ? [] : [Vars[K]]): Prompt {
