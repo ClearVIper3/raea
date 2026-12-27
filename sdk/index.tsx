@@ -1,9 +1,14 @@
 // What a film is written with, beside Solid and Three.js themselves.
 import { createContext, Show, useContext } from "solid-js";
 
-export type Film = { width: number; height: number; fps?: number; frames: number; fonts?: string[]; lufs?: number; view: () => unknown };
+export { onFrame, onKey, useKey, usePointer } from "./input";
+export { type Music, music } from "./music";
+
+export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; view: () => unknown };
 /** A film: its size, its length and what's in it. A file's default export. */
-export const film = (f: Film) => f;
+export const film = (f: Film & { frames: number }): Film => f;
+/** A game: a film with no length, which goes on for as long as it's played. */
+export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({ fps: 60, ...g });
 
 export const Clock = createContext<() => number>(() => 0);
 /** The frame being drawn, counted from the start of the part it's read in. */

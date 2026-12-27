@@ -18,14 +18,24 @@ function Ad() {
 export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 ```
 
-`node sdk/cli.mjs render FILE.tsx OUT.mp4` renders it; `OUT.png --at FRAME` is one frame.
+A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `proofs/crates/game.tsx` has all of it.
+
+```
+raea render FILE.tsx OUT.mp4               a film to a video
+raea render FILE.tsx OUT.png --at FRAME    one frame of it
+raea play FILE.tsx --record KEYS           a film or a game in a window, keeping what the player did
+raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
+```
 
 | Part | What it does |
 |---|---|
 | `sdk/scene.ts` | Solid to one Three.js scene |
 | `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
-| `sdk/footage.ts`, `sdk/sound.ts` | Files in through FFmpeg, as textures and as samples |
-| `sdk/gpu.ts`, `sdk/render.ts` | The graphics chip, and a film to a file |
+| `sdk/footage.ts`, `sdk/model.ts` | Video and models in |
+| `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
+| `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
+| `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |
+| `sdk/gpu.ts` | The graphics chip |
 | `proofs/` | What it has been shown to do |
 
-`bun install` is the whole setup, with FFmpeg on the path. This branch is an experiment and isn't released.
+`bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks it. This branch is an experiment and isn't released.

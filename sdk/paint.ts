@@ -2,9 +2,8 @@
 // film's own fonts, so every computer draws the same.
 import { type Node, Renderer } from "@takumi-rs/core";
 import { readFileSync } from "node:fs";
-import { world } from "./scene";
+import { type El, world } from "./scene";
 
-type El = { el: string; text?: string; props: any; children: El[] };
 const painter = new Renderer(), files = new Map<string, Buffer>();
 export const font = (file: string) => painter.registerFont(readFileSync(file));
 
@@ -28,6 +27,9 @@ export async function paint(el: El, scale: number, pixels: boolean) {
   const images = [...used].map((src) => ({ src, data: files.get(src) ?? files.set(src, readFileSync(src)).get(src)! }));
   const { children: [root] } = await painter.measure(page, { width: W, height: H, images }), rect = (m: any) => [m.transform[4], m.transform[5], m.width, m.height];
   if (!root) return { box: [0, 0, 0, 0], at: [] };
+  // where each element is, for what a player presses
+  const keep = (e: El, m: typeof root) => { e.box = rect(m); const inner = e.children.filter((c) => c.text === undefined); if (inner.length === m.children.length) inner.forEach((c, i) => keep(c, m.children[i])); else if (e.children.length === m.children.length) e.children.forEach((c, i) => keep(c, m.children[i])); };
+  keep(el, root);
   if (!pixels) return { box: rect(root), at: rect(root) };
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const cover = (m: typeof root) => {

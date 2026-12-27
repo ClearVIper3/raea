@@ -1,6 +1,7 @@
 // What Three.js needs of a browser: a GPU, and a canvas that hands out one texture. And the way out: a frame as the two
 // planes a video codec takes, or as RGBA for a still.
-import { create, globals } from "webgpu";
+import gpu from "@kmamal/gpu";
+const { create, renderGPUDeviceToWindow, getWindowCapabilities, ...globals } = gpu as any;
 Object.assign(globalThis, globals);
 Object.defineProperty(globalThis, "navigator", { value: { gpu: create([]), userAgent: "raea" }, configurable: true });
 Object.assign(globalThis, { self: globalThis, window: globalThis, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} });
@@ -66,4 +67,27 @@ export async function still(source: any): Promise<Buffer> {
   const from = new Uint8Array(read.getMappedRange()), to = Buffer.alloc(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const i = y * row + x * 4, o = (y * width + x) * 4; to[o] = from[i + 2]; to[o + 1] = from[i + 1]; to[o + 2] = from[i]; to[o + 3] = 255; }
   read.destroy(); return to;
+}
+
+/** Shows the canvas in a native window, as large as fits. */
+export function screen(source: any, window: any) {
+  // play.ts keeps time; waiting for the screen would stop a game whose window is covered
+  const modes: string[] = getWindowCapabilities({ device, window }).presentModes, to = renderGPUDeviceToWindow({ device, window, presentMode: ["mailbox", "immediate", "fifo"].find((m) => modes.includes(m)) }), made = new Map<string, GPURenderPipeline>(), sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+  const module = device.createShaderModule({ code: /* wgsl */ `
+@group(0) @binding(0) var picture: texture_2d<f32>; @group(0) @binding(1) var smooth_: sampler;
+struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
+@vertex fn v(@builtin(vertex_index) i: u32) -> V { let p = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1); return V(vec4f(p, 0, 1), vec2f(p.x + 1, 1 - p.y) / 2); }
+@fragment fn f(in: V) -> @location(0) vec4f { return textureSample(picture, smooth_, in.uv); }` });
+  /** Where the picture is in the window, in its pixels. */
+  const fit = () => { const { pixelWidth: w, pixelHeight: h } = window, k = Math.min(w / source.width, h / source.height); return { x: (w - source.width * k) / 2, y: (h - source.height * k) / 2, k }; };
+  window.on("resize", () => to.resize());
+  return {
+    fit,
+    show() {
+      const texture = to.getCurrentTexture(), { x, y, k } = fit(), e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: texture.createView(), clearValue: [0, 0, 0, 1], loadOp: "clear", storeOp: "store" }] });
+      const pipeline = made.get(texture.format) ?? made.set(texture.format, device.createRenderPipeline({ layout: "auto", vertex: { module }, fragment: { module, targets: [{ format: texture.format }] } })).get(texture.format)!;
+      p.setPipeline(pipeline); p.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: source.getContext().getCurrentTexture().createView() }, { binding: 1, resource: sampler }] }));
+      p.setViewport(x, y, source.width * k, source.height * k, 0, 1); p.draw(3); p.end(); device.queue.submit([e.finish()]); to.swap();
+    },
+  };
 }

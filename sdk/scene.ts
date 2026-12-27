@@ -4,22 +4,25 @@ import { createRenderer } from "@solidjs/universal";
 import * as THREE from "three/webgpu";
 import { output, sRGBTransferOETF, texture, uniform, vec4 } from "three/tsl";
 import { type Clip, clip, filmed, lit } from "./footage";
+import { model } from "./model";
+import type { Music } from "./music";
 import { paint } from "./paint";
 
 export type Style = Record<string, string | number | undefined>;
 /** Seconds into the file, how loud (every voice comes to one level first; footage is one unless `voice` is false), and for a surface where the picture is held: `position` in its overflow, `zoom` about `origin`. */
 export type VideoProps = { src: string; start?: number; volume?: number; voice?: boolean; position?: [number, number]; zoom?: number; origin?: [number, number]; size?: [number, number]; depth?: number; style?: Style };
-export type SoundProps = { src: string; start?: number; volume?: number; voice?: boolean };
+/** A file or a piece of music(). `voice` brings it to the level of the other voices; <music> goes under them. */
+export type SoundProps = { src: string | Music; start?: number; volume?: number; voice?: boolean; loop?: boolean };
 /** An effect on everything drawn so far: `node` makes the new picture from the old one and `amount`. */
 export type LookProps = { node: (picture: THREE.TextureNode, amount: THREE.UniformNode<"float", number>) => THREE.Node; amount?: number };
 
-type El = { el: string; text?: string; props: any; children: El[]; surface?: Surface };
+export type El = { el: string; text?: string; props: any; children: El[]; surface?: Surface; box?: number[] };
 export type Surface = { el: El; mesh: THREE.Mesh; opacity: any; stale: boolean; scale: number; box: number[]; at: number[]; clip?: Clip; texture?: THREE.DataTexture };
-export type Heard = { props: SoundProps; from: number; volume: number[]; voice?: boolean };
+export type Heard = { props: SoundProps; from: number; volume: number[]; kind: "voice" | "music" | "sound"; ended?: boolean; sound?: Float32Array; even?: number };
 export type Look = { props: LookProps; amount: any };
 
 /** The film being drawn. `dry` runs it for its cuts and sounds, painting nothing. */
-export const world = { W: 0, H: 0, fps: 30, dry: false, frame: 0, surfaces: new Set<Surface>(), clips: new Set<Clip>(), sounds: new Set<Heard>(), looks: new Set<Look>(), heard: [] as Heard[], filmed: [] as Clip[] };
+export const world = { W: 0, H: 0, fps: 30, dry: false, frame: 0, depth: false, camera: undefined as THREE.PerspectiveCamera | undefined, surfaces: new Set<Surface>(), clips: new Set<Clip>(), sounds: new Set<Heard>(), looks: new Set<Look>(), models: new Set<any>(), heard: [] as Heard[], filmed: [] as Clip[] };
 /** What a surface does itself, so nothing is painted again for it. */
 const own = new Set(["opacity", "scale", "rotate", "translate"]);
 /** The surface an element is painted on: its outermost element's. */
@@ -40,10 +43,13 @@ function set(node: any, name: string, value: any, was?: any) {
   if (node.el) {
     node.props[name] = value;
     const same = (k: string) => value[k] === was?.[k] || (node.surface && own.has(k));
+    if (/^on[A-Z]/.test(name)) return;
     if (name !== "style" ? !node.surface : !Object.keys({ ...was, ...value }).every(same)) changed(node);
     return;
   }
   if (node.props) { node.props[name] = value; return; }
+  if (node.posed && (name === "play" || name === "at")) { node.posed[name] = value; return; }
+  if (name === "onClick") { node.userData.onClick = value; return; }
   const now = node[name];
   if (now?.isColor) now.set(value);
   else if (typeof now === "function") name === "lookAt" ? now.apply(node, value) : now.apply(node, [value].flat());
@@ -58,23 +64,27 @@ const kids = (n: any): any[] => (n.el ? n.children : ((n.userData ??= {}).kids ?
 /** Enters the film with everything it holds, from this frame. */
 function enter(node: any) {
   if (node.clip) { world.clips.add(node.clip); node.clip.from = world.frame; if (world.dry) world.filmed.push(node.clip); node = { props: node.clip.props, sound: true }; }
+  if (node.pose) { node.since = world.frame; world.models.add(node); }
   if (node.amount) world.looks.add(node);
-  if (node.sound && (node.props.volume ?? 1) !== 0 || node.volume) { const h: Heard = { props: node.props, from: world.frame, volume: [], voice: node.props.voice ?? !!node.sound }; node.heard = h; world.sounds.add(h); if (world.dry) world.heard.push(h); }
+  if (node.sound && (node.props.volume ?? 1) !== 0 || node.volume) { const h: Heard = { props: node.props, from: world.frame, volume: [], kind: node.props.voice ?? !!node.sound ? "voice" : node.music ? "music" : "sound" }; node.heard = h; world.sounds.add(h); world.heard.push(h); }
 }
+const quiet = (h: Heard) => { h.ended = true; world.sounds.delete(h); };
 function leave(node: any) {
   for (const k of kids(node)) leave(k);
   const c: Clip | undefined = node.clip ?? node.surface?.clip;
-  if (c) { world.clips.delete(c); for (const h of world.sounds) if (h.props === c.props) world.sounds.delete(h); }
+  if (c) { world.clips.delete(c); for (const h of world.sounds) if (h.props === c.props) quiet(h); }
+  if (node.pose) { world.models.delete(node); return; }
   if (node.amount) world.looks.delete(node);
-  if (node.heard) world.sounds.delete(node.heard);
+  if (node.heard) quiet(node.heard);
   if (node.surface) { world.surfaces.delete(node.surface); node.surface.texture?.dispose(); node.surface.mesh.material.dispose(); }
   else if (node.isMaterial || node.isBufferGeometry) node.dispose();
 }
 
 export const { render, effect, memo, createComponent, createElement, createTextNode, insertNode, insert, spread, setProp, mergeProps, applyRef, ref } = createRenderer<any>({
   createElement(tag, { args = [], children, ...props }: any = {}) {
-    if (tag === "sound") return { props, volume: true };
+    if (tag === "sound" || tag === "music") return { props, volume: true, music: tag === "music" };
     if (tag === "look") return { props, amount: uniform(0) };
+    if (tag === "model") { const { src, play, at, ...rest } = props, node = model({ src }); node.posed = { play, at }; for (const k in rest) set(node, k, rest[k]); return node; }
     const name = tag[0].toUpperCase() + tag.slice(1), Class = tag !== "video" && ((THREE as any)[name.replace(/Material$/, "NodeMaterial")] ?? (THREE as any)[name]);
     if (!Class) return { el: tag, props: { ...props }, children: [] };
     const node = new Class(...args);
@@ -94,7 +104,7 @@ export const { render, effect, memo, createComponent, createElement, createTextN
     if (node.isBufferGeometry) parent.geometry = node;
     else if (node.isMaterial) parent.material = node;
     else if (node.el === "video" && parent.isMaterial) { node.clip = clip(node.props); parent.colorNode = lit(node.clip); enter(node); }
-    else if (!node.el) parent.add(node);
+    else if (!node.el) { parent.add(node); world.depth ||= !!node.isObject3D; if (node.pose) enter(node); }
     else if (!parent.el) { if (node.text?.trim() === "") return; parent.add(surface(node)); if (node.surface.clip) enter({ clip: node.surface.clip }); }
     else changed(parent);
   },
@@ -113,6 +123,7 @@ export const { render, effect, memo, createComponent, createElement, createTextN
 export function listen() {
   for (const h of world.sounds) h.volume.push(h.props.volume ?? 1);
   for (const l of world.looks) l.amount.value = l.props.amount ?? 1;
+  for (const m of world.models) m.pose(m.posed, (world.frame - m.since) / world.fps);
 }
 
 const pair = (v: any, or: number): [number, number] => { const [a, b = a] = `${v ?? or}`.split(" ").map(parseFloat); return [a, b]; };
