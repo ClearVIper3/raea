@@ -93,7 +93,7 @@ export function live(api: Api, onWork: (id: string) => void = () => { }, /** a c
   const who = (x: string): Face => { const p = s.people.find(p => p.email === x || p.name === x); return p ? { name: p.name, pic: p.pic } : { name: x.replace(/^your team$/, "The team"), pic: "" } }
 
   return {
-    get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }),
+    get: () => s, on: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }, heard: () => set({ trouble: undefined }), trouble: (trouble: string) => set({ trouble }),
     async start(want?: string) { const r = await api("/v1/workspaces"), works: Work[] = r.data.map((w: any) => ({ id: w.id, name: w.name, logo: w.logo ?? "" })); set({ works }); for (const w of works) if (!w.logo) void pic(`/v1/workspaces/${w.id}/logo`, w.id).then(logo => logo && set({ works: s.works.map(x => (x.id === w.id ? { ...x, logo } : x)) })).catch(() => { }); await enter(works.find(w => w.id === want)?.id ?? r.current ?? works[0]?.id) },
     enter, list, read, /** the name a guest goes by */ am: (name: string) => set({ me: { name } }),
 

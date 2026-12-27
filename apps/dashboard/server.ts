@@ -132,6 +132,7 @@ Bun.serve({
     if (url.pathname === "/vendor/tiptap.js") return new Response(Bun.file(`${here}/shared/vendor/tiptap.js`), { headers: { "content-type": "text/javascript", "cache-control": "max-age=3600" } })
     // the React bundles (built into vendor/ by ai/, deck/ and raea3d/ build.ts; build.ts runs them)
     if (/^\/vendor\/(ai(-home|-stage|-pages)?|next)\/[\w.-]+\.(js|css)$/.test(url.pathname)) return new Response(Bun.file(`${here}${url.pathname}`), { headers: { "content-type": url.pathname.endsWith(".css") ? "text/css" : "text/javascript", "cache-control": "no-store" } })
+    if (url.pathname === "/next-icon.svg") return new Response(Bun.file(`${here}/next-icon.svg`), { headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } })
     if (url.pathname === "/sprite.svg") return new Response(Bun.file(`${here}/sprite.svg`), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })
     if (url.pathname === "/vendor/tone.js") return new Response(Bun.file(`${here}/shared/vendor/tone.js`), { headers: { "content-type": "text/javascript", "cache-control": "max-age=3600" } })
     // the studio's pixel heads, shared rather than copied

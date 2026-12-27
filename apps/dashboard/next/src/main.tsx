@@ -22,9 +22,10 @@ import { Form, Kinds } from "./new"
 import { Project } from "./project"
 import { Rail, type Page } from "./rail"
 import { Space } from "./space"
-import { movedTo } from "./old"
+import { cameBack, movedTo } from "./old"
 import type { Draft } from "./tree"
 import { Workflows } from "./workflow"
+import { SignIn } from "./sign-in"
 import { SpaceHead, Top, type Tab } from "./space-head"
 import { flowsFor, type Folder } from "./start"
 import "./next.css"
@@ -32,7 +33,9 @@ import "./next.css"
 const KEPT = "board-ws" // the workspace today's dashboard was left on, so both open the same one
 let ws = localStorage.getItem(KEPT) ?? ""
 workspaceIs(() => ws)
-onSignedOut(() => { location.href = "/" })
+const root = createRoot(document.getElementById("root")!)
+let out = false
+onSignedOut(() => { if (!out) { out = true; document.title = "raea cloud"; root.render(<SignIn />) } })
 const store = live(api, id => { ws = id; localStorage.setItem(KEPT, id) }, false, async (path, w) => { const r = await request(path, w ? { ws: w } : {}); return r.status === 200 ? URL.createObjectURL(await r.blob()) : "" }), team = admin(api), learning = { learned: store.learned, results: store.results, ads: store.ads, connect: team.connect }
 /* an address from before this app, taken where it goes now */
 const moved = () => { const to = movedTo(location.hash); if (to?.startsWith("#")) history.replaceState(null, "", to); else if (to) location.replace(to) }
@@ -43,6 +46,8 @@ const NONE: Draft = {}
 function App() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const s = useSyncExternalStore(store.on, store.get), [at, setAt] = useState(read), [wide, setWide] = useState(innerWidth >= 1200), [inside, setInside] = useState(false), [failed, setFailed] = useState(""), [missing, setMissing] = useState(""), [views, setViews] = useState<Record<string, View>>({}), from = useRef(""), [finding, setFinding] = useState(false), [adding, setAdding] = useState(false), [given, setGiven] = useState<{ client: string; l: Folder[] }>()
+  /* back from connecting an app or from an invitation: said once, and the address tidied */
+  useEffect(() => { const said = cameBack(location.search); if (location.search) history.replaceState(null, "", location.pathname + location.hash); if (said) store.trouble(said) }, [])
   const begin = useCallback(() => { setFailed(""); store.start(ws).catch(e => setFailed(e.message)) }, [])
   useEffect(begin, [begin])
   useEffect(() => { const on = () => setAt(read()); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on) }, [])
@@ -80,4 +85,4 @@ function App() {
     {s.trouble && <div role="alert" className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-foreground py-2.5 pr-3 pl-5 text-sm font-medium text-background">{s.trouble}<button type="button" className="rounded-full px-2 py-1 font-semibold underline underline-offset-4" onClick={store.heard}>OK</button></div>}
   </div></TooltipProvider>
 }
-createRoot(document.getElementById("root")!).render(<App />)
+root.render(<App />)
