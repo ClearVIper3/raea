@@ -12,6 +12,9 @@ the workflow has no "{{id}}": an entry you leave as it is goes by the id (a ques
 ## kind_changes_questions
 kind is "changes" or "questions"
 
+## entry_left_out
+{{list}} leaves out "{{id}}": give every entry that stays, one you leave alone as just its id, and name one you take out in removed
+
 ## questions_needs_least_one
 questions needs at least one question with a label and two or more options
 

@@ -21,6 +21,13 @@
       "type": "object",
       "description": "changes only: each changed field as its whole new value"
     },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "changes only: the id of each step, and the key of each question, that was taken out"
+    },
     "questions": {
       "type": "array",
       "description": "questions only: at most 3",

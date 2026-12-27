@@ -1328,6 +1328,7 @@ export type Vars = {
   "err.workflow_revise.patch_changed_nothing_put": Record<never, never>;
   "err.workflow_revise.no_such_entry": { id: string };
   "err.workflow_revise.kind_changes_questions": Record<never, never>;
+  "err.workflow_revise.entry_left_out": { list: string; id: string };
   "err.workflow_revise.questions_needs_least_one": Record<never, never>;
   "err.workflow_revise.answer_wasnt_one_json": Record<never, never>;
   "err.workspace_logo.served_v1_workspaces_logo_2": { method: string; id: string };
@@ -4006,6 +4007,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
   "err.workflow_revise.patch_changed_nothing_put": {"version": "err.workflow_revise.patch_changed_nothing_put@3d8daaf152fe", "text": "patch changed nothing: put each field you change in patch as its new value, or ask a question"},
   "err.workflow_revise.no_such_entry": {"version": "err.workflow_revise.no_such_entry@f30a51164cbf", "text": "the workflow has no \"{{id}}\": an entry you leave as it is goes by the id (a question: the key) it has now, and a new one is written in full"},
   "err.workflow_revise.kind_changes_questions": {"version": "err.workflow_revise.kind_changes_questions@2223c03559b7", "text": "kind is \"changes\" or \"questions\""},
+  "err.workflow_revise.entry_left_out": {"version": "err.workflow_revise.entry_left_out@ecab2765e127", "text": "{{list}} leaves out \"{{id}}\": give every entry that stays, one you leave alone as just its id, and name one you take out in removed"},
   "err.workflow_revise.questions_needs_least_one": {"version": "err.workflow_revise.questions_needs_least_one@0ced6e821641", "text": "questions needs at least one question with a label and two or more options"},
   "err.workflow_revise.answer_wasnt_one_json": {"version": "err.workflow_revise.answer_wasnt_one_json@d977055ea20e", "text": "the answer wasn't one JSON object"},
   "err.workspace_logo.served_v1_workspaces_logo_2": {"version": "err.workspace_logo.served_v1_workspaces_logo_2@7ca4b137109f", "text": "{{method}} isn't served on /v1/workspaces/{{id}}/logo"},
@@ -5361,7 +5363,7 @@ export const PROMPTS: { readonly [K in Key]: { readonly version: string; readonl
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "403daa7f66b7";
+export const BUNDLE = "7abe539f481a";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say<K extends Key>(key: K, ...vars: keyof Vars[K] extends never ? [] : [Vars[K]]): Prompt {
