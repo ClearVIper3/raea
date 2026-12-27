@@ -16,7 +16,7 @@ tools must be an array
 this bot's budget (${{usd}} {{per_words}}) is spent{{span}}: raise it at /v1/budget
 
 ## no_agent_connected_run
-no agent is connected to run this: connect Claude, Gemini or Codex in Settings › Models (a Claude Pro or Max, Google AI Pro or Ultra, or ChatGPT sign-in, or an Anthropic, Gemini or OpenAI API key)
+No AI is connected to run this. An admin can connect Claude, ChatGPT or Gemini in Settings, with a subscription or an API key.
 
 ## input_must_end_user
 input must end with a user message or function call outputs

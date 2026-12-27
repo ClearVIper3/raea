@@ -26,7 +26,7 @@ const call: Api = async (path, init) => {
   return j
 }
 const clean = (v: FormDataEntryValue | null) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 80)
-const keepAs = (name: string, text: string) => { const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.href = url; a.download = name.replace(/[\\/:*?"<>|]+/g, " "); a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000) }
+const keepAs = (name: string, text: string) => { const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.href = url; a.download = name.replace(/[\\/:*?"<>|\s]+/g, " "); a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000) }
 const Center = ({ children }: { children: React.ReactNode }) => <main className="grid h-full place-items-center overflow-y-auto p-5">{children}</main>
 const NameBox = ({ name = "", go, onName }: { name?: string; go: string; onName: (n: string) => void }) => <form className="flex w-full flex-col gap-2.5" onSubmit={e => { e.preventDefault(); const n = clean(new FormData(e.currentTarget).get("name")); if (n) onName(n) }}><label htmlFor="name" className="text-base font-medium">Your name</label><Input id="name" name="name" autoFocus required maxLength={80} autoComplete="name" defaultValue={name} className="h-9 text-base!" /><Button type="submit" className="h-9 text-base">{go}</Button></form>
 

@@ -600,7 +600,7 @@ export const PROMPTS = {
   "err.cloud_respond.raea_cloud_takes_function": {"version": "err.cloud_respond.raea_cloud_takes_function@161a4c8c1a2b", "text": "raea-cloud takes function tools (raea's own tools are always on): {{where}} is {{type}}"},
   "err.cloud_respond.tools_must_array": {"version": "err.cloud_respond.tools_must_array@1aa27c8a147e", "text": "tools must be an array"},
   "err.cloud_respond.bots_budget_spent_raise": {"version": "err.cloud_respond.bots_budget_spent_raise@1e6408e10924", "text": "this bot's budget (${{usd}} {{per_words}}) is spent{{span}}: raise it at /v1/budget"},
-  "err.cloud_respond.no_agent_connected_run": {"version": "err.cloud_respond.no_agent_connected_run@0348f06d66b6", "text": "no agent is connected to run this: connect Claude, Gemini or Codex in Settings › Models (a Claude Pro or Max, Google AI Pro or Ultra, or ChatGPT sign-in, or an Anthropic, Gemini or OpenAI API key)"},
+  "err.cloud_respond.no_agent_connected_run": {"version": "err.cloud_respond.no_agent_connected_run@9739cf03bc2a", "text": "No AI is connected to run this. An admin can connect Claude, ChatGPT or Gemini in Settings, with a subscription or an API key."},
   "err.cloud_respond.input_must_end_user": {"version": "err.cloud_respond.input_must_end_user@6c6863929d28", "text": "input must end with a user message or function call outputs"},
   "err.cloud_respond.bot_has_no_computer": {"version": "err.cloud_respond.bot_has_no_computer@76d55ecab812", "text": "this bot has no computer to put files on"},
   "err.cloud_respond.response_still_running": {"version": "err.cloud_respond.response_still_running@1262805e1ae7", "text": "response {{id}} is still running"},
@@ -2678,7 +2678,7 @@ export const PROMPTS = {
 };
 
 /** a hash over every key's version: the registry's words, in one name a run can record */
-export const BUNDLE = "f29e930b7e62";
+export const BUNDLE = "a5ab478672cb";
 
 /** KEY's text with each {{var}} filled from VARS */
 export function say(key, ...vars) {
