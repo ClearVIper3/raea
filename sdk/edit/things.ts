@@ -1,8 +1,8 @@
 // Works beside the rest of raea: looks at one picture at a time with Mirage and answers with what's in it.
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { parentPort, workerData } from "node:worker_threads";
+import { ffmpegNow } from "../ffmpeg.ts";
 
 const { path, width, height, files } = workerData,
   m = await createRequire(import.meta.url)(files.engine)({ wasmBinary: readFileSync(files.wasm) });
@@ -20,27 +20,21 @@ const cap = 1 << 18,
   });
 parentPort!
   .on("message", (at: number) => {
-    const { stdout } = spawnSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-ss",
-        `${at}`,
-        "-i",
-        path,
-        "-frames:v",
-        "1",
-        "-vf",
-        `scale=${width}:${height}`,
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "-",
-      ],
-      { maxBuffer: 1 << 26 },
-    );
+    const stdout = ffmpegNow([
+      "-ss",
+      `${at}`,
+      "-i",
+      path,
+      "-frames:v",
+      "1",
+      "-vf",
+      `scale=${width}:${height}`,
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgb24",
+      "-",
+    ]);
     if (stdout.length !== width * height * 3) return parentPort!.postMessage({});
     m.HEAPU8.set(stdout, rgb);
     if (

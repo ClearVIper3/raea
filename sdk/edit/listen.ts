@@ -1,11 +1,10 @@
 // Works beside the rest of raea: listens to a file once, for its words where nobody gave them, whose voice says each
 // sentence, and what else is heard. Groq's Whisper has the words where there's a key, and nothing stands in for it; with
 // none, Parakeet does, on this computer. Times are in seconds until read.ts has put them right.
-import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { ffmpeg, samples } from "../ffmpeg.ts";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { model, session, tensor } from "../../zoo/models.ts";
 
@@ -17,8 +16,7 @@ export type Heard = {
   sounds: { from: number; to: number; name: string }[] /** why it wasn't all listened to */;
   deaf?: string;
 };
-const HZ = 16000,
-  run = promisify(execFile);
+const HZ = 16000;
 
 /** Where to part a long sound: in the quietest tenth of a second of each piece's second half. */
 function* pieces(x: Float32Array, most: number): Generator<[at: number, piece: Float32Array]> {
@@ -45,24 +43,10 @@ export async function groq(key: string, x: Float32Array): Promise<Raw[]> {
     out: Raw[] = [];
   try {
     for (const [at, piece] of pieces(x, 480 * HZ)) {
-      const made = run("ffmpeg", [
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "f32le",
-        "-ar",
-        `${HZ}`,
-        "-ac",
-        "1",
-        "-i",
-        "-",
-        "-sample_fmt",
-        "s16",
-        file,
-      ]);
-      made.child.stdin!.end(Buffer.from(piece.buffer));
-      await made;
+      await ffmpeg(
+        ["-f", "f32le", "-ar", `${HZ}`, "-ac", "1", "-i", "-", "-sample_fmt", "s16", file],
+        new Uint8Array(piece.buffer),
+      );
       for (let n = 0; ; n++) {
         const form = new FormData();
         for (const [k, v] of [
@@ -370,27 +354,7 @@ async function sounds(x: Float32Array): Promise<Heard["sounds"]> {
 export async function listen(path: string, told?: Raw[]): Promise<Heard> {
   const out: Heard = { voices: [], sounds: [] };
   try {
-    const { stdout: b } = await run(
-        "ffmpeg",
-        [
-          "-v",
-          "error",
-          "-i",
-          path,
-          "-vn",
-          "-af",
-          "aresample=async=1:first_pts=0",
-          "-ac",
-          "1",
-          "-ar",
-          `${HZ}`,
-          "-f",
-          "f32le",
-          "-",
-        ],
-        { maxBuffer: 2 ** 31, encoding: "buffer" },
-      ),
-      x = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3))),
+    const x = await samples(path, { rate: HZ }),
       key = process.env.GROQ_API_KEY;
     if (!told) out.words = await (key ? groq(key, x) : parakeet(x));
     out.sounds = await sounds(x);

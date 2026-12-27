@@ -1,6 +1,6 @@
 // The commands that work on a project: raea add, find, keep, remove and the rest. What they print is for whoever typed them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   around,
   type Box,
@@ -14,8 +14,18 @@ import {
   standing,
   without,
 } from "./cut.ts";
-import { answers, type By, find, named, open, type Project, Refused } from "./project.ts";
-import { entry, examples, job, note, where } from "./review.ts";
+import {
+  answers,
+  type By,
+  find,
+  job,
+  named,
+  open,
+  type Project,
+  Refused,
+  start,
+} from "./project.ts";
+import { entry, examples, note, where } from "./review.ts";
 
 export const clock = (samples: number) => {
   const s = Math.floor(samples / (RATE / 100) + 1e-6) / 100;
@@ -73,7 +83,7 @@ export function says(e: Edit, word: (r: Span) => string): string {
     case "note":
       return `note "${e.text}" at ${clock(e.shown)}${e.on ? ` of r${e.on}` : ""}`;
     case "answer":
-      return `answer note ${e.note}: ${e.text}${e.like ? ` (as ${e.like})` : ""}`;
+      return `answer note ${e.note}: ${e.text}${e.like ? ` (as note ${e.like})` : ""}`;
     case "approve":
       return `approve r${e.on}`;
   }
@@ -245,7 +255,7 @@ const LIST: Record<
   [usage: string, needs: number, run: (g: Given) => string | Promise<string>]
 > = {
   add: [
-    "add FILE... [--words FILE.json]        read footage into the project",
+    "add FILE... [--words FILE.json]        read footage into the library",
     1,
     async ({ p, args, v }) => {
       const out: string[] = [];
@@ -619,21 +629,21 @@ const LIST: Record<
     },
   ],
   answer: [
-    "answer N TEXT [--like REF]             say what was done about note N; --like, if an earlier note said the same",
+    "answer N TEXT [--like N]              say what was done about note N; --like, if an earlier note said the same",
     2,
     async ({ p, args, v, edit, text }) => {
       const id = number(args[0]);
       if (!entry(p.log(), "note", id)) throw new Refused(`there's no note ${id}`);
-      const known = examples(p, () => text).list;
-      if (v.like && !known.some((e) => e.ref === v.like) && !/\/\d+$/.test(v.like))
-        throw new Refused(`"${v.like}" isn't an earlier note, as raea brief names them`);
+      const like = v.like && number(v.like);
+      if (like && !examples(p, text).some((e) => e.id === like))
+        throw new Refused(`${like} isn't an earlier note with an answer: raea brief shows them`);
       return (
         await edit(() => [
           {
             op: "answer",
             note: id,
             text: args.slice(1).join(" "),
-            ...(v.like && { like: v.like }),
+            ...(like && { like }),
           },
         ])
       ).split("\n")[0];
@@ -655,7 +665,7 @@ const LIST: Record<
     ({ p, text, one }) => {
       const { brief, about, factors } = job(p),
         open = notes(p, text, one(), true),
-        { list, missed } = examples(p, talk),
+        list = examples(p, text),
         part = (name: string, s: string) => (s ? [`## ${name}\n${s}`] : []);
       return (
         [
@@ -668,13 +678,12 @@ const LIST: Record<
               .slice(0, 5)
               .map(
                 (e) =>
-                  `"${e.text}" (${[`${e.who}, ${e.ref}`, named(e.for), e.times > 1 && `said ${e.times} times`, e.approved && "then approved"].filter(Boolean).join("; ")})\n  ${e.did.join("; ")}${e.pictures.length ? `\n  ${e.pictures.join("  ")}` : ""}`,
+                  `"${e.text}" (${[`${e.who}, note ${e.id} in ${e.project}`, named(e.for), e.times > 1 && `said ${e.times} times`, e.approved && "then approved"].filter(Boolean).join("; ")})\n  ${e.did.join("; ")}${e.pictures.length ? `\n  ${e.pictures.join("  ")}` : ""}`,
               )
               .join("\n"),
           ),
-          ...missed.map((m) => `(not read: ${m})`),
         ].join("\n\n") ||
-        "write what this job is in brief.md; a space.md in the folder above lets its projects learn from each other"
+        "write what this job is in brief.md, and who it's for in the space's space.md"
       );
     },
   ],
@@ -725,10 +734,10 @@ function notes(p: Project, text: (e: Edit) => string, factors: Factors, open = f
 export async function command(name: string, args: string[], v: any): Promise<string> {
   const here = find(process.cwd());
   if (!here && !["add", "brief"].includes(name))
-    throw new Refused("there's no project here yet: raea add FILE starts one");
+    throw new Refused("there's no space here yet: raea add FILE starts one");
   const [usage, needs, run] = LIST[name];
   if (args.length < needs) throw new Refused(`raea ${usage.replace(/ {2,}.*/, "")}`);
-  const p = open(here ?? resolve("raea.db")),
+  const p = open(here ?? start(process.cwd()), process.cwd()),
     text = talk(p),
     whose = v.person ?? process.env.RAEA_PERSON;
   try {

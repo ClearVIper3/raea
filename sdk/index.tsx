@@ -26,7 +26,7 @@ export type Film = {
   fps?: number;
   frames?: number;
   fonts?: string[];
-  lufs?: number /** what else it's made in, as "1080x1080" */;
+  lufs?: number /** what it's made in, as "1080x1080" */;
   sizes?: string[];
   view: () => unknown;
 };
@@ -51,7 +51,11 @@ export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({
   frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)),
 });
 /** A game: a film with no length, which goes on for as long as it's played. */
-export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({ fps: 60, ...g });
+export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({
+  fps: 60,
+  ...g,
+  ...sized(),
+});
 
 export const Clock = createContext<() => number>(() => 0);
 /** The frame being drawn, counted from the start of the part it's read in. */

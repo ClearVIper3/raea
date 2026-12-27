@@ -2,7 +2,7 @@
 // back: each frame and each sample has to be the one the edits say. SEED=n for other cuts.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -105,8 +105,8 @@ for (const [i, fps] of [30, 24, 60].entries())
       r = dice(seed),
       names = p.rows(),
       dir = join(root, `f${fps}`),
+      _ = copyFileSync(join(root, "raea.db"), join(root, `f${fps}.db`)),
       q = open(join(root, `f${fps}.db`));
-    for (const { path } of names) await q.add(join(root, path), { shots: false });
     const keeps = Array.from({ length: 28 }, () => {
       const s = names[Math.floor(r() * names.length)],
         edge = r(),

@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { RATE } from "../../sdk/edit/cut.ts";
-import { open } from "../../sdk/edit/project.ts";
+import { open, eyes } from "../../sdk/edit/project.ts";
 import { transcript } from "../../sdk/edit/read.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-project-")),
@@ -186,7 +186,7 @@ test("damage is said, never guessed at", async () => {
     o = new DatabaseSync(other);
   o.exec("CREATE TABLE x (y)");
   o.close();
-  assert.throws(() => open(other), /isn't a raea project/);
+  assert.throws(() => open(other), /isn't raea's/);
   const newer = join(dir, "newer.db");
   copyFileSync(db, newer);
   const w = new DatabaseSync(newer);
@@ -490,10 +490,8 @@ test("a check can ask for who and what is seen, when the cut shows it", async ()
     writing: [{ ...box, from: 0, to: 4 * RATE, name: "FREE" }],
     places: [{ from: 0, to: 10 * RATE, name: "park" }],
   };
+  p.told(1, "blind", undefined, eyes([], seen));
   p.close();
-  const db = new DatabaseSync(join(dir, "raea.db"));
-  db.prepare("UPDATE source SET seen = ?").run(JSON.stringify(seen));
-  db.close();
   const q = open(join(dir, "raea.db"));
   await q.edit(me, () => [
     { op: "keep", source: 1, from: 5 * RATE, to: 9 * RATE },
@@ -613,7 +611,6 @@ test("the commands: every mistake is said in words, and changes nothing", async 
     [["note", "0:01"], /raea note/],
     [["approve", "r1"], /only a person/],
     [["keep", "1", "--in", "opening"], /isn't a factor/],
-    [["cut", "--in", "opening=a"], /nothing in the cut is for/],
     [["answer", "1", "ok"], /no note 1/],
     [["back", "nope"], /isn't a number/],
     [["back", "r1"], /no video r1/],
@@ -662,8 +659,8 @@ test("five things people do: openings, a late note, another take, going back, an
   const space = join(root, "space"),
     dir = join(space, "may"),
     sam = ["--person", "sam"];
-  mkdirSync(space);
-  renameSync(made, dir);
+  renameSync(made, space);
+  mkdirSync(dir);
   writeFileSync(join(space, "space.md"), "Sells cedar.");
   writeFileSync(join(dir, "brief.md"), "---\ntype: interview\n---\nTwo openings.");
   const ok = (...a) => {
@@ -741,19 +738,17 @@ test("five things people do: openings, a late note, another take, going back, an
   ok("keep", "s1:0-1", "--over", "4");
   ok("picture", "p2", "--early", "0.2");
   assert.match(ok("why", "0:00.6"), /and the picture is s1/);
-  // the next job in the same space is told; another space's isn't
-  const [june, other] = [join(space, "june"), join(root, "elsewhere", "june")];
-  for (const d of [june, other]) {
-    mkdirSync(d, { recursive: true });
-    for (const f of ["clip.mp4", "clip.words.json", "raea.db"])
-      cpSync(join(root, f), join(d, f), { preserveTimestamps: true });
-  }
-  writeFileSync(join(other, "../space.md"), "Someone else.");
-  const told = raea(june, "brief").out;
+  // the next job in the same space has its own cut of the same library, and is told; another space isn't
+  const [june, other] = [join(space, "june"), join(root, "elsewhere")];
+  for (const d of [june, other]) mkdirSync(d);
+  writeFileSync(join(june, "brief.md"), "---\ntype: interview\n---");
+  assert.match(raea(june, "cut").out, /0:00\.00 in all/);
   assert.match(
-    told,
-    /"lose this" \(sam, may\/\d+; type=interview,opening=a,size=160x90; then approved\)\n  made it shorter\n  .*before\.jpg  .*after\.jpg/,
+    raea(june, "brief").out,
+    /"lose this" \(sam, note \d+ in may; type=interview,opening=a,size=160x90; then approved\)\n  made it shorter\n  .*before\.jpg  .*after\.jpg/,
   );
+  for (const f of ["clip.mp4", "clip.words.json", "raea.db"])
+    cpSync(join(root, f), join(other, f), { preserveTimestamps: true });
   assert.doesNotMatch(raea(other, "brief").out, /lose this/);
   // said again of another opening: it isn't about the opening
   const again = (...a) => {
@@ -761,23 +756,54 @@ test("five things people do: openings, a late note, another take, going back, an
     assert.equal(x.code, 0, x.out);
     return x.out;
   };
-  writeFileSync(join(june, "brief.md"), "---\ntype: interview\n---");
   again("keep", "1-4", "--in", "opening=c");
   const id = again("note", "0:01", "lose this too", ...sam).match(/^\d+/)[0];
-  again("answer", id, "shorter", "--like", `may/${n}`);
+  again("answer", id, "shorter", "--like", n);
   assert.match(
     again("brief"),
-    /"lose this" \(sam, may\/\d+; type=interview; said 2 times; then approved\)/,
+    /"lose this" \(sam, note \d+ in may; type=interview; said 2 times; then approved\)/,
   );
+  // a factor is any name with any value: listed in the brief, or there because it was used
+  writeFileSync(join(june, "brief.md"), "---\ntype: interview\ntake: [1, 2]\n---");
+  assert.match(again("cut"), /opening=c,take=1|take=1,opening=c/);
+  assert.match(again("cut", "--in", "take=2,mood=dry"), /in all/);
+  const wrong = raea(june, "cut", "--in", "take=3");
+  assert.match(wrong.out, /there's no take=3: there's 1, 2/);
+  writeFileSync(
+    join(june, "g.tsx"),
+    `import { film, useFactors } from "raea"; const f = useFactors(); if (f.size !== "96x96" || f.mood !== "dry" || f.take !== "2") throw new Error(JSON.stringify(f)); export default film({ width: 160, height: 90, frames: 2, view: () => <div /> });`,
+  );
+  again("render", "g.tsx", "g.png", "--in", "take=2,mood=dry,size=96x96");
+  // a word put right is right for both, and so is taking that back; what one cuts is only its own
+  const both = (says, not) => {
+      for (const d of [dir, june]) {
+        assert.match(raea(d, "find", "1-3").out, says);
+        assert.doesNotMatch(raea(d, "find", "1-3").out, not);
+      }
+    },
+    was = ok("cut");
+  again("fix", "2", "Cedarly");
+  both(/Cedarly/, /\bis\b/);
+  again("undo");
+  both(/\bis\b/, /Cedarly/);
+  again("remove", "3");
+  assert.equal(ok("cut"), was);
+  // a folder that's renamed is still that project
+  const july = join(space, "july"),
+    junes = again("cut");
+  renameSync(june, july);
+  assert.match(raea(july, "log").out, /remove .*\n/);
+  assert.equal(raea(july, "cut").out, junes);
 });
 test("words off the picture, over a face, or wrapped unlike the rest are said", async () => {
   const { p, dir } = await fresh();
   await p.edit(me, () => all);
-  p.close();
-  const db = new DatabaseSync(join(dir, "raea.db")),
-    face = { x: 0.5, y: 0.3, w: 0.2, h: 0.3 };
-  db.prepare("UPDATE source SET seen = ?").run(
-    JSON.stringify({
+  const face = { x: 0.5, y: 0.3, w: 0.2, h: 0.3 };
+  p.told(
+    1,
+    "blind",
+    undefined,
+    eyes([], {
       people: Array.from({ length: 20 }, (_, i) => ({
         at: (i * RATE) / 2,
         id: 1,
@@ -793,7 +819,7 @@ test("words off the picture, over a face, or wrapped unlike the rest are said", 
       places: [],
     }),
   );
-  db.close();
+  p.close();
   const scene = (top, words, more = "") =>
       writeFileSync(
         join(dir, "s.tsx"),

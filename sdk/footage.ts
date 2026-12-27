@@ -1,7 +1,7 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
-import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import type { ChildProcess } from "node:child_process";
+import { ffmpegPipe, probe, type Probed } from "./ffmpeg.ts";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
@@ -27,14 +27,7 @@ type Reader = {
   next: () => Promise<Buffer | undefined>;
   stop: () => void;
 };
-type Info = {
-  width: number;
-  height: number;
-  codec: string;
-  format: string;
-  range: string;
-  turned: boolean;
-};
+type Info = NonNullable<Probed["video"]>;
 
 const DEVICE = process.env.RAEA_VIDEO_DEVICE;
 const plane = (format: any) => {
@@ -76,37 +69,15 @@ export const lit = (rgb: any) => vec4(sRGBTransferEOTF(rgb) as any, 1);
 
 const reading = new Set<ChildProcess>();
 process.on("exit", () => reading.forEach((c) => c.kill("SIGKILL")));
-const run = promisify(execFile),
-  infos = new Map<string, Promise<Info>>();
+const infos = new Map<string, Promise<Info>>();
 export const info = (src: string) =>
   infos.get(src) ??
   infos
     .set(
       src,
-      run("ffprobe", [
-        "-v",
-        "error",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "stream=width,height,codec_name,pix_fmt,color_range:stream_side_data=rotation",
-        "-of",
-        "json",
-        src,
-      ]).then(({ stdout }) => {
-        const s = JSON.parse(stdout).streams[0];
-        if (!s) throw new Error(`${src} has no picture`);
-        const turned =
-          Math.abs(s.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) %
-          180;
-        return {
-          width: turned ? s.height : s.width,
-          height: turned ? s.width : s.height,
-          turned: !!s.side_data_list?.some((d: any) => d.rotation),
-          codec: s.codec_name,
-          format: s.pix_fmt,
-          range: s.color_range,
-        };
+      probe(src).then(({ video }) => {
+        if (!video) throw new Error(`${src} has no picture`);
+        return video;
       }),
     )
     .get(src)!;
@@ -210,8 +181,7 @@ function open(
       ? ["-hwaccel", "videotoolbox"]
       : [];
   const early = Math.ceil(world.fps / 4) / world.fps;
-  const child: ChildProcess = spawn(
-    "ffmpeg",
+  const child = ffmpegPipe(
     [
       "-v",
       "error",
@@ -231,7 +201,7 @@ function open(
       "rawvideo",
       "-",
     ],
-    { stdio: ["ignore", "pipe", "inherit"] },
+    ["ignore", "pipe", "inherit"],
   );
   reading.add(child);
   child.on("exit", () => reading.delete(child));

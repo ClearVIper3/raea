@@ -1,0 +1,103 @@
+// The door: everything raea reads or writes as a file of video, sound or pictures goes through FFmpeg, from here.
+import {
+  type ChildProcess,
+  execFile,
+  spawn,
+  spawnSync,
+  type StdioOptions,
+} from "node:child_process";
+import { promisify } from "node:util";
+import { RATE } from "./edit/cut.ts";
+
+const BIG = { maxBuffer: 2 ** 31 - 1, encoding: "buffer" as const },
+  quiet = (args: string[]) => ["-v", "error", "-y", ...args];
+
+/** Runs it to the end, and gives what it wrote to "-". */
+export async function ffmpeg(args: string[], input?: Uint8Array): Promise<Buffer> {
+  const run = promisify(execFile)("ffmpeg", quiet(args), BIG);
+  run.child.stdin!.on("error", () => {}); // it may have all it wants before the end
+  run.child.stdin!.end(input);
+  return (await run).stdout;
+}
+/** The same, with nothing else going on meanwhile. */
+export function ffmpegNow(args: string[], input?: Uint8Array): Buffer {
+  const { status, stdout, stderr } = spawnSync("ffmpeg", quiet(args), { ...BIG, input });
+  if (status) throw new Error(`${stderr}`.trim() || "FFmpeg stopped");
+  return stdout;
+}
+/** For what's read or written as it goes. */
+export const ffmpegPipe = (args: string[], stdio: StdioOptions): ChildProcess =>
+  spawn("ffmpeg", args, { stdio });
+
+/** What a file is. A phone held upright writes its picture on its side, and says so: that's `turned`. */
+export type Probed = {
+  seconds: number;
+  hears: boolean;
+  video?: {
+    width: number;
+    height: number;
+    turned: boolean;
+    fps: number;
+    codec: string;
+    format: string;
+    range?: string;
+  };
+};
+export async function probe(file: string): Promise<Probed> {
+  const { stdout } = await promisify(execFile)("ffprobe", [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name,width,height,pix_fmt,color_range,avg_frame_rate,duration:stream_side_data=rotation:format=duration",
+      "-of",
+      "json",
+      file,
+    ]),
+    { streams, format } = JSON.parse(stdout),
+    v = streams.find((s: any) => s.codec_type === "video"),
+    turn = v?.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0,
+    [a, b] = (v?.avg_frame_rate ?? "0/1").split("/").map(Number);
+  return {
+    seconds: +(v?.duration ?? format.duration),
+    hears: streams.some((s: any) => s.codec_type === "audio"),
+    ...(v && {
+      video: {
+        width: turn % 180 ? v.height : v.width,
+        height: turn % 180 ? v.width : v.height,
+        turned: turn !== 0,
+        fps: b ? a / b : 0,
+        codec: v.codec_name,
+        format: v.pix_fmt,
+        range: v.color_range,
+      },
+    }),
+  };
+}
+
+/** A file's sound, its channels in turn. One that starts late has silence until then. */
+export async function samples(
+  file: string,
+  { rate = RATE, channels = 1, from = 0, seconds = 0 } = {},
+): Promise<Float32Array> {
+  // from a whole second a little before: a seek goes by the picture, and a codec needs the packet before to get going
+  const begin = from < 10 ? 0 : Math.floor(from) - 1,
+    skip = Math.round((from - begin) * rate) * channels,
+    b = await ffmpeg([
+      ...(begin ? ["-ss", `${begin}`] : []),
+      ...(seconds ? ["-t", `${from - begin + seconds + 0.01}`] : []),
+      "-i",
+      file,
+      "-vn",
+      "-af",
+      "aresample=async=1:first_pts=0",
+      "-ac",
+      `${channels}`,
+      "-ar",
+      `${rate}`,
+      "-f",
+      "f32le",
+      "-",
+    ]),
+    all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3)));
+  return all.subarray(skip, seconds ? skip + Math.round(seconds * rate) * channels : undefined);
+}

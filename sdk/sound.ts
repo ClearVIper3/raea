@@ -1,45 +1,15 @@
 // The film's sound, mixed a frame at a time: every sound on its sample at its volume, voices at one level, music under them.
 // A render brings the whole to one loudness; a live window plays the same mix as it goes.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { RATE } from "./edit/cut.ts";
+import { samples } from "./ffmpeg.ts";
 import { type Music, played } from "./music";
 import type { Heard } from "./scene";
 
-export const RATE = 48000;
-const run = promisify(execFile),
-  whole = new Map<string, Promise<Float32Array>>(),
+export { RATE };
+const whole = new Map<string, Promise<Float32Array>>(),
   evens = new Map<string, number>();
-/** A file's sound, or part of it, through the same door as its pictures: left and right in turn. */
-async function open(src: string, start = 0, seconds?: number) {
-  // from a whole second a little before: a seek goes by the picture, and a codec needs the packet before to get going. A
-  // file whose sound starts late has silence until then
-  const begin = start < 10 ? 0 : Math.floor(start) - 1,
-    skip = Math.round((start - begin) * RATE);
-  const { stdout } = await run(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        ...(begin ? ["-ss", `${begin}`] : []),
-        ...(seconds ? ["-t", `${start - begin + seconds + 0.01}`] : []),
-        "-i",
-        src,
-        "-vn",
-        "-af",
-        "aresample=async=1:first_pts=0",
-        "-ac",
-        "2",
-        "-ar",
-        `${RATE}`,
-        "-f",
-        "f32le",
-        "-",
-      ],
-      { maxBuffer: 1 << 30, encoding: "buffer" },
-    ),
-    b = stdout.subarray(skip * 8, seconds ? (skip + Math.round(seconds * RATE)) * 8 : undefined);
-  return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length >> 3) * 8));
-}
+const open = (src: string, from = 0, seconds?: number) =>
+  samples(src, { channels: 2, from, seconds });
 /** All of a sound, kept: what a game may play at any moment. */
 export const load = (src: string | Music) =>
   typeof src !== "string" ? played(src) : (whole.get(src) ?? whole.set(src, open(src)).get(src)!);

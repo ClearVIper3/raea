@@ -1,7 +1,7 @@
 // Looks through a video once and keeps what it saw as facts: where its shots change, everyone in it with their joints twice
 // a second, and what it shows and says a few times a shot. A cut is framed on them, and automations and checks can ask for
 // them. Nothing here is exact enough to read a caption by: words come from the transcript.
-import { spawn } from "node:child_process";
+import { ffmpegPipe } from "../ffmpeg.ts";
 import { once } from "node:events";
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
@@ -273,8 +273,7 @@ export async function lookThrough(
       () => undefined,
       (e) => `${e.message}`,
     );
-  const child = spawn(
-    "ffmpeg",
+  const child = ffmpegPipe(
     [
       "-hide_banner",
       "-nostats",
@@ -291,7 +290,7 @@ export async function lookThrough(
       "rawvideo",
       "-",
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    ["ignore", "pipe", "pipe"],
   );
   let said = "",
     rest: Buffer[] = [],

@@ -1,8 +1,7 @@
 // Where a song's beats are, by Beat This: heard once for each file, when something asks.
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
+import { samples } from "../ffmpeg.ts";
 import { fft } from "./listen.ts";
 import { model, session, tensor } from "../../zoo/models.ts";
 import { hashOf, Refused } from "./read.ts";
@@ -66,14 +65,10 @@ export async function beatsOf(file: string): Promise<Beats> {
     `beats-${(await hashOf(file)).slice(0, 24)}.json`,
   );
   if (existsSync(kept)) return JSON.parse(readFileSync(kept, "utf8"));
-  const { stdout: b } = await promisify(execFile)(
-    "ffmpeg",
-    ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", `${HZ}`, "-f", "f32le", "-"],
-    { maxBuffer: 2 ** 31, encoding: "buffer" },
-  ).catch(() => {
+  const sound = await samples(file, { rate: HZ }).catch(() => {
     throw new Refused(`${file} has no sound FFmpeg can read`);
   });
-  const all = bands(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3)))),
+  const all = bands(sound),
     n = all.length / BANDS,
     beat = new Float32Array(n),
     bar = new Float32Array(n),

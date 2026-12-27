@@ -6,9 +6,9 @@ description: Edit footage and make videos, motion graphics and games in code, wi
 
 Footage is cut by its words, on the command line. What's drawn over it is a scene: a `.tsx` file in Solid and Three.js. Start with `raea brief`: the job, the notes to answer, and what people said of work like it. Look at the pictures it names.
 
-`raea add clips/*.mp4` starts a project, and hears what's said and who says it. If you have a transcript, put it beside its clip first, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
+`raea add clips/*.mp4` starts a space, whose footage all its projects share, and hears what's said and who says it. If you have a transcript, put it beside its clip first, as `clip.words.json`: `[{ text, from, to }]` in seconds (or `start_ms`, `end_ms`).
 `raea find` gives every word a number, and they are what you cut by: `raea keep 212-240`, `raea remove 218`. `raea cut` shows the result. A stretch is also `s2:1.5-4`, a pick `p7`, or a thing `raea find --seen` shows, `dog`. `raea help` has the rest.
-Several videos from one cut: `raea keep 12-40 --in opening=price` is only in those, and what has no `--in` is in all of them. `raea render scene.tsx out.mp4 --all` makes every one.
+Several videos from one cut: `raea keep 12-40 --in opening=price` is only in those, and what has no `--in` is in all of them. A factor is any name with any value (`size=1080x1080`, `version=2`), there as soon as you use it; a scene reads it with `useFactors()`. `brief.md` can list some: `opening: [price, vet]`. `raea render scene.tsx out.mp4 --all` makes every one.
 
 ```tsx
 import { Captions, Cut, During, film } from "raea";

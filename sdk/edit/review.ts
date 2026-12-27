@@ -1,8 +1,8 @@
 // What was made and what was said about it: renders, notes on their moments, and what a note teaches the next job. It's
 // all in the log; beside it, in notes/, is what each note was about to look at, before and after.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve as full } from "node:path";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve as full } from "node:path";
+import { ffmpegNow } from "../ffmpeg.ts";
 import {
   type Box,
   type Cut,
@@ -15,7 +15,7 @@ import {
   sourceAt,
   standing,
 } from "./cut.ts";
-import { answers, type By, lineage, named, open, type Project, Refused } from "./project.ts";
+import { answers, type By, job, lineage, named, type Project, Refused } from "./project.ts";
 
 const stamp = (file: string) => {
   const s = statSync(file);
@@ -38,13 +38,11 @@ function keep(
     [x, y, w, h] = note.box ?? [],
     seconds = Math.min(at, r.length - RATE / 20) / RATE;
   mkdirSync(dirname(out), { recursive: true });
-  const ff = (...a: string[]) =>
-    execFileSync("ffmpeg", ["-v", "error", "-y", ...a], { stdio: ["ignore", "ignore", "pipe"] });
   const mark =
     note.box && when === "before"
       ? `,drawbox=x=iw*${x}:y=ih*${y}:w=iw*${w}:h=ih*${h}:color=red:t=4`
       : "";
-  ff(
+  ffmpegNow([
     "-ss",
     `${Math.max(0, seconds)}`,
     "-i",
@@ -54,8 +52,8 @@ function keep(
     "-vf",
     `scale=540:-2${mark}`,
     `${out}.jpg`,
-  );
-  ff(
+  ]);
+  ffmpegNow([
     "-ss",
     `${Math.max(0, seconds - 1.5)}`,
     "-t",
@@ -67,7 +65,7 @@ function keep(
     "-pix_fmt",
     "yuv420p",
     `${out}.mp4`,
-  );
+  ]);
   return true;
 }
 
@@ -180,93 +178,49 @@ export async function note(
   return { id, on: r?.id, kept: !!r && keep(p, r, entry(p.log(), "note", id)!, shown, "before") };
 }
 
-/** What a job is: brief.md, whose first lines may name its factors, and the space.md of the folder it's in. */
-export function job(p: Project) {
-  const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : ""),
-    brief = read(join(p.dir, "brief.md")),
-    head = brief.match(/^---\n([\s\S]*?)\n---\n?/);
-  const space = [dirname(p.dir), dirname(dirname(p.dir))].find((d) =>
-    existsSync(join(d, "space.md")),
-  );
-  const factors: Factors = Object.fromEntries(
-    (head?.[1] ?? "").split("\n").flatMap((l) => {
-      const m = l.match(/^\s*([\w -]+?)\s*:\s*(.+?)\s*$/);
-      return m ? [[m[1], m[2]]] : [];
-    }),
-  );
-  return {
-    brief: brief.slice(head?.[0].length ?? 0).trim(),
-    space,
-    about: space ? read(join(space, "space.md")) : "",
-    factors,
-  };
-}
-
 export type Example = {
-  ref: string;
+  /** the note's number, and the project it was said in */
+  id: number;
+  project: string;
   text: string;
   who: string;
   did: string[];
   for: Factors;
-  like?: string;
+  like?: number;
   approved: boolean;
-  pictures: string[] /** how many times it's been said */;
+  pictures: string[];
+  /** how many times it's been said */
   times: number;
 };
 /** What people said and what was done about it. One that says what another did is the same one again: it's about only
  *  what the two have in common, so a note said of two openings isn't about the opening. */
-export function examples(p: Project, says: (p: Project) => (e: Edit) => string) {
-  const { space } = job(p),
-    missed: string[] = [],
-    all: Example[] = [],
-    within = (d: string) =>
-      existsSync(d)
-        ? readdirSync(d, { withFileTypes: true })
-            .filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules")
-            .map((e) => join(d, e.name))
-        : [];
-  const dirs = space
-    ? within(space)
-        .flatMap((d) => [d, ...within(d)])
-        .filter((d) => d !== p.dir && existsSync(join(d, "raea.db")))
-    : [];
-  const read = (q: Project) => {
-    const log = q.log(),
-      on = standing(log),
-      text = says(q),
-      name = basename(q.dir);
+export function examples(p: Project, says: (e: Edit) => string): Example[] {
+  const all: Example[] = [];
+  // this project's own come last, as the newest word on them
+  for (const q of p.projects().sort((a, b) => +(a.id === p.id) - +(b.id === p.id))) {
+    const log = p.log(q.id),
+      on = standing(log);
     for (const n of log) {
       if (n.op !== "note" || n.by !== "person" || !on.has(n.id)) continue;
       const done = answers(log, n.id, on);
       if (!done.length) continue;
-      const file = (w: string) => join(q.dir, "notes", `${n.id}-${w}.jpg`),
-        after = log.some((a) => a.op === "approve" && on.has(a.id) && a.on > done.at(-1)!.id);
       all.push({
-        ref: `${name}/${n.id}`,
+        id: n.id,
+        project: q.name,
         text: n.text,
         who: n.who,
-        did: done.map((e) => (e.op === "answer" ? e.text : text(e))),
+        did: done.map((e) => (e.op === "answer" ? e.text : says(e))),
         for: n.for,
         like: done.findLast((e): e is Entry<"answer"> => e.op === "answer" && !!e.like)?.like,
-        approved: after,
-        pictures: ["before", "after"].map(file).filter((f) => existsSync(f)),
+        approved: log.some((a) => a.op === "approve" && on.has(a.id) && a.on > done.at(-1)!.id),
+        pictures: ["before", "after"]
+          .map((w) => join(q.dir, "notes", `${n.id}-${w}.jpg`))
+          .filter((f) => existsSync(f)),
         times: 1,
       });
     }
-  };
-  for (const d of dirs) {
-    let q: Project | undefined;
-    try {
-      q = open(join(d, "raea.db"));
-      read(q);
-    } catch (e) {
-      missed.push(`${basename(d)}: ${(e as Error).message}`);
-    } finally {
-      q?.close();
-    }
   }
-  read(p);
-  const by = new Map(all.map((e) => [e.ref, e])),
+  const by = new Map(all.map((e) => [e.id, e])),
     first = (e: Example, n = 0): Example =>
       e.like && by.has(e.like) && n < 50 ? first(by.get(e.like)!, n + 1) : e,
     groups = new Map<Example, Example[]>();
@@ -289,5 +243,5 @@ export function examples(p: Project, says: (p: Project) => (e: Edit) => string) 
     ) +
     Math.log2(e.times) +
     (e.approved ? 0.5 : 0);
-  return { missed, list: out.sort((a, b) => near(b) - near(a)) };
+  return out.sort((a, b) => near(b) - near(a));
 }

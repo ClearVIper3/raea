@@ -1,9 +1,9 @@
 // Models from Blender and the like (.glb), loaded before the film starts and moved by its clock.
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import { output, sRGBTransferOETF, vec4 } from "three/tsl";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { ffmpeg } from "./ffmpeg.ts";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
 /** Lit in linear light, then mixed as a browser mixes a page. One for every material, or each would build a shader of its own. */
@@ -14,11 +14,8 @@ const loaded = new Map<string, GLTF>();
 // a model's pictures come through the same door as every other file
 Object.assign(globalThis, {
   createImageBitmap: async (blob: Blob) => {
-    const { stdout } = spawnSync(
-        "ffmpeg",
+    const stdout = await ffmpeg(
         [
-          "-v",
-          "error",
           "-i",
           "pipe:0",
           "-frames:v",
@@ -31,7 +28,7 @@ Object.assign(globalThis, {
           "image2pipe",
           "-",
         ],
-        { input: Buffer.from(await blob.arrayBuffer()), maxBuffer: 1 << 29 },
+        new Uint8Array(await blob.arrayBuffer()),
       ),
       head = stdout.indexOf("ENDHDR\n") + 7;
     const [width, height] = ["WIDTH", "HEIGHT"].map(

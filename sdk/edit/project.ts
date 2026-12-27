@@ -1,5 +1,5 @@
-// A project's memory, raea.db: its sources, what was read from them, and a log of every edit, which is only ever added to.
-// SQLite keeps it whole through crashes and several agents at once. The cut is never stored: cut.ts works it out.
+// A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
+// added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -9,6 +9,7 @@ import {
   type Edit,
   type Factors,
   type Files,
+  type Lists,
   type Op,
   RATE,
   resolve,
@@ -22,19 +23,29 @@ import {
   without,
 } from "./cut.ts";
 import { type Ran, runAutomation, type View } from "./automate.ts";
-import { NOTHING, type Seen } from "./look.ts";
+import type { Seen } from "./look.ts";
 import { hashOf, readFile, Refused } from "./read.ts";
 
-const VERSION = 3,
+const VERSION = 4,
   ID = 0x72616561;
 const SCHEMA = `
-CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, seen TEXT NOT NULL CHECK (json_valid(seen))) STRICT;
-CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind = 'shot')) STRICT;
+CREATE TABLE source (id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed REAL NOT NULL, length INTEGER NOT NULL CHECK (length > 0), fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, transcribed INTEGER NOT NULL, level BLOB NOT NULL, blind TEXT, deaf TEXT, reads INTEGER NOT NULL DEFAULT 1) STRICT;
+CREATE TABLE fact (id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL REFERENCES source, kind TEXT NOT NULL CHECK (kind IN ('word', 'shot', 'person', 'thing', 'writing', 'place', 'voice', 'sound')), "from" INTEGER NOT NULL CHECK ("from" >= 0), "to" INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data)), old INTEGER NOT NULL DEFAULT 0, CHECK ("to" > "from" OR kind IN ('shot', 'person'))) STRICT;
 CREATE INDEX fact_in ON fact (source, kind, "from");
-CREATE TABLE log (id INTEGER PRIMARY KEY, "when" TEXT NOT NULL, "by" TEXT NOT NULL CHECK ("by" IN ('person', 'agent', 'automation')), who TEXT NOT NULL, why TEXT, note INTEGER REFERENCES log, op TEXT NOT NULL CHECK (json_valid(op))) STRICT;
+CREATE TABLE project (id INTEGER PRIMARY KEY, folder TEXT NOT NULL UNIQUE, mark TEXT NOT NULL) STRICT;
+CREATE TABLE log (id INTEGER PRIMARY KEY, project INTEGER REFERENCES project, "when" TEXT NOT NULL, "by" TEXT NOT NULL CHECK ("by" IN ('person', 'agent', 'automation')), who TEXT NOT NULL, why TEXT, note INTEGER REFERENCES log, op TEXT NOT NULL CHECK (json_valid(op))) STRICT;
 CREATE TRIGGER log_kept BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'the log is only added to: use raea undo'); END;
 CREATE TRIGGER log_whole BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'the log is only added to: use raea undo'); END;
-CREATE TABLE run (name TEXT PRIMARY KEY, code TEXT NOT NULL, head INTEGER NOT NULL, error TEXT) STRICT;`;
+CREATE TABLE run (project INTEGER NOT NULL REFERENCES project, name TEXT NOT NULL, code TEXT NOT NULL, head INTEGER NOT NULL, error TEXT, PRIMARY KEY (project, name)) STRICT;`;
+/** What each kind of fact is called in what was seen and heard. */
+const KINDS = {
+  person: "people",
+  thing: "things",
+  writing: "writing",
+  place: "places",
+  voice: "voices",
+  sound: "sounds",
+} as const;
 
 /** What says something and leaves the cut as it is, and what an undo with no number passes over. */
 const QUIET = ["note", "answer", "render", "approve", "say", "use"],
@@ -70,27 +81,42 @@ const no = (m: string): never => {
   throw new Refused(m);
 };
 
-/** The project a file belongs to: the nearest raea.db above it. */
-export function find(from: string): string | undefined {
+const up = (from: string, has: string) => {
   for (let d = full(from); ; d = dirname(d)) {
-    if (existsSync(path(d, "raea.db"))) return path(d, "raea.db");
+    if (existsSync(path(d, has))) return d;
     if (d === dirname(d)) return;
   }
-}
+};
+/** The space a folder is in: the nearest raea.db above it. */
+export const find = (from: string) => {
+  const d = up(from, "raea.db");
+  return d && path(d, "raea.db");
+};
+/** Where a new space goes: beside the nearest space.md, or here. */
+export const start = (from: string) => path(up(from, "space.md") ?? full(from), "raea.db");
+/** The project a folder is in: the nearest folder with a brief.md, or else the space's own. */
+const within = (space: string, from: string) => {
+  const d = up(from, "brief.md");
+  return d && !relative(space, d).startsWith("..") ? d : space;
+};
 
-export function open(file: string) {
-  const db = new DatabaseSync(file, { timeout: 10000, enableForeignKeyConstraints: true });
+export function open(file: string, from = dirname(file)) {
+  const space = dirname(full(file)),
+    dir = within(space, from),
+    db = new DatabaseSync(file, { timeout: 10000, enableForeignKeyConstraints: true });
   try {
     db.exec("PRAGMA synchronous = FULL; BEGIN IMMEDIATE");
     const { application_id: app } = db.prepare("PRAGMA application_id").get() as any,
       { user_version: v } = db.prepare("PRAGMA user_version").get() as any;
     if (!app && !v && !(db.prepare("SELECT count(*) n FROM sqlite_schema").get() as any).n)
       db.exec(`${SCHEMA} PRAGMA application_id = ${ID}; PRAGMA user_version = ${VERSION};`);
-    else if (app !== ID) no(`${file} isn't a raea project`);
+    else if (app !== ID) no(`${file} isn't raea's`);
     else if (v < VERSION)
       no(`${file} was made by an older raea: move it away and raea add the clips again`);
     else if (v > VERSION) no(`${file} was made by a newer raea: update raea to open it`);
+    const id = projectAt(db, space, dir);
     db.exec("COMMIT");
+    return new Project(db, space, dir, id);
   } catch (e: any) {
     db.close();
     throw e instanceof Refused
@@ -101,19 +127,62 @@ export function open(file: string) {
             : `${file}: ${e.message}`,
         );
   }
-  return new Project(db, dirname(full(file)));
+}
+/** A project's number. A folder that was renamed is still the project it was: the disk knows it for the same one. */
+function projectAt(db: DatabaseSync, space: string, dir: string): number {
+  const folder = relative(space, dir) || ".",
+    { ino, birthtimeMs } = statSync(dir),
+    mark = `${ino} ${birthtimeMs}`,
+    all = db.prepare("SELECT id, folder, mark FROM project").all() as any[],
+    known =
+      all.find((p) => p.folder === folder) ??
+      all.find((p) => p.mark === mark && !existsSync(path(space, p.folder)));
+  if (!known)
+    return Number(
+      db.prepare("INSERT INTO project (folder, mark) VALUES (?, ?)").run(folder, mark)
+        .lastInsertRowid,
+    );
+  if (known.folder !== folder || known.mark !== mark)
+    db.prepare("UPDATE project SET folder = ?, mark = ? WHERE id = ?").run(folder, mark, known.id);
+  return known.id;
+}
+
+/** What a job is: brief.md, whose first lines may name its factors (`type: interview`) or list them (`opening: [price, vet]`), and the space.md of the space it's in. */
+export function job({ dir, space }: { dir: string; space: string }) {
+  const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : ""),
+    brief = read(path(dir, "brief.md")),
+    head = brief.match(/^---\n([\s\S]*?)\n---\n?/);
+  const factors: Factors = {},
+    lists: Lists = {};
+  for (const l of (head?.[1] ?? "").split("\n")) {
+    const m = l.match(/^\s*([\w -]+?)\s*:\s*(.+?)\s*$/),
+      list = m?.[2].match(/^\[(.*)\]$/);
+    if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
+    else if (m) factors[m[1]] = m[2];
+  }
+  return {
+    brief: brief.slice(head?.[0].length ?? 0).trim(),
+    about: read(path(space, "space.md")),
+    factors,
+    lists,
+  };
 }
 
 export class Project {
   readonly db: DatabaseSync;
+  readonly space: string;
   readonly dir: string;
+  readonly id: number;
   private held = new Map<number, Source>();
+  private saw = new Map<number, Seen>();
   private stamp = "";
   /** For a render: what was read stays as it was, whatever is edited meanwhile. */
   still = false;
-  constructor(db: DatabaseSync, dir: string) {
+  constructor(db: DatabaseSync, space: string, dir: string, id: number) {
     this.db = db;
+    this.space = space;
     this.dir = dir;
+    this.id = id;
   }
   private all = (sql: string, ...a: any[]) => this.db.prepare(sql).all(...a) as any[];
   private one = (sql: string, ...a: any[]) => this.db.prepare(sql).get(...a) as any;
@@ -139,23 +208,29 @@ export class Project {
     this.all(
       "SELECT id, path, hash, size, changed, length, fps, width, height, transcribed FROM source ORDER BY id",
     ).map((r) => ({ ...r, name: basename(r.path).replace(/\.[^.]+$/, "") }));
-  log = (): Edit[] =>
-    sound(() => this.all('SELECT id, "by", who, why, note, op FROM log ORDER BY id')).map(
-      ({ op, why, note, ...e }) => ({
-        ...e,
-        ...(why && { why }),
-        ...(note && { note }),
-        ...sound(() => JSON.parse(op)),
-      }),
-    );
+  /** What was done in a project, with what corrected its words, which is so for the whole space. */
+  log = (project = this.id): Edit[] =>
+    sound(() =>
+      this.all(
+        'SELECT id, "by", who, why, note, op FROM log WHERE project = ? OR project IS NULL ORDER BY id',
+        project,
+      ),
+    ).map(({ op, why, note, ...e }) => ({
+      ...e,
+      ...(why && { why }),
+      ...(note && { note }),
+      ...sound(() => JSON.parse(op)),
+    }));
+  projects = (): { id: number; dir: string; name: string }[] =>
+    this.all("SELECT id, folder FROM project ORDER BY id").map(({ id, folder }) => ({
+      id,
+      dir: full(this.space, folder),
+      name: folder === "." ? basename(this.space) : folder,
+    }));
   head = (): number => this.one("SELECT coalesce(max(id), 0) n FROM log").n;
   sources(): Map<number, Source> {
     if (this.still) return this.held;
-    const stamp = JSON.stringify(
-      this.one(
-        "SELECT (SELECT count(*) FROM source) a, (SELECT coalesce(max(id), 0) FROM fact) b, (SELECT count(*) FROM fact WHERE old) c, (SELECT coalesce(sum(length), 0) FROM source) d",
-      ),
-    );
+    const stamp = JSON.stringify(this.one("SELECT count(*) sources, sum(reads) reads FROM source"));
     if (stamp === this.stamp) return this.held;
     this.held = new Map(
       this.all("SELECT id, length, level FROM source").map((s) => [
@@ -173,38 +248,54 @@ export class Project {
     ))
       this.held.get(w.source)!.words.push(w);
     this.stamp = stamp;
+    this.saw.clear();
     return this.held;
   }
   /** The cut of one video, or of every pick there is. */
   cut = (factors?: Factors, log = this.log()): Cut => resolve(this.sources(), log, factors);
-  /** The videos with these factors. */
+  /** The videos with these factors. A factor is any name with any value, and there is one as soon as it's used: one the
+   *  cut and the brief don't have is for the scene, which may do something with it. */
   videos = (want: Factors = {}, log = this.log()) => {
-    const all = videos(log),
-      names = Object.keys(all[0]);
+    const all = videos(log, job(this).lists);
     for (const [k, v] of Object.entries(want))
-      if (k !== "size" && !all.some((f) => f[k] === v))
-        no(
-          names.includes(k)
-            ? `there's no ${k}=${v}: there's ${[...new Set(all.map((f) => f[k]))].join(", ")}`
-            : `nothing in the cut is for ${k}=${v}: raea keep IDS --in ${k}=${v} puts something there`,
-        );
-    return all.filter((f) => names.every((k) => want[k] === undefined || want[k] === f[k]));
+      if (k in all[0] && k !== "size" && !all.some((f) => f[k] === v))
+        no(`there's no ${k}=${v}: there's ${[...new Set(all.map((f) => f[k]))].join(", ")}`);
+    const is = all.filter((f) =>
+      Object.entries(want).every(([k, v]) => !(k in f) || f[k] === v || k === "size"),
+    );
+    return [...new Map(is.map((f) => [named({ ...f, ...want }), { ...f, ...want }])).values()];
   };
   /** The sources as corrected. */
   spoken = (log = this.log()) => spoken(this.sources(), log);
-  seen = (id: number): Seen => {
-    const s = sound(() => JSON.parse(this.one("SELECT seen FROM source WHERE id = ?", id).seen));
-    return s.sounds ? s : { ...NOTHING, deaf: "an older raea read it", ...s };
-  };
+  /** What was seen and heard in a source. */
+  seen(id: number): Seen {
+    this.sources(); // what's kept here goes when a file is read again
+    if (this.saw.has(id)) return this.saw.get(id)!;
+    const { blind, deaf } = this.one("SELECT blind, deaf FROM source WHERE id = ?", id),
+      out: any = Object.fromEntries(Object.values(KINDS).map((k) => [k, []]));
+    for (const { kind, from, to, text, data } of this.all(
+      `SELECT kind, "from", "to", text, data FROM fact WHERE source = ? AND kind NOT IN ('word', 'shot') ORDER BY id`,
+      id,
+    )) {
+      const more = JSON.parse(data),
+        list = out[KINDS[kind as keyof typeof KINDS]];
+      if (kind === "person") for (const at of more.path) list.push({ ...at, id: +text });
+      else list.push({ from, to, [kind === "voice" ? "who" : "name"]: text, ...more });
+    }
+    out.people.sort((a: any, b: any) => a.at - b.at);
+    this.saw.set(id, { ...out, ...(blind && { blind }), ...(deaf && { deaf }) });
+    return this.saw.get(id)!;
+  }
   /** Whose voice is on a word, as A or B, where it's known. */
   voice = (id: number) => {
     const { voices } = this.seen(id);
     return (w: { from: number; to: number }) =>
       voices.find((v) => v.to > (w.from + w.to) / 2 && v.from <= (w.from + w.to) / 2)?.who;
   };
-  file = (id: number) => full(this.dir, this.one("SELECT path FROM source WHERE id = ?", id).path);
+  file = (id: number) =>
+    full(this.space, this.one("SELECT path FROM source WHERE id = ?", id).path);
 
-  /** Reads a file into the project. The same file moved is the same source; a word read again keeps its number. */
+  /** Reads a file into the library. The same file moved is the same source; a word read again keeps its number. */
   async add(given: string, options: { words?: string; shots?: boolean } = {}) {
     const at = full(given),
       before = (hash: string) =>
@@ -214,28 +305,24 @@ export class Project {
         return s?.transcribed ? this.sources().get(s.id)!.words : undefined;
       },
       r = await readFile(at, { ...options, had }),
-      where = relative(this.dir, at),
+      where = relative(this.space, at),
       changed = statSync(at).mtimeMs;
     return this.whole(() => {
       const same = this.one("SELECT id, path FROM source WHERE hash = ?", r.hash),
         here = this.one("SELECT id FROM source WHERE path = ? AND hash <> ?", where, r.hash);
-      const was = same && this.seen(same.id),
-        eyes = was && (r.seen.blind || r.seen === NOTHING) ? was : r.seen,
-        { voices, sounds, deaf } = was && r.heard.deaf ? was : r.heard,
-        seen = JSON.stringify({ ...eyes, voices, sounds, deaf });
       let id: number = same?.id,
         how = same ? (same.path === where ? "read again" : `moved from ${same.path}`) : "added";
       if (same)
         this.db
           .prepare(
-            "UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?), seen = ? WHERE id = ?",
+            "UPDATE source SET path = ?, size = ?, changed = ?, transcribed = max(transcribed, ?), reads = reads + 1 WHERE id = ?",
           )
-          .run(where, r.size, changed, +r.transcribed, seen, id);
+          .run(where, r.size, changed, +r.transcribed, id);
       else
         id = Number(
           this.db
             .prepare(
-              "INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              "INSERT INTO source (path, hash, size, changed, length, fps, width, height, transcribed, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .run(
               where,
@@ -248,7 +335,6 @@ export class Project {
               r.height,
               +r.transcribed,
               r.level,
-              seen,
             ).lastInsertRowid,
         );
       if (here)
@@ -286,7 +372,9 @@ export class Project {
           } else put.run(id, "word", w.from, w.to, w.text);
         }
       }
-      if (!same) for (const s of r.shots) put.run(id, "shot", s, s, "");
+      if (r.looked && !(same && r.seen.blind))
+        this.told(id, "blind", r.seen.blind, eyes(r.shots, r.seen));
+      if (!(same && r.heard.deaf)) this.told(id, "deaf", r.heard.deaf, ears(r.heard));
       return {
         id,
         how,
@@ -302,6 +390,17 @@ export class Project {
         seconds: r.length / RATE,
       };
     });
+  }
+
+  /** Puts what was seen or heard in a source in place of what was there, or why it couldn't be. */
+  private told(id: number, not: "blind" | "deaf", why: string | undefined, facts: Fact[]) {
+    this.db.prepare(`UPDATE source SET ${not} = ? WHERE id = ?`).run(why ?? null, id);
+    for (const kind of not === "blind" ? EYES : EARS)
+      this.db.prepare("DELETE FROM fact WHERE source = ? AND kind = ?").run(id, kind);
+    const put = this.db.prepare(
+      'INSERT INTO fact (source, kind, "from", "to", text, data) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    for (const f of facts) put.run(id, f.kind, f.from, f.to, f.text, JSON.stringify(f.data));
   }
 
   /** Words by number ("212", "212-240", "212,215-217"), or a stretch of a source by its own seconds ("s2:1.5-4"). */
@@ -380,9 +479,9 @@ export class Project {
     make: (cut: Cut, log: Edit[]) => Op[],
   ): Promise<{ ids: number[]; before: Cut; after: Cut; failed: Ran[] }> {
     for (let tries = 0; ; tries++) {
-      const log = this.log(),
+      const head = this.head(),
+        log = this.log(),
         before = this.cut(undefined, log),
-        head = log.at(-1)?.id ?? 0,
         ops = make(before, log);
       if (!ops.length) no("that changes nothing");
       if (
@@ -429,14 +528,26 @@ export class Project {
       const done = this.whole(() => {
         if (this.head() !== head) return false; // someone else's edit came first: make this one again on top of it
         const put = this.db.prepare(
-          `INSERT INTO log (id, "when", "by", who, why, note, op) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ'), ?, ?, ?, ?, ?)`,
-        );
+            `INSERT INTO log (id, project, "when", "by", who, why, note, op) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ'), ?, ?, ?, ?, ?)`,
+          ),
+          // a word put right is right for every project in the space
+          everyones = (op: Op) =>
+            op.op === "say" ||
+            (op.op === "undo" && log.find((e) => e.id === op.edit)?.op === "say");
         for (const { id, by, who, why, note, ...op } of [...mine, ...settled.rows])
-          put.run(id, by, who, why ?? null, note ?? null, JSON.stringify(op));
+          put.run(
+            id,
+            everyones(op as Op) ? null : this.id,
+            by,
+            who,
+            why ?? null,
+            note ?? null,
+            JSON.stringify(op),
+          );
         const ran = this.db.prepare(
-          "INSERT INTO run (name, code, head, error) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET code = excluded.code, head = excluded.head, error = excluded.error",
+          "INSERT INTO run (project, name, code, head, error) VALUES (?, ?, ?, ?, ?) ON CONFLICT (project, name) DO UPDATE SET code = excluded.code, head = excluded.head, error = excluded.error",
         );
-        for (const r of settled.ran) ran.run(r.name, r.code, head, r.error ?? null);
+        for (const r of settled.ran) ran.run(this.id, r.name, r.code, head, r.error ?? null);
         return true;
       });
       if (done)
@@ -806,7 +917,11 @@ export class Project {
           p.start,
         );
     for (const u of cut.uses) {
-      const r = this.one("SELECT code, error FROM run WHERE name = ?", u.name),
+      const r = this.one(
+          "SELECT code, error FROM run WHERE project = ? AND name = ?",
+          this.id,
+          u.name,
+        ),
         now = await runAutomation(this.dir, u, this.view(cut));
       for (const row of now.rows)
         if (Number.isFinite(row?.remark) && typeof row.what === "string")
@@ -857,6 +972,36 @@ export class Project {
   kept = (names: string[]): Files =>
     Object.fromEntries(names.map((n) => [relative(this.dir, full(n)), readFileSync(n, "utf8")]));
 }
+type Fact = { kind: string; from: number; to: number; text: string; data: object };
+const EYES = ["shot", "person", "thing", "writing", "place"],
+  EARS = ["voice", "sound"];
+const facts = (kind: string, list: any[]): Fact[] =>
+  list.map(({ from, to, name, ...data }) => ({ kind, from, to, text: name, data }));
+/** What was seen, as facts. A person is one, however long they're followed: where they are is their path. */
+export function eyes(shots: number[], seen: Omit<Seen, "voices" | "sounds">): Fact[] {
+  const people = new Map<number, any[]>();
+  for (const { id, ...at } of seen.people) people.set(id, [...(people.get(id) ?? []), at]);
+  return [
+    ...shots.map((s) => ({ kind: "shot", from: s, to: s, text: "", data: {} })),
+    ...[...people].map(([id, path]) => ({
+      kind: "person",
+      from: path[0].at,
+      to: path.at(-1).at,
+      text: `${id}`,
+      data: { path },
+    })),
+    ...facts("thing", seen.things),
+    ...facts("writing", seen.writing),
+    ...facts("place", seen.places),
+  ];
+}
+const ears = ({ voices, sounds }: Pick<Seen, "voices" | "sounds">): Fact[] => [
+  ...facts(
+    "voice",
+    voices.map(({ who, ...v }) => ({ ...v, name: who })),
+  ),
+  ...facts("sound", sounds),
+];
 const same = (a: Cut, b: Cut) =>
   JSON.stringify([a.parts, a.pictures, a.picks.map((p) => p.for)]) ===
   JSON.stringify([b.parts, b.pictures, b.picks.map((p) => p.for)]);

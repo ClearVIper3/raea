@@ -1,6 +1,6 @@
 // A film to a file: rehearsed once for its cuts and sounds, then drawn frame by frame while FFmpeg writes. A game is drawn
 // from a recording of someone playing it.
-import { spawn, spawnSync } from "node:child_process";
+import { ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
@@ -82,23 +82,9 @@ export async function write(
   if (wantsStill) {
     for (let f = 0; f <= at; f++) await step(f, events(f));
     draw(at);
-    spawnSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgba",
-        "-s",
-        `${W}x${H}`,
-        "-i",
-        "pipe:0",
-        out,
-      ],
-      { input: await still(target), stdio: ["pipe", "inherit", "inherit"] },
+    await ffmpeg(
+      ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "pipe:0", out],
+      await still(target),
     );
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
@@ -112,8 +98,7 @@ export async function write(
   const hw = DEVICE
     ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-init_hw_device", "qsv=qs@va"]
     : [];
-  const file = spawn(
-    "ffmpeg",
+  const file = ffmpegPipe(
     [
       "-v",
       "error",
@@ -146,7 +131,7 @@ export async function write(
       "tv",
       silent,
     ],
-    { stdio: ["pipe", "inherit", "inherit"] },
+    ["pipe", "inherit", "inherit"],
   );
   let way: ReturnType<typeof video> | undefined;
   lap("start");
@@ -179,28 +164,17 @@ export async function write(
         sound: heard?.map((c) => md5(new Uint8Array(c.buffer, c.byteOffset, c.byteLength))),
       }),
     );
-  const [bad] = await once(
-    spawn(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        silent,
-        ...(heard ? ["-i", `${out}.wav`, "-c:a", "aac", "-b:a", "256k"] : []),
-        "-c:v",
-        "copy",
-        "-movflags",
-        "+faststart",
-        out,
-      ],
-      { stdio: "inherit" },
-    ),
-    "close",
-  );
+  await ffmpeg([
+    "-i",
+    silent,
+    ...(heard ? ["-i", `${out}.wav`, "-c:a", "aac", "-b:a", "256k"] : []),
+    "-c:v",
+    "copy",
+    "-movflags",
+    "+faststart",
+    out,
+  ]);
   lap("join");
-  if (bad) throw new Error("the sound could not be joined");
   rmSync(silent);
   rmSync(`${out}.wav`, { force: true });
   const s = (performance.now() - t0) / 1000;

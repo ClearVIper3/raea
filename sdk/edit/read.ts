@@ -1,18 +1,15 @@
 // Reads a file once: what it is, how loud it is every 5 ms, where its shots change, who and what is seen and heard in it,
 // and its words.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
+import { probe, samples } from "../ffmpeg.ts";
 import { RATE } from "./cut.ts";
 import type { Heard } from "./listen.ts";
 import { lookThrough, NOTHING } from "./look.ts";
 
 /** Something asked for that can't be done, said in words for whoever asked. */
 export class Refused extends Error {}
-const run = promisify(execFile),
-  big = { maxBuffer: 1 << 30, encoding: "buffer" as const };
 export async function hashOf(path: string) {
   const h = createHash("sha256");
   for await (const b of createReadStream(path, { highWaterMark: 1 << 22 })) h.update(b);
@@ -33,33 +30,13 @@ export async function readFile(
   } = {},
 ) {
   if (!existsSync(path)) throw new Refused(`there's no file ${path}`);
-  const { stdout } = await run("ffprobe", [
-    "-v",
-    "error",
-    "-show_entries",
-    "stream=codec_type,width,height,avg_frame_rate,duration:stream_side_data=rotation:format=duration",
-    "-of",
-    "json",
-    path,
-  ]).catch(() => {
-    throw new Refused(`${path} isn't a video or a sound FFmpeg can read`);
-  });
-  const probed = JSON.parse(stdout),
-    video = probed.streams.find((s: any) => s.codec_type === "video"),
-    hears = probed.streams.some((s: any) => s.codec_type === "audio"),
-    seconds = +(video?.duration ?? probed.format.duration);
+  const { seconds, hears, video } = await probe(path).catch(() =>
+    fail(`${path} isn't a video or a sound FFmpeg can read`),
+  );
   if (!(seconds > 0))
     throw new Refused(`${path} isn't a video or a sound, or isn't whole: it has no length`);
-  const [a, b] = (video?.avg_frame_rate ?? "0/1").split("/").map(Number),
-    length = Math.floor(seconds * RATE);
-  // a phone held upright writes its picture on its side, and says so
-  const turned =
-      Math.abs(video?.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0) %
-        180 ===
-      90,
-    [width, height] = turned
-      ? [video.height, video.width]
-      : [video?.width ?? 0, video?.height ?? 0];
+  const length = Math.floor(seconds * RATE),
+    { width = 0, height = 0, fps = 0 } = video ?? {};
   const beside = words ?? path.replace(/\.[^.]+$/, ".words.json"),
     given = existsSync(beside)
       ? JSON.parse(readFileSync(beside, "utf8"))
@@ -101,12 +78,13 @@ export async function readFile(
     hash,
     size: statSync(path).size,
     length,
-    fps: b ? a / b : 0,
+    fps,
     width,
     height,
     level,
     hears,
     ...looked,
+    looked: !!video && shots,
     heard,
     words: told?.words ?? [],
     fixed: told?.fixed ?? [],
@@ -131,35 +109,12 @@ const listen = (path: string, told?: { text: string; from: number; to: number }[
       .on("exit", () => end({ voices: [], sounds: [], deaf: "it stopped before it was done" }));
   });
 async function levels(path: string, length: number) {
-  const { stdout: b } = await run(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-i",
-        path,
-        "-vn",
-        "-af",
-        "aresample=async=1:first_pts=0",
-        "-ac",
-        "1",
-        "-ar",
-        `${RATE}`,
-        "-f",
-        "s16le",
-        "-",
-      ],
-      big,
-    ),
-    n = b.length >> 1,
+  const x = await samples(path),
     out = new Int8Array(Math.ceil(length / 240)).fill(-99);
   for (let h = 0; h < out.length; h++) {
     let p = 0;
-    const end = Math.min(n, (h + 1) * 240);
-    for (let i = h * 240; i < end; i++) {
-      const v = b.readInt16LE(i * 2) / 32768;
-      p += v * v;
-    }
+    const end = Math.min(x.length, (h + 1) * 240);
+    for (let i = h * 240; i < end; i++) p += x[i] * x[i];
     out[h] = Math.max(-99, Math.round(10 * Math.log10(p / 240 + 1e-12)));
   }
   return out;

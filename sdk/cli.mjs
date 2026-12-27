@@ -181,24 +181,26 @@ const made = async (scene, run) => {
     .map((f) => resolve(f));
 };
 
-/** The one video these factors mean: the first of them. */
-const which = (p, want) => ({ ...p.videos(want)[0], ...(want.size && { size: want.size }) });
-
 try {
   if (COMMANDS[command]) {
     if (command !== "check") console.log(await onProject(command, args, v));
     else {
       const db = find(file ? dirname(resolve(file)) : process.cwd()),
-        p = db && open(db),
+        p = db && open(db, file ? dirname(resolve(file)) : process.cwd()),
         want = factorsOf(v.in),
         found = p ? await p.check(want) : [];
       if (file) {
         await made(file, 'import { tried } from "./render"; export default await tried(film);');
         if (p)
-          globalThis.raea = { beats: beatsOf, project: loaded(p, which(p, want)), sounds, models };
+          globalThis.raea = {
+            beats: beatsOf,
+            project: loaded(p, p.videos(want)[0]),
+            sounds,
+            models,
+          };
         found.push(...(await import(pathToFileURL(join(dir, "film.mjs")).href)).default);
       }
-      if (!p && !file) fail("there's no project here: raea add FILE starts one");
+      if (!p && !file) fail("there's no space here: raea add FILE starts one");
       for (const f of found.sort((a, b) =>
         a.level > b.level ? 1 : a.level < b.level ? -1 : (a.at ?? 0) - (b.at ?? 0),
       ))
@@ -241,10 +243,8 @@ setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
 /** Renders each video on its own, three at a time, named for what it is. True when that was asked for. */
 const all = (p) => async (film) => {
   if (!v.all) return false;
-  const each = (p?.videos(want) ?? [{}]).flatMap((f) =>
-    want.size || !film.sizes
-      ? [{ ...f, ...(want.size && { size: want.size }) }]
-      : film.sizes.map((size) => ({ ...f, size })),
+  const each = (p?.videos(want) ?? [want]).flatMap((f) =>
+    f.size || !film.sizes ? [f] : film.sizes.map((size) => ({ ...f, size })),
   );
   const next = async () => {
     for (let f; (f = each.shift()); ) {
@@ -275,10 +275,10 @@ const all = (p) => async (film) => {
   return true;
 };
 try {
-  const p = db && open(db),
+  const p = db && open(db, dirname(resolve(file))),
     wrong = p ? (await p.check(want)).filter((f) => f.level === "broken") : [];
   if (wrong.length) throw new Refused(`not rendered:\n${wrong.map((f) => f.what).join("\n")}`);
-  const factors = p ? which(p, want) : want,
+  const factors = p ? p.videos(want)[0] : want,
     head = p?.head(),
     project = p && loaded(p, factors);
   const done = async (film) => {

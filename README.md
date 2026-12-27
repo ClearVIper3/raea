@@ -18,9 +18,11 @@ function Ad() {
 export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 ```
 
-Footage is cut by its words. `raea add` reads a file once into the project, `raea.db`; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `skills/raea/SKILL.md` is all an agent needs to use it.
+Footage is cut by its words. `raea add` reads a file once into the space's library; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `skills/raea/SKILL.md` is all an agent needs to use it.
 
-Everything in the log may be for some videos only, by factors people name (`opening=price`, `size=1080x1080`). A video is what's for it and what's for all of them, so ten videos are one list of picks. A note takes the factors of the video it was left on, and one said again keeps only what the two have in common. That is how it reaches other work in the same space: projects in a folder with a `space.md` read each other's notes, and no others.
+Everything in the log may be for some videos only, by factors people name (`opening=price`, `size=1080x1080`). A video is what's for it and what's for all of them, so ten videos are one list of picks. A note takes the factors of the video it was left on, and one said again keeps only what the two have in common. That is how it reaches other work in the same space.
+
+A space is a folder with a `raea.db`, and a `space.md` that says who it's for. Its footage is there for all its projects, and a word put right is right for all of them. Each folder in it with a `brief.md` is a project, with a cut of its own; with none, the space is one project. A factor is any name with any value, and there's no list of them: the brief may name some (`type: interview`) or give a choice (`opening: [price, vet]`), and the rest are there because someone used them.
 
 A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `tests/unit/films/crates.tsx` has all of it.
 
@@ -48,6 +50,7 @@ A folder is made when there's something to go in it.
 | `sdk/scene.ts` | Solid to one Three.js scene |
 | `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
 | `sdk/footage.ts`, `sdk/model.ts` | Video and models in |
+| `sdk/ffmpeg.ts` | The only place FFmpeg is called: every file read or written goes through it |
 | `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
 | `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |
 | `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |

@@ -12,6 +12,8 @@ export type Source = {
 export type Range = { source: number; from: number; to: number };
 /** What a video is, by names people gave: { opening: "price", body: "short" }. */
 export type Factors = Record<string, string>;
+/** Values someone listed for a factor, whether or not any footage is for them. */
+export type Lists = Record<string, string[]>;
 /** What's in the log. A pick is a stretch of a source put in the cut, named by the edit that put it there. One with
  *  factors is only for the videos that have them, so every video of a project is worked out from one list. */
 export type Op =
@@ -60,8 +62,9 @@ export type Op =
   | {
       op: "answer";
       note: number;
-      text: string /** a note that said the same before, as "may/12" */;
-      like?: string;
+      text: string;
+      /** a note that said the same before */
+      like?: number;
     }
   | { op: "approve"; on: number };
 export type Files = Record<string, string>;
@@ -401,8 +404,9 @@ export function spans(parts: Part[], r: Range): [number, number][] {
 }
 
 /** Every video the log has the makings of: each name's values, with each of the others'. */
-export function videos(log: Edit[], on = standing(log)): Factors[] {
-  const names = new Map<string, Set<string>>();
+export function videos(log: Edit[], lists: Lists = {}): Factors[] {
+  const on = standing(log),
+    names = new Map(Object.entries(lists).map(([k, l]) => [k, new Set(l)]));
   for (const e of log)
     if (e.op === "keep" && on.has(e.id))
       for (const [k, v] of Object.entries(e.for ?? {}))
