@@ -16,7 +16,7 @@ export const seeded = (seed = 1) => () => { seed = (seed + 0x6d2b79f5) | 0; let 
 export function start(film: Film, dry: boolean) {
   Object.assign(world, { W: film.width, H: film.height, fps: film.fps ?? 30, dry, frame: 0, depth: !film.frames });
   for (const s of [world.surfaces, world.clips, world.sounds, world.looks, world.models]) s.clear();
-  world.heard = []; world.filmed = []; forget();
+  world.heard = []; world.filmed = []; world.ties = []; forget();
   const scene = new THREE.Scene(), [frame, setFrame] = createSignal(0), dice = seeded();
   // while the film's own code runs, chance and the clock are the frame's
   const own = <T>(f: number, run: () => T): T => {
@@ -31,10 +31,13 @@ export function start(film: Film, dry: boolean) {
 export const prepare = (film: Film, models: string[]) => Promise.all([...(film.fonts ?? []).map(font), ...models.map(loadModel)]);
 export type Cuts = Awaited<ReturnType<typeof plan>>;
 
+/** Something in the scene is tied to what has been cut. */
+export class Lost extends Error { name = "Lost"; }
 /** Runs a film once with nothing painted, for its cuts and sounds. */
 export async function rehearse(film: Film) {
   const dry = start(film, true);
   for (let f = 0; f < film.frames!; f++) { dry.go(f); for (const c of world.clips) c.parts.push({ position: c.props.position, zoom: c.props.zoom, origin: c.props.origin } as any); }
+  const lost = world.ties.filter((t) => t.lost); if (lost.length) throw new Lost(lost.map((t) => t.lost).join("\n"));
   const heard = world.heard, cuts = await plan(world.filmed), depth = world.depth; dry.end();
   return { cuts, heard, depth };
 }

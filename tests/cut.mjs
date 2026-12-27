@@ -1,0 +1,97 @@
+// Random projects and random edits against what must never break. SEED=n runs one of them again; RUNS=n does more.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { around, finishedAt, RATE, resolve, sourceAt, standing, without } from "../sdk/edit/cut.ts";
+
+const dice = (seed) => { let n = (seed * 2654435761) >>> 0; const r = () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return { r, i: (a, b) => a + Math.floor(r() * (b - a + 1)), of: (l) => l[Math.floor(r() * l.length)] }; };
+/** Sources of words and pauses, some running into each other, some a single sample long. */
+function sources(d) {
+  const all = new Map(); let id = 1;
+  for (let s = 1; s <= d.i(1, 4); s++) {
+    const words = []; let at = d.r() < 0.3 ? 0 : d.i(0, RATE);
+    for (let i = d.i(0, 30); i > 0; i--) { const to = at + (d.r() < 0.05 ? 1 : d.i(500, RATE)); words.push({ id: id++, source: s, from: at, to, text: d.of(["um", "so", "cedar", "this", "is-"]) }); at = to + (d.r() < 0.4 ? 0 : d.i(1, RATE)); }
+    const length = at + d.i(1, RATE); all.set(s, { id: s, length, level: Int8Array.from({ length: Math.ceil(length / 240) }, () => -d.i(10, 90)), words });
+  }
+  return all;
+}
+const span = (d, s) => { if (s.words.length && d.r() < 0.7) { const a = d.i(0, s.words.length - 1), b = Math.min(s.words.length - 1, a + d.i(0, 5)); return d.r() < 0.5 ? around(s, a, b) : without(s, a, b); } const from = d.i(0, s.length - 1); return { source: s.id, from, to: d.i(from + 1, s.length) }; };
+function step(d, all, log) {
+  const picks = resolve(all, log).picks, id = log.length + 1, by = d.of(["person", "agent", "automation"]), s = d.of([...all.values()]), base = { id, by, who: by === "automation" ? d.of(["a", "b"]) : by };
+  const pick = picks.length ? d.of(picks) : undefined, kind = d.of(["keep", "keep", "split", "move", "drop", "remove", "remove", "remove", "restore", "undo", "undo", "back", "use", "stop"]);
+  if (kind === "keep" || !pick) return { ...base, by: "person", who: "p", op: "keep", ...span(d, s), ...(d.r() < 0.4 && { after: d.of([0, ...picks.map((p) => p.id)]) }) };
+  if (by === "automation" && !["remove", "undo"].includes(kind)) base.by = base.who = "agent";
+  return { ...base, ...{ split: { op: kind, pick: pick.id, at: d.i(pick.from, pick.to) }, move: { op: kind, pick: pick.id, after: d.of([0, ...picks.map((p) => p.id)]) }, drop: { op: kind, pick: pick.id }, remove: { op: kind, ...span(d, all.get(pick.source)), ...(d.r() < 0.4 && { pick: pick.id }) }, restore: { op: kind, ...span(d, all.get(pick.source)) }, undo: { op: kind, edit: d.i(1, id - 1) }, back: { op: kind, to: d.i(0, id - 1) }, use: { op: kind, name: d.of(["a", "b"]), options: {} }, stop: { op: kind, name: d.of(["a", "b"]) } }[kind] };
+}
+const plan = (cut) => JSON.stringify([cut.parts, cut.words]);
+
+/** Which edits are in force, asked one by one: is it undone by something that is in force itself? */
+function obvious(log) {
+  const known = new Map(), live = (e) => known.get(e.id) ?? known.set(e.id, !log.some((u) => u.id > e.id && ((u.op === "undo" && u.edit === e.id) || (u.op === "back" && u.to < e.id)) && live(u))).get(e.id);
+  return new Set(log.filter(live).map((e) => e.id));
+}
+
+function holds(all, log, cut) {
+  let at = 0;
+  for (const p of cut.parts) {
+    assert.equal(p.start, at, "parts follow one another exactly"); assert.ok(p.to > p.from, "no part is empty"); assert.ok([p.start, p.from, p.to].every(Number.isInteger), "whole samples");
+    const pick = cut.picks.find((q) => q.id === p.pick); assert.ok(!pick.gone && p.source === pick.source && p.from >= pick.from && p.to <= pick.to, "a part is inside its pick"); assert.ok(p.from >= 0 && p.to <= all.get(p.source).length, "and inside its source");
+    at += p.to - p.from;
+  }
+  assert.equal(cut.length, at);
+  for (const [i, p] of cut.parts.entries()) if (cut.parts[i - 1]?.pick === p.pick) assert.ok(p.from > cut.parts[i - 1].to, "a pick never plays the same moment twice");
+  // there and back: finished to source to finished, across every edge
+  for (const p of cut.parts) for (const t of [p.start, p.start + 1, p.start + p.to - p.from - 1]) { const s = sourceAt(cut, t); if (t >= cut.length || !s) continue; assert.ok(finishedAt(cut, s.part.source, s.at).includes(t), "a moment traces back to itself"); }
+  assert.equal(sourceAt(cut, cut.length), undefined); assert.equal(sourceAt(cut, -1), undefined);
+  for (const w of cut.words) { const f = all.get(w.source).words.find((x) => x.id === w.id), here = sourceAt(cut, w.from); assert.ok(here && here.at >= f.from && here.at < f.to && here.part.pick === w.pick, "a word starts where its sound does"); assert.ok(w.to > w.from && w.heard > 0 && w.heard <= 1 + 1e-9, "and is heard for as long as it plays"); }
+  // any moment, asked of each edit in turn: automations in the order they were turned on, then everyone else
+  const force = log.filter((e) => standing(log).has(e.id)), turned = []; for (const e of force) { if (e.op === "use" && !turned.includes(e.name)) turned.push(e.name); if (e.op === "stop" && turned.includes(e.name)) turned.splice(turned.indexOf(e.name), 1); }
+  const trims = force.filter((e) => e.op === "remove" || e.op === "restore"), line = [...turned.flatMap((n) => trims.filter((e) => e.by === "automation" && e.who === n)), ...trims.filter((e) => e.by !== "automation")];
+  if (!trims.some((e) => e.pick)) for (const p of cut.picks.filter((q) => !q.gone)) for (let k = 1; k < 8; k++) {
+    const m = Math.floor(p.from + ((p.to - p.from) * k) / 8); let plays = true; for (const e of line) if (e.source === p.source && m >= e.from && m < e.to) plays = e.op === "restore";
+    const does = cut.parts.some((q) => q.pick === p.id && m >= q.from && m < q.to); if (does) assert.ok(plays, `s${p.source}@${m} plays though it was taken out`);
+    else if (plays) { let a = m, b = m; const out = (x) => { let y = true; for (const e of line) if (e.source === p.source && x >= e.from && x < e.to) y = e.op === "restore"; return !y || x < p.from || x >= p.to; }; while (!out(a - 1) && m - a < 1700) a--; while (!out(b) && b - m < 1700) b++; assert.ok(b - a < RATE / 30, `s${p.source}@${m} is missing though nothing took it out`); }
+  }
+  // every kept moment of every pick is one no edit in force took out, and the other way round
+  const on = standing(log);
+  for (const p of cut.picks.filter((q) => !q.gone)) for (const e of log) if (on.has(e.id) && e.op === "restore" && e.source === p.source && !log.some((x) => x.op === "remove" && x.by !== "automation" && x.id > e.id && on.has(x.id))) {
+    const a = Math.max(e.from, p.from), b = Math.min(e.to, p.to); if (b - a < RATE / 30) continue;
+    assert.ok(cut.parts.some((q) => q.pick === p.id && q.from <= a && q.to >= b), "what a person put back last stays, whatever an automation says");
+  }
+}
+
+const RUNS = +(process.env.RUNS ?? 2000), FROM = +(process.env.FROM ?? 1), only = process.env.SEED && +process.env.SEED;
+test(`${RUNS} random projects`, () => {
+  for (let seed = only ?? FROM; seed < (only ? only + 1 : FROM + RUNS); seed++) {
+    const d = dice(seed), all = sources(d), log = [], was = [plan(resolve(all, []))];
+    try {
+      for (let n = d.i(1, 40); n > 0; n--) { log.push(step(d, all, log)); const cut = resolve(all, log); holds(all, log, cut); was.push(plan(cut)); }
+      assert.deepEqual([...standing(log)].sort((a, b) => a - b), [...obvious(log)].sort((a, b) => a - b), "the same edits are in force as working it out one by one");
+      const id = log.length + 1, to = d.i(0, log.length), me = { id, by: "person", who: "p" };
+      assert.equal(plan(resolve(all, [...log, { ...me, op: "back", to }])), was[to], "going back gives exactly what was there");
+      const last = log.at(-1), undone = [...log, { ...me, op: "undo", edit: last.id }]; assert.equal(plan(resolve(all, undone)), was[log.length - 1], "undoing the last edit is as if it never was");
+      assert.equal(plan(resolve(all, [...undone, { ...me, id: id + 1, op: "undo", edit: id }])), was[log.length], "undoing the undo brings it back");
+      assert.equal(plan(resolve(all, structuredClone(log))), was.at(-1), "the same log is the same cut");
+    } catch (e) { throw new Error(`SEED=${seed}: ${e.message.split("\n")[0]}`); }
+  }
+});
+
+// what the random ones can't tell from any other answer
+const one = new Map([[1, { id: 1, length: 100 * RATE, level: new Int8Array(20000), words: [] }]]), sec = (n) => n * RATE;
+const log = (...ops) => ops.map((o, i) => ({ id: i + 1, by: "person", who: "p", ...o })), keep = (a, b, after) => ({ op: "keep", source: 1, from: sec(a), to: sec(b), ...(after !== undefined && { after }) });
+const plays = (...ops) => resolve(one, log(...ops)).parts.map((p) => [p.from / RATE, p.to / RATE].join("-")).join(" ");
+test("what came after a pick stays where it was when that pick is undone", () => {
+  assert.equal(plays(keep(0, 10), keep(20, 30), keep(40, 50, 1), keep(60, 70, 3), { op: "undo", edit: 3 }), "0-10 60-70 20-30");
+  assert.equal(plays(keep(0, 10), keep(20, 30), keep(40, 50, 1), { op: "drop", pick: 1 }, keep(60, 70, 1)), "60-70 40-50 20-30");
+});
+test("a removal in one use of a source holds when that use is split, and only there", () => {
+  const twice = [keep(0, 10), keep(0, 10), { op: "remove", source: 1, from: sec(4), to: sec(8), pick: 1 }];
+  assert.equal(plays(...twice), "0-4 8-10 0-10");
+  assert.equal(plays(...twice, { op: "split", pick: 1, at: sec(6) }), "0-4 8-10 0-10");
+  assert.equal(plays(...twice, { op: "split", pick: 1, at: sec(6) }, keep(50, 51, 1)), "0-4 50-51 8-10 0-10");
+  assert.equal(plays(keep(0, 10), { op: "split", pick: 1, at: sec(5) }, { op: "remove", source: 1, from: sec(4), to: sec(8), pick: 1 }), "0-4 5-10", "one made after the split means the half it named");
+  assert.equal(plays(keep(0, 10), { op: "split", pick: 1, at: sec(5) }, keep(50, 51, 1), { op: "undo", edit: 2 }), "0-10 50-51", "undoing a split heals it");
+});
+test("moving goes where it says", () => {
+  const three = [keep(0, 1), keep(2, 3), keep(4, 5)];
+  assert.equal(plays(...three, { op: "move", pick: 3, after: 0 }), "4-5 0-1 2-3"); assert.equal(plays(...three, { op: "move", pick: 1, after: 3 }), "2-3 4-5 0-1"); assert.equal(plays(...three, { op: "move", pick: 2, after: 2 }), "0-1 2-3 4-5");
+});

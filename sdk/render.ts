@@ -9,14 +9,21 @@ import type { Film } from "./index";
 import type { Event } from "./input";
 import { world } from "./scene";
 import { mix, wav } from "./sound";
-import { prepare, rehearse, stage } from "./stage";
+import { Lost, prepare, rehearse, stage } from "./stage";
 
 export type Recording = { frames: number; events: Event[] };
 export const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
 
-export async function write(film: Film, out: string, at = 0, played?: Recording, prints?: string, models: string[] = []) {
+/** A scene run through with nothing drawn, for what's wrong with it. */
+export async function tried(film: Film) {
+  if (!film.frames) return [];
+  try { await rehearse(film); } catch (e: any) { return e instanceof Lost ? e.message.split("\n").map((what) => ({ level: "broken", what })) : [{ level: "broken", what: `the scene stopped: ${e.message}` }]; }
+  const { fps = 30 } = film; return world.ties.flatMap((t) => (t.shown.length > 1 ? [{ level: "look", at: (t.shown[1].from * 48000) / fps, what: `what follows ${t.of} shows ${t.shown.length} times: ${t.shown.map((s) => `"${s.text}"`).join(", ")}` }] : []));
+}
+export async function write(film: Film, out: string, when: { frame?: number; seconds?: number } = {}, played?: Recording, prints?: string, models: string[] = []) {
   const { width: W, height: H } = film, frames = film.frames ?? played?.frames, fps = film.fps ?? 30, t0 = performance.now(), wantsStill = out.endsWith(".png");
   if (!frames) throw new Error("a game has no length of its own: play it with --record, then render it with --input");
+  const at = Math.min(when.frame ?? Math.round((when.seconds ?? 0) * fps), frames - 1);
   await prepare(film, models);
   const known = film.frames ? await rehearse(film) : undefined;
   let sound = !wantsStill && known?.heard.length ? mix(known.heard, fps, frames, film.lufs) : undefined;
@@ -27,7 +34,7 @@ export async function write(film: Film, out: string, at = 0, played?: Recording,
   if (wantsStill) {
     for (let f = 0; f <= at; f++) await step(f, events(f));
     draw(at); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "-", out], { input: await still(target), stdio: ["pipe", "inherit", "inherit"] });
-    return `frame ${at} on ${chip}`;
+    return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
   const DEVICE = process.env.RAEA_VIDEO_DEVICE, silent = `${out}.silent.mp4`;
   const codec = DEVICE ? ["-c:v", "h264_qsv", "-low_power", "1", "-preset", "veryslow", "-g", "60"] : process.platform === "darwin" ? ["-c:v", "h264_videotoolbox"] : ["-c:v", "libx264"];

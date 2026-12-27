@@ -6,21 +6,32 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { command as onProject, clock, COMMANDS, loaded, moment } from "./edit/commands.ts";
+import { find, open, Refused } from "./edit/project.ts";
 
-const HELP = `raea render FILE.tsx OUT.mp4               a film to a video
-raea render FILE.tsx OUT.png --at FRAME     one frame of it
-raea render GAME.tsx OUT.mp4 --input KEYS   a game, as it was played
-raea play FILE.tsx [--record KEYS]          a film or a game in a window`;
-const { values: v, positionals: [command, file, out] } = parseArgs({ allowPositionals: true, options: { at: { type: "string", default: "0" }, input: { type: "string" }, record: { type: "string" }, hidden: { type: "boolean" }, prints: { type: "string" } } });
-if (!file || !(command === "play" || (command === "render" && out))) { console.error(HELP); process.exit(2); }
+const OPTIONS = { at: { type: "string" }, input: { type: "string" }, record: { type: "string" }, hidden: { type: "boolean" }, prints: { type: "string" }, words: { type: "string" }, after: { type: "string" }, in: { type: "string" }, set: { type: "string", multiple: true }, why: { type: "string" }, note: { type: "string" }, person: { type: "string" } };
+const HELP = `raea render SCENE.tsx OUT.mp4            a film to a video
+raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
+raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
+raea play SCENE.tsx [--record KEYS]      a film or a game in a window
+
+On the project in this folder (raea.db):
+${Object.values(COMMANDS).map((c) => `raea ${c}`).join("\n")}
+
+Any edit takes --why TEXT, --note N (the note it's for) and --person NAME (whose it is; an agent's otherwise).`;
+const fail = (m) => { console.error(m); process.exit(1); };
+process.removeAllListeners("warning").on("warning", (w) => { if (w.name !== "ExperimentalWarning") console.error(`${w.name}: ${w.message}`); });
+let given; try { given = parseArgs({ allowPositionals: true, options: OPTIONS }); } catch (e) { fail(e.message.split(". ")[0]); }
+const { values: v, positionals: [command, ...args] } = given, [file, out] = args;
+if (!command || command === "help") { console.log(args[0] && COMMANDS[args[0]] ? `raea ${COMMANDS[args[0]]}` : HELP); process.exit(0); }
+if (!["render", "play"].includes(command) && !COMMANDS[command]) fail(`there's no command ${command}\n\n${HELP}`);
 
 const sdk = dirname(fileURLToPath(import.meta.url)), three = (name) => join(sdk, "../node_modules/three/build", name), dir = mkdtempSync(join(tmpdir(), "raea-")), sounds = [], models = [];
-const played = v.input && JSON.parse(readFileSync(v.input, "utf8")), said = (o) => JSON.stringify(o), path = (p) => p && resolve(p);
-const run = command === "play" ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models }));`
-  : `import { write } from "./render"; console.log(await write(film, ${said(path(out))}, ${+v.at}, ${said(played)}, ${said(path(v.prints))}, globalThis.raea.models));`;
+const said = (o) => JSON.stringify(o), path = (p) => p && resolve(p);
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
-await build({
-  stdin: { contents: `import film from ${said(resolve(file))}; ${run} process.exit(0);`, resolveDir: sdk },
+/** Bundles a scene with what's to be done with it, and says which files it's made of. */
+const made = async (scene, run) => { if (!existsSync(scene)) fail(`there's no file ${scene}`); const { metafile } = await build({
+  stdin: { contents: `import film from ${said(resolve(scene))}; ${run}`, resolveDir: sdk }, metafile: true,
   bundle: true, platform: "node", format: "esm", outfile: join(dir, "film.mjs"), conditions: ["browser"], define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error", nodePaths: [join(sdk, "../node_modules")],
   banner: { js: 'import{createRequire as __r}from"node:module";const require=__r(import.meta.url);' },
   plugins: [{ name: "raea", setup(b) {
@@ -33,7 +44,26 @@ await build({
     b.onLoad({ filter: /.*/, namespace: "media" }, (a) => { if (/\.(wav|mp3|m4a|ogg)$/i.test(a.path)) sounds.push(a.path); if (/\.glb$/i.test(a.path)) models.push(a.path); return { contents: `export default ${said(a.path)}` }; });
     b.onLoad({ filter: /\.tsx$/ }, (a) => ({ contents: transform(readFileSync(a.path, "utf8"), { filename: a.path, generate: "universal", moduleName: join(sdk, "scene.ts") }).code, loader: "ts" }));
   } }],
-}).catch(() => process.exit(1));
+}).catch(() => process.exit(1)); return Object.keys(metafile.inputs).filter((f) => existsSync(f) && !resolve(f).startsWith(dirname(sdk) + "/sdk") && !f.includes("node_modules/")).map((f) => resolve(f)); };
+
+try {
+  if (COMMANDS[command]) {
+    if (command !== "check") console.log(await onProject(command, args, v, (scene) => made(scene, "film;")));
+    else {
+      const db = find(file ? dirname(resolve(file)) : process.cwd()), p = db && open(db), found = p ? await p.check() : [];
+      if (file) { await made(file, 'import { tried } from "./render"; export default await tried(film);'); if (p) globalThis.raea = { project: loaded(p), sounds, models }; found.push(...(await import(pathToFileURL(join(dir, "film.mjs")).href)).default); }
+      if (!p && !file) fail("there's no project here: raea add FILE starts one");
+      for (const f of found.sort((a, b) => (a.level > b.level ? 1 : a.level < b.level ? -1 : (a.at ?? 0) - (b.at ?? 0)))) console.log(`${f.level.padEnd(7)} ${f.at === undefined ? "" : `${clock(f.at)} `}${f.what}`);
+      const bad = found.filter((f) => f.level === "broken").length; console.log(`${bad} broken, ${found.filter((f) => f.level === "look").length} to look at`); process.exit(bad ? 1 : 0);
+    }
+    process.exit(0);
+  }
+} catch (e) { fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e)); }
+if (!file || (command === "render" && !out)) { console.error(HELP); process.exit(2); }
+let at = 0; try { at = v.at === undefined ? 0 : /^f\d+$/.test(v.at) ? { frame: +v.at.slice(1) } : { seconds: moment(v.at) / 48000 }; } catch (e) { fail(e.message); }
+const played = v.input && JSON.parse(readFileSync(v.input, "utf8"));
+await made(file, command === "play" ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
+  : `import { write } from "./render"; console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, globalThis.raea.models)); process.exit(0);`);
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
-globalThis.raea = { sounds, models };
-await import(pathToFileURL(join(dir, "film.mjs")).href);
+const db = find(dirname(resolve(file)));
+try { const p = db && open(db); const wrong = p ? (await p.check()).filter((f) => f.level === "broken") : []; if (wrong.length) throw new Refused(`not rendered:\n${wrong.map((f) => f.what).join("\n")}`); globalThis.raea = { sounds, models, project: p && loaded(p) }; await import(pathToFileURL(join(dir, "film.mjs")).href); } catch (e) { fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e)); }

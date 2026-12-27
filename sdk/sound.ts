@@ -6,16 +6,24 @@ import { type Music, played } from "./music";
 import type { Heard } from "./scene";
 
 export const RATE = 48000;
-const run = promisify(execFile), whole = new Map<string, Promise<Float32Array>>();
+const run = promisify(execFile), whole = new Map<string, Promise<Float32Array>>(), evens = new Map<string, number>();
 /** A file's sound, or part of it, through the same door as its pictures: left and right in turn. */
 async function open(src: string, start = 0, seconds?: number) {
-  const { stdout: b } = await run("ffmpeg", ["-v", "error", "-ss", `${start}`, ...(seconds ? ["-t", `${seconds}`] : []), "-i", src, "-vn", "-ac", "2", "-ar", `${RATE}`, "-f", "f32le", "-"], { maxBuffer: 1 << 30, encoding: "buffer" });
+  // from a whole second a little before: a seek goes by the picture, and a codec needs the packet before to get going. A
+  // file whose sound starts late has silence until then
+  const begin = start < 10 ? 0 : Math.floor(start) - 1, skip = Math.round((start - begin) * RATE);
+  const { stdout } = await run("ffmpeg", ["-v", "error", ...(begin ? ["-ss", `${begin}`] : []), ...(seconds ? ["-t", `${start - begin + seconds + 0.01}`] : []), "-i", src, "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", `${RATE}`, "-f", "f32le", "-"], { maxBuffer: 1 << 30, encoding: "buffer" }), b = stdout.subarray(skip * 8, seconds ? (skip + Math.round(seconds * RATE)) * 8 : undefined);
   return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length >> 3) * 8));
 }
 /** All of a sound, kept: what a game may play at any moment. */
 export const load = (src: string | Music) => (typeof src !== "string" ? played(src) : (whole.get(src) ?? whole.set(src, open(src)).get(src)!));
 /** Gets a sound ready: all of it, or only the seconds a film is known to play. */
 export async function ready(h: Heard, seconds?: number) {
+  const s = h.props.stretch;
+  if (s) {
+    const key = `${h.props.src} ${s.whole}`, all = whole.get(key) ?? whole.set(key, open(h.props.src as string, s.whole[0] / RATE, (s.whole[1] - s.whole[0]) / RATE)).get(key)!, sound = await all;
+    h.even = evens.get(key) ?? evens.set(key, evened(sound)).get(key)!; h.sound = sound.subarray((s.from - s.whole[0]) * 2, (s.to - s.whole[0]) * 2); return;
+  }
   const { src, start = 0 } = h.props, part = typeof src === "string" && seconds && !h.props.loop, all = part ? await open(src, start, seconds) : await load(src);
   h.sound = part ? all : all.subarray(Math.round(start * RATE) * 2); h.even = h.kind === "voice" ? evened(h.sound) : 1;
 }
@@ -32,9 +40,9 @@ export function mixer(fps: number) {
     const from = Math.round(f * each), n = Math.round((f + 1) * each) - from, talk = [new Float32Array(n), new Float32Array(n)], under = [new Float32Array(n), new Float32Array(n)];
     for (const { from: at, volume, sound, even = 1, kind, props, ended } of heard) {
       const k = f - at; if (!sound || k < 0 || k >= volume.length) continue;
-      const to = kind === "music" ? under : talk, first = from - Math.round(at * each), have = sound.length >> 1, v = volume[k], next = volume[k + 1] ?? v;
-      const long = Math.min(props.loop ? Infinity : have, ended ? Math.round(volume.length * each) : Infinity);
-      for (let i = 0; i < n && first + i < long; i++) {
+      const to = kind === "music" ? under : talk, first = from - (props.stretch?.at ?? Math.round(at * each)), have = sound.length >> 1, v = volume[k], next = volume[k + 1] ?? v;
+      const long = Math.min(props.loop ? Infinity : have, ended && !props.stretch ? Math.round(volume.length * each) : Infinity);
+      for (let i = Math.max(0, -first); i < n && first + i < long; i++) {
         // from one frame's volume to the next, with a few milliseconds at each end so a cut never clicks
         const s = first + i, gain = (v + ((next - v) * i) / n) * even * Math.min(1, s / edge, (long - s) / edge), j = (s % have) * 2;
         to[0][i] += sound[j] * gain; to[1][i] += sound[j + 1] * gain;

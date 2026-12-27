@@ -1,12 +1,15 @@
 // What a film is written with, beside Solid and Three.js themselves.
 import { createContext, Show, useContext } from "solid-js";
+import { cutFrames } from "./edit/timeline";
 
+export { Captions, Cut, During, type Held, type Line, type Now, useLoudness, when } from "./edit/timeline";
 export { onFrame, onKey, useKey, usePointer } from "./input";
 export { type Music, music } from "./music";
 
 export type Film = { width: number; height: number; fps?: number; frames?: number; fonts?: string[]; lufs?: number; view: () => unknown };
-/** A film: its size, its length and what's in it. A file's default export. */
-export const film = (f: Film & { frames: number }): Film => f;
+/** A film: its size and what's in it. It's as long as the cut, and `tail` seconds more, unless it has `frames` of its own. A
+ *  file's default export. */
+export const film = ({ tail = 0, ...f }: Film & { tail?: number }): Film => ({ ...f, frames: f.frames ?? cutFrames(f.fps ?? 30) + Math.round(tail * (f.fps ?? 30)) });
 /** A game: a film with no length, which goes on for as long as it's played. */
 export const game = (g: Omit<Film, "frames" | "lufs">): Film => ({ fps: 60, ...g });
 

@@ -55,12 +55,15 @@ export async function openWhole(c: Clip) {
   const i = await info(c.props.src), [W, H] = boxOf(c), k = Math.min(1, Math.max(W / i.width, H / i.height) * (c.props.zoom ?? 1)), even = (n: number) => Math.round(n / 2) * 2;
   return open(c.props, i, [0, 0, even(i.width), even(i.height)], [even(i.width * k), even(i.height * k)]);
 }
-// it seeks a little under a frame early, so the frame at `start` itself is never the one dropped
+// Every frame of it is the picture that was up at that moment, whatever the file's own rate: it reads from the keyframe
+// before, and nothing is rounded to the nearest. A seek can land just past where it was sent,
+// so it's sent a little early. The millisecond is what a file's clock can be out by.
 function open(p: VideoProps, i: Info, part: Part, [w, h]: [number, number], frames?: number): Reader {
   const chip = DEVICE && i.range !== "pc" && /^yuv420p/.test(i.format) && /^(h264|hevc)$/.test(i.codec), crop = `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
   const scale = chip ? `${crop},scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12` : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
   const hw = chip ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi"] : process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : [];
-  const child: ChildProcess = spawn("ffmpeg", ["-v", "error", ...hw, "-ss", `${Math.max(0, (p.start ?? 0) - 0.4 / world.fps)}`, "-i", p.src, "-an", "-vf", `fps=${world.fps},${scale}`, ...(frames ? ["-frames:v", `${frames}`] : []), "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "inherit"] });
+  const early = Math.ceil(world.fps / 4) / world.fps;
+  const child: ChildProcess = spawn("ffmpeg", ["-v", "error", ...hw, "-noaccurate_seek", "-ss", `${((p.start ?? 0) + 0.001 - early).toFixed(6)}`, "-i", p.src, "-an", "-vf", `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${scale}`, ...(frames ? ["-frames:v", `${frames}`] : []), "-fps_mode", "passthrough", "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "inherit"] });
   const size = (w * h * 3) / 2, chunks = child.stdout![Symbol.asyncIterator]();
   let rest: Buffer = Buffer.alloc(0);
   const read = async () => {

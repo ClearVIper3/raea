@@ -1,0 +1,120 @@
+// A project's file and its automations, against crashes, crowds, damage and nonsense. All the media is made here.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync, closeSync, chmodSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { RATE } from "../sdk/edit/cut.ts";
+import { open } from "../sdk/edit/project.ts";
+import { transcript } from "../sdk/edit/read.ts";
+
+const root = mkdtempSync(join(tmpdir(), "raea-project-")), cli = resolve(import.meta.dirname, "../sdk/cli.mjs"); after(() => rmSync(root, { recursive: true, force: true }));
+const words = (list) => JSON.stringify(list.map(([text, from, to]) => ({ text, from, to })));
+const SAID = [["This", 0.5, 0.8], ["is", 0.8, 1], ["um", 1.1, 1.4], ["Cedar", 1.5, 2], ["and", 4, 4.2], ["this", 4.3, 4.6], ["is-", 4.6, 4.9], ["this", 5, 5.3], ["is", 5.3, 5.6], ["good", 5.7, 6.2], ["very", 6.3, 6.6], ["very", 6.7, 7], ["good", 7.1, 7.6]];
+// a tone wherever there's a word, quiet noise elsewhere
+const clip = join(root, "clip.mp4"), on = SAID.map(([, a, b]) => `between(t,${a},${b})`).join("+");
+execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=10", "-f", "lavfi", "-i", `aevalsrc='(${on})*0.3*sin(2*PI*220*t)+0.0005*random(0)':s=48000:d=10`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip]);
+writeFileSync(join(root, "clip.words.json"), words(SAID));
+let n = 0; const fresh = async () => { const dir = join(root, `p${n++}`); mkdirSync(dir); copyFileSync(clip, join(dir, "clip.mp4")); copyFileSync(join(root, "clip.words.json"), join(dir, "clip.words.json")); const p = open(join(dir, "raea.db")); await p.add(join(dir, "clip.mp4")); return { p, dir, db: join(dir, "raea.db") }; };
+const me = { by: "person", who: "sam" }, agent = { by: "agent", who: "agent" }, heard = (p) => p.cut().words.filter((w) => w.heard >= 0.5).map((w) => w.text).join(" "), all = [{ op: "keep", source: 1, from: 0, to: 9 * RATE }];
+const use = (name, options = {}) => [{ op: "use", name, options }], raea = (dir, ...args) => { try { return { out: execFileSync("node", [cli, ...args], { cwd: dir, encoding: "utf8", stdio: "pipe" }), code: 0 }; } catch (e) { return { out: e.stdout + e.stderr, code: e.status }; } };
+
+test("eight writers at once lose nothing", async () => {
+  const { p, dir, db } = await fresh(); await p.edit(me, () => all);
+  const code = `import { open } from ${JSON.stringify(resolve(import.meta.dirname, "../sdk/edit/project.ts"))}; const p = open(${JSON.stringify(db)}); for (let i = 0; i < 25; i++) await p.edit({ by: "agent", who: "w" + process.argv[1] }, (cut) => [{ op: "keep", source: 1, from: i * 4800, to: i * 4800 + 4800, after: cut.picks.at(-1).id }]);`;
+  await Promise.all(Array.from({ length: 8 }, (_, k) => new Promise((ok, no) => spawn("node", ["--input-type=module", "-e", code, `${k}`], { stdio: ["ignore", "ignore", "pipe"] }).on("exit", (c) => (c ? no(new Error(`writer ${k} failed`)) : ok())).stderr.on("data", (d) => /Experimental|trace-warnings/.test(d) || console.error(`${d}`)))));
+  const log = p.log(); assert.equal(log.length, 201); assert.deepEqual(log.map((e) => e.id), log.map((_, i) => i + 1)); for (let k = 0; k < 8; k++) assert.equal(log.filter((e) => e.who === `w${k}`).length, 25);
+  const order = p.cut().picks.map((k) => k.id); assert.deepEqual(order, [...order].sort((a, b) => a - b), "each went after what was last when it was written"); p.close();
+});
+
+test("killed in the middle of writing, it opens whole", async () => {
+  const { p, db } = await fresh(); await p.edit(me, () => all); p.close();
+  const code = `import { open } from ${JSON.stringify(resolve(import.meta.dirname, "../sdk/edit/project.ts"))}; const p = open(${JSON.stringify(db)}); process.stdout.write("go"); for (;;) await p.edit({ by: "agent", who: "w" }, () => [0, 1, 2].map((i) => ({ op: "keep", source: 1, from: i * 100, to: i * 100 + 100 })));`;
+  for (let k = 0; k < 12; k++) await new Promise((done) => { const c = spawn("node", ["--input-type=module", "-e", code], { stdio: ["ignore", "pipe", "ignore"] }); c.stdout.once("data", () => setTimeout(() => c.kill("SIGKILL"), 5 + k * 7)); c.on("exit", done); });
+  const q = open(db), log = q.log(); assert.equal(q.db.prepare("PRAGMA integrity_check").get().integrity_check, "ok"); assert.ok(log.length > 1); assert.equal((log.length - 1) % 3, 0, "never part of an edit"); q.close();
+});
+
+test("damage is said, never guessed at", async () => {
+  const { p, dir, db } = await fresh(); await p.edit(me, () => all);
+  assert.throws(() => p.db.exec("UPDATE log SET who = 'x'"), /only added to/); assert.throws(() => p.db.exec("DELETE FROM log"), /only added to/); assert.throws(() => p.db.exec(`INSERT INTO log ("when", "by", who, op) VALUES ('', 'person', 'x', 'nonsense')`), /CHECK/); p.close();
+  const bad = join(dir, "bad.db"); writeFileSync(bad, "not a database at all, just some words in a file ".repeat(100)); assert.throws(() => open(bad), /damaged/);
+  const other = join(dir, "other.db"), o = new DatabaseSync(other); o.exec("CREATE TABLE x (y)"); o.close(); assert.throws(() => open(other), /isn't a raea project/);
+  const newer = join(dir, "newer.db"); copyFileSync(db, newer); const w = new DatabaseSync(newer); w.exec("PRAGMA user_version = 99"); w.close(); assert.throws(() => open(newer), /newer raea/);
+  const short = join(dir, "short.db"); writeFileSync(short, readFileSync(db).subarray(0, 9000)); assert.throws(() => { const q = open(short); q.log(); q.cut(); }, /damaged|malformed/);
+  const locked = join(dir, "ro.db"); copyFileSync(db, locked); chmodSync(locked, 0o444); const r = open(locked); assert.equal(r.cut().length, 9 * RATE); if (process.getuid()) await assert.rejects(r.edit(me, () => [{ op: "drop", pick: 1 }]), /nothing was written: .*readonly/); /* root writes what it likes */ r.close();
+  const tight = join(dir, "full.db"); copyFileSync(db, tight); const t = open(tight); t.db.exec(`PRAGMA max_page_count = ${t.db.prepare("PRAGMA page_count").get().page_count}`); await assert.rejects(t.edit(me, () => [{ op: "note", shown: 0, text: "x".repeat(9000) }]), /nothing was written: .*full/); assert.equal(t.log().length, 1); assert.equal(t.cut().length, 9 * RATE); t.close();
+  // every page of it spoiled in turn: either that's said, or nothing anyone sees has changed
+  const whole = readFileSync(db), good = open(db), was = JSON.stringify([good.log(), good.cut()]); good.close(); let told = 0; const holed = join(dir, "holed.db");
+  for (let at = 0; at < whole.length; at += 4096) { const spoiled = Buffer.from(whole); spoiled.fill(7, at + 60, at + 4090); writeFileSync(holed, spoiled); let q; try { q = open(holed); const now = JSON.stringify([q.log(), q.cut()]), found = (await q.check()).some((f) => /damaged/.test(f.what)); if (found) told++; else assert.equal(now, was, `page ${at / 4096} changed something and nobody said`); } catch (e) { if (e.code === "ERR_ASSERTION") throw e; told++; } finally { try { q?.close(); } catch {} } }
+  assert.ok(told > 3, `${told} noticed`);
+});
+
+test("a file that moves is found, one that changes is refused, one read again keeps its words' numbers", async () => {
+  const { p, dir } = await fresh(); await p.edit(me, () => all); const was = p.sources().get(1).words.map((w) => w.id);
+  renameSync(join(dir, "clip.mp4"), join(dir, "moved.mp4")); assert.match((await p.check())[0].what, /gone/); renameSync(join(dir, "clip.words.json"), join(dir, "moved.words.json")); assert.match((await p.add(join(dir, "moved.mp4"))).how, /moved from clip.mp4/); assert.deepEqual(await p.check(), []);
+  writeFileSync(join(dir, "moved.words.json"), words(SAID.filter(([t]) => t !== "um").map(([t, a, b]) => [t === "Cedar" ? "cedar." : t, a + 0.03, b + 0.02]))); await p.add(join(dir, "moved.mp4")); assert.deepEqual(p.sources().get(1).words.map((w) => w.id), was.filter((_, i) => i !== 2)); assert.throws(() => p.ranges(`${was[2]}`), /"um"\) went/);
+  const f = openSync(join(dir, "moved.mp4"), "r+"); writeSync(f, Buffer.from("changed"), 0, 7, statSync(join(dir, "moved.mp4")).size - 40); closeSync(f); assert.match((await p.check())[0].what, /another file/); p.close();
+});
+
+test("a transcript that can't be true is put right, and says how much", () => {
+  const level = new Int8Array(2000).fill(-20), out = transcript([{ text: "b", from: 2.5, to: 3 }, { text: "a", from: 1.2, to: 2.6 }, { text: "", from: 3, to: 4 }, { text: "c", from: 4, to: 4 }, { text: "d", from: NaN, to: 5 }, { text: "e", from: 9.9, to: 14 }, { text: "f", from: 50, to: 51 }, { text: "g", from: -1, to: 0.2 }, null, { text: "h", from: 6, to: 5 }], 10 * RATE, level);
+  assert.deepEqual(out.words.map((w) => w.text), ["g", "a", "b", "c", "h", "e"]); assert.equal(out.fixed, 12); out.words.forEach((w, i) => { assert.ok(w.to > w.from && w.from >= 0 && w.to <= 10 * RATE); if (i) assert.ok(w.from >= out.words[i - 1].to); });
+  const both = transcript([["Easy", 1, 1.3], ["platform.", 1.3, 2], ["Easy,", 1.2, 1.8], ["right?", 1.8, 2.1]].map(([text, from, to]) => ({ text, from, to })), 10 * RATE, level).words; assert.equal(both.map((w) => w.text).join(" "), "Easy platform. Easy, right?", "two people at once still read in order"); both.forEach((w, i) => assert.ok(!i || w.from >= both[i - 1].to));
+  assert.throws(() => transcript({ nope: 1 }, RATE, level), /a transcript is/);
+});
+
+test("automations do what they say, and only once", async () => {
+  const { p } = await fresh(); await p.edit(me, () => all); await p.edit(agent, () => use("fillers")); assert.equal(heard(p), "This is Cedar and this is- this is good very very good"); await p.edit(agent, () => use("repeats")); assert.equal(heard(p), "This is Cedar and this is good very very good");
+  const long = p.cut().length; await p.edit(agent, () => use("pauses", { longest: 0.5, leave: 0.25 })); assert.ok(long - p.cut().length > 1.5 * RATE); for (const g of p.view(p.cut()).gaps) assert.ok(g.to - g.from <= 0.5 + 1e-3, `a pause of ${g.to - g.from}`);
+  const head = p.head(); assert.equal((await p.rerun()).changed, 0); assert.equal(p.head(), head, "again changes nothing"); assert.deepEqual((await p.check()).filter((f) => /cut off|failed|damaged|gone/.test(f.what)), []);
+  // a person puts the "um" back: no automation may take it out again, whatever else is edited
+  const um = p.sources().get(1).words[2].id; await p.edit(me, () => p.ranges(`${um}`).map(({ words: _, ...r }) => ({ op: "restore", ...r }))); assert.match(heard(p), /is um Cedar/); await p.edit(agent, () => [{ op: "keep", source: 1, from: 9 * RATE, to: 9.5 * RATE }]); await p.rerun(); assert.match(heard(p), /is um Cedar/);
+  // turned off, all it did is gone
+  for (const name of ["fillers", "repeats", "pauses"]) await p.edit(agent, () => [{ op: "stop", name }]); assert.equal(heard(p), SAID.map(([t]) => t).join(" ")); assert.equal(p.cut().length, 9.5 * RATE); p.close();
+});
+
+const BAD = { throws: ["throw new Error('oh no')", /oh no/], loops: ["for (;;);", /still going/], waits: ["return new Promise(() => {})", /still going|without an answer/], nothing: ["return 7", /didn't return a list/], rubbish: ["return [{ a: 1 }]", /not what remove/], unknown: ["return [remove({ id: 9999 })]", /isn't in the cut/], everything: ["return [remove(cut.words), remove({ after: 1, before: 2, from: 0, to: 0.4 }), ...cut.gaps.map((g) => remove(g))]", /nothing of pick|words in it/], overwords: ["return [remove({ after: 1, before: 2, from: 0, to: 5 })]", /words in it/], leaves: ["process.exit(0)", /without an answer|process/], eats: ["const a = []; for (;;) a.push(new Array(1e6).fill(1))", /memory/], unwritten: ["return [", /Unexpected|Expected/] };
+test("an automation that breaks keeps its last answer and stops nobody", async () => {
+  await Promise.all(Object.entries(BAD).map(async ([name, [body, says]]) => {
+    const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); const file = join(dir, "automations/mine.ts"), write = (b) => writeFileSync(file, `import { automation, remove } from "raea/automation";\nexport default automation((cut) => { ${b} });`);
+    write(`return cut.words.filter((w) => w.text === "um").map((w) => remove(w))`); await p.edit(me, () => all); await p.edit(agent, () => use("mine")); const good = heard(p); assert.ok(!good.includes("um"));
+    write(body); const { failed } = await p.edit(me, () => [{ op: "remove", source: 1, from: 0, to: RATE / 10 }]); assert.match(failed[0]?.error ?? "it worked", says, name); assert.equal(heard(p), good, name); assert.ok((await p.check()).some((f) => f.level === "look" && f.what.includes("mine failed")), `${name} is reported`);
+    rmSync(file); assert.match((await p.rerun()).ran[0].error, /there's no automations/); assert.equal(heard(p), good); write("return []"); await p.rerun(); assert.match(heard(p), /um/, `${name}: mended, its answer is the new one`); p.close();
+  }));
+});
+test("one that uses chance or the time answers the same every time", async () => {
+  const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/dice.ts"), `import { automation, remove } from "raea/automation";\nexport default automation(({ words }) => words.filter(() => Math.random() + (Date.now() % 7) / 100 > 0.6).map((w) => remove(w)));`);
+  await p.edit(me, () => all); await p.edit(agent, () => use("dice")); assert.ok(p.cut().parts.length > 1); for (let i = 0; i < 3; i++) assert.equal((await p.rerun()).changed, 0); p.close();
+});
+test("two that want opposite things settle", async () => {
+  const { p } = await fresh(); await p.edit(me, () => all); for (const [name, o] of [["pauses", { longest: 0.05, leave: 0 }], ["fillers", { also: "and,good" }], ["repeats", {}]]) await p.edit(agent, () => use(name, o)); const was = JSON.stringify(p.cut().parts); for (let i = 0; i < 4; i++) assert.equal((await p.rerun()).changed, 0); assert.equal(JSON.stringify(p.cut().parts), was); p.close();
+});
+
+test("a project's own check says what to look at, and changes nothing", async () => {
+  const { p, dir } = await fresh(); mkdirSync(join(dir, "automations")); writeFileSync(join(dir, "automations/long-shots.ts"), `import { automation, look } from "raea/automation";\nexport default automation(({ shots }, { longest = 4 }) => shots.filter((s) => s.to - s.from > longest).map((s) => look(s, \`p\${s.pick} holds for \${(s.to - s.from).toFixed(1)} s\`)));`);
+  await p.edit(me, () => [{ op: "keep", source: 1, from: 0, to: 2 * RATE }, { op: "keep", source: 1, from: 3 * RATE, to: 9 * RATE }]); const was = JSON.stringify(p.cut().parts); await p.edit(agent, () => use("long-shots")); assert.equal(JSON.stringify(p.cut().parts), was);
+  const said = async () => (await p.check()).filter((f) => f.what.includes("long-shots")); assert.deepEqual(await said(), [{ level: "look", what: "p2 holds for 6.0 s (long-shots)", at: 2 * RATE }]); await p.edit(agent, () => use("long-shots", { longest: 7 })); assert.deepEqual(await said(), []); p.close();
+});
+test("a cut through a sound is said", async () => {
+  const { p } = await fresh(); await p.edit(me, () => p.ranges("1-13").map(({ words: _, ...r }) => ({ op: "keep", ...r }))); const loud = async () => (await p.check()).filter((f) => f.what.includes("middle of a sound")).length; assert.equal(await loud(), 0);
+  await p.edit(me, () => p.ranges("s1:1.7-4.5").map((r) => ({ op: "remove", ...r }))); assert.equal(await loud(), 2); p.close();
+});
+
+test("an agent can't quietly undo a person, and can for a note", async () => {
+  const { p } = await fresh(), id = (i) => p.sources().get(1).words[i].id, cutOut = (i) => p.ranges(`${id(i)}`).map(({ words: _, ...r }) => ({ op: "remove", ...r })), back = (i) => p.ranges(`${id(i)}`).map(({ words: _, ...r }) => ({ op: "restore", ...r }));
+  await p.edit(me, () => all); const { ids: [gone] } = await p.edit({ ...me, why: "too long" }, () => cutOut(3));
+  await assert.rejects(p.edit(agent, () => back(3)), /sam decided that in edit \d+ \("too long"\)/); await assert.rejects(p.edit(agent, () => [{ op: "undo", edit: gone }]), /decided/); await assert.rejects(p.edit(agent, () => [{ op: "drop", pick: 1 }]), /decided/); await assert.rejects(p.edit({ ...agent, note: 1 }, () => back(3)), /no note 1/);
+  const { ids: [note] } = await p.edit(me, () => [{ op: "note", text: "bring Cedar back", shown: 0 }]); await p.edit({ ...agent, note }, () => back(3)); assert.match(heard(p), /Cedar/); assert.ok((await p.check()).some((f) => f.what.includes("isn't answered"))); p.close();
+});
+
+test("the commands: every mistake is said in words, and changes nothing", async () => {
+  const { p, dir } = await fresh(); p.close(); const ok = (...a) => { const r = raea(dir, ...a); assert.equal(r.code, 0, `${a.join(" ")}: ${r.out}`); return r.out; };
+  ok("keep", "1-4", "--why", "the open"); ok("keep", "10-13", "--after", "start"); assert.match(ok("cut"), /p2 .*good very very good\np1 .*This is um Cedar/); ok("keep", "s1:8-9"); const was = ok("log"), cut = ok("cut");
+  for (const [args, says] of [[["keep", "99"], /no word 99/], [["keep", "4-1"], /backwards/], [["keep", "s1:3-2"], /ends before/], [["keep", "s9:1-2"], /no source s9/], [["keep", "s1:1-99"], /runs past/], [["keep"], /raea keep IDS/], [["keep", "hello"], /isn't words/], [["remove", "5"], /changes nothing/], [["drop", "p77"], /isn't a pick/], [["move", "p1"], /where to/], [["split", "p1", "--at", "12"], /isn't inside/], [["undo", "55"], /no edit 55/], [["why", "9:99"], /nothing of it plays/], [["why", "x"], /isn't a time/], [["note", "0:01"], /raea note/], [["answer", "1", "ok"], /no note 1/], [["back", "nope"], /no version/], [["use", "nothing"], /no automations/], [["stop", "pauses"], /isn't on/], [["nonsense"], /no command/], [["keep", "1", "--bogus", "2"], /bogus/], [["remove", "1", "--note", "x"], /isn't a number/], [["add", "missing.mp4"], /no file/], [["add", "clip.words.json"], /isn't a video or a sound/]]) { const r = raea(dir, ...args); assert.equal(r.code, 1, `${args.join(" ")} should fail: ${r.out}`); assert.match(r.out, says, args.join(" ")); assert.ok(!/\n\s+at /.test(r.out), `no stack for ${args.join(" ")}: ${r.out}`); }
+  assert.equal(ok("log"), was); assert.equal(ok("cut"), cut);
+  ok("remove", "1,2"); ok("undo"); assert.equal(ok("cut"), cut, "one command is undone as one");
+  writeFileSync(join(dir, "s.tsx"), `import { Cut, film } from "raea"; export default film({ width: 160, height: 90, view: () => <Cut /> });`); renameSync(join(dir, "clip.mp4"), join(dir, "away.mp4")); const none = raea(dir, "render", "s.tsx", "o.mp4"); assert.equal(none.code, 1); assert.match(none.out, /not rendered:\n.*gone/); renameSync(join(dir, "away.mp4"), join(dir, "clip.mp4"));
+  ok("version", "first"); ok("remove", "3"); assert.doesNotMatch(ok("cut"), /um/); ok("note", "0:02", "too slow", "--person", "sam"); ok("back", "first"); assert.equal(ok("cut"), cut); assert.match(ok("notes"), /too slow/); ok("undo"); assert.doesNotMatch(ok("cut"), /um/);
+});

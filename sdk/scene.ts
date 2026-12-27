@@ -12,7 +12,7 @@ export type Style = Record<string, string | number | undefined>;
 /** Seconds into the file, how loud (every voice comes to one level first; footage is one unless `voice` is false), and for a surface where the picture is held: `position` in its overflow, `zoom` about `origin`. */
 export type VideoProps = { src: string; start?: number; volume?: number; voice?: boolean; position?: [number, number]; zoom?: number; origin?: [number, number]; size?: [number, number]; depth?: number; style?: Style };
 /** A file or a piece of music(). `voice` brings it to the level of the other voices; <music> goes under them. */
-export type SoundProps = { src: string | Music; start?: number; volume?: number; voice?: boolean; loop?: boolean };
+export type SoundProps = { src: string | Music; start?: number; volume?: number; voice?: boolean; loop?: boolean; /** for <Cut>: samples of the source from its first to its last, at a sample of the finished video, brought to a voice's level by how loud `whole` of it is */ stretch?: { at: number; from: number; to: number; whole: [number, number] } };
 /** An effect on everything drawn so far: `node` makes the new picture from the old one and `amount`. */
 export type LookProps = { node: (picture: THREE.TextureNode, amount: THREE.UniformNode<"float", number>) => THREE.Node; amount?: number };
 
@@ -22,7 +22,7 @@ export type Heard = { props: SoundProps; from: number; volume: number[]; kind: "
 export type Look = { props: LookProps; amount: any };
 
 /** The film being drawn. `dry` runs it for its cuts and sounds, painting nothing. */
-export const world = { W: 0, H: 0, fps: 30, dry: false, frame: 0, depth: false, camera: undefined as THREE.PerspectiveCamera | undefined, surfaces: new Set<Surface>(), clips: new Set<Clip>(), sounds: new Set<Heard>(), looks: new Set<Look>(), models: new Set<any>(), heard: [] as Heard[], filmed: [] as Clip[] };
+export const world = { W: 0, H: 0, fps: 30, dry: false, frame: 0, depth: false, camera: undefined as THREE.PerspectiveCamera | undefined, surfaces: new Set<Surface>(), clips: new Set<Clip>(), sounds: new Set<Heard>(), looks: new Set<Look>(), models: new Set<any>(), ties: [] as { of: string; shown: { from: number; frames: number; text: string }[]; lost?: string }[], heard: [] as Heard[], filmed: [] as Clip[] };
 /** What a surface does itself, so nothing is painted again for it. */
 const own = new Set(["opacity", "scale", "rotate", "translate"]);
 /** The surface an element is painted on: its outermost element's. */

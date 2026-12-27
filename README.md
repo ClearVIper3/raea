@@ -18,13 +18,16 @@ function Ad() {
 export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
 ```
 
+Footage is cut by its words. `raea add` reads a file once into the project, `raea.db`; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `SKILL.md` is all an agent needs to use it.
+
 A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `proofs/crates/game.tsx` has all of it.
 
 ```
 raea render FILE.tsx OUT.mp4               a film to a video
-raea render FILE.tsx OUT.png --at FRAME    one frame of it
+raea render FILE.tsx OUT.png --at 0:14     one moment of it
 raea play FILE.tsx --record KEYS           a film or a game in a window, keeping what the player did
 raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
+raea help                                  everything that edits a cut
 ```
 
 | Part | What it does |
@@ -33,6 +36,10 @@ raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
 | `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
 | `sdk/footage.ts`, `sdk/model.ts` | Video and models in |
 | `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
+| `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |
+| `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |
+| `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
+| `sdk/edit/commands.ts`, `sdk/edit/timeline.tsx` | The same cut for the command line, and for a scene |
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
 | `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |
 | `sdk/gpu.ts` | The graphics chip |
