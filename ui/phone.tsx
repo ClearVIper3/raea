@@ -66,11 +66,13 @@ function Screen(p: { onClose: () => void }) {
     }
   })();
   const at = (e: PointerEvent) => {
-      const b = (e.currentTarget as Element).getBoundingClientRect(),
+      const img = e.currentTarget as HTMLImageElement,
+        b = img.getBoundingClientRect(),
+        side = img.naturalWidth > img.naturalHeight,
         to = (v: number, most: number) => Math.round(Math.min(1, Math.max(0, v)) * most);
       return {
-        x: to((e.clientX - b.left) / b.width, WIDE),
-        y: to((e.clientY - b.top) / b.height, TALL),
+        x: to((e.clientX - b.left) / b.width, side ? TALL : WIDE),
+        y: to((e.clientY - b.top) / b.height, side ? WIDE : TALL),
       };
     },
     key = (k: string) => () => void act(phone("key", { key: k }));

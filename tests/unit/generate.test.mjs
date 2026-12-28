@@ -180,6 +180,7 @@ test("the phone answers only the workspaces it's for, and a film is the project'
 test("touches and words are only ever touches and words", async () => {
   const { touch, typed, front, button } = await import("../../sdk/phone.ts");
   expect(touch([0, "tap", 540, 960])).toBe("input tap 540 960");
+  expect(touch([0, "tap", 1900, 500])).toBe("input tap 1900 500");
   for (const bad of [
     [0, "tap", 5000, 1],
     [0, "tap", "1; reboot", 1],

@@ -43,10 +43,9 @@ export type Touch =
 export function touch([, what, ...n]: Touch): string {
   if (!["tap", "swipe"].includes(what) || n.length !== (what === "tap" ? 2 : 5))
     throw new Error('a touch is [0, "tap", 540, 960] or [0, "swipe", 540, 1400, 540, 600, 300]');
-  if (
-    !n.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i === 4 ? 3000 : i % 2 ? TALL : WIDE))
-  )
-    throw new Error(`the screen is ${WIDE} by ${TALL}`);
+  // an app may lie on its side
+  if (!n.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i === 4 ? 3000 : TALL)))
+    throw new Error(`the screen is ${WIDE} by ${TALL}, or ${TALL} by ${WIDE} on its side`);
   return `input ${what} ${n.join(" ")}`;
 }
 /** Words, as somebody would type them there. */
@@ -170,7 +169,7 @@ export function keep(name: string, unix: string) {
       if (p.exitCode !== null) throw new Error("the phone didn't start");
       if ((await sh("getprop sys.boot_completed", 5e3).catch(() => "")) === "1") {
         await sh(
-          "settings put system screen_off_timeout 1800000; settings put system accelerometer_rotation 0; svc power stayon true",
+          "settings put system screen_off_timeout 1800000; settings put system accelerometer_rotation 0; settings put secure immersive_mode_confirmations confirmed; svc power stayon true",
         );
         booted = true;
         return;
@@ -219,10 +218,15 @@ export function keep(name: string, unix: string) {
     screen = async (small: boolean) => {
       const png = await adb(["exec-out", "screencap", "-p"]);
       if (!small) return png;
-      const p = Bun.spawn("ffmpeg -v error -i - -vf scale=540:-1 -q:v 5 -f mjpeg -".split(" "), {
-        stdin: new Blob([png]),
-        stdout: "pipe",
-      });
+      const p = Bun.spawn(
+        "ffmpeg -v error -i - -vf scale=960:960:force_original_aspect_ratio=decrease -q:v 5 -f mjpeg -".split(
+          " ",
+        ),
+        {
+          stdin: new Blob([png]),
+          stdout: "pipe",
+        },
+      );
       return new Uint8Array(await new Response(p.stdout).arrayBuffer());
     };
   const does: Record<string, (body: any, agent: boolean) => Promise<unknown>> = {
@@ -289,7 +293,9 @@ export function keep(name: string, unix: string) {
       const v = /versionName=(\S+)/.exec(
         await sh(`dumpsys package ${id} | grep -m1 versionName`),
       )?.[1];
-      return { app: id, version: v, screen: `${WIDE} by ${TALL}` };
+      const [, wide, tall] =
+        /cur=(\d+)x(\d+)/.exec(await sh("dumpsys window displays | grep -m1 cur=")) ?? [];
+      return { app: id, version: v, screen: `${wide ?? WIDE} by ${tall ?? TALL}` };
     },
     /** Touches, each at its moment, in thousandths of a second. */
     play: async ({ touches }) => {
