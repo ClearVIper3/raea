@@ -283,17 +283,21 @@ export function keep(name: string, unix: string) {
         }
       }
       app = id;
+      // nobody films notifications, so it has its answer before it asks
+      await sh(
+        `pm set-permission-flags ${id} android.permission.POST_NOTIFICATIONS user-set user-fixed`,
+      ).catch(() => {});
       let is: string | undefined;
-      // a big one is slow to come up, slower still just after the phone has started, which can swallow the first go
-      for (let i = 0; is !== id && i < 40; i++) {
-        if (i % 20 === 0)
-          await sh(`monkey -p ${id} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
-        await nap(1000);
+      // some close as they're turned on their side the first time, and stay up the next
+      for (let go = 0; go < 3 && is !== id && is !== STORE; go++) {
+        await sh(`monkey -p ${id} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+        for (let i = 0; is !== id && i < 20; i++) {
+          await nap(1000);
+          is = await inFront();
+        }
+        await nap(6000);
         is = await inFront();
       }
-      // and it's still in front once it has had a moment to send somebody elsewhere
-      await nap(4000);
-      is = await inFront();
       if (is !== id)
         throw new Error(
           `${is === STORE ? "Google Play" : "something else"} came up instead of it: somebody should look at the phone, in Settings`,
