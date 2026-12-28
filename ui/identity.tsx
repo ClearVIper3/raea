@@ -5,7 +5,7 @@ import type { Found, Post } from "../sdk/identity.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import { ask, busy, changed, file, folder, here, set, stop, write } from "./api.ts";
 import { go } from "./main.tsx";
-import { act, Ask, Cat, choices, Icon, IconButton } from "./parts.tsx";
+import { act, Ask, Button, Cat, choices, Icon, IconButton, Part, Row, Seg } from "./parts.tsx";
 
 const one = (v?: string | string[]) => (typeof v === "string" ? v : undefined);
 /** Its files are listed for the page as they are in the workspace. */
@@ -55,23 +55,22 @@ export const Looking = (p: { identity: Identity }) => (
         when={busy(j())}
         fallback={
           <Show when={j().state === "failed"}>
-            <p class="doing" role="status">
-              <Icon name="alert" />
-              <span>{j().said.split("\n\n").at(-1)}</span>
-              <button type="button" onClick={() => void again(p.identity)}>
-                Try again
-              </button>
-            </p>
+            <div class="rows" role="status">
+              <Row lead={<Icon name="alert" />} title={j().said.split("\n\n").at(-1)}>
+                <Button onClick={() => void again(p.identity)}>Try again</Button>
+              </Row>
+            </div>
           </Show>
         }
       >
-        <p class="doing" role="status">
-          <Cat of={p.identity.name} live={j().state === "running"} />
-          <span>
-            {j().said.split("\n\n").at(-1) || (here().paused ? "Work is paused" : "Starting")}
-          </span>
-          <IconButton icon="stop" name="Stop" onClick={() => void act(stop(j().id))} />
-        </p>
+        <div class="rows" role="status">
+          <Row
+            lead={<Cat of={p.identity.name} live={j().state === "running"} />}
+            title={j().said.split("\n\n").at(-1) || (here().paused ? "Work is paused" : "Starting")}
+          >
+            <IconButton icon="stop" name="Stop" onClick={() => void act(stop(j().id))} />
+          </Row>
+        </div>
       </Show>
     )}
   </Show>
@@ -123,8 +122,7 @@ const FIELDS = [
 ] as const;
 /** What it says of itself in a line each, which anyone can put right. */
 export const Kit = (p: { identity: Identity }) => (
-  <section>
-    <h2>Details</h2>
+  <Part title="Details">
     <div class="kit">
       <For each={FIELDS}>
         {([k, name]) => (
@@ -150,7 +148,7 @@ export const Kit = (p: { identity: Identity }) => (
         )}
       </For>
     </div>
-  </section>
+  </Part>
 );
 
 const CITED = /\[((?:tiktok|instagram|youtube|ads)-[\w-]+)\]/g;
@@ -193,23 +191,17 @@ export function Findings(p: { identity: Identity }) {
   return (
     <>
       <Show when={shown(false).length + shown(true).length}>
-        <section>
-          <h2>What did best</h2>
+        <Part title="What did best">
           <Show when={shown(false).length && shown(true).length}>
-            <div class="chips">
-              <For each={[false, true]}>
-                {(is) => (
-                  <button
-                    type="button"
-                    class="chip"
-                    aria-pressed={is === ads() ? "true" : "false"}
-                    onClick={() => setAds(is)}
-                  >
-                    {is ? "Ads" : "Posts"}
-                  </button>
-                )}
-              </For>
-            </div>
+            <Seg
+              name="What to look at"
+              at={ads() ? "ads" : "posts"}
+              onPick={(x) => setAds(x === "ads")}
+              of={[
+                { is: "posts", says: "Posts", n: shown(false).length },
+                { is: "ads", says: "Ads", n: shown(true).length },
+              ]}
+            />
           </Show>
           <div class="works">
             <For each={shown(shown(false).length ? ads() : true)} keyed={(x) => x.id}>
@@ -221,13 +213,12 @@ export function Findings(p: { identity: Identity }) {
               )}
             </For>
           </div>
-        </section>
+        </Part>
       </Show>
       <div class="found">
         <For each={read().parts} keyed={(x) => x.name}>
           {(part) => (
-            <section>
-              <h2>{part().name}</h2>
+            <Part title={part().name}>
               <ul>
                 <For each={part().lines}>
                   {(l) => (
@@ -249,7 +240,7 @@ export function Findings(p: { identity: Identity }) {
                   )}
                 </For>
               </ul>
-            </section>
+            </Part>
           )}
         </For>
       </div>

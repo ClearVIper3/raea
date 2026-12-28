@@ -47,6 +47,155 @@ export const IconButton = (p: {
     {p.children}
   </button>
 );
+/** A button with words. One `main` to a page: what you came to do. `solid` is for the rest, `ghost` for the least of them. */
+export const Button = (p: {
+  kind?: "main" | "solid" | "ghost";
+  icon?: IconName;
+  class?: string;
+  opens?: string;
+  submit?: boolean;
+  off?: boolean;
+  on?: boolean;
+  tip?: string;
+  children?: JSX.Element;
+  onClick?: (e: MouseEvent) => void;
+}) => (
+  <button
+    type={p.submit ? "submit" : "button"}
+    class={[p.kind ?? "solid", p.class ?? ""]}
+    aria-pressed={p.on === undefined ? undefined : yes(p.on)}
+    data-tip={p.tip}
+    disabled={p.off}
+    popovertarget={p.opens}
+    onClick={(e) => p.onClick?.(e)}
+  >
+    <Show when={p.icon}>
+      <Icon name={p.icon!} />
+    </Show>
+    {p.children}
+  </button>
+);
+/** One of a few things that can each be on or off. */
+export const Chip = (p: { on: boolean; children: JSX.Element; onPick: () => void }) => (
+  <button type="button" class="chip" aria-pressed={yes(p.on)} onClick={() => p.onPick()}>
+    {p.children}
+  </button>
+);
+/** A line to say something in, with what sends it. It empties once what it said was taken. */
+export const Say = (p: {
+  name: string;
+  placeholder?: string;
+  does: string;
+  icon?: IconName;
+  value?: string;
+  lead?: JSX.Element;
+  class?: string;
+  style?: JSX.CSSProperties;
+  /** whether it can go with nothing in it */
+  empty?: boolean;
+  ref?: (f: HTMLInputElement) => void;
+  onText?: (text: string) => void;
+  onEscape?: () => void;
+  onSay: (text: string) => unknown;
+}) => (
+  <form
+    class={["say", p.class ?? ""]}
+    style={p.style}
+    onSubmit={async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement,
+        text = `${new FormData(form).get("text")}`.trim();
+      if ((text || p.empty) && (await p.onSay(text))) form.reset();
+    }}
+  >
+    {p.lead}
+    <input
+      name="text"
+      autocomplete="off"
+      aria-label={p.name}
+      placeholder={p.placeholder ?? p.name}
+      value={p.value ?? ""}
+      ref={(f) => p.ref?.(f)}
+      onInput={(e) => p.onText?.(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !p.onEscape) return;
+        e.stopPropagation();
+        p.onEscape();
+      }}
+    />
+    <button type="submit" class="go" aria-label={p.does} data-tip={p.does}>
+      <Icon name={p.icon ?? "send"} />
+    </button>
+  </form>
+);
+/** Something to fill in, with its name over it. */
+export const Field = (p: { name: string; children: JSX.Element }) => (
+  <label class="field">
+    {p.name}
+    {p.children}
+  </label>
+);
+/** A search over what's on the page. */
+export const Find = (p: { name: string; placeholder?: string; onText: (text: string) => void }) => (
+  <label class="search">
+    <Icon name="search" />
+    <input
+      aria-label={p.name}
+      placeholder={p.placeholder ?? p.name}
+      autocomplete="off"
+      onInput={(e) => p.onText(e.currentTarget.value)}
+    />
+  </label>
+);
+/** A small picture that stands for a video or a file. */
+export const Thumb = (p: { src?: string; icon?: IconName; says?: string }) => (
+  <span class="thumb">
+    <Show when={p.src} fallback={<Icon name={p.icon ?? "clapper"} />}>
+      <img src={p.src} alt={p.says ?? ""} />
+    </Show>
+  </span>
+);
+/** A part of a page under its own heading, and how many are in it. */
+export const Part = (p: {
+  title: JSX.Element;
+  n?: number;
+  class?: string;
+  children: JSX.Element;
+}) => (
+  <section class={["part", p.class ?? ""]}>
+    <h2>
+      {p.title}
+      <Show when={p.n !== undefined}>
+        <small>{p.n}</small>
+      </Show>
+    </h2>
+    {p.children}
+  </section>
+);
+/** One thing in a list: a picture, its name, a word about it, and what can be done with it. */
+export const Row = (p: {
+  lead?: JSX.Element;
+  title: JSX.Element;
+  says?: JSX.Element;
+  /** what pressing it does, and what that's called */
+  onOpen?: () => void;
+  opens?: string;
+  children?: JSX.Element;
+}) => (
+  <div class="row">
+    <Show when={p.onOpen}>
+      <button type="button" class="over" aria-label={p.opens} onClick={() => p.onOpen!()} />
+    </Show>
+    {p.lead}
+    <div>
+      <b>{p.title}</b>
+      <Show when={p.says}>
+        <small>{p.says}</small>
+      </Show>
+    </div>
+    {p.children}
+  </div>
+);
 /** The name of whatever is under the pointer, if it's only an icon. One for the whole page. */
 export function Tips() {
   let tip!: HTMLSpanElement;
@@ -164,23 +313,50 @@ export const Seg = <T extends string>(p: {
     </For>
   </span>
 );
-/** The top of a page that isn't a space's or a project's. */
+/** The top of every page: the way back, whose it is and what it's called, where you are in it, and what it can do. */
 export const Top = (p: {
-  title: string;
+  title: JSX.Element;
   logo?: JSX.Element;
   onBack?: () => void;
+  /** what its name opens */
+  onTitle?: () => void;
+  about?: string;
+  /** beside the name */
+  by?: JSX.Element;
+  /** in the middle */
+  tabs?: JSX.Element;
+  onMenu?: (e: MouseEvent) => void;
   children?: JSX.Element;
-}) => (
-  <header class="top">
-    <Show when={p.onBack}>
-      <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />
-    </Show>
-    {p.logo}
-    <h1>{p.title}</h1>
-    <span class="gap" />
-    {p.children}
-  </header>
-);
+}) => {
+  const Name = () => (
+    <>
+      {p.logo}
+      {typeof p.title === "string" ? <h1>{p.title}</h1> : p.title}
+    </>
+  );
+  return (
+    <header class={["top", { tabbed: !!p.tabs }]} onContextMenu={(e) => p.onMenu?.(e)}>
+      <Show when={p.onBack}>
+        <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />
+      </Show>
+      <Show
+        when={p.onTitle}
+        fallback={
+          <span class="who">
+            <Name />
+          </span>
+        }
+      >
+        <button type="button" class="who" title={p.about} onClick={() => p.onTitle!()}>
+          <Name />
+        </button>
+      </Show>
+      {p.by}
+      {p.tabs}
+      <span class="does">{p.children}</span>
+    </header>
+  );
+};
 
 let count = 0;
 /** What opens under a button. */
@@ -244,9 +420,9 @@ export const Ask = (p: {
     >
       <h2>{p.title}</h2>
       {p.children}
-      <button type="submit" class="main">
+      <Button kind="main" submit>
         {p.does}
-      </button>
+      </Button>
     </form>
   </Sheet>
 );

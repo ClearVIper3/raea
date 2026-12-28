@@ -20,9 +20,24 @@ import {
 import { arrange, axes, called, many, same, spoken, tone, type View, within } from "./arrange.ts";
 import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
-import { Filter, type Group } from "./matrix.tsx";
+import { Frame, type Group } from "./matrix.tsx";
 import { suggest } from "./new.tsx";
-import { act, dragged, Edge, Icon, IconButton, Names, Pop, yes } from "./parts.tsx";
+import {
+  act,
+  Button,
+  Chip,
+  dragged,
+  Edge,
+  Field,
+  Icon,
+  IconButton,
+  Names,
+  Part,
+  Pop,
+  Row,
+  Say,
+  yes,
+} from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 const LAYERS = { research: "Research", creative: "Creative", results: "Results" } as const;
@@ -201,18 +216,6 @@ export function Learning(p: { space: Space }) {
       </button>
     );
   };
-  const Heading = (h: { name?: string; where: Group; area?: string; value: string }) => (
-    <button
-      type="button"
-      class={["tone", h.name ? tone(m().axes, h.name) : "all"]}
-      style={{ "grid-area": h.area }}
-      title={h.name && all().meanings[h.name]?.[h.value]?.means}
-      aria-pressed={yes(same(at(), h.where))}
-      onClick={() => pick(h.where)}
-    >
-      <span>{spoken(h.value)}</span>
-    </button>
-  );
   return (
     <div class="scroll">
       <Head space={p.space} tab="~learning">
@@ -240,71 +243,34 @@ export function Learning(p: { space: Space }) {
                 )}
               </p>
             </header>
-            <div
-              class="matrix"
-              style={{
-                "grid-template-columns": `repeat(${deep()}, minmax(${deep() > 1 ? 104 : 148}px, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(84px, 1fr))`,
-                "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(60px, 112px))`,
+            <Frame
+              m={m()}
+              view={view()}
+              onView={(v) => {
+                setAt();
+                setViews((x) => ({ ...x, [p.space.name]: v }));
               }}
+              at={at()}
+              onPick={pick}
+              looks={looks}
+              least={[104, 84, 60]}
+              means={(name, value) => all().meanings[name]?.[value]?.means}
             >
-              <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
-                <Show when={m().axes.length}>
-                  <Filter
-                    axes={m().axes}
-                    view={view()}
-                    onView={(v) => {
-                      setAt();
-                      setViews((x) => ({ ...x, [p.space.name]: v }));
-                    }}
-                  />
-                </Show>
-                <Heading where={{}} value="Everything" />
-              </div>
-              <For each={m().columns}>
-                {(value, i) => (
-                  <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
-                    <Show when={looks(m().column.name, value)}>
-                      <img src={looks(m().column.name, value)} alt="" />
-                    </Show>
-                    <Heading
-                      name={m().column.name}
-                      where={{ [m().column.name]: value }}
-                      value={value}
-                    />
-                  </div>
-                )}
-              </For>
-              <For each={m().side}>
-                {(level, l) => (
-                  <For each={level}>
-                    {(h) => (
-                      <Heading
-                        name={h.name}
-                        where={h.where}
-                        value={h.value}
-                        area={`${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`}
-                      />
-                    )}
-                  </For>
-                )}
-              </For>
               <For each={pairs()}>{(c) => <Square where={c.where} row={c.row} col={c.col} />}</For>
-            </div>
+            </Frame>
             <fieldset class="layers" aria-label="Show">
               <For each={Object.keys(LAYERS) as Layer[]}>
                 {(l) => (
-                  <button
-                    type="button"
-                    class="chip"
-                    aria-pressed={yes(on(l))}
-                    onClick={() =>
+                  <Chip
+                    on={on(l)}
+                    onPick={() =>
                       setOff((o) =>
                         o.includes(l) ? o.filter((x) => x !== l) : o.length < 2 ? [...o, l] : o,
                       )
                     }
                   >
                     {LAYERS[l]} <small>{all()[l].length}</small>
-                  </button>
+                  </Chip>
                 )}
               </For>
             </fieldset>
@@ -347,15 +313,12 @@ export function Learning(p: { space: Space }) {
         </Show>
         <Show when={g()?.ads ? g() : undefined}>
           {(x) => (
-            <section>
-              <h3>
-                {goal()!.say(x().at)} {goal()!.short}
-              </h3>
+            <Part title={`${goal()!.say(x().at)} ${goal()!.short}`}>
               <Bar goal={goal()!} guess={x()} most={1} />
               <small>
                 {many(x().ads, "ad")}, for a goal of {goal()!.say(goal()!.at)}
               </small>
-            </section>
+            </Part>
           )}
         </Show>
         <For each={m().axes.filter((a) => !(a.name in c.where))}>
@@ -382,8 +345,7 @@ export function Learning(p: { space: Space }) {
               most = () => Math.max(1, ...lines().map((l) => Math.max(l.made, l.others)));
             return (
               <Show when={lines().length > 1 && (most() > 1 || lines()[0].g?.ads)}>
-                <section class={["split", tone(m().axes, a.name)]}>
-                  <h3>{a.name}</h3>
+                <Part title={a.name} class={`split ${tone(m().axes, a.name)}`}>
                   <For each={lines()}>
                     {(l) => (
                       <button
@@ -423,16 +385,13 @@ export function Learning(p: { space: Space }) {
                       </button>
                     )}
                   </For>
-                </section>
+                </Part>
               </Show>
             );
           }}
         </For>
         <Show when={made().length}>
-          <section>
-            <h3>
-              Made here <small>{made().length}</small>
-            </h3>
+          <Part title="Made here" n={made().length}>
             <div class="works">
               <For each={made()}>
                 {(x) => (
@@ -449,13 +408,10 @@ export function Learning(p: { space: Space }) {
                 )}
               </For>
             </div>
-          </section>
+          </Part>
         </Show>
         <Show when={asked().length}>
-          <section>
-            <h3>
-              What people asked for <small>{asked().length}</small>
-            </h3>
+          <Part title="What people asked for" n={asked().length}>
             <For each={asked().slice(0, 6)}>
               {(e) => (
                 <div class="asked">
@@ -464,13 +420,10 @@ export function Learning(p: { space: Space }) {
                 </div>
               )}
             </For>
-          </section>
+          </Part>
         </Show>
         <Show when={others().length}>
-          <section>
-            <h3>
-              Others <small>{others().length}</small>
-            </h3>
+          <Part title="Others" n={others().length}>
             <div class="works">
               <For each={others()}>
                 {(r) => (
@@ -489,12 +442,11 @@ export function Learning(p: { space: Space }) {
                 )}
               </For>
             </div>
-          </section>
+          </Part>
         </Show>
         <Show when={names().length}>
-          <button
-            type="button"
-            class="main"
+          <Button
+            kind="main"
             onClick={() => {
               suggest(
                 names().map(({ name, value }) => ({
@@ -507,7 +459,7 @@ export function Learning(p: { space: Space }) {
             }}
           >
             Make this
-          </button>
+          </Button>
         </Show>
       </aside>
     );
@@ -531,9 +483,7 @@ const Aim = (p: { goal?: string; space: Space }) => {
   return (
     <Pop
       button={(id) => (
-        <button type="button" class="solid" popovertarget={id}>
-          {is() ? `${is()!.say(is()!.at)} ${is()!.short}` : "Set a goal"}
-        </button>
+        <Button opens={id}>{is() ? `${is()!.say(is()!.at)} ${is()!.short}` : "Set a goal"}</Button>
       )}
     >
       <form
@@ -546,8 +496,7 @@ const Aim = (p: { goal?: string; space: Space }) => {
           void act(set("goal", goalOf(goal) ? goal : undefined, p.space.name, "space.md"));
         }}
       >
-        <label>
-          What counts
+        <Field name="What counts">
           <select name="name">
             <For each={goals}>
               {(g) => (
@@ -557,19 +506,18 @@ const Aim = (p: { goal?: string; space: Space }) => {
               )}
             </For>
           </select>
-        </label>
-        <label>
-          The goal
+        </Field>
+        <Field name="The goal">
           <input
             name="at"
             autocomplete="off"
             placeholder="28, or 1.2%"
             value={/[\d.]+%?$/.exec(p.goal ?? "")?.[0] ?? ""}
           />
-        </label>
-        <button type="submit" class="main">
+        </Field>
+        <Button kind="main" submit>
           Save
-        </button>
+        </Button>
       </form>
     </Pop>
   );
@@ -584,14 +532,13 @@ const Watch = (p: { watch: string[]; space: Space }) => {
     <Pop
       class="watching"
       button={(id) => (
-        <button type="button" class="solid" popovertarget={id}>
-          <Icon name="eye" />
+        <Button icon="eye" opens={id}>
           {busy(job())
             ? "Researching"
             : p.watch.length
               ? `Watching ${p.watch.length}`
               : "Watch others"}
-        </button>
+        </Button>
       )}
     >
       <Show when={job()?.state === "failed" || busy(job())}>
@@ -599,39 +546,23 @@ const Watch = (p: { watch: string[]; space: Space }) => {
       </Show>
       <For each={p.watch}>
         {(w) => (
-          <span class="row">
-            <span>{w.replace(/^https?:\/\/(www\.)?/, "")}</span>
+          <Row title={w.replace(/^https?:\/\/(www\.)?/, "")}>
             <IconButton
               icon="close"
               name={`Stop watching ${w}`}
               onClick={() => void act(put(p.watch.filter((x) => x !== w)))}
             />
-          </span>
+          </Row>
         )}
       </For>
-      <form
-        class="field"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget as HTMLFormElement,
-            link = `${new FormData(form).get("link")}`.trim();
-          if (link && (await act(put([...new Set([...p.watch, link])]).then(start)))) form.reset();
-        }}
-      >
-        <input
-          name="link"
-          autocomplete="off"
-          aria-label="A competitor’s link"
-          placeholder="A competitor’s site or channel"
-        />
-        <button type="submit" class="go" aria-label="Watch">
-          <Icon name="plus" />
-        </button>
-      </form>
+      <Say
+        name="A competitor’s site or channel"
+        does="Watch"
+        icon="plus"
+        onSay={async (link) => act(put([...new Set([...p.watch, link])]).then(start))}
+      />
       <Show when={p.watch.length && !busy(job())}>
-        <button type="button" class="solid" onClick={() => void act(start())}>
-          Look again
-        </button>
+        <Button onClick={() => void act(start())}>Look again</Button>
       </Show>
     </Pop>
   );

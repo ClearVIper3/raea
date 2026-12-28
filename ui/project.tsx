@@ -38,6 +38,7 @@ import { type Group, Matrix } from "./matrix.tsx";
 import {
   act,
   agentOf,
+  Button,
   Cat,
   choices,
   clock,
@@ -49,8 +50,11 @@ import {
   Logo,
   Names,
   Pop,
+  Say,
   Seg,
   tell,
+  Thumb,
+  Top,
   yes,
 } from "./parts.tsx";
 import { type Handle, type Part, Player } from "./player.tsx";
@@ -426,7 +430,7 @@ export function Project(p: {
               <b>{agent().name}</b> {x.op === "answer" ? x.text : x.why || x.did}
             </p>
             <Show when={a.n.after}>
-              <img class="shot" src={file(p.space.name, p.name, a.n.after!)} alt="How it is now" />
+              <Thumb src={file(p.space.name, p.name, a.n.after!)} says="How it is now" />
             </Show>
           </div>
         )}
@@ -438,39 +442,44 @@ export function Project(p: {
       class={["project", { grid: grid(), talk: panes().talk, bare: !version() }]}
       style={{ "--wide": size(), ...dragged("video", "talk") }}
     >
-      <header class="top" onContextMenu={(e) => projectMenu(e)}>
-        <IconButton icon="back" name="Back" onClick={() => p.onBack()} />
-        <Logo src={logo(p.space)} name={p.space.title} />
-        <Show
-          when={naming()}
-          fallback={<h1 onDblClick={() => setNaming(true)}>{card()?.title}</h1>}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              rename(`${new FormData(e.currentTarget).get("name")}`);
-            }}
+      <Top
+        onMenu={(e) => projectMenu(e)}
+        onBack={() => p.onBack()}
+        logo={<Logo src={logo(p.space)} name={p.space.title} />}
+        title={
+          <Show
+            when={naming()}
+            fallback={<h1 onDblClick={() => setNaming(true)}>{card()?.title}</h1>}
           >
-            <input
-              name="name"
-              aria-label="Project name"
-              autocomplete="off"
-              value={card().title}
-              ref={(f) => queueMicrotask(() => f.select())}
-              onKeyDown={(e) => e.key === "Escape" && setNaming(false)}
-              onBlur={(e) => naming() && rename(e.currentTarget.value)}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                rename(`${new FormData(e.currentTarget).get("name")}`);
+              }}
+            >
+              <input
+                name="name"
+                aria-label="Project name"
+                autocomplete="off"
+                value={card().title}
+                ref={(f) => queueMicrotask(() => f.select())}
+                onKeyDown={(e) => e.key === "Escape" && setNaming(false)}
+                onBlur={(e) => naming() && rename(e.currentTarget.value)}
+              />
+            </form>
+          </Show>
+        }
+        by={
+          <Show when={!one()}>
+            <IconButton
+              icon={grid() ? "fold" : "unfold"}
+              name={grid() ? "Hide the matrix" : "Show the matrix"}
+              class="wide"
+              onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
             />
-          </form>
-        </Show>
-        <Show when={!one()}>
-          <IconButton
-            icon={grid() ? "fold" : "unfold"}
-            name={grid() ? "Hide the matrix" : "Show the matrix"}
-            class="wide"
-            onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
-          />
-        </Show>
-        <span class="gap" />
+          </Show>
+        }
+      >
         <Show when={ready().length}>
           <IconButton
             icon="download"
@@ -530,17 +539,16 @@ export function Project(p: {
         <Show
           when={working()}
           fallback={
-            <button
-              type="button"
-              class={waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"}
-              data-tip={
+            <Button
+              kind={waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"}
+              icon="send"
+              tip={
                 waiting().length ? undefined : anyMade() ? "Comment first, then send it" : undefined
               }
               onClick={() =>
                 waiting().length || !anyMade() || job()?.state === "failed" ? void work() : speak()
               }
             >
-              <Icon name="send" />
               {job()?.state === "failed"
                 ? "Try again"
                 : waiting().length
@@ -548,13 +556,12 @@ export function Project(p: {
                   : anyMade()
                     ? "Send"
                     : "Start"}
-            </button>
+            </Button>
           }
         >
-          <button type="button" class="solid" onClick={() => void act(stop(job()!.id), "Stopped")}>
-            <Icon name="stop" />
+          <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
             Stop
-          </button>
+          </Button>
         </Show>
         <IconButton
           icon={panes().talk ? "fold" : "unfold"}
@@ -566,7 +573,7 @@ export function Project(p: {
             <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
           </Show>
         </IconButton>
-      </header>
+      </Top>
       <div class="columns">
         <Show when={grid()}>
           <section class="sheet" aria-label="Matrix">
@@ -646,8 +653,10 @@ export function Project(p: {
                   <Icon name="chevron" />
                 </button>
               </Show>
-              <span class="gap" />
-              <Names of={called(video()?.factors ?? {}, all())} all={all()} />
+
+              <span class="tags">
+                <Names of={called(video()?.factors ?? {}, all())} all={all()} />
+              </span>
             </div>
             <div
               class="screen"
@@ -824,25 +833,27 @@ export function Project(p: {
                       )}
                     </For>
                     <Show when={answered(n()) && reply()?.to !== n().id}>
-                      <button
-                        type="button"
-                        class="back"
+                      <Button
+                        kind="ghost"
+                        icon="undo"
+                        class="under"
                         onClick={() => setReply({ to: n().id, back: true })}
                       >
-                        <Icon name="undo" />
                         Send back
-                      </button>
+                      </Button>
                     </Show>
                     <Show when={reply()?.to === n().id}>
-                      <form
-                        class="under field"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const text =
-                              `${new FormData(e.currentTarget as HTMLFormElement).get("text")}`.trim(),
-                            is = n();
-                          if (!text) return;
-                          const from = is.shown / RATE,
+                      <Say
+                        class="under"
+                        name={reply()!.fix ? "Your comment" : "Reply"}
+                        placeholder={reply()!.back ? "What’s still not right?" : undefined}
+                        does="Send"
+                        value={reply()!.fix}
+                        ref={(f) => queueMicrotask(() => f.focus())}
+                        onEscape={() => setReply()}
+                        onSay={async (text) => {
+                          const is = n(),
+                            from = is.shown / RATE,
                             more = { from, on: is.on, for: is.for, re: is.re };
                           if (reply()!.fix) {
                             const until = is.until && is.until / RATE;
@@ -851,30 +862,7 @@ export function Project(p: {
                           } else await note(text, { ...more, re: is.id });
                           setReply();
                         }}
-                      >
-                        <input
-                          name="text"
-                          autocomplete="off"
-                          aria-label={reply()!.fix ? "Your comment" : "Reply"}
-                          placeholder={
-                            reply()!.fix
-                              ? "Your comment"
-                              : reply()!.back
-                                ? "What’s still not right?"
-                                : "Reply"
-                          }
-                          value={reply()!.fix ?? ""}
-                          ref={(f) => queueMicrotask(() => f.focus())}
-                          onKeyDown={(e) => {
-                            if (e.key !== "Escape") return;
-                            e.stopPropagation();
-                            setReply();
-                          }}
-                        />
-                        <button type="submit" class="go" aria-label="Send">
-                          <Icon name="send" />
-                        </button>
-                      </form>
+                      />
                     </Show>
                   </li>
                 )}
@@ -897,79 +885,54 @@ export function Project(p: {
             <Show when={!grid() && group()}>
               <About />
             </Show>
-            <button
-              type="button"
-              class="solid"
-              aria-pressed={yes(sentBack())}
-              onClick={() => speak()}
-            >
-              <Icon name="undo" />
+            <Button icon="undo" on={sentBack()} onClick={() => speak()}>
               Needs changes
-            </button>
-            <button
-              type="button"
-              class="solid yes"
-              aria-pressed={yes(approved())}
-              onClick={() => void approve(picked())}
-            >
-              <Icon name="check" />
+            </Button>
+            <Button icon="check" class="yes" on={approved()} onClick={() => void approve(picked())}>
               {approved()
                 ? "Approved"
                 : ready().length > 1
                   ? `Approve ${ready().length}`
                   : "Approve"}
-            </button>
+            </Button>
           </div>
           <Show when={panes().talk}>
-            <form
-              class="talk field"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = e.currentTarget as HTMLFormElement,
-                  text = `${new FormData(form).get("text")}`.trim();
-                if (!text) return;
-                if (
-                  await note(text, {
-                    from: withTime() ? now() : 0,
-                    ...(wide() && { all: group() }),
-                  })
-                )
-                  form.reset();
-              }}
-            >
-              <button
-                type="button"
-                class={["when", { on: withTime() }]}
-                aria-pressed={yes(withTime())}
-                data-tip={withTime() ? "Leave the time out" : "Add the time"}
-                aria-label={withTime() ? "Leave the time out" : "Add the time"}
-                onClick={() => setClocked(!withTime())}
-              >
-                <Icon name="clock" />
-                <Show when={withTime()}>{clock(now())}</Show>
-              </button>
-              <span class="whom">
-                <Show when={wide()} fallback={<span class="tone">Cut {number(video())}</span>}>
-                  <Show
-                    when={Object.keys(group()!).length}
-                    fallback={<span class="tone">Everything</span>}
+            <Say
+              class="talk"
+              name={`Comment on ${wide() ? whole() : `Cut ${number(video())}`}`}
+              placeholder="Comment"
+              does="Send"
+              ref={(f) => (field = f)}
+              onText={() => withTime() && player?.pause()}
+              onSay={(text) =>
+                note(text, { from: withTime() ? now() : 0, ...(wide() && { all: group() }) })
+              }
+              lead={
+                <>
+                  <button
+                    type="button"
+                    class={["when", { on: withTime() }]}
+                    aria-pressed={yes(withTime())}
+                    data-tip={withTime() ? "Leave the time out" : "Add the time"}
+                    aria-label={withTime() ? "Leave the time out" : "Add the time"}
+                    onClick={() => setClocked(!withTime())}
                   >
-                    <Whole />
-                  </Show>
-                </Show>
-              </span>
-              <input
-                name="text"
-                autocomplete="off"
-                aria-label={`Comment on ${wide() ? whole() : `Cut ${number(video())}`}`}
-                placeholder="Comment"
-                ref={(f) => (field = f)}
-                onInput={() => withTime() && player?.pause()}
-              />
-              <button type="submit" class="go" aria-label="Send" data-tip="Send">
-                <Icon name="send" />
-              </button>
-            </form>
+                    <Icon name="clock" />
+                    <Show when={withTime()}>{clock(now())}</Show>
+                  </button>
+                  <span class="whom">
+                    <Show when={wide()} fallback={<span class="tone">Cut {number(video())}</span>}>
+                      <Show
+                        when={Object.keys(group()!).length}
+                        fallback={<span class="tone">Everything</span>}
+                      >
+                        <Whole />
+                      </Show>
+                    </Show>
+                  </span>
+                </>
+              }
+            />
           </Show>
         </footer>
       </Show>

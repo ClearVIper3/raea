@@ -21,18 +21,23 @@ import {
   act,
   agentOf,
   Badge,
+  Button,
   Cat,
+  Chip,
   choices,
   Face,
   Icon,
   IconButton,
   type IconName,
   Logo,
+  Part,
   person,
+  Row,
   Seg,
   Sheet,
   type Sign,
-  yes,
+  Thumb,
+  Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
 import { Timeline } from "./timeline.tsx";
@@ -44,42 +49,33 @@ const TABS = {
 };
 /** The top of a space, the same on each of its pages: whose it is, where you are in it, and what that page can do. */
 export const Head = (p: { space?: Space; tab?: string; children?: JSX.Element }) => (
-  <header class="top space">
-    <Show
-      when={p.space}
-      fallback={
-        <span class="who">
-          <Logo src={here().logo && file(here().logo!)} name={here().name} />
-          <h1>All projects</h1>
-        </span>
-      }
-    >
-      {(s) => (
-        <button
-          type="button"
-          class="who"
-          title={`About ${s().title}`}
-          onClick={() => go(s().name, "~about")}
-        >
-          <Logo src={logo(s())} name={s().title} />
-          <h1>{s().title}</h1>
-        </button>
-      )}
-    </Show>
-    <Show when={p.space} fallback={<span />}>
-      <Seg
-        name={p.space!.title}
-        at={p.tab ?? ""}
-        onPick={(t) => (t ? go(p.space!.name, t) : go(p.space!.name))}
-        of={Object.entries(TABS).map(([is, [says, icon]]) => ({
-          is,
-          says,
-          icon: icon as IconName,
-        }))}
+  <Top
+    title={p.space?.title ?? "All projects"}
+    logo={
+      <Logo
+        src={p.space ? logo(p.space) : here().logo && file(here().logo!)}
+        name={p.space?.title ?? here().name}
       />
-    </Show>
-    <span class="does">{p.children}</span>
-  </header>
+    }
+    onTitle={p.space && (() => go(p.space!.name, "~about"))}
+    about={p.space && `About ${p.space.title}`}
+    tabs={
+      p.space && (
+        <Seg
+          name={p.space.title}
+          at={p.tab ?? ""}
+          onPick={(t) => (t ? go(p.space!.name, t) : go(p.space!.name))}
+          of={Object.entries(TABS).map(([is, [says, icon]]) => ({
+            is,
+            says,
+            icon: icon as IconName,
+          }))}
+        />
+      )
+    }
+  >
+    {p.children}
+  </Top>
 );
 
 const jobOf = (l: Loaded) => workOn(l.space.name, l.project.name);
@@ -200,11 +196,9 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
           <span class="chips">
             <For each={g.filter((c) => open() || p.pick.on.includes(c.id))} keyed={(c) => c.id}>
               {(c) => (
-                <button
-                  type="button"
-                  class="chip"
-                  aria-pressed={yes(p.pick.on.includes(c().id))}
-                  onClick={() => {
+                <Chip
+                  on={p.pick.on.includes(c().id)}
+                  onPick={() => {
                     const { on } = p.pick,
                       { id } = c();
                     p.onPick({
@@ -217,7 +211,7 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
                     <Face who={c().who!} />
                   </Show>
                   {c().name}
-                </button>
+                </Chip>
               )}
             </For>
           </span>
@@ -276,41 +270,34 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
         </Show>
       </section>
       <Show when={mine().length}>
-        <section class="turns" aria-label="For you">
-          <h2>For you</h2>
-          <For each={mine()} keyed={(n) => n.l.id + n.kind}>
-            {(n) => <Turn n={n()} whose={!p.one} />}
-          </For>
-        </section>
+        <Part title="For you" class="mid">
+          <div class="rows">
+            <For each={mine()} keyed={(n) => n.l.id + n.kind}>
+              {(n) => <Turn n={n()} whose={!p.one} />}
+            </For>
+          </div>
+        </Part>
       </Show>
       <Show when={theirs().length}>
-        <section class="turns others" aria-label="With others">
-          <h2>With others</h2>
-          <div>
+        <Part title="With others" class="mid">
+          <div class="rows">
             <For each={theirs()} keyed={(l) => l.id}>
               {(l) => (
-                <article>
-                  <button
-                    type="button"
-                    class="over"
-                    aria-label={`Open ${l().project.title}`}
-                    onClick={() => open(l())}
-                  />
-                  <Cat of={l().id} live />
-                  <div>
-                    <h3>{agentOf(l().id).name}</h3>
-                    <p class="line">
-                      {jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
-                        "Getting ready"}
-                    </p>
-                    <small>{l().project.title}</small>
-                  </div>
-                  <Shot l={l()} />
-                </article>
+                <Row
+                  opens={`Open ${l().project.title}`}
+                  onOpen={() => open(l())}
+                  lead={<Cat of={l().id} live />}
+                  title={`${agentOf(l().id).name} on ${l().project.title}`}
+                  says={
+                    jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") || "Getting ready"
+                  }
+                >
+                  <Thumb src={still(l(), face(l()))} />
+                </Row>
               )}
             </For>
           </div>
-        </section>
+        </Part>
       </Show>
       <Show when={shown().length || !narrowed()} fallback={<p class="none">Nothing matches.</p>}>
         <Timeline of={shown()} whose={!p.one} />
@@ -323,14 +310,6 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
 }
 const open = (l: Loaded, video?: string) =>
   go(l.space.name, l.project.name, ...(video ? [video] : []));
-const Shot = (p: { l: Loaded }) => (
-  <span class="shot">
-    <Show when={still(p.l, face(p.l))} fallback={<Icon name="clapper" />}>
-      <img src={still(p.l, face(p.l))} alt="" />
-    </Show>
-  </span>
-);
-
 /** Everything put away, with its own search and filters. */
 function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
   const [pick, setPick] = createSignal<Pick>({ q: "", on: [] }),
@@ -445,19 +424,17 @@ const SIGNS: Record<Need["kind"], Sign> = {
 const Turn = (p: { n: Need; whose: boolean }) => {
   const first = () => p.n.l.videos.find((v) => v.standing === "review")?.id;
   return (
-    <article>
-      <button
-        type="button"
-        class="over"
-        aria-label={`Open ${p.n.l.project.title}`}
-        onClick={() => open(p.n.l, p.n.kind === "review" ? first() : undefined)}
-      />
-      <span class="lead">
-        <Shot l={p.n.l} />
-        <Badge of={SIGNS[p.n.kind]} />
-      </span>
-      <div>
-        <h3>
+    <Row
+      opens={`Open ${p.n.l.project.title}`}
+      onOpen={() => open(p.n.l, p.n.kind === "review" ? first() : undefined)}
+      lead={
+        <span class="lead">
+          <Thumb src={still(p.n.l, face(p.n.l))} />
+          <Badge of={SIGNS[p.n.kind]} />
+        </span>
+      }
+      title={
+        <>
           <Show when={p.whose}>
             <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />
           </Show>
@@ -465,17 +442,14 @@ const Turn = (p: { n: Need; whose: boolean }) => {
           <Show when={p.n.l.project.due}>
             <span class={["pill", pressing(p.n.l.project.due)]}>{dueIn(p.n.l.project.due!)}</span>
           </Show>
-        </h3>
-        <p class="line">{p.n.says}</p>
-      </div>
-      <button
-        type="button"
-        class="main"
-        onClick={() => (p.n.kind === "review" ? open(p.n.l, first()) : work(p.n.l))}
-      >
+        </>
+      }
+      says={p.n.says}
+    >
+      <Button onClick={() => (p.n.kind === "review" ? open(p.n.l, first()) : work(p.n.l))}>
         {p.n.does}
-      </button>
-    </article>
+      </Button>
+    </Row>
   );
 };
 /** Whether anything in a space waits for you. */

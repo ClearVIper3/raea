@@ -5,7 +5,18 @@ import { face, file, type Loaded, still } from "./api.ts";
 import { type Act, axes, called, type Entry, entries, hour, many, named } from "./arrange.ts";
 import { Comment } from "./comment.tsx";
 import { go, logo } from "./main.tsx";
-import { agentOf, Badge, Cat, Face, Icon, Logo, Names, person, type Sign } from "./parts.tsx";
+import {
+  agentOf,
+  Badge,
+  Button,
+  Cat,
+  Face,
+  Logo,
+  Names,
+  person,
+  type Sign,
+  Thumb,
+} from "./parts.tsx";
 
 const SIGNS: Record<string, Sign> = {
   approve: { icon: "check", tone: "good", says: "Approved" },
@@ -26,7 +37,7 @@ export function Timeline(p: { of: Loaded[]; whose: boolean }) {
         <For each={days()}>
           {(d) => (
             <section aria-label={d}>
-              <h3 class="pill">{d}</h3>
+              <h2>{d}</h2>
               <For each={shown().filter((x) => named(x.e.at) === d)} keyed={(x) => x.id}>
                 {(x) => <Item l={x().l} e={x().e} whose={p.whose} />}
               </For>
@@ -34,9 +45,9 @@ export function Timeline(p: { of: Loaded[]; whose: boolean }) {
           )}
         </For>
         <Show when={list().length > 12}>
-          <button type="button" class="ghost" onClick={() => setAll(!all())}>
+          <Button kind="ghost" onClick={() => setAll(!all())}>
             {all() ? "Show less" : "Show earlier"}
-          </button>
+          </Button>
         </Show>
       </div>
     </Show>
@@ -52,11 +63,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
   return (
     <article>
       <span class="lead">
-        <span class="shot">
-          <Show when={pic()} fallback={<Icon name="clapper" />}>
-            <img src={pic()} alt="" />
-          </Show>
-        </span>
+        <Thumb src={pic()} />
         <Show
           when={sign()}
           fallback={
@@ -69,48 +76,40 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
         </Show>
       </span>
       <div>
-        <h4>
+        <b>
           <Show when={p.whose}>
             <Logo src={logo(p.l.space)} name={p.l.space.title} />
           </Show>
           <button type="button" onClick={open}>
             {p.l.project.title}
           </button>
-        </h4>
-        <Show when={agent().length}>
-          <div class="block">
-            <Cat of={p.l.id} />
-            <div>
-              <For each={agent()}>
-                {(a) => (
-                  <>
-                    <p>
-                      <b>{agentOf(p.l.id).name}</b> {did(a)}
-                      <time>{hour(a.at)}</time>
-                    </p>
-                    <For each={a.words.slice(0, 3)}>{(w) => <p class="word">{w}</p>}</For>
-                  </>
-                )}
-              </For>
-            </div>
-          </div>
-        </Show>
+        </b>
+        <For each={agent()}>
+          {(a) => (
+            <>
+              <p>
+                <Cat of={p.l.id} />
+                <span>
+                  {agentOf(p.l.id).name} {did(a)}
+                </span>
+                <time>{hour(a.at)}</time>
+              </p>
+              <For each={a.words.slice(0, 3)}>{(w) => <p class="word">{w}</p>}</For>
+            </>
+          )}
+        </For>
         <For each={said()}>{(a) => <Newest l={p.l} a={a} />}</For>
-        <Show when={team().length}>
-          <div class="block">
-            <div>
-              <For each={team()}>
-                {(a) => (
-                  <p>
-                    <Face who={a.who} />
-                    <b>{person(a.who).name}</b> {did(a)}
-                    <time>{hour(a.at)}</time>
-                  </p>
-                )}
-              </For>
-            </div>
-          </div>
-        </Show>
+        <For each={team()}>
+          {(a) => (
+            <p>
+              <Face who={a.who} />
+              <span>
+                {person(a.who).name} {did(a)}
+              </span>
+              <time>{hour(a.at)}</time>
+            </p>
+          )}
+        </For>
       </div>
     </article>
   );
@@ -139,9 +138,9 @@ function Newest(p: { l: Loaded; a: Act }) {
         onOpen={open}
       />
       <Show when={p.a.ids.length > 1}>
-        <button type="button" class="ghost under" onClick={open}>
+        <Button kind="ghost" class="under" onClick={open}>
           {many(p.a.ids.length - 1, "more comment")}
-        </button>
+        </Button>
       </Show>
     </Show>
   );

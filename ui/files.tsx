@@ -16,10 +16,10 @@ import {
   still,
   write,
 } from "./api.ts";
-import { axes, called, spoken } from "./arrange.ts";
+import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
-import { act, clock, Icon, IconButton, Sheet, tell, yes } from "./parts.tsx";
+import { act, Button, clock, Find, Icon, IconButton, Row, Sheet, tell, yes } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 type Item = {
@@ -149,7 +149,7 @@ export function Files(p: { space: Space }) {
   };
   return (
     <div
-      class={["scroll", { over: over() }]}
+      class={["scroll", { dropping: over() }]}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -177,12 +177,12 @@ export function Files(p: { space: Space }) {
             </label>
           }
         >
-          <button type="button" class="ghost" onClick={() => setPicks([])}>
+          <Button kind="ghost" onClick={() => setPicks([])}>
             Clear
-          </button>
-          <button type="button" class="main" onClick={() => use(picks())}>
+          </Button>
+          <Button kind="main" onClick={() => use(picks())}>
             New project with {picks().length}
-          </button>
+          </Button>
         </Show>
       </Head>
       <div class="page">
@@ -191,15 +191,7 @@ export function Files(p: { space: Space }) {
             <IconButton icon="back" name="All assets" onClick={() => setAt()} />
             <h2>{at()}</h2>
           </Show>
-          <label class="search">
-            <Icon name="search" />
-            <input
-              aria-label="Search files"
-              placeholder="Search by name, or by what’s said"
-              autocomplete="off"
-              onInput={(e) => setQ(e.currentTarget.value)}
-            />
-          </label>
+          <Find name="Search files" placeholder="Search by name, or by what’s said" onText={setQ} />
         </div>
         <Show when={sending() || busy(reading())}>
           <p class="line" aria-live="polite">
@@ -215,11 +207,13 @@ export function Files(p: { space: Space }) {
           <div class="folders">
             <For each={folders()}>
               {(f) => (
-                <button type="button" onClick={() => setAt(f)}>
-                  <Icon name="folder" />
-                  <b>{f}</b>
-                  <small>{items().filter((i) => i.folder === f).length}</small>
-                </button>
+                <Row
+                  lead={<Icon name="folder" />}
+                  title={f}
+                  says={many(items().filter((i) => i.folder === f).length, "file")}
+                  opens={`Open ${f}`}
+                  onOpen={() => setAt(f)}
+                />
               )}
             </For>
           </div>

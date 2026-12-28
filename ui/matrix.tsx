@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 import type { Standing, Video } from "../sdk/edit/review.ts";
 import { type Axis, arrange, called, STANDS, same, spoken, tone, type View } from "./arrange.ts";
-import { Face, Icon, IconButton, Pop, yes } from "./parts.tsx";
+import { Button, Face, Icon, IconButton, Pop, yes } from "./parts.tsx";
 
 const MARK: Partial<Record<Standing, "check" | "undo">> = { approved: "check", changes: "undo" };
 export type Group = Record<string, string>;
@@ -34,73 +34,19 @@ export function Matrix(p: {
       const v = p.videos.find((x) => x.factors[name] === value && p.still(x));
       return v && p.still(v);
     };
-  const Heading = (h: {
-    name?: string;
-    where: Group;
-    style?: JSX.CSSProperties;
-    children: JSX.Element;
-  }) => (
-    <button
-      type="button"
-      class={["tone", h.name ? tone(m().axes, h.name) : "all"]}
-      style={h.style}
-      aria-pressed={yes(same(p.group, h.where))}
-      onClick={() => pick(h.where)}
-      onContextMenu={(e) => p.onMenu(e, h.where)}
-    >
-      <span>{h.children}</span>
-      <Faces who={faces(h.where)} />
-    </button>
-  );
   return (
-    <div
-      class="matrix"
-      style={{
-        "grid-template-columns": `repeat(${deep()}, minmax(${deep() > 1 ? 76 : 148}px, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(62px, 1fr))`,
-        "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(40px, 112px))`,
-      }}
+    <Frame
+      m={m()}
+      view={p.view}
+      onView={p.onView}
+      at={p.group}
+      onPick={pick}
+      looks={looks}
+      least={[76, 62, 40]}
+      n={m().seen.length}
+      said={faces}
+      onMenu={p.onMenu}
     >
-      <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
-        <Show when={m().axes.length}>
-          <Filter axes={m().axes} view={p.view} onView={p.onView} />
-        </Show>
-        <Heading where={{}}>
-          Everything <small>{m().seen.length}</small>
-        </Heading>
-      </div>
-      <For each={m().columns}>
-        {(value, i) => (
-          <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
-            <Show when={looks(m().column.name, value)}>
-              <img src={looks(m().column.name, value)} alt="" />
-            </Show>
-            <Show when={value}>
-              <Heading name={m().column.name} where={{ [m().column.name]: value }}>
-                {spoken(value)}
-              </Heading>
-            </Show>
-          </div>
-        )}
-      </For>
-      <For each={m().side}>
-        {(level, l) => (
-          <For each={level}>
-            {(h) => (
-              <Show when={h.value}>
-                <Heading
-                  name={h.name}
-                  where={h.where}
-                  style={{
-                    "grid-area": `${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`,
-                  }}
-                >
-                  {spoken(h.value)}
-                </Heading>
-              </Show>
-            )}
-          </For>
-        )}
-      </For>
       <For each={m().cells}>
         {(c) => (
           <div class="cell" style={{ "grid-area": `${c.row + 2} / ${deep() + 1 + c.col}` }}>
@@ -134,6 +80,90 @@ export function Matrix(p: {
           </div>
         )}
       </For>
+    </Frame>
+  );
+}
+/** What every matrix has: the filter in its corner, the first factor across the top, and the rest down the side. */
+export function Frame(p: {
+  m: ReturnType<typeof arrange>;
+  view: View;
+  onView: (v: View) => void;
+  /** the row, column or square that's picked */
+  at?: Group;
+  onPick: (g: Group) => void;
+  looks: (name: string, value: string) => string | undefined;
+  /** the least a heading, a column and a row may be */
+  least: [number, number, number];
+  n?: number;
+  means?: (name: string, value: string) => string | undefined;
+  said?: (of: Group) => string[];
+  onMenu?: (e: MouseEvent, of: Group) => void;
+  children: JSX.Element;
+}) {
+  const deep = () => Math.max(1, p.m.side.length);
+  const Heading = (h: { name?: string; value: string; where: Group; area?: string }) => (
+    <button
+      type="button"
+      class={["tone", h.name ? tone(p.m.axes, h.name) : "all"]}
+      style={{ "grid-area": h.area }}
+      title={h.name && p.means?.(h.name, h.value)}
+      aria-pressed={yes(!!p.at && same(p.at, h.where))}
+      onClick={() => p.onPick(h.where)}
+      onContextMenu={(e) => p.onMenu?.(e, h.where)}
+    >
+      <span>
+        {spoken(h.value)}
+        <Show when={!h.name && p.n !== undefined}>
+          {" "}
+          <small>{p.n}</small>
+        </Show>
+      </span>
+      <Faces who={p.said?.(h.where) ?? []} />
+    </button>
+  );
+  return (
+    <div
+      class="matrix"
+      style={{
+        "grid-template-columns": `repeat(${deep()}, minmax(${deep() > 1 ? p.least[0] : 148}px, auto)) repeat(${Math.max(1, p.m.columns.length)}, minmax(${p.least[1]}px, 1fr))`,
+        "grid-template-rows": `auto repeat(${Math.max(1, p.m.rows)}, minmax(${p.least[2]}px, 112px))`,
+      }}
+    >
+      <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
+        <Show when={p.m.axes.length}>
+          <Filter axes={p.m.axes} view={p.view} onView={p.onView} />
+        </Show>
+        <Heading where={{}} value="Everything" />
+      </div>
+      <For each={p.m.columns}>
+        {(value, i) => (
+          <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
+            <Show when={p.looks(p.m.column.name, value)}>
+              <img src={p.looks(p.m.column.name, value)} alt="" />
+            </Show>
+            <Show when={value}>
+              <Heading name={p.m.column.name} value={value} where={{ [p.m.column.name]: value }} />
+            </Show>
+          </div>
+        )}
+      </For>
+      <For each={p.m.side}>
+        {(level, l) => (
+          <For each={level}>
+            {(h) => (
+              <Show when={h.value}>
+                <Heading
+                  name={h.name}
+                  value={h.value}
+                  where={h.where}
+                  area={`${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`}
+                />
+              </Show>
+            )}
+          </For>
+        )}
+      </For>
+      {p.children}
     </div>
   );
 }
@@ -154,7 +184,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
       button={(id) => (
         <IconButton icon="filter" name="Filter" class="solid" opens={id}>
           <Show when={less()}>
-            <i />
+            <i class="dot" />
           </Show>
         </IconButton>
       )}
@@ -193,9 +223,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
         )}
       </For>
       <Show when={less()}>
-        <button type="button" class="solid" onClick={() => p.onView({ off: [], hidden: {} })}>
-          Reset
-        </button>
+        <Button onClick={() => p.onView({ off: [], hidden: {} })}>Reset</Button>
       </Show>
     </Pop>
   );

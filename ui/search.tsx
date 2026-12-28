@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { ask, file, here, of, RATE } from "./api.ts";
 import { Clip, type Said } from "./files.tsx";
 import { logo } from "./main.tsx";
-import { clock, Icon, Logo, Sheet } from "./parts.tsx";
+import { clock, Logo, Row, Sheet, Thumb } from "./parts.tsx";
 
 export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => void }) {
   const [want, setWant] = createSignal(""),
@@ -55,7 +55,7 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
       }
     >
       <Sheet name="Search" class="find" onClose={p.onClose}>
-        <div class="search">
+        <div>
           <input
             autofocus
             aria-label="Search"
@@ -65,37 +65,36 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
           <Show when={want().trim()}>
             <For each={places()}>
               {(x) => (
-                <button
-                  type="button"
-                  onClick={() => {
+                <Row
+                  lead={<Logo src={logo(x.s)} name={x.s.title} />}
+                  title={x.name}
+                  says={x.in}
+                  opens={`Open ${x.name}`}
+                  onOpen={() => {
                     p.onOpen(...x.to);
                     p.onClose();
                   }}
-                >
-                  <Logo src={logo(x.s)} name={x.s.title} />
-                  <b>{x.name}</b>
-                  <small>{x.in}</small>
-                </button>
+                />
               )}
             </For>
             <Loading>
               <For each={said()}>
                 {(x) => (
-                  <button
-                    type="button"
-                    onClick={() => setClip({ space: x.space, of: x.of, from: x.from })}
-                  >
-                    <Show when={x.of.file} fallback={<Icon name="play" />}>
-                      <img
-                        src={`${file(x.space, x.of.file!)}?still=${(x.from / RATE).toFixed(1)}`}
-                        alt=""
+                  <Row
+                    lead={
+                      <Thumb
+                        icon="play"
+                        src={
+                          x.of.file &&
+                          `${file(x.space, x.of.file)}?still=${(x.from / RATE).toFixed(1)}`
+                        }
                       />
-                    </Show>
-                    <span>{x.text}</span>
-                    <small>
-                      {x.in} {clock(x.from / RATE)}
-                    </small>
-                  </button>
+                    }
+                    title={x.text}
+                    says={`${x.in} ${clock(x.from / RATE)}`}
+                    opens={`Play “${x.text}”`}
+                    onOpen={() => setClip({ space: x.space, of: x.of, from: x.from })}
+                  />
                 )}
               </For>
               <Show when={!places().length && !said().length}>

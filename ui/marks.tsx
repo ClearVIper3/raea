@@ -1,7 +1,7 @@
 // Drawing on the picture: a press is a spot and a drag is a shape, and what it's about is said right there.
 import { createSignal, For } from "solid-js";
 import type { Ink } from "../sdk/edit/cut.ts";
-import { Face, type IconName, IconButton, Icon } from "./parts.tsx";
+import { Face, IconButton, type IconName, Say } from "./parts.tsx";
 
 type Point = [x: number, y: number];
 type Tool = "box" | "arrow" | "pen";
@@ -50,8 +50,7 @@ export function Markup(p: {
 }) {
   const [tool, setTool] = createSignal<Tool>("box"),
     [drawn, setDrawn] = createSignal<Ink[]>([]),
-    [now, setNow] = createSignal<Point[]>([]),
-    [text, setText] = createSignal("");
+    [now, setNow] = createSignal<Point[]>([]);
   let field!: HTMLInputElement;
   const at = (e: PointerEvent): Point => {
       const r = (e.currentTarget as Element).getBoundingClientRect(),
@@ -98,35 +97,20 @@ export function Markup(p: {
           onClick={() => setDrawn((l) => l.slice(0, -1))}
         />
       </div>
-      <form
-        class={["field", { away: now().length > 0 }]}
+      <Say
+        class={now().length ? "away" : ""}
         style={low() && low() < 0.8 ? { top: `calc(${low() * 100}% + 14px)` } : { bottom: "12px" }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text().trim() || drawn().length) p.onSend(text().trim() || "Look here", ink());
+        lead={<Face who={p.who} />}
+        name="Comment"
+        placeholder={`Comment at ${p.at}`}
+        does="Send"
+        empty={drawn().length > 0}
+        ref={(f) => {
+          field = f;
+          queueMicrotask(() => f.focus());
         }}
-      >
-        <Face who={p.who} />
-        <input
-          ref={(f) => {
-            field = f;
-            queueMicrotask(() => f.focus());
-          }}
-          autocomplete="off"
-          aria-label="Comment"
-          placeholder={`Comment at ${p.at}`}
-          onInput={(e) => setText(e.currentTarget.value)}
-        />
-        <button
-          type="submit"
-          class="go"
-          aria-label="Send"
-          data-tip="Send"
-          disabled={!text().trim() && !drawn().length}
-        >
-          <Icon name="send" />
-        </button>
-      </form>
+        onSay={(text) => p.onSend(text || "Look here", ink())}
+      />
     </>
   );
 }

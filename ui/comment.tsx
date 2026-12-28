@@ -2,7 +2,7 @@
 // it was said of, the person on its corner, and their words coming out of them.
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
-import { Face, person } from "./parts.tsx";
+import { Face, person, Thumb } from "./parts.tsx";
 
 export const Comment = (p: {
   who: string;
@@ -22,7 +22,7 @@ export const Comment = (p: {
     onContextMenu={(e) => p.onMenu?.(e)}
   >
     <Show when={p.still}>
-      <img class="shot" src={p.still} alt="" />
+      <Thumb src={p.still} />
     </Show>
     <Face who={p.who} />
     <div class="bubble">

@@ -18,7 +18,21 @@ import {
 } from "./api.ts";
 import { Findings, Kit, Looking, More, NewIdentity } from "./identity.tsx";
 import { go, logo } from "./main.tsx";
-import { act, Icon, IconButton, Logo, Picture, Sheet, tell, Top } from "./parts.tsx";
+import {
+  act,
+  Button,
+  Find,
+  Icon,
+  IconButton,
+  Logo,
+  Part,
+  Picture,
+  Say,
+  Sheet,
+  tell,
+  Top,
+  Row,
+} from "./parts.tsx";
 
 const KINDS = { identities: "Identities", files: "Files", skills: "Skills" } as const;
 type Kind = keyof typeof KINDS;
@@ -86,37 +100,31 @@ export function Library(p: { kind?: Kind }) {
       >
         <Show when={p.kind !== "files"}>
           <Show when={p.kind !== "skills"}>
-            <button
-              type="button"
-              class={p.kind ? "main" : "solid"}
+            <Button
+              kind={p.kind ? "main" : "solid"}
+              icon="plus"
               onClick={() => setMaking("identity")}
             >
-              <Icon name="plus" />
               New identity
-            </button>
+            </Button>
           </Show>
           <Show when={p.kind !== "identities"}>
-            <button
-              type="button"
-              class={p.kind ? "main" : "solid"}
+            <Button
+              kind={p.kind ? "main" : "solid"}
+              icon="plus"
               onClick={() => setSkill({ name: "", title: "", text: "" })}
             >
-              <Icon name="plus" />
               New skill
-            </button>
+            </Button>
           </Show>
         </Show>
       </Top>
       <div class="page">
-        <label class="search">
-          <Icon name="search" />
-          <input
-            aria-label="Search the library"
-            placeholder={p.kind ? `Search ${KINDS[p.kind].toLowerCase()}` : "Search the library"}
-            autocomplete="off"
-            onInput={(e) => setQ(e.currentTarget.value)}
-          />
-        </label>
+        <Find
+          name="Search the library"
+          placeholder={p.kind && `Search ${KINDS[p.kind].toLowerCase()}`}
+          onText={setQ}
+        />
         <Show
           when={p.kind || q().trim()}
           fallback={
@@ -132,7 +140,7 @@ export function Library(p: { kind?: Kind }) {
                 </b>
               </button>
               <button type="button" onClick={() => go("~library", "files")}>
-                <span class="art row">
+                <span class="art strip">
                   <For each={pics().slice(0, 4)} fallback={<Icon name="file" />}>
                     {(s) => <img src={s} alt="" />}
                   </For>
@@ -208,9 +216,9 @@ export function Library(p: { kind?: Kind }) {
               >
                 {s.text}
               </textarea>
-              <button type="submit" class="main">
+              <Button kind="main" submit>
                 Save
-              </button>
+              </Button>
             </form>
           </Sheet>
         )}
@@ -223,7 +231,7 @@ function Kept(p: { space: Space }) {
   const clips = createMemo(async () => (await of(p.space.name, "find")).sources);
   return (
     <button type="button" onClick={() => go(p.space.name, "~assets")}>
-      <span class="art row">
+      <span class="art strip">
         <For
           each={clips()
             .filter((c) => c.file)
@@ -337,50 +345,36 @@ export function About(p: { space?: Space; identity?: Identity }) {
           </div>
         </header>
         <Show when={p.identity}>{(i) => <Looking identity={i()} />}</Show>
-        <section>
-          <h2>What raea should know about {is().title}</h2>
-          <form
-            class="field"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const form = e.currentTarget as HTMLFormElement,
-                text = `${new FormData(form).get("fact")}`.trim();
-              if (text && (await keep(rest(), [text, ...facts()]))) form.reset();
-            }}
-          >
-            <input
-              name="fact"
-              autocomplete="off"
-              aria-label="Tell it something"
-              placeholder="Tell it something"
-            />
-            <button type="submit" class="go" aria-label="Add">
-              <Icon name="send" />
-            </button>
-          </form>
-          <ul class="facts">
-            <For each={facts()}>
-              {(f) => (
-                <li>
-                  <span>{f}</span>
-                  <IconButton
-                    icon="close"
-                    name="Forget this"
-                    onClick={() =>
-                      void keep(
-                        rest(),
-                        facts().filter((x) => x !== f),
-                      )
-                    }
-                  />
-                </li>
-              )}
-            </For>
-          </ul>
-        </section>
+        <Part title={`What raea should know about ${is().title}`}>
+          <Say
+            name="Tell it something"
+            does="Add"
+            icon="plus"
+            onSay={(text) => keep(rest(), [text, ...facts()])}
+          />
+          <Show when={facts().length}>
+            <div class="rows">
+              <For each={facts()}>
+                {(f) => (
+                  <Row title={f}>
+                    <IconButton
+                      icon="close"
+                      name="Forget this"
+                      onClick={() =>
+                        void keep(
+                          rest(),
+                          facts().filter((x) => x !== f),
+                        )
+                      }
+                    />
+                  </Row>
+                )}
+              </For>
+            </div>
+          </Show>
+        </Part>
         <Show when={work().length}>
-          <section>
-            <h2>Work</h2>
+          <Part title="Work">
             <div class="works">
               <For each={work()} keyed={(l) => l.id}>
                 {(l) => (
@@ -391,7 +385,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
                 )}
               </For>
             </div>
-          </section>
+          </Part>
         </Show>
         <Show when={p.identity}>
           {(i) => (

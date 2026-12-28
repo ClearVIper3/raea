@@ -4,7 +4,7 @@ import { ask, folder, here, type Space, write } from "./api.ts";
 import { spoken } from "./arrange.ts";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
-import { act, Icon, IconButton, Logo, tell, Top, yes } from "./parts.tsx";
+import { act, Button, Chip, Field, Icon, IconButton, Logo, tell, Top } from "./parts.tsx";
 
 /** What was picked among a space's files on the way here. */
 let carried: string[] = [];
@@ -86,13 +86,13 @@ export function New(p: { space: Space }) {
         logo={<Logo src={logo(p.space)} name={p.space.title} />}
         onBack={() => go(p.space.name)}
       >
-        <button type="submit" class="main" disabled={making()}>
+        <Button kind="main" submit off={making()}>
           {count() > 1 ? `Make ${count()} videos` : "Start"}
-        </button>
+        </Button>
       </Top>
       <div class="page">
         <label>
-          <h2>What should raea make?</h2>
+          <h1>What should raea make?</h1>
           <textarea
             name="brief"
             required
@@ -120,18 +120,16 @@ export function New(p: { space: Space }) {
           </div>
         </Show>
         <div class="two">
-          <label>
-            Name
+          <Field name="Name">
             <input
               name="name"
               autocomplete="off"
               placeholder="From the first words, if left empty"
             />
-          </label>
-          <label>
-            Due
+          </Field>
+          <Field name="Due">
             <input name="due" type="date" />
-          </label>
+          </Field>
         </div>
         <Show when={known().length}>
           <fieldset class="chips">
@@ -155,17 +153,15 @@ export function New(p: { space: Space }) {
           <legend>Shapes</legend>
           <For each={SIZES}>
             {(s) => (
-              <button
-                type="button"
-                class="chip"
-                aria-pressed={yes(sizes().includes(s))}
-                onClick={() =>
+              <Chip
+                on={sizes().includes(s)}
+                onPick={() =>
                   setSizes((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]))
                 }
               >
                 <i style={{ "aspect-ratio": s.replace("x", " / ") }} />
                 {spoken(s)}
-              </button>
+              </Chip>
             )}
           </For>
         </fieldset>
@@ -200,14 +196,13 @@ export function New(p: { space: Space }) {
               );
             }}
           </For>
-          <button
-            type="button"
-            class="ghost"
+          <Button
+            kind="ghost"
+            icon="plus"
             onClick={() => setDiffers((l) => [...l, { name: "", values: "" }])}
           >
-            <Icon name="plus" />
             Add
-          </button>
+          </Button>
         </fieldset>
       </div>
     </form>
