@@ -2594,9 +2594,11 @@ dialog.seen[open] {
     /* what's kept of it stays beside it, where there's room */
     &:has(.keep) {
       display: grid;
-      grid-template-columns: minmax(0, 736px) 280px;
+      /* the column stands out at the edge, and what's left over goes evenly on both sides of the report */
+      grid-template-columns:
+        minmax(0, 1fr) minmax(0, 736px) minmax(32px, 1fr)
+        clamp(280px, 20cqw, 360px);
       grid-template-rows: auto 1fr;
-      column-gap: 48px;
       align-items: start;
       justify-content: center;
       padding: 24px var(--edge) 16px;
@@ -2604,11 +2606,11 @@ dialog.seen[open] {
         position: sticky;
         top: 0;
         grid-row: 1 / span 2;
-        grid-column: 2;
+        grid-column: 4;
         max-height: calc(100cqh - 40px);
       }
       > :not(.keep) {
-        grid-column: 1;
+        grid-column: 2;
         min-width: 0;
       }
       @media (width < 1120px) {
