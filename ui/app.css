@@ -479,6 +479,7 @@ select {
   }
   img {
     object-fit: contain;
+    object-position: center;
     &.whole {
       object-fit: cover;
     }

@@ -193,7 +193,7 @@ const APPS = [
 ];
 /** The apps this workspace works with, each by an account that's signed in once for everybody. */
 const Apps = () => {
-  const on = (a: string) => here().apps!.includes(a),
+  const on = (a: string) => here().apps!.some((x) => x.id === a),
     names = () => APPS.filter(([a]) => on(a)).map(([, name]) => name);
   return (
     <Line icon="share" name="Apps" says={names().join(", ") || "None connected"}>

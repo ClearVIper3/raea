@@ -336,6 +336,9 @@ export function identity(root: string, name: string): Identity | undefined {
 /** What raea identity found about it, as its agent wrote it down. */
 export const found = (root: string, name: string) =>
   page(path(root, "identities", name, "found.md")).text;
+/** Who a space is for, when one has to be said: the first of them. */
+export const whose = (s: { factors: Factors; lists: Lists }) =>
+  s.factors.identity ?? s.lists.identity?.[0];
 export const identities = (root: string) =>
   folders(path(root, "identities")).flatMap((name) => identity(root, name) ?? []);
 /** What a workspace has written down in a folder of pages: people/sam.md, with a photo beside it, or skills/captions.md,
@@ -426,6 +429,8 @@ export class Project {
       name: folder === "." ? basename(this.space) : folder,
     }));
   head = (): number => this.one("SELECT coalesce(max(id), 0) n FROM log").n;
+  /** The files that have been read, by where they are in the space. */
+  files = () => new Set<string>(this.all("SELECT path FROM source").map((s) => s.path));
   sources(): Map<number, Source> {
     if (this.still) return this.held;
     const stamp = JSON.stringify(this.one("SELECT count(*) sources, sum(reads) reads FROM source"));

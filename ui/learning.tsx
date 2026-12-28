@@ -597,7 +597,7 @@ const Aim = (p: { goal?: string; space: Space }) => {
 /** The ad accounts results come from, and which video each ad is, where its name doesn't say. */
 const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says: string][] }) => {
   const [choices, setChoices] = createSignal<Ads["accounts"]>(),
-    networks = () => here().apps!.filter((a) => a === "metaads" || a === "tiktok_ads"),
+    networks = () => here().apps!.filter((a) => /ads$/.test(a.id)),
     picked = () => p.space.lists.ads ?? [],
     name = (id: string) =>
       [...p.is.accounts, ...(choices() ?? [])].find((a) => a.id === id)?.name ?? id,

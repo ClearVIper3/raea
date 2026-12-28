@@ -84,6 +84,7 @@ const KINDS: Record<Question["kind"], [string, IconName]> = {
   short: ["A line", "pencil"],
   one: ["One of a few", "layers"],
   files: ["Files", "clip"],
+  briefs: ["Earlier briefs", "file"],
   date: ["A day", "calendar"],
   accounts: ["Accounts to look at", "eye"],
 };

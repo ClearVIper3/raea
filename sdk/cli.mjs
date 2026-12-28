@@ -110,7 +110,7 @@ if (command === "work") {
     for (let on = true; on; ) {
       const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
         p = its(),
-        ready = now(stage(p))?.ready ?? [],
+        { ready = [], apps = [] } = now(stage(p)) ?? {},
         most = budget(p);
       p.close();
       if (ready.includes("research")) {
@@ -120,7 +120,7 @@ if (command === "work") {
         await sort(p.space, file, say);
       }
       try {
-        await work(process.cwd(), file, say, undefined, undefined, most);
+        await work(process.cwd(), file, say, undefined, undefined, { most, apps });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
         // somebody says whether it's worth more
@@ -135,6 +135,15 @@ if (command === "work") {
     }
   } catch (e) {
     if (!(e instanceof Refused || e.name === "Spent")) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
+}
+if (command === "app") {
+  const { use } = await import("./relay.ts");
+  try {
+    console.log(await use(process.argv.slice(3)));
+  } catch (e) {
     fail(e.message);
   }
   process.exit(0);
@@ -181,10 +190,13 @@ if (command === "workflow") {
       throw new Refused(
         'what should be different? raea workflow "the client approves the script first"',
       );
-    const dir = existsSync("workflow") ? resolve("workflow") : process.cwd();
-    await reshape(dir, file, out, say);
+    const { app, has } = await import("./outside.ts"),
+      dir = existsSync("workflow") ? resolve("workflow") : process.cwd(),
+      // what it writes of an app is tried first, by looking
+      apps = has("apps") ? (await app("accounts").catch(() => [])).map((a) => a.app) : [];
+    await reshape(dir, file, out, say, apps);
     const wrong = faults(dirname(dir));
-    if (wrong.length) await reshape(dir, wrong.join("\n"), out, say);
+    if (wrong.length) await reshape(dir, wrong.join("\n"), out, say, apps);
   } catch (e) {
     if (!(e instanceof Refused || e.name === "Spent")) throw e;
     fail(e.message);
@@ -357,10 +369,17 @@ try {
     if (command === "add") {
       // a link is to a folder or a file in an app that's connected
       const { bring, isLink } = await import("./apps.ts"),
-        space = () => dirname(find(process.cwd()) ?? start(process.cwd())),
+        db = find(process.cwd()) ?? start(process.cwd()),
+        p = open(db, process.cwd()),
+        read = p.files(),
         all = [];
+      p.close();
       for (const a of args)
-        all.push(...(isLink(a) ? await bring(space(), a, (s) => console.error(`${s}\n\n`)) : [a]));
+        all.push(
+          ...(isLink(a)
+            ? await bring(dirname(db), a, (s) => console.error(`${s}\n\n`), read)
+            : [a]),
+        );
       args.splice(0, args.length, ...all);
       if (!all.length) process.exit(0);
       await mine();

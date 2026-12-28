@@ -39,6 +39,8 @@ export type Step = {
   skills: string[];
   /** what's made ready before raea starts */
   ready: string[];
+  /** the connected apps raea may use for it */
+  apps: string[];
   /** where it's sent, or how the person is told */
   to: string[];
 };
@@ -51,7 +53,7 @@ const question = (line: string): Question[] => {
   if (!m) return [];
   const about = (m[2] ?? "").split(",").map((s) => s.trim()),
     of = about.find((s) => s.includes("|"))?.split("|") ?? [],
-    kind = about.find((s) => ["short", "files", "date", "accounts"].includes(s));
+    kind = about.find((s) => ["short", "files", "briefs", "date", "accounts"].includes(s));
   return [
     {
       name: m[1],
@@ -91,6 +93,7 @@ export function flow(root: string): Flow {
         picture: factors.picture,
         skills: lists.skills ?? [],
         ready: lists.ready ?? [],
+        apps: lists.apps ?? [],
         to: lists.to ?? [],
       }),
     ),

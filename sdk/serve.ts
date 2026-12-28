@@ -22,6 +22,7 @@ import { agents } from "./agent.ts";
 import { door } from "./door.ts";
 import {
   identities,
+  whose,
   open,
   page as told,
   pages,
@@ -38,7 +39,8 @@ import { begin, spent } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
-import { isLink, look as follow, placed } from "./apps.ts";
+import { again, folders, isLink, look as follow, placed } from "./apps.ts";
+import type { App } from "./market.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
 import { type News, news, tell as write } from "./send.ts";
@@ -355,7 +357,7 @@ function workspace(root: string, socket = false) {
       try {
         const now = s.every
           ? [{ key: ways.last(s.every, s.zone), name: "", text: "" }]
-          : await ways.found(s.from!);
+          : await ways.found(root, s);
         for (const f of now) {
           const key = `${how} ${f.key}`;
           if (seen.get(key)) continue;
@@ -447,16 +449,37 @@ function workspace(root: string, socket = false) {
     });
 
   // the apps this workspace is connected to, asked for again whenever somebody comes back from connecting one
-  let connected: string[] = [];
+  let connected: (Pick<App, "id" | "name" | "logo"> & { who?: string })[] = [];
   const findApps = async () => {
-    const was = connected.join();
+    const was = JSON.stringify(connected);
     if (has("apps"))
-      connected = await app<{ app: string }[]>("accounts").then(
-        (l) => [...new Set(l.map((a) => a.app))],
-        () => connected,
-      );
-    if (connected.join() !== was) tell({ changed: "workspace.md" });
+      try {
+        const [all, on] = await Promise.all([
+          app<App[]>("catalogue"),
+          app<{ app: string; who?: string }[]>("accounts"),
+        ]);
+        connected = [...new Map(on.map((a) => [a.app, a])).values()].map(({ app: id, who }) => {
+          const { name, logo } = all.find((a) => a.id === id) ?? { name: id, logo: id };
+          return { id, name, logo, who };
+        });
+      } catch (e: any) {
+        console.error(`the apps couldn't be asked for: ${e.message}`);
+      }
+    if (JSON.stringify(connected) !== was) tell({ changed: "workspace.md" });
   };
+  /** Brings what's new in a folder a space keeps up with. What couldn't be read isn't tried again until something changes. */
+  async function sync(space: string, link: string) {
+    const dir = spaceAt(space),
+      was = JSON.stringify(folders(dir)[link]?.files),
+      fresh = await again(dir, link),
+      last = jobs(space).find((j) => j.args[0] === "add" && j.args.includes(link));
+    if (
+      fresh &&
+      !["waiting", "running"].includes(last?.state ?? "") &&
+      (last?.state !== "failed" || was !== JSON.stringify(folders(dir)[link].files))
+    )
+      await ask(space, "add", { args: [link] }, "");
+  }
   void findApps();
   async function other(what: string, body: any, who: Who, from: string) {
     if (what === "look") {
@@ -470,6 +493,8 @@ function workspace(root: string, socket = false) {
       };
     }
     if (what === "found") return findApps();
+    if (what === "all") return app("catalogue");
+    if (what === "sync") return sync(body.space, body.link);
     if (!who.admin) throw new Refused("ask somebody who runs the workspace to connect that");
     if (what === "connect") return app("connect", { app: body.app, back: `${from}?connected` });
     if (what === "forget") {
@@ -477,6 +502,24 @@ function workspace(root: string, socket = false) {
       return findApps();
     }
     throw new Refused(`there's nothing called ${what}`);
+  }
+
+  /** An app's own picture, from whoever keeps them. It says when it has none. */
+  async function picture(name: string) {
+    const r = /^\w+$/.test(name)
+      ? await fetch(`${process.env.RAEA_LOGOS ?? "https://logos.composio.dev/api"}/${name}`, {
+          signal: AbortSignal.timeout(20e3),
+        }).catch(() => undefined)
+      : undefined;
+    if (!r?.ok || r.headers.has("x-logo-fallback"))
+      return new Response(null, { status: 404, headers: { "cache-control": "max-age=86400" } });
+    return new Response(await r.arrayBuffer(), {
+      headers: {
+        "content-type": r.headers.get("content-type") ?? "image/svg+xml",
+        "cache-control": "max-age=604800",
+        "content-security-policy": "sandbox",
+      },
+    });
   }
 
   let minutes = 0,
@@ -488,7 +531,11 @@ function workspace(root: string, socket = false) {
       try {
         await starts(minutes++ % 5 === 0 && has("apps"));
         if (has("apps"))
-          for (const s of spacesIn(root)) if (due(join(root, s))) await readAds(join(root, s));
+          for (const s of spacesIn(root)) {
+            if (due(join(root, s))) await readAds(join(root, s));
+            if (minutes % 15 === 1)
+              for (const l of told(join(root, s, "space.md")).lists.folders ?? []) await sync(s, l);
+          }
       } catch (e: any) {
         console.error(`nothing could be started: ${e.message}`);
       }
@@ -498,7 +545,7 @@ function workspace(root: string, socket = false) {
   );
   // whoever something waits for is told, once it has waited a little
   const telling = setInterval(async () => {
-    if (!has("mail") && !connected.includes("slack")) return;
+    if (!has("mail") && !connected.some((a) => a.id === "slack")) return;
     try {
       const l: News[] = news(root, failed),
         was = db.prepare("SELECT 1 FROM told WHERE key = ?");
@@ -550,7 +597,7 @@ function workspace(root: string, socket = false) {
   /** What a page is told that's only for somebody with a link: whose it is, and none of what's in it. */
   const outer = (space: string, person: string, projects: object[], more: object = {}) => {
     const its = told(join(root, space, "space.md")),
-      brand = identities(root).find((i) => i.name === its.factors.identity);
+      brand = identities(root).find((i) => i.name === whose(its));
     return {
       guest: true,
       name: settings().name,
@@ -584,8 +631,9 @@ function workspace(root: string, socket = false) {
   };
   /** The pictures anybody with a link may see: whose it is, and who it's from. */
   const logos = (space: string) => {
-    const { factors } = told(join(root, space, "space.md")),
-      brand = identities(root).find((i) => i.name === factors.identity);
+    const its = told(join(root, space, "space.md")),
+      { factors } = its,
+      brand = identities(root).find((i) => i.name === whose(its));
     return [settings().logo, factors.logo && `${space}/${factors.logo}`, brand && at(brand.logo)];
   };
   /** The most one address starts in a day. */
@@ -814,6 +862,7 @@ function workspace(root: string, socket = false) {
       if (!space) return json(everything(who));
       if (space === "workspaces") return json([]);
       if (space === "events") return hearing();
+      if (space === "logos") return picture(`${rest[0]}`);
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
       if (space === "stop") return json(stop(+rest[0]));
       if (space === "apps")

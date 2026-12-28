@@ -1,4 +1,4 @@
-// How a space's videos did as ads: read once a day from the ad accounts somebody picked for it, `ads: [metaads/act_1]` in
+// How a space's videos did as ads: read once a day from the ad accounts somebody picked for it, `ads: [metaads/6b31]` in
 // its space.md, into its ads.json. An agency's sign-in sees every client's accounts, so whose is whose is never guessed.
 // An ad is the video its name says, as the file was named, or the one a person said. One that fits two, or none, counts for
 // nothing.
@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import type { Factors } from "./edit/cut.ts";
 import { COUNTS, type Counts, type Result } from "./edit/learned.ts";
 import { page, Refused } from "./edit/project.ts";
+import { NETWORKS } from "./market.ts";
 import { app as ask } from "./outside.ts";
 
 export type Ad = { id: string; on: string; name: string; counts: Counts };
@@ -21,158 +22,79 @@ type Kept = {
   said: Record<string, string>;
   read?: number;
   tried?: number;
+  /** older days are still on their way, so it's read again soon */
+  more?: boolean;
   error?: string;
 };
 
 const DAY = 864e5,
-  PAGES = 200,
+  HOUR = 36e5,
   num = (v: unknown) =>
     v === undefined || v === null || v === "" || !Number.isFinite(+v) ? 0 : +v,
   counted = (all: Counts) =>
-    Object.fromEntries(Object.entries(all).filter(([, n]) => n !== undefined)) as Counts,
-  run = (app: string, tool: string, args: object) => ask(`run/${tool}`, { app, args }),
-  /** a list, however far in the answer has it */
-  list = (x: any, key: string): any[] =>
-    Array.isArray(x?.[key]) ? x[key] : x?.data ? list(x.data, key) : [];
+    Object.fromEntries(Object.entries(all).filter(([, n]) => n !== undefined)) as Counts;
 
-type Said = { action_type: string; value: string }[] | undefined;
-const of = (l: Said, type?: string) => l?.find((a) => a.action_type === type)?.value;
-/** Meta says one purchase under several names, the widest first: one name goes for a whole account, never a sum of them. */
+/** One thing somebody did goes by several names, the widest first: one name goes for a whole account, never a sum of them. */
 const NAMES = {
-  sales: ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"],
+  sales: [
+    "omni_purchase",
+    "purchase",
+    "offsite_conversion.fb_pixel_purchase",
+    "complete_payment",
+    "total_purchase",
+  ],
   signups: [
     "omni_complete_registration",
     "complete_registration",
     "offsite_conversion.fb_pixel_complete_registration",
+    "user_registration",
+    "total_registration",
     "lead",
+    "lead_gen",
     "offsite_conversion.fb_pixel_lead",
   ],
-  installs: ["omni_app_install", "mobile_app_install", "app_install"],
+  installs: ["omni_app_install", "mobile_app_install", "app_install", "real_time_app_install"],
 };
-function metas(rows: any[]): Ad[] {
-  const name = (l: string[]) => l.find((t) => rows.some((r) => of(r.actions, t) !== undefined)),
+/** An account's ads, as what each did. */
+function counts(rows: any[]): Ad[] {
+  const did = rows.map((r) => r.metrics ?? {}),
+    name = (l: string[]) => l.find((t) => did.some((m) => m.actions?.[t] !== undefined)),
     [sales, signups, installs] = [NAMES.sales, NAMES.signups, NAMES.installs].map(name),
+    // some networks only say how many did what the ad was for: it's sales where money came of it
+    plain = !sales && !signups && !installs && did.some((m) => num(m.conversions)),
+    paid = plain && did.some((m) => num(m.purchaseValue)),
     // it leaves out what there was none of. Where the account counts a thing at all, none is an answer
-    none = (type: string | undefined, l: Said) => (type ? num(of(l, type)) : undefined);
-  return rows.map((r) => ({
-    id: `${r.ad_id}`,
-    on: "Meta",
-    name: `${r.ad_name ?? ""}`,
-    counts: counted({
-      spend: num(r.spend),
-      seen: num(r.impressions),
-      clicks: num(r.inline_link_clicks),
-      held: num(of(r.actions, "video_view")),
-      ended: num(of(r.video_p100_watched_actions, "video_view")),
-      sales: none(sales, r.actions),
-      value: none(sales, r.action_values),
-      signups: none(signups, r.actions),
-      installs: none(installs, r.actions),
-    }),
-  }));
+    none = (type: string | undefined, m: any) => (type ? num(m.actions?.[type]) : undefined);
+  return rows.map((r, i) => {
+    const m = did[i];
+    return {
+      id: `${r.platformAdId ?? r.id}`,
+      on: nameOf(r.platform).replace(/ Ads$/, ""),
+      name: `${r.name ?? ""}`,
+      counts: counted({
+        spend: num(m.spend),
+        seen: num(m.impressions),
+        clicks: num(m.inlineLinkClicks) || num(m.clicks),
+        held: num(m.actions?.video_view) || num(m.video2SecWatchedActions),
+        ended: num(m.videoP100WatchedActions),
+        sales: paid ? num(m.conversions) : none(sales, m),
+        value: paid
+          ? num(m.purchaseValue)
+          : sales
+            ? num(m.actionValues?.[sales]) || num(m.purchaseValue)
+            : undefined,
+        signups: plain && !paid ? num(m.conversions) : none(signups, m),
+        installs: none(installs, m),
+      }),
+    };
+  });
 }
-/** What each count is called at TikTok, on a website and then in an app. */
-const TIKTOK = {
-  spend: ["spend"],
-  seen: ["impressions"],
-  clicks: ["clicks"],
-  held: ["video_watched_2s"],
-  ended: ["video_views_p100"],
-  sales: ["complete_payment", "total_purchase"],
-  // called a rate, and it's the money
-  value: ["total_complete_payment_rate", "total_purchase_value"],
-  signups: ["user_registration", "total_registration"],
-  installs: ["real_time_app_install"],
-};
-function tiktoks(rows: any[]): Ad[] {
-  const all = Object.entries(TIKTOK).map(([k, l]) => [
-      k,
-      rows.map(({ metrics: m }) => l.reduce((n, f) => n + num(m[f]), 0)),
-    ]) as [keyof typeof TIKTOK, number[]][],
-    // it says 0 for what isn't counted, so what nobody ever did isn't
-    has = all.filter(
-      ([k, l]) => !["sales", "value", "signups", "installs"].includes(k) || l.some(Boolean),
-    );
-  return rows.map((r, i) => ({
-    id: `${r.dimensions.ad_id}`,
-    on: "TikTok",
-    name: `${r.metrics.ad_name ?? ""}`,
-    counts: Object.fromEntries(has.map(([k, l]) => [k, l[i]])),
-  }));
-}
-
-export const NETWORKS: Record<
-  string,
-  { name: string; accounts: () => Promise<Account[]>; ads: (account: string) => Promise<Ad[]> }
-> = {
-  metaads: {
-    name: "Meta Ads",
-    accounts: async () =>
-      list(
-        await run("metaads", "METAADS_GET_AD_ACCOUNTS", { limit: 200, fields: "id,name,currency" }),
-        "data",
-      ).map((a) => ({
-        id: `metaads/${a.id}`,
-        name: a.name || a.id,
-        currency: a.currency || "USD",
-      })),
-    async ads(account) {
-      const day = (t: number) => new Date(t).toISOString().slice(0, 10),
-        rows: any[] = [];
-      for (let after: string | undefined, n = 0; n < PAGES; n++) {
-        const is = await run("metaads", "METAADS_GET_INSIGHTS", {
-            object_id: account,
-            level: "ad",
-            fields:
-              "ad_id,ad_name,spend,impressions,inline_link_clicks,actions,action_values,video_p100_watched_actions",
-            // it keeps 37 months
-            time_range: { since: day(Date.now() - 1095 * DAY), until: day(Date.now()) },
-            limit: 100,
-            ...(after && { after }),
-          }),
-          paging = is.paging ?? is.data?.paging,
-          next = paging?.next && paging.cursors?.after;
-        rows.push(...list(is, "data"));
-        if (!next || next === after) return metas(rows);
-        after = next;
-      }
-      throw new Error("there are more ads in it than raea can read");
-    },
-  },
-  tiktok_ads: {
-    name: "TikTok Ads",
-    async accounts() {
-      const is = await run("tiktok_ads", "TIKTOK_ADS_GET_ADVERTISER_ACCOUNTS", {});
-      return list(is, "list").map((a) => ({
-        id: `tiktok_ads/${a.advertiser_id}`,
-        name: a.name || a.advertiser_name || a.advertiser_id,
-        currency: a.currency || "USD",
-      }));
-    },
-    async ads(account) {
-      const rows: any[] = [];
-      for (let at = 1; at <= PAGES; at++) {
-        const is = await run("tiktok_ads", "TIKTOK_ADS_GET_REPORT_INTEGRATED", {
-          advertiser_id: account,
-          report_type: "BASIC",
-          data_level: "AUCTION_AD",
-          dimensions: ["ad_id"],
-          metrics: ["ad_name", ...Object.values(TIKTOK).flat()],
-          query_lifetime: true,
-          page: at,
-          page_size: 1000,
-        });
-        rows.push(...list(is, "rows"));
-        if (!(is.has_more ?? is.data?.has_more)) return tiktoks(rows);
-      }
-      throw new Error("there are more ads in it than raea can read");
-    },
-  },
-};
-const plainly = (app: string, e: any) =>
-  /isn't connected|expired|revoked|access token/i.test(e.message)
-    ? `${NETWORKS[app].name} isn't connected: somebody who runs the workspace connects it in Settings`
-    : `${NETWORKS[app].name} said no: ${e.message}`.slice(0, 300);
+const nameOf = (app: string) =>
+    ["facebook", "instagram"].includes(app) ? "Meta Ads" : (NETWORKS[app]?.name ?? app),
+  plainly = (app: string, e: any) =>
+    /isn't connected|expired|revoked|access token/i.test(e.message)
+      ? `${nameOf(app)} isn't connected: somebody who runs the workspace connects it in Settings`
+      : `${nameOf(app)} said no: ${e.message}`.slice(0, 300);
 
 const kept = (space: string): Kept => {
     const file = join(space, "ads.json");
@@ -196,8 +118,8 @@ const kept = (space: string): Kept => {
 /** Whether it's time to read a space's ad accounts: a day after the last time, or once others are picked. */
 export function due(space: string) {
   const ids = picked(space),
-    { asked, tried = 0 } = kept(space);
-  return ids.join() !== asked.join() || (!!ids.length && tried < Date.now() - DAY);
+    { asked, tried = 0, more } = kept(space);
+  return ids.join() !== asked.join() || (!!ids.length && tried < Date.now() - (more ? HOUR : DAY));
 }
 /** Reads them. When that fails, what was read last stays, with what went wrong. */
 export async function read(space: string) {
@@ -205,17 +127,20 @@ export async function read(space: string) {
   let error: string | undefined;
   const accounts: Account[] = [],
     ads: Ad[] = [];
+  let more = false;
   for (const id of ids) {
     const [app, account] = id.split("/");
-    if (!Object.hasOwn(NETWORKS, app) || !account) {
+    if (!account) {
       error = `there's no ad account ${id}`;
       break;
     }
     try {
-      const is = (await NETWORKS[app].accounts()).find((a) => a.id === id);
+      const is = (await choices()).find((a) => a.id === id);
       if (!is) throw new Error(`the account that's connected can't see ${account}`);
+      const got = await ask("ads", { account });
       accounts.push(is);
-      ads.push(...(await NETWORKS[app].ads(account)));
+      ads.push(...counts(got.rows));
+      more ||= got.more;
     } catch (e: any) {
       error = plainly(app, e);
       break;
@@ -237,7 +162,7 @@ export async function read(space: string) {
           ads: k.accounts.some((a) => !ids.includes(a.id)) ? [] : k.ads,
           accounts: k.accounts.filter((a) => ids.includes(a.id)),
         }
-      : { asked: ids, accounts, ads, read: now, tried: now, error: undefined },
+      : { asked: ids, accounts, ads, more, read: now, tried: now, error: undefined },
   );
 }
 /** A person says which video an ad is, as PROJECT/FILE, or that it's none of them. */
@@ -246,20 +171,7 @@ export function say(space: string, ad: string, video: string | undefined) {
   keep(space, (k) => ({ said: { ...k.said, [ad]: video ?? "" } }));
 }
 /** The ad accounts that can be picked: what each sign-in sees. */
-export async function choices() {
-  const on = new Set((await ask<{ app: string }[]>("accounts")).map((a) => a.app));
-  return (
-    await Promise.all(
-      Object.entries(NETWORKS)
-        .filter(([app]) => on.has(app))
-        .map(([app, n]) =>
-          n.accounts().catch((e) => {
-            throw new Refused(plainly(app, e));
-          }),
-        ),
-    )
-  ).flat();
-}
+export const choices = () => ask<Account[]>("adaccounts");
 
 const plain = (s: string) =>
     s

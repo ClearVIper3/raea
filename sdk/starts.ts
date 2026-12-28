@@ -1,5 +1,6 @@
 // How work comes in when nobody here asks for it: workflow/starts/NAME.md. It says what to start, `product` and `space`, and
-// one thing that starts it: `every: Monday 09:00`, `from: [clickup LINK, Ready]`, `from: [slack, #briefs]`, or `link`, the
+// one thing that starts it: `every: Monday 09:00`, `from: [clickup LINK, Ready]`, `from: [slack, #briefs]`, any other
+// connected app (`from: [airtable]`, with what to look for in `look`), or `link`, the
 // end of an address where somebody fills in the product's form, or another app sends it. What's written under it goes in
 // every brief. The apps are asked every few minutes, since that works on any computer, with nothing to set up in them.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,10 +23,29 @@ export type Start = {
   /** whose clock that's by */
   zone?: string;
   from?: string[];
+  /** what's looked for in an app, in somebody's words */
+  look?: string;
+  /** whether raea has worked out how to look for it */
+  known?: boolean;
   link?: string;
   /** it's not in use */
   archived?: boolean;
 };
+/** How to look for something in an app, worked out once by an agent and then done by raea as often as it likes, for nothing:
+ *  the app's own tool, what it's given, where the list is in what it answers, and which part of each thing is what. */
+export type Plan = {
+  tool: string;
+  args?: object;
+  list: string;
+  key: string;
+  name: string;
+  text: string | string[];
+  url?: string;
+  due?: string;
+  /** only the ones where this part is this */
+  where?: Record<string, string>;
+};
+const planOf = (root: string, name: string) => join(root, "workflow", "starts", `${name}.json`);
 export const starts = (root: string): Start[] =>
   written(join(root, "workflow"), "starts").map(
     ({ name, title, text, factors, lists, by, archived }) => ({
@@ -38,6 +58,8 @@ export const starts = (root: string): Start[] =>
       every: factors.every,
       zone: factors.zone,
       from: lists.from,
+      look: factors.look,
+      known: existsSync(planOf(root, name)),
       link: factors.link,
       archived,
     }),
@@ -122,8 +144,9 @@ export function last(every: string, zone?: string, at = Date.now()): string {
 /** Something another app has that work could start from. */
 type Found = { key: string; name: string; text: string; url?: string; task?: string; due?: string };
 /** Everything there is now, where it's said to look. */
-export async function found(from: string[]): Promise<Found[]> {
-  const [which = "", what = ""] = from,
+export async function found(root: string, s: Start): Promise<Found[]> {
+  const from = s.from ?? [],
+    [which = "", what = ""] = from,
     [name, ...rest] = which.split(" "),
     link = rest.join(" ");
   if (name === "clickup") {
@@ -174,9 +197,49 @@ export async function found(from: string[]): Promise<Found[]> {
       }))
       .reverse();
   }
-  throw new Refused(
-    `raea can't start from ${name || "that"}: ClickUp or Slack, or a link other apps send to`,
-  );
+  const file = planOf(root, s.name);
+  if (!existsSync(file)) throw new Refused("raea hasn't worked out how to look for that yet");
+  const plan: Plan = JSON.parse(readFileSync(file, "utf8")),
+    of = (x: any, path: string) => path.split(".").reduce((o, k) => (k ? o?.[k] : o), x),
+    say = (x: any, path?: string) => {
+      const v = path === undefined ? undefined : of(x, path);
+      return v === undefined || v === null
+        ? ""
+        : typeof v === "object"
+          ? JSON.stringify(v)
+          : `${v}`;
+    },
+    all = of(
+      await app(`run/${plan.tool}`, { app: name, args: plan.args ?? {}, may: "read" }),
+      plan.list,
+    );
+  if (!Array.isArray(all))
+    throw new Refused(`what ${name} answers has changed: say again what to look for`);
+  return all
+    .filter((x) =>
+      Object.entries(plan.where ?? {}).every(
+        ([k, v]) => say(x, k).toLowerCase() === `${v}`.toLowerCase(),
+      ),
+    )
+    .flatMap((x) => {
+      const due = Date.parse(say(x, plan.due)),
+        key = say(x, plan.key);
+      return key
+        ? [
+            {
+              key,
+              name: say(x, plan.name),
+              text: [plan.text]
+                .flat()
+                .map((t) => say(x, t))
+                .filter(Boolean)
+                .join("\n\n"),
+              url: say(x, plan.url) || undefined,
+              due: due ? new Date(due).toISOString().slice(0, 10) : undefined,
+            },
+          ]
+        : [];
+    });
 }
 /** What was found, as the answers to a product's form: the first question has the words, and what's linked is footage. */
 export function filled(root: string, s: Start, f: Omit<Found, "key">): Filled {
@@ -236,6 +299,10 @@ export function wrong(root: string, s: Start): string | undefined {
     return "It isn’t said which space it’s for.";
   if (s.product && !flow(root).products.some((p) => p.name === s.product && !p.archived))
     return "What it starts isn’t offered any more.";
+  if (s.from && !/^(clickup|slack)\b/.test(s.from[0]) && !s.known)
+    return s.look
+      ? "raea hasn’t worked out how to look for that yet."
+      : "It isn’t said what to look for.";
   if (!s.every && !s.from && !s.link) return "It isn’t said what starts it.";
   try {
     if (s.every) last(s.every, s.zone);

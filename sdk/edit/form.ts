@@ -2,8 +2,8 @@
 // end up here, so a project is the same however it was asked for.
 export type Question = {
   name: string;
-  /** some words, a line, one of a few, files, a day, or accounts for the space to watch */
-  kind: "long" | "short" | "one" | "files" | "date" | "accounts";
+  /** some words, a line, one of a few, files, briefs there are already, a day, or accounts for the space to watch */
+  kind: "long" | "short" | "one" | "files" | "briefs" | "date" | "accounts";
   of: string[];
   needed: boolean;
   /** what it is when nobody says */
@@ -41,6 +41,8 @@ export type Filled = {
   /** files that are in the space, or soon will be, and links to more */
   files?: string[];
   links?: string[];
+  /** projects whose briefs it's to go by */
+  briefs?: string[];
 };
 /** One line, that can't be taken for more than one or for a list. */
 const line = (s: string) =>
@@ -60,7 +62,11 @@ export const lacks = (form: Question[], f: Filled) =>
   form.find(
     (q) =>
       q.needed &&
-      (q.kind === "files" ? !f.files?.length && !f.links?.length : !f.said[q.name]?.trim()),
+      (q.kind === "files"
+        ? !f.files?.length && !f.links?.length
+        : q.kind === "briefs"
+          ? !f.briefs?.length
+          : !f.said[q.name]?.trim()),
   );
 export function brief(form: Question[], f: Filled, more: Record<string, string | undefined> = {}) {
   const [main, ...rest] = form,
@@ -81,7 +87,7 @@ export function brief(form: Question[], f: Filled, more: Record<string, string |
     body = [text];
   for (const q of rest) {
     const a = (f.said[q.name] ?? q.usual ?? "").trim();
-    if (!a || q.kind === "files") continue;
+    if (!a || q.kind === "files" || q.kind === "briefs") continue;
     if (q.kind === "date" && /^due/i.test(q.name)) head.due = line(a);
     else if (q.kind === "one" && q.of.includes(a)) {
       if (SIZES[a]) head.size = SIZES[a];
@@ -92,6 +98,10 @@ export function brief(form: Question[], f: Filled, more: Record<string, string |
     const l = values.map((v) => line(v.replaceAll(",", " "))).filter(Boolean);
     if (factor(name) && l.length) head[factor(name)] = l.length > 1 ? `[${l.join(", ")}]` : l[0];
   }
+  if (f.briefs?.length)
+    body.push(
+      `Go by these briefs too: ${f.briefs.map((b) => `../${line(b)}/brief.md`).join(", ")}.`,
+    );
   if (f.files?.length) body.push(`Use this: ${f.files.join(", ")}.`);
   const lines = Object.entries({ ...head, ...more }).flatMap(([k, v]) => (v ? [`${k}: ${v}`] : []));
   return {

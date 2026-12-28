@@ -18,6 +18,7 @@ import {
 import { answers } from "./edit/project.ts";
 import { CLIENT, shared, videosOf } from "./edit/review.ts";
 import { now, stage } from "./edit/steps.ts";
+import { posts } from "./market.ts";
 import { app, outside } from "./outside.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
@@ -110,6 +111,7 @@ export async function send(dir: string, say: (what: string) => void) {
           in: whom.startsWith("https:") || !whom ? [title] : [whom, title],
         };
       }
+      if (posts(how)) return { to, how: "post", all: [how] };
       // a task it was started from is moved on; one that wasn't has none to move
       if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
@@ -126,6 +128,9 @@ export async function send(dir: string, say: (what: string) => void) {
       token = shared(log)?.token ?? newToken();
     await p.edit(by, () => [{ op: "share", token }]);
     const link = linkOf(token),
+      fileOf = (v: (typeof given)[number]) => v.versions.at(-1)!.file,
+      had = (v: (typeof given)[number]) =>
+        `${link}files/${[basename(p.space), basename(p.dir), ...fileOf(v).split("/")].map(encodeURIComponent).join("/")}`,
       n = given.length,
       line: Line = {
         title,
@@ -162,16 +167,21 @@ export async function send(dir: string, say: (what: string) => void) {
           }).catch((e) => {
             throw new Refused(`ClickUp didn't take "${status}": ${e.message}`);
           });
+      } else if (place.how === "post") {
+        // one that's as tall as a phone is what they're for, where there are other shapes of it too
+        const tall = given.filter((v) => v.factors.size === "1080x1920"),
+          own = join(p.dir, "caption.txt"),
+          words = existsSync(own) ? readFileSync(own, "utf8").trim() : title;
+        for (const v of tall.length ? tall : given) {
+          say(`Posting ${basename(fileOf(v))}`);
+          await app("post", { app: place.all[0], url: had(v), title, text: words }).catch((e) => {
+            throw new Refused(`it couldn't be posted: ${e.message}`);
+          });
+        }
       } else
         for (const v of given) {
-          const f = v.versions.at(-1)!.file;
-          say(`Putting ${basename(f)} in their folder`);
-          await put(
-            place.all[0],
-            `${link}files/${[basename(p.space), basename(p.dir), ...f.split("/")].map(encodeURIComponent).join("/")}`,
-            basename(f),
-            place.in!,
-          );
+          say(`Putting ${basename(fileOf(v))} in their folder`);
+          await put(place.all[0], had(v), basename(fileOf(v)), place.in!);
         }
       await p.edit(by, () => [{ op: "share", token, to: place.to }]);
       say(`Sent: ${place.to}`);

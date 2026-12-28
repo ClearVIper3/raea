@@ -1,6 +1,9 @@
 // What raea asks of others: what's said in footage, lookups, mail, and the apps a workspace is connected to. The keys are
 // the door's. A workspace asks it by a socket of its own, so nothing that runs in there can read a key, or use an
 // account that's another workspace's. With no door, on a computer of your own, it's the same with the keys that are there.
+import { type App, merge } from "./market.ts";
+import { zernio } from "./zernio.ts";
+
 const TO = {
   /** hears what's said */
   groq: ["GROQ_API_KEY", "https://api.groq.com/openai/v1"],
@@ -9,6 +12,8 @@ const TO = {
   mail: ["RESEND_API_KEY", "https://api.resend.com"],
   /** Composio, which holds the sign-ins of every connected account */
   apps: ["COMPOSIO_API_KEY", "https://backend.composio.dev/api/v3.1"],
+  /** ad networks and social accounts, which are asked for as apps like any other */
+  zernio: ["ZERNIO_API_KEY", "https://api.zernio.com/v2"],
 } as const;
 export type Kind = keyof typeof TO;
 export const KINDS = Object.keys(TO) as Kind[],
@@ -31,6 +36,8 @@ export const outside = (path: string, init: RequestInit = {}): Promise<Response>
 
 /** The most mail a workspace sends in a day. One that has more to say than that has something wrong with it. */
 const MAIL = 300;
+/** Every app there is, had once a day for all the workspaces here. */
+let market: { at: number; has: Promise<App[]> } | undefined;
 const no = (error: string, status = 400) => Response.json({ error }, { status });
 /** What answers one workspace. */
 export function gate(workspace: string) {
@@ -50,7 +57,18 @@ export function gate(workspace: string) {
     if (!r.ok) throw new Error(is.error?.message ?? is.message ?? `${r.status}`);
     return is;
   };
-  const accounts = async (): Promise<{ id: string; app: string; since: string }[]> =>
+  const hub = zernio(user, workspace);
+  const listed = async (path: string) => {
+    const out: any[] = [];
+    for (let next = ""; ; ) {
+      const is = await apps(`${path}${next && `&cursor=${encodeURIComponent(next)}`}`);
+      out.push(...is.items);
+      next = is.next_cursor;
+      if (!next) return out;
+    }
+  };
+  type Signed = { id: string; app: string; since: string; who?: string };
+  const accounts = async (): Promise<Signed[]> =>
     (
       await apps(
         `connected_accounts?limit=100&statuses=ACTIVE&user_ids=${encodeURIComponent(user)}`,
@@ -65,10 +83,60 @@ export function gate(workspace: string) {
     if (!is) throw new Error(`${app} isn't connected`);
     return is.id;
   };
+  /** One of an app's own tools, by its name, as long as it is that app's. */
+  const tool = async (app: string, slug: string) => {
+    const is = await apps(`tools/${encodeURIComponent(slug)}`);
+    if (is.toolkit?.slug !== app) throw new Error(`${app} has no ${slug}`);
+    return is;
+  };
   const asked: Record<string, (body: any, rest: string[]) => Promise<unknown>> = {
-    accounts,
+    accounts: async () => [
+      ...(await accounts()),
+      // one of the two not answering is no reason to say nothing's connected
+      ...(process.env.ZERNIO_API_KEY ? await hub.accounts().catch(() => []) : []),
+    ],
+    catalogue: () => {
+      if (!market || market.at < Date.now() - 864e5) {
+        const has = Promise.all([
+          listed("toolkits?limit=1000&sort_by=usage"),
+          listed("auth_configs?limit=100"),
+        ]).then(([all, own]) =>
+          merge(all, new Set(own.map((x) => x.toolkit.slug)), !!process.env.ZERNIO_API_KEY),
+        );
+        market = { at: Date.now(), has };
+        has.catch(() => (market = undefined));
+      }
+      return market.has;
+    },
+    adaccounts: () => hub.adAccounts(),
+    ads: ({ account }) => hub.ads(account),
+    post: ({ app, url, title, text }) => hub.post(app, url, title, text),
+    /** What an app can do that's like what's asked for, as an agent reads it. */
+    tools: async ({ app, like }) =>
+      (
+        await apps(
+          `tools?toolkit_slug=${encodeURIComponent(app)}&limit=30&query=${encodeURIComponent(like)}`,
+        )
+      ).items
+        .filter((t: any) => !t.is_deprecated && !t.tags?.includes("destructiveHint"))
+        .slice(0, 8)
+        .map((t: any) => ({
+          tool: t.slug,
+          does: t.description,
+          changes: !t.tags?.includes("readOnlyHint"),
+          takes: Object.fromEntries(
+            Object.entries<any>(t.input_parameters?.properties ?? {}).map(([k, v]) => [
+              k,
+              [v.type, v.enum?.join(" | "), v.description?.slice(0, 160)]
+                .filter(Boolean)
+                .join(", "),
+            ]),
+          ),
+          needs: t.input_parameters?.required ?? [],
+        })),
     /** Where somebody signs in to an app, to connect it. */
     connect: async ({ app, back }) => {
+      if (hub.has(app)) return hub.connect(app, back);
       const { session_id } = await apps("tool_router/session", "POST", {
         user_id: user,
         toolkits: { enable: [app] },
@@ -85,10 +153,19 @@ export function gate(workspace: string) {
       };
     },
     forget: async ({ app }) =>
-      apps(`connected_accounts/${encodeURIComponent(await account(app))}`, "DELETE"),
+      hub.has(app)
+        ? hub.forget(app)
+        : apps(`connected_accounts/${encodeURIComponent(await account(app))}`, "DELETE"),
     /** Does one of an app's own things: GOOGLEDRIVE_FIND_FILE. */
-    run: async ({ app, args }, [tool]) => {
-      const is = await apps(`tools/execute/${encodeURIComponent(tool)}`, "POST", {
+    run: async ({ app, args, may }, [name]) => {
+      // an agent looks, or adds and changes, and takes nothing away
+      if (may) {
+        const { tags = [] } = await tool(app, name);
+        if (tags.includes("destructiveHint")) throw new Error(`${name} takes something away`);
+        if (may === "read" && !tags.includes("readOnlyHint"))
+          throw new Error(`${name} changes something: here you may only look`);
+      }
+      const is = await apps(`tools/execute/${encodeURIComponent(name)}`, "POST", {
         user_id: user,
         connected_account_id: await account(app),
         arguments: args,
@@ -112,7 +189,7 @@ export function gate(workspace: string) {
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url),
       [, kind, ...rest] = url.pathname.split("/") as [string, Kind, ...string[]];
-    if (!Object.hasOwn(TO, kind)) return no("there's nothing like that", 404);
+    if (!Object.hasOwn(TO, kind) || kind === "zernio") return no("there's nothing like that", 404);
     const key = process.env[TO[kind][0]];
     if (!key) return no(`${kind} isn't set up here`, 503);
     if (kind === "apps") {

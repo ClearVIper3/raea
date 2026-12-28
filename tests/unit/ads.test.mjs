@@ -9,71 +9,65 @@ const space = mkdtempSync(join(tmpdir(), "raea-ads-")),
   put = (ads) => writeFileSync(join(space, "space.md"), `---\nads: [${ads}]\n---\n`);
 let wrong = "";
 const asked = [],
-  buy = (n, type = "purchase") => ({ action_type: type, value: `${n}` }),
-  row = (id, name, spend, more = {}) => ({ ad_id: id, ad_name: name, spend, ...more }),
-  meta = {
-    act_1: [
-      row("1", "acorn_lunch_host_v1 | broad", "100", {
-        impressions: "1000",
-        inline_link_clicks: "20",
-        actions: [buy(3), buy(3, "omni_purchase"), buy(2, "lead"), buy(400, "video_view")],
-        action_values: [buy(90.5, "omni_purchase")],
+  row = (id, name, spend, more = {}) => ({
+    id: `z${id}`,
+    platformAdId: id,
+    platform: "facebook",
+    name,
+    metrics: { spend, impressions: 0, actions: {}, actionValues: {}, ...more },
+  }),
+  tiktok = {
+    ...row("9", "acorn_lunch_host_v1", 40, {
+      impressions: 800,
+      actions: { complete_payment: 2 },
+      video2SecWatchedActions: 300,
+    }),
+    platform: "tiktokads",
+  },
+  ads = {
+    m1: [
+      row("1", "acorn_lunch_host_v1 | broad", 100, {
+        impressions: 1000,
+        inlineLinkClicks: 20,
+        actions: { purchase: 3, omni_purchase: 3, lead: 2, video_view: 400 },
+        actionValues: { omni_purchase: 90.5 },
       }),
-      row("2", "Acorn-Lunch-Host-V1.mp4 - Copy", "50"),
+      row("2", "Acorn-Lunch-Host-V1.mp4 - Copy", 50),
     ],
-    more: [row("3", "Spring sale", "70"), row("4", "Autumn", "9")],
+    next: [row("3", "Spring sale", 70), row("4", "Autumn", 9)],
+    t7: [tiktok],
+    g1: [
+      {
+        ...row("5", "acorn_trail_sign_v1", 30, { conversions: 2, purchaseValue: 80 }),
+        platform: "googleads",
+      },
+    ],
   },
   others = Bun.serve({
     port: 0,
-    async fetch(req) {
-      const at = new URL(req.url).pathname.split("/").at(-1);
-      if (at === "connected_accounts")
-        return Response.json({
-          items: ["metaads", "tiktok_ads"].map((slug) => ({
-            id: slug,
-            user_id: "mine",
-            status: "ACTIVE",
-            created_at: "1",
-            toolkit: { slug },
-          })),
-        });
-      const { arguments: a } = await req.json();
-      asked.push([at, a]);
-      if (wrong) return Response.json({ successful: false, error: wrong });
-      const data = {
-        METAADS_GET_AD_ACCOUNTS: () => ({
-          data: [
-            { id: "act_1", name: "Acorn", currency: "USD" },
-            { id: "act_2", name: "Somebody else", currency: "EUR" },
-          ],
-        }),
-        METAADS_GET_INSIGHTS: () =>
-          a.object_id !== "act_1"
-            ? { data: [] }
-            : a.after
-              ? { data: meta.more, paging: { cursors: { after: "z" } } }
-              : { data: meta.act_1, paging: { cursors: { after: "n" }, next: "https://x" } },
-        TIKTOK_ADS_GET_ADVERTISER_ACCOUNTS: () => ({
-          list: [{ advertiser_id: "77", name: "Acorn TikTok", currency: "USD" }],
-        }),
-        TIKTOK_ADS_GET_REPORT_INTEGRATED: () => ({
-          rows: [
-            {
-              dimensions: { ad_id: "9" },
-              metrics: {
-                ad_name: "acorn_lunch_host_v1",
-                spend: "40.00",
-                impressions: "800",
-                complete_payment: "2",
-                total_purchase: "0",
-                video_watched_2s: "300",
-              },
-            },
-          ],
-          has_more: false,
-        }),
-      }[at]();
-      return Response.json({ successful: true, data });
+    fetch(req) {
+      const { pathname, searchParams: q } = new URL(req.url),
+        [, , ...at] = pathname.split("/"),
+        page = (data, nextCursor = null) =>
+          Response.json({ data, pagination: { nextCursor }, meta: { backfillPending: false } });
+      if (at[0] === "profiles") {
+        expect(q.get("externalId")).toBe("mine");
+        return page([{ id: "p1" }]);
+      }
+      // nothing's ever asked that isn't held to this workspace, and nothing's changed
+      expect([req.method, q.get("profileId")]).toEqual(["GET", "p1"]);
+      asked.push([at.join("/"), q.get("cursor")]);
+      if (wrong) return Response.json({ error: { message: wrong } }, { status: 400 });
+      if (at[2] === "ads")
+        return q.get("cursor")
+          ? page(ads.next)
+          : page(ads[at[1]] ?? [], at[1] === "m1" ? "n" : null);
+      return page([
+        { id: "m1", platform: "facebook", name: "Acorn", currency: "USD" },
+        { id: "m2", platform: "facebook", name: "Somebody else", currency: "EUR" },
+        { id: "t7", platform: "tiktokads", name: "Acorn TikTok", currency: "USD" },
+        { id: "g1", platform: "googleads", name: "Acorn Search", currency: "USD" },
+      ]);
     },
   }),
   was = { ...process.env };
@@ -81,11 +75,12 @@ beforeAll(() => {
   Object.assign(process.env, {
     RAEA_OUTSIDE: `http://localhost:${others.port}`,
     COMPOSIO_API_KEY: "test",
+    ZERNIO_API_KEY: "test",
   });
   mkdirSync(space, { recursive: true });
 });
 afterAll(() => {
-  for (const k of ["RAEA_OUTSIDE", "COMPOSIO_API_KEY"])
+  for (const k of ["RAEA_OUTSIDE", "COMPOSIO_API_KEY", "ZERNIO_API_KEY"])
     if (was[k] === undefined) delete process.env[k];
     else process.env[k] = was[k];
   others.stop(true);
@@ -124,18 +119,18 @@ test("an ad is the one video its name says, and never a guess", () => {
 test("only the account somebody picked is read, all of it, and its ads are added up by video", async () => {
   expect(due(space)).toBe(false);
   expect((await choices()).map((a) => a.id)).toEqual([
-    "metaads/act_1",
-    "metaads/act_2",
-    "tiktok_ads/77",
+    "metaads/m1",
+    "metaads/m2",
+    "tiktokads/t7",
+    "googleads/g1",
   ]);
-  put("metaads/act_1");
+  put("metaads/m1");
   expect(due(space)).toBe(true);
   asked.length = 0;
   await read(space);
-  const reads = asked.filter(([t]) => t === "METAADS_GET_INSIGHTS").map(([, a]) => a);
-  expect(reads.map((a) => [a.object_id, a.level, a.after])).toEqual([
-    ["act_1", "ad", undefined],
-    ["act_1", "ad", "n"],
+  expect(asked.filter(([at]) => at.endsWith("/ads"))).toEqual([
+    ["ad-accounts/m1/ads", null],
+    ["ad-accounts/m1/ads", "n"],
   ]);
   expect(due(space)).toBe(false);
   const { ads, results } = ran(space, made);
@@ -159,12 +154,16 @@ test("a person's word on which video an ad is stands, and stays when it's read a
 });
 
 test("two networks are told apart, and two currencies aren't added up", async () => {
-  put("metaads/act_1, tiktok_ads/77");
+  put("metaads/m1, tiktokads/t7");
   await read(space);
   const tiktok = ran(space, made).results.find((r) => r.factors.network === "TikTok");
   expect(tiktok).toMatchObject({ spend: 40, sales: 2, held: 300, runs: 1 });
   expect(tiktok.installs).toBeUndefined();
-  put("metaads/act_1, metaads/act_2");
+  // where a network only says how many did what it was for, money says it was sales
+  put("googleads/g1");
+  await read(space);
+  expect(ran(space, made).results[0]).toMatchObject({ sales: 2, value: 80, spend: 30 });
+  put("metaads/m1, metaads/m2");
   await read(space);
   const { ads, results } = ran(space, made);
   expect(ads.error).toContain("USD and EUR");
@@ -173,7 +172,7 @@ test("two networks are told apart, and two currencies aren't added up", async ()
 });
 
 test("a read that fails keeps the last one, says why, and waits a day", async () => {
-  put("metaads/act_1");
+  put("metaads/m1");
   await read(space);
   const before = ran(space, made).results;
   wrong = "Error validating access token: session has expired";

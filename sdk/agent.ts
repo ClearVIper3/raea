@@ -11,6 +11,7 @@ import { Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
+import { type May, relay } from "./relay.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -142,7 +143,12 @@ export const reshape = (
   wish: string,
   name: string | undefined,
   tell: (what: string) => void,
-) => work(dir, name, tell, `${read("workflow.md")}\n# What should be different\n${wish}`, dir);
+  apps: string[],
+) =>
+  work(dir, name, tell, `${read("workflow.md")}\n# What should be different\n${wish}`, dir, {
+    apps,
+    may: "read",
+  });
 
 /** Has an agent do the work there is, telling what it says as it goes. */
 export async function work(
@@ -152,8 +158,17 @@ export async function work(
   what = `${read("work.md")}\n# raea\n${read("SKILL.md").replace(/^---[^]*?---\n/, "")}`,
   /** all it may write in */
   space = dirname(start(dir)),
-  /** what it may use, in dollars, of what the folder's had so far */
-  most?: number,
+  {
+    most,
+    apps = [],
+    may = "change",
+  }: {
+    /** what it may use, in dollars, of what the folder's had so far */
+    most?: number;
+    /** the connected apps it may use, and how */
+    apps?: string[];
+    may?: May;
+  } = {},
 ) {
   const uses = meter(dir, most);
   uses.check();
@@ -163,7 +178,13 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && Bun.which(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
-  const child = spawn(process.execPath, [await bridge(name)], {
+  if (apps.length)
+    what += `\n${read("apps.md")
+      .replace("{apps}", apps.join(", "))
+      .replace(/^(read|change): (.*)\n/gm, (_, how, line) => (how === may ? `${line}\n` : ""))}`;
+  const speaks = await bridge(name),
+    out = relay(dir, apps, may);
+  const child = spawn(process.execPath, [speaks], {
     cwd: dir,
     env: {
       ...process.env,
@@ -172,6 +193,7 @@ export async function work(
       ZDOTDIR: here("bin"),
       RAEA_AGENT: name,
       RAEA_PERSON: undefined,
+      RAEA_APPS: apps.length ? out.box : undefined,
       // what it works with is here already: it asks nothing of others, and has nothing to ask with
       ...Object.fromEntries(["RAEA_DOOR", "RAEA_HAS", ...SECRET].map((k) => [k, undefined])),
     },
@@ -277,5 +299,6 @@ export async function work(
   } finally {
     uses.end();
     child.kill();
+    out.end();
   }
 }

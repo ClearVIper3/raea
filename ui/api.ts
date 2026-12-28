@@ -68,7 +68,7 @@ export type Workspace = Flow & {
   /** whether brands, posts and ads can be looked up */
   lookups: boolean;
   /** the apps that are connected, where any can be */
-  apps?: string[];
+  apps?: { id: string; name: string; logo: string; who?: string }[];
   spaces: Space[];
   identities: Identity[];
   people: Written[];

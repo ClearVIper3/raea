@@ -4,10 +4,12 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
   renameSync,
   rmSync,
   statfsSync,
   statSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -342,10 +344,68 @@ export const placed = (files: { name: string; folder: string }[]) =>
       twice = files.filter((x) => x.name === f.name).length > 1;
     return `${FILM.test(f.name) ? "clips" : "files"}/${twice && f.folder ? `${clean(f.folder)} ` : ""}${clean(f.name)}`;
   });
-/** Brings what's behind a link into a space, and gives back what raea can hear or watch. One that's here stays as it is. */
-export async function bring(space: string, link: string, tell: (what: string) => void) {
-  const { app, files } = await look(link),
-    names = placed(files),
+/** A folder in an app that a space keeps up with, `folders: [LINK]` in its space.md, as it was when it was last looked at. */
+export type Folder = {
+  app: string;
+  name: string;
+  /** where its files are in the space */
+  files: string[];
+  when: number;
+  wrong?: string;
+};
+export const folders = (space: string): Record<string, Folder> => {
+  const at = join(space, "folders.json");
+  return existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : {};
+};
+/** Where each file of a link goes in a space. One that would go over something else that's there is told apart by its folder. */
+function places(space: string, link: string, { name, files }: Linked) {
+  const mine = folders(space)[link]?.files ?? [];
+  return placed(files).map((to, i) => {
+    const at = join(space, to);
+    return !existsSync(at) || mine.includes(to) || statSync(at).size === files[i].size
+      ? to
+      : join(dirname(to), `${name.replace(/[/\\:]+/g, "-")} ${basename(to)}`);
+  });
+}
+/** Looks at a folder again, and says whether there's anything in it that isn't here yet. Nothing is ever taken out here
+ *  because it went from there. */
+export async function again(space: string, link: string): Promise<boolean> {
+  const was = folders(space)[link];
+  let now: Folder,
+    fresh = false;
+  try {
+    const is = await look(link),
+      files = places(space, link, is);
+    fresh = files.some((f, i) => {
+      const at = join(space, f);
+      return !existsSync(at) || statSync(at).size !== is.files[i].size;
+    });
+    now = { app: is.app, name: is.name, files, when: Date.now() };
+  } catch (e: any) {
+    now = {
+      ...(was ?? { app: placeOf(link)?.p.app ?? "", name: "", files: [] }),
+      when: Date.now(),
+      wrong: e.message,
+    };
+  }
+  const all = { ...folders(space), [link]: now },
+    to = join(space, "folders.json");
+  writeFileSync(`${to}.new`, JSON.stringify(all, null, 1));
+  renameSync(`${to}.new`, to);
+  return fresh;
+}
+/** Brings what's behind a link into a space, and gives back what raea has yet to hear or watch. One that's here stays as
+ *  it is. */
+export async function bring(
+  space: string,
+  link: string,
+  tell: (what: string) => void,
+  read = new Set<string>(),
+) {
+  const is = await look(link),
+    { app, files } = is,
+    names = places(space, link, is),
+    fresh = new Set<string>(),
     size = files.reduce((n, f) => n + f.size, 0),
     { bavail, bsize } = statfsSync(space);
   if (!files.length) throw new Refused("there's no footage or pictures behind that link");
@@ -354,6 +414,7 @@ export async function bring(space: string, link: string, tell: (what: string) =>
   for (const [i, f] of files.entries()) {
     const to = join(space, names[i]);
     if (existsSync(to) && statSync(to).size === f.size) continue;
+    fresh.add(names[i]);
     mkdirSync(dirname(to), { recursive: true });
     let last = -1;
     await have(f, to, (share) => {
@@ -365,5 +426,7 @@ export async function bring(space: string, link: string, tell: (what: string) =>
       throw plainly(app, e);
     });
   }
-  return names.filter((n) => FILM.test(n)).map((n) => join(space, n));
+  return names
+    .filter((n) => FILM.test(n) && (fresh.has(n) || !read.has(n)))
+    .map((n) => join(space, n));
 }

@@ -29,7 +29,10 @@ put(
   "---\nname: Send the link\nby: send\nto: [email the client, slack #cedar]\n---\n",
 );
 put("oak/workflow/steps/them.md", "---\nname: With them\nby: client\n---\n");
-put("oak/workflow/steps/deliver.md", "---\nname: Deliver\nby: send\nto: [drive Finished]\n---\n");
+put(
+  "oak/workflow/steps/deliver.md",
+  "---\nname: Deliver\nby: send\nto: [drive Finished, instagram]\n---\n",
+);
 const PIC = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -48,6 +51,16 @@ const film = Buffer.alloc(150_000, "footage "),
         body,
         key: req.headers.get("x-api-key") ?? req.headers.get("authorization"),
       });
+      if (at === "/zernio/profiles") return Response.json({ data: [{ id: "p" }] });
+      if (at === "/zernio/accounts")
+        return Response.json({
+          data: ["p", "q"].map((profileId) => ({
+            id: `insta-${profileId}`,
+            platform: "instagram",
+            profileId,
+            isActive: true,
+          })),
+        });
       if (at === "/mail/emails") return Response.json({ id: "1" });
       if (at === "/apps/connected_accounts")
         return Response.json({
@@ -110,6 +123,7 @@ Object.assign(process.env, {
   RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
   RESEND_API_KEY: "mail-key",
   COMPOSIO_API_KEY: "apps-key",
+  ZERNIO_API_KEY: "posts-key",
   RAEA_MODELS: process.env.RAEA_MODELS ?? join(process.env.HOME, ".cache/raea/models"),
 });
 const { serve } = await import("../../sdk/serve.ts");
@@ -121,7 +135,8 @@ after(() => {
   s.stop();
   others.stop(true);
   process.chdir(tmpdir());
-  for (const k of ["RAEA_OUTSIDE", "RESEND_API_KEY", "COMPOSIO_API_KEY"]) delete process.env[k];
+  for (const k of ["RAEA_OUTSIDE", "RESEND_API_KEY", "COMPOSIO_API_KEY", "ZERNIO_API_KEY"])
+    delete process.env[k];
   rmSync(root, { recursive: true, force: true });
 });
 const ask = async (path, body, who) => {
@@ -252,6 +267,11 @@ test("what a step names is sent once each, the client's yes moves it on, and the
   assert.match(
     up[0].body.arguments.source_url,
     /^https:\/\/raea\.example\/@oak\/for\/.*\/files\/cedar\/may\/two\.png$/,
+  );
+  const [post, ...more] = asked.filter((a) => a.at === "/zernio/posts");
+  assert.deepEqual(
+    [more.length, post.body.platforms, post.body.mediaItems[0].url],
+    [0, [{ platform: "instagram", accountId: "insta-p" }], up[0].body.arguments.source_url],
   );
   assert.equal((await command("stage", [], {}, may)).at, undefined);
   delete process.env.RAEA_AT;

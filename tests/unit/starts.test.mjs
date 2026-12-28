@@ -44,6 +44,7 @@ const asked = [],
             },
           ],
         });
+      if (req.method === "GET") return Response.json({ items: [] });
       const { arguments: args } = await req.json();
       asked.push([at, args]);
       return Response.json({ successful: true, data: { tasks } });
