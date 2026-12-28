@@ -10,7 +10,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { execFile } from "node:child_process";
 import { basename, dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
 import { open, page, projectsIn, Refused } from "./edit/project.ts";
 import { videosOf } from "./edit/review.ts";
@@ -324,7 +326,14 @@ async function keep(dir: string, url: string | undefined, as: string) {
   else {
     const half = join(dir, `${as}.heic`);
     await Bun.write(half, bytes);
-    await ffmpeg(["-i", half, "-frames:v", "1", join(dir, name)]).finally(() => rmSync(half));
+    const to = join(dir, name);
+    await ffmpeg(["-i", half, "-frames:v", "1", to])
+      // an older FFmpeg can't read them, and Linux has a small program that does
+      .catch(() => promisify(execFile)("heif-convert", ["-q", "90", half, to]))
+      .catch(() => {})
+      .finally(() => rmSync(half, { force: true }));
+    // one picture that can't be read is no reason to have none of the rest
+    if (!existsSync(to)) return;
   }
   return name;
 }

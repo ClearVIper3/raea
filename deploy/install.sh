@@ -7,7 +7,7 @@ BUN=1.4.2
 # either of Intel's two drivers will do, and a server has only one
 driver=intel-media-va-driver
 [ ! -f /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so ] || driver=
-apt-get install -qqy --no-remove bubblewrap socat ffmpeg mesa-vulkan-drivers $driver unzip >/dev/null
+apt-get install -qqy --no-remove bubblewrap socat ffmpeg libheif-examples libheif-plugin-libde265 mesa-vulkan-drivers $driver unzip >/dev/null
 id raea >/dev/null 2>&1 || useradd --system --home-dir /var/lib/raea --create-home --shell /usr/sbin/nologin raea
 [ "$(/usr/local/bin/bun --version 2>/dev/null)" = "$BUN" ] || {
   t=$(mktemp -d)
