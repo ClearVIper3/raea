@@ -15,7 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
 import { open, page, projectsIn, Refused } from "./edit/project.ts";
-import { videosOf } from "./edit/review.ts";
+import { PIECES, videosOf } from "./edit/review.ts";
 import { ffmpeg } from "./ffmpeg.ts";
 import { has, outside } from "./outside.ts";
 
@@ -621,13 +621,16 @@ export async function research(space: string, tell: (what: string) => void) {
     throw new Refused(
       `No posts or ads were found for ${all.length > 1 ? "any of them" : watch[0]}. Links to their own channels work best.`,
     );
-  // what was made here is sorted beside it, by three moments of each video
+  await pictured(space);
+}
+/** What was made here is sorted beside what others run, by three moments of each video. A report or a picture has none. */
+export async function pictured(space: string) {
   for (const { name } of projectsIn(space).projects) {
     const p = open(join(space, "raea.db"), join(space, name));
     for (const v of videosOf(p)) {
       const made = v.versions.findLast((x) => x.there),
         sheet = made && join(space, "research/own", name, `${made.file}.jpg`);
-      if (!sheet || existsSync(sheet)) continue;
+      if (!sheet || PIECES.test(made.file) || existsSync(sheet)) continue;
       mkdirSync(dirname(sheet), { recursive: true });
       const s = made.length / RATE;
       await ffmpeg([

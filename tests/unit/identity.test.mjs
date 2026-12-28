@@ -1,6 +1,15 @@
 // Who a link is of, how its posts did against its own usual, and the sign-ins: all without asking anyone outside.
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -9,12 +18,15 @@ import {
   best,
   cited,
   linked,
+  pictured,
   postsOf,
   scored,
   spent,
   watching,
   worth,
 } from "../../sdk/identity.ts";
+import { open } from "../../sdk/edit/project.ts";
+import { ffmpeg } from "../../sdk/ffmpeg.ts";
 import { signedIn, signIn, signInCode } from "../../sdk/signin.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-identity-")),
@@ -176,4 +188,34 @@ read code; if [ "$code" = right-code-1 ]; then touch "${root}/in"; else echo 'In
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("a space's own videos are pictured for sorting, and a report beside them isn't", async () => {
+  const space = join(root, "birch"),
+    dir = join(space, "ideas");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(space, "space.md"), "---\nname: Birch\n---\n");
+  writeFileSync(join(dir, "brief.md"), "Anything.");
+  writeFileSync(join(dir, "report.md"), "# What to try");
+  await ffmpeg([..."-f lavfi -i testsrc=s=90x160:d=1".split(" "), join(dir, "a.mp4")]);
+  const p = open(join(space, "raea.db"), dir);
+  for (const file of ["report.md", "a.mp4"]) {
+    const { size, mtimeMs } = statSync(join(dir, file));
+    p.edit({ by: "agent", who: "raea" }, () => [
+      {
+        op: "render",
+        file,
+        stamp: `${size} ${mtimeMs}`,
+        head: 0,
+        for: { kind: file },
+        length: 1,
+        pictures: [],
+        parts: [],
+        files: {},
+      },
+    ]);
+  }
+  p.close();
+  await pictured(space);
+  assert.deepEqual(readdirSync(join(space, "research/own/ideas")), ["a.mp4.jpg"]);
 });
