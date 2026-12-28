@@ -249,8 +249,19 @@ export const busy = (j?: Job) => ["waiting", "running"].includes(j?.state ?? "")
 export const newest = (v?: Video) => v?.versions.findLast((r) => r.there);
 export const still = (l: { space: Space; project: Page }, v?: Video, at = 1) => {
   const r = newest(v);
-  return r && `${file(l.space.name, l.project.name, r.file)}?still=${at}&r=${r.id}`;
+  if (!r || ["game", "report"].includes(kind(r.file))) return;
+  const to = file(l.space.name, l.project.name, r.file);
+  return kind(r.file) === "picture" ? `${to}?r=${r.id}` : `${to}?still=${at}&r=${r.id}`;
 };
+/** What something that was made is, by its file. */
+export const kind = (f: string) =>
+  /\.html$/i.test(f)
+    ? "game"
+    : /\.md$/i.test(f)
+      ? "report"
+      : /\.(png|jpe?g|webp)$/i.test(f)
+        ? "picture"
+        : "video";
 /** The video a project goes by: the first still to look at, or else its first. */
 export const face = (l: Loaded) =>
   l.videos.find((v) => v.standing === "review" && newest(v)) ?? l.videos.find((v) => newest(v));

@@ -180,3 +180,26 @@ test("the drawing puts a shared step under the products that share it, and nothi
     [["look", "cut"]],
   );
 });
+
+test("a report is handed in, commented on and approved like a video", async () => {
+  const { videosOf } = await import("../../sdk/edit/review.ts"),
+    dir = join(root, "hand", "in"),
+    sam = { person: "sam" };
+  put("hand/space.md", "---\nname: Hand\n---\n");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "brief.md"), "---\nname: In\n---\nFind out.\n");
+  writeFileSync(join(dir, "report.md"), "# It works\n");
+  const { id } = await command("made", ["report.md"], {}, dir),
+    stands = () => {
+      const p = open(join(root, "hand", "raea.db"), dir),
+        [v] = videosOf(p);
+      p.close();
+      return v.standing;
+    };
+  assert.equal(stands(), "review");
+  await command("approve", [`r${id}`], sam, dir);
+  assert.equal(stands(), "approved");
+  await command("note", ["0", "Say which posts"], { ...sam, on: `r${id}` }, dir);
+  assert.equal(stands(), "changes");
+  await assert.rejects(command("made", ["cut.mp4"], {}, dir), /rendered/);
+});

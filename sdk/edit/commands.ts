@@ -34,7 +34,17 @@ import {
   start,
 } from "./project.ts";
 import { known, type Learned } from "./learned.ts";
-import { entry, type Example, examples, note, type Video, videosOf, where } from "./review.ts";
+import {
+  entry,
+  type Example,
+  examples,
+  note,
+  PIECES,
+  rendered,
+  type Video,
+  videosOf,
+  where,
+} from "./review.ts";
 import { clock, type Span, stretch, talk } from "./say.ts";
 import { flow, now, onward, type Stage, stage } from "./steps.ts";
 
@@ -117,6 +127,7 @@ export type Answers = {
   log: (Logged & { stands: boolean })[];
   back: Done & { files: string[] };
   note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
+  made: { id: number; file: string };
   learn: Learned & { known: string[] };
   stage: Stage;
   brief: ReturnType<typeof job> & {
@@ -698,6 +709,21 @@ const LIST: {
       ]);
     },
   ],
+  made: [
+    "made FILE [--in opening=price]         hand in what isn't a video: a picture, a report.md, or a playable as one .html",
+    1,
+    async ({ p, args, one }) => {
+      const file = join(p.dir, args[0]);
+      if (!PIECES.test(file))
+        throw new Refused("a picture, .md or .html is handed in; a video is rendered: raea render");
+      if (!existsSync(file)) throw new Refused(`there's no ${args[0]} here`);
+      const factors = one();
+      return {
+        id: await rendered(p, file, p.head(), factors, p.cut(factors), 0, {}),
+        file: args[0],
+      };
+    },
+  ],
   approve: [
     "approve rN...                          a person's yes to a video, or to several",
     1,
@@ -823,7 +849,7 @@ export async function command<K extends keyof Answers>(
   from = process.cwd(),
 ): Promise<Answers[K]> {
   const here = find(from);
-  if (!here && !["add", "brief"].includes(name))
+  if (!here && !["add", "brief", "made"].includes(name))
     throw new Refused("there's no space here yet: raea add FILE starts one");
   const [usage, needs, run] = LIST[name];
   if (args.length < needs) throw new Refused(`raea ${usage.replace(/ {2,}.*/, "")}`);

@@ -305,7 +305,10 @@ function workspace(root: string, person: string, all: () => object[]) {
         if (existsSync(at) && statSync(at).isDirectory())
           return json(readdirSync(at).filter((f) => !f.startsWith(".")));
         const file = Bun.file(at);
-        return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
+        return (await file.exists())
+          ? // a page somebody made runs, and can't reach anything here
+            new Response(file, { headers: { "content-security-policy": "sandbox allow-scripts" } })
+          : json({ error: "no such file" }, 404);
       }
       if (req.method === "GET" && PAGE.includes(what)) return page(what);
       if (what !== "api") return json({ error: "there's nothing here" }, 404);

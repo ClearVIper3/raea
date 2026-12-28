@@ -57,7 +57,7 @@ async function keep(
   when: "before" | "after",
 ) {
   const file = full(p.dir, r.file);
-  if (!existsSync(file) || stamp(file) !== r.stamp) return false;
+  if (!r.length || !existsSync(file) || stamp(file) !== r.stamp) return false;
   const out = join(p.dir, "notes", `${note.id}-${when}`),
     seconds = Math.min(at, r.length - RATE / 20) / RATE;
   mkdirSync(dirname(out), { recursive: true });
@@ -89,6 +89,9 @@ async function keep(
   ]);
   return true;
 }
+
+/** What can be handed in that isn't a video: a picture, a report, and something to play, which is a page. */
+export const PIECES = /\.(png|jpe?g|webp|md|html)$/i;
 
 /** Puts a finished video in the log, with all it was made from, and takes the "after" of every note answered since. */
 export async function rendered(
@@ -181,7 +184,7 @@ export async function note(
   const factors = r?.for ?? p.videos()[0],
     cut = r ?? p.cut(factors),
     seen = sourceAt(cut as Cut, shown, cut.pictures);
-  if (r && shown >= r.length)
+  if (r?.length && shown >= r.length)
     throw new Refused(`r${r.id} is ${(r.length / RATE).toFixed(2)} s long`);
   const {
     ids: [id],

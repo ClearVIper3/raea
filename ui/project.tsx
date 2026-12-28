@@ -12,6 +12,7 @@ import {
   here,
   load,
   newest,
+  kind,
   placed,
   RATE,
   type Space,
@@ -138,7 +139,9 @@ export function Project(p: {
     anyMade = () => videos().some((v) => v.versions.length),
     waiting = () => notes().filter((n) => !n.answers.length),
     listed = () => (every() ? said() : here1()),
-    withTime = () => clocked() ?? (!wide() && now() > 0.3);
+    /** a video, a picture, something to play, or a report */
+    is = () => kind(version()?.file ?? ""),
+    withTime = () => is() === "video" && (clocked() ?? (!wide() && now() > 0.3));
   const job = () => workOn(p.space.name, p.name),
     working = () => busy(job()),
     agent = () => agentOf(`${p.space.name}/${p.name}`);
@@ -717,7 +720,10 @@ export function Project(p: {
                   onClick={() => turn(-1)}
                 />
               </Show>
-              <h2>Cut {number(video())}</h2>
+              <h2>
+                {{ video: "Cut", picture: "Picture", game: "Playable", report: "Report" }[is()]}
+                {is() === "video" || !one() ? ` ${number(video())}` : ""}
+              </h2>
               <Show when={!one()}>
                 <IconButton
                   icon="next"
@@ -765,67 +771,78 @@ export function Project(p: {
                 )
               }
             >
-              <Player
-                ref={(h) => (player = h)}
-                src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
-                poster={`${file(p.space.name, p.name, version()!.file)}?still=0&r=${version()!.id}`}
-                wide={size()}
-                marks={here1()
-                  .filter((n) => !n.answers.length && timed(n))
-                  .map((n) => ({
-                    id: n.id,
-                    who: n.who,
-                    at: when(n),
-                    until: n.until && when(n) + (n.until - n.shown) / RATE,
-                  }))}
-                onMark={(id) => {
-                  setShown();
-                  show(notes().find((n) => n.id === id)!);
-                }}
-                now={now()}
-                onNow={setNow}
-                part={part()}
-                onPart={(x) => {
-                  setPart(x);
-                  setShown();
-                }}
-                onAlone={alone}
+              <Show
+                when={is() === "video"}
+                fallback={
+                  <Piece
+                    kind={is()}
+                    src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
+                    wide={size()}
+                  />
+                }
               >
-                {(wide) => (
-                  <Show
-                    when={part()}
-                    fallback={
-                      <Marks
-                        ink={
-                          here1().find(
-                            (n) =>
-                              n.ink &&
-                              (n.id === shown() ||
-                                (!n.answers.length && Math.abs(when(n) - now()) < 0.1)),
-                          )?.ink ?? []
-                        }
-                      />
-                    }
-                  >
-                    {(x) => (
-                      <Markup
-                        who={here().person}
-                        wide={wide}
-                        at={`${clock(x()[0])}${x()[1] - x()[0] > 0.3 ? `–${clock(x()[1])}` : ""}`}
-                        onSend={async (text, ink) => {
-                          const [from, until] = x();
-                          if (
-                            await note(text, { from, ink, ...(until - from > 0.3 && { until }) })
-                          ) {
-                            setPart();
-                            setPanes((x) => ({ ...x, talk: true }));
+                <Player
+                  ref={(h) => (player = h)}
+                  src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
+                  poster={`${file(p.space.name, p.name, version()!.file)}?still=0&r=${version()!.id}`}
+                  wide={size()}
+                  marks={here1()
+                    .filter((n) => !n.answers.length && timed(n))
+                    .map((n) => ({
+                      id: n.id,
+                      who: n.who,
+                      at: when(n),
+                      until: n.until && when(n) + (n.until - n.shown) / RATE,
+                    }))}
+                  onMark={(id) => {
+                    setShown();
+                    show(notes().find((n) => n.id === id)!);
+                  }}
+                  now={now()}
+                  onNow={setNow}
+                  part={part()}
+                  onPart={(x) => {
+                    setPart(x);
+                    setShown();
+                  }}
+                  onAlone={alone}
+                >
+                  {(wide) => (
+                    <Show
+                      when={part()}
+                      fallback={
+                        <Marks
+                          ink={
+                            here1().find(
+                              (n) =>
+                                n.ink &&
+                                (n.id === shown() ||
+                                  (!n.answers.length && Math.abs(when(n) - now()) < 0.1)),
+                            )?.ink ?? []
                           }
-                        }}
-                      />
-                    )}
-                  </Show>
-                )}
-              </Player>
+                        />
+                      }
+                    >
+                      {(x) => (
+                        <Markup
+                          who={here().person}
+                          wide={wide}
+                          at={`${clock(x()[0])}${x()[1] - x()[0] > 0.3 ? `–${clock(x()[1])}` : ""}`}
+                          onSend={async (text, ink) => {
+                            const [from, until] = x();
+                            if (
+                              await note(text, { from, ink, ...(until - from > 0.3 && { until }) })
+                            ) {
+                              setPart();
+                              setPanes((x) => ({ ...x, talk: true }));
+                            }
+                          }}
+                        />
+                      )}
+                    </Show>
+                  )}
+                </Player>
+              </Show>
             </div>
           </Show>
         </section>
@@ -871,7 +888,10 @@ export function Project(p: {
                 keyed={(n) => n.id}
                 fallback={
                   <li class="empty">
-                    <None>No comments yet. Say what you’d change, or draw on the video.</None>
+                    <None>
+                      No comments yet. Say what you’d change
+                      {is() === "video" ? ", or draw on the video." : "."}
+                    </None>
                   </li>
                 }
               >
@@ -1107,3 +1127,38 @@ const Due = (p: { due?: string; onDue: (d?: string) => void }) => (
     />
   </Pop>
 );
+
+/** What was made, when it isn't a video. */
+function Piece(p: { kind: string; src: string; wide: number }) {
+  const [round, setRound] = createSignal(0),
+    text = createMemo(async () => {
+      const { src, kind: is } = p;
+      return is === "report" ? (await fetch(src)).text() : "";
+    });
+  return (
+    <div class="piece">
+      {p.kind === "report" ? (
+        <article>
+          <Words of={text()} />
+        </article>
+      ) : p.kind === "picture" ? (
+        <img src={p.src} alt="" />
+      ) : (
+        <>
+          <Show when={{ round: round() }} keyed>
+            {/* it runs in a page of its own, which can't reach this one */}
+            <iframe
+              title="The playable"
+              src={p.src}
+              sandbox="allow-scripts"
+              style={{ "aspect-ratio": p.wide }}
+            />
+          </Show>
+          <Button icon="undo" onClick={() => setRound(round() + 1)}>
+            Start over
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}

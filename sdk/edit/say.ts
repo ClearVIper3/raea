@@ -235,6 +235,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       : `${d.id}  noted${d.on ? ` on r${d.on}` : " on the cut as it is"}${d.kept ? `, as it looked: notes/${d.id}-before.jpg` : ""}`,
   answer: first,
   approve: first,
+  made: (a) => `r${a.id} ${a.file}`,
   step: first,
   ask: (d) => `${first(d)}\n    the work waits for the answer: end here`,
   stage: (s) =>
