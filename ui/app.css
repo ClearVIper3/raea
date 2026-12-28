@@ -1354,7 +1354,7 @@ button.tone {
     border-left: 2px solid var(--line);
     color: var(--soft);
   }
-  a:not(.cited) {
+  a {
     text-decoration: underline;
     text-decoration-color: var(--soft);
     text-underline-offset: 2px;
@@ -1365,9 +1365,7 @@ button.tone {
     background: var(--fill);
     box-decoration-break: clone;
     padding: 2px 6px 2px 4px;
-    color: inherit;
     font-weight: 500;
-    text-decoration: none;
     transition: background var(--quick);
     img {
       display: inline-block;
@@ -1398,7 +1396,7 @@ button.tone {
   .face-of {
     position: relative;
     display: block;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
     overflow: hidden;
     border-radius: var(--mid);
     background: var(--fill);
@@ -1406,7 +1404,9 @@ button.tone {
     transition:
       translate var(--slow),
       box-shadow var(--slow);
-    > img {
+    > :is(img, video) {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -1419,26 +1419,14 @@ button.tone {
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 8;
     }
-    > b {
-      position: absolute;
-      bottom: 8px;
-      left: 8px;
-      padding: 2px 6px;
-      border-radius: var(--small);
-      background: rgb(0 0 0 / 0.65);
-      color: #fff;
-      font: var(--note);
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
     > .icon {
       position: absolute;
-      top: 8px;
       right: 8px;
+      bottom: 8px;
       padding: 4px;
       border-radius: var(--round);
-      background: var(--main);
-      color: var(--on-main);
+      background: rgb(0 0 0 / 0.55);
+      color: #fff;
     }
   }
   &:hover .face-of {
@@ -1447,6 +1435,27 @@ button.tone {
   }
   &.on .face-of {
     box-shadow: var(--picked);
+  }
+  .tick {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--round);
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    transition: scale var(--quick);
+    &:hover {
+      scale: 1.1;
+    }
+    &[aria-pressed="true"] {
+      background: var(--main);
+      color: var(--on-main);
+    }
   }
   figcaption {
     display: flex;
@@ -1468,10 +1477,6 @@ button.tone {
       .logo {
         --size: 20px;
       }
-      button {
-        --key-size: 24px;
-        z-index: 1;
-      }
     }
     small {
       color: var(--soft);
@@ -1490,15 +1495,39 @@ dialog.seen[open] {
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   gap: 24px;
-  :is(iframe, .whole) {
-    width: 100%;
+  .reel {
+    display: grid;
+    place-items: center;
     height: min(600px, calc(100dvh - 96px));
-    border: 0;
+    overflow: hidden;
     border-radius: var(--large);
-    background: var(--fill);
-    object-fit: contain;
+    background: #000;
+    > :is(iframe, video, img) {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      object-fit: contain;
+    }
+    > q {
+      padding: 24px;
+      color: #fff;
+    }
   }
-  > div {
+  .slides {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    img {
+      flex: none;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      scroll-snap-align: center;
+    }
+  }
+  > div:not(.reel) {
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -1521,15 +1550,27 @@ dialog.seen[open] {
     color: var(--soft);
   }
   footer {
+    position: sticky;
+    bottom: -24px;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
-    margin-top: auto;
+    margin: auto 0 -24px;
+    padding: 16px 0 24px;
+    background: var(--raised);
+    > p {
+      flex: 1;
+    }
+    small {
+      color: var(--soft);
+      font-variant-numeric: tabular-nums;
+    }
   }
   @media (width < 640px) {
     grid-template-columns: minmax(0, 1fr);
-    :is(iframe, .whole) {
-      height: min(420px, 60dvh);
+    .reel {
+      margin-top: 24px;
+      height: min(440px, 56dvh);
     }
   }
 }
@@ -1625,21 +1666,17 @@ dialog.seen[open] {
       display: none;
     }
   }
-  .posts {
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  .group {
+    --wide: 128px;
   }
 }
 /* what research found, waiting for a yes */
-.scroll > .adds {
-  width: auto;
-  margin: 0 var(--edge) 16px;
-}
 .adds {
   display: flex;
   flex: none;
   align-items: center;
   gap: 12px;
-  width: 100%;
+  margin: 4px var(--edge) 16px;
   padding: 12px 12px 12px 16px;
   border-radius: var(--large);
   background: var(--raised);
@@ -1664,31 +1701,150 @@ dialog.seen[open] {
     }
   }
 }
-dialog.through[open] {
+/* posts that belong together, to go along */
+.group {
+  --wide: 168px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding-bottom: 0;
-  section {
+  gap: 12px;
+  min-width: 0;
+  header {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: center;
+    gap: 8px;
+    h3 {
+      margin: 0;
+    }
+    small {
+      flex: 1;
+      color: var(--soft);
+    }
   }
-  h3 {
+  > div {
+    display: flex;
+    gap: 12px;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding: 4px;
+    scrollbar-width: none;
+    .post {
+      flex: none;
+      width: var(--wide);
+      scroll-snap-align: start;
+    }
+  }
+}
+.report {
+  position: relative;
+}
+/* the way down to all that was found, which goes away once you're there */
+.jump {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  height: 40px;
+  margin: 32px auto 0;
+  padding: 0 16px;
+  border-radius: var(--round);
+  background: var(--raised);
+  box-shadow: var(--float);
+  font-weight: 500;
+  transition: translate var(--slow);
+  &:hover {
+    translate: 0 -1px;
+  }
+  small {
+    margin-left: 8px;
     color: var(--soft);
-    font: var(--note);
-    font-weight: 500;
+  }
+  .icon {
+    width: 16px;
+    color: var(--soft);
+  }
+}
+.everything {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    padding-right: 40px;
+    h2 {
+      flex: 1;
+      font: var(--head);
+    }
+  }
+  .seek {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: var(--mid);
+    background: var(--sunk);
+    box-shadow: var(--sink);
+    .icon {
+      color: var(--soft);
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      outline: 0;
+    }
+    &:focus-within {
+      box-shadow: var(--sink), var(--ring);
+    }
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
+  .fresh {
+    border-radius: var(--mid);
+    box-shadow: inset 0 0 0 1px var(--line);
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      cursor: pointer;
+      list-style: none;
+      small {
+        color: var(--soft);
+      }
+      .icon {
+        width: 16px;
+        rotate: -90deg;
+        transition: rotate var(--quick);
+      }
+    }
+    &[open] .icon {
+      rotate: 0deg;
+    }
+  }
   .values {
     display: grid;
-    grid-template-columns: 128px 1fr;
+    grid-template-columns: 112px 1fr;
     gap: 12px;
     align-items: start;
+    padding: 0 16px 16px;
     > b {
       display: flex;
       flex-direction: column;
@@ -1714,6 +1870,7 @@ dialog.through[open] {
     background: color-mix(in oklab, var(--t) 16%, transparent);
     .icon {
       width: 14px;
+      rotate: 0deg;
     }
     small {
       opacity: 0.7;
@@ -1724,17 +1881,22 @@ dialog.through[open] {
       text-decoration: line-through;
     }
   }
+  .post {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
+    overflow-clip-margin: 24px;
+  }
   > footer {
     position: sticky;
     bottom: 0;
-    z-index: 2;
+    z-index: 3;
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 -24px;
-    padding: 16px 24px;
-    border-top: 1px solid var(--line);
+    padding: 12px 12px 12px 16px;
+    border-radius: var(--large);
     background: var(--raised);
+    box-shadow: var(--float);
     p {
       flex: 1;
       color: var(--soft);
@@ -1744,9 +1906,6 @@ dialog.through[open] {
     .values {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
-    }
-    > footer {
-      flex-wrap: wrap;
     }
   }
 }
@@ -1823,9 +1982,15 @@ dialog.through[open] {
     flex: 1;
     width: 100%;
     min-height: 0;
-    padding: 24px max(16px, calc(50% - 344px)) 48px;
+    padding: 24px max(16px, calc(50% - 368px)) 16px;
     overflow-y: auto;
-    > .words {
+    > .everything {
+      margin-top: 48px;
+      padding-top: 24px;
+      border-top: 1px solid var(--line);
+      scroll-margin-top: -24px;
+    }
+    .words {
       gap: 16px;
       h1 {
         font: var(--title);

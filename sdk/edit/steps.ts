@@ -26,6 +26,8 @@ export type Product = {
   budget?: number;
   /** what each new space is offered of it every week: the brief it starts from */
   weekly?: string;
+  /** whether its comments are out of the way until somebody wants them */
+  hushed?: boolean;
   /** it isn't offered any more */
   archived?: boolean;
 };
@@ -88,6 +90,7 @@ export function flow(root: string): Flow {
         differs: lists.differs ?? [],
         budget: +factors.budget || undefined,
         weekly: factors.weekly,
+        hushed: factors.comments === "hidden",
       }),
     ),
     steps: written(join(root, "workflow"), "steps").map(

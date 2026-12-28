@@ -14,9 +14,9 @@ import { execFile } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
-import { open, page, projectsIn, Refused } from "./edit/project.ts";
+import { learned, open, page, projectsIn, Refused } from "./edit/project.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
-import { ffmpeg } from "./ffmpeg.ts";
+import { ffmpeg, probe } from "./ffmpeg.ts";
 import { has, outside } from "./outside.ts";
 
 export type Post = {
@@ -36,6 +36,11 @@ export type Post = {
   did?: number;
   /** its cover, kept beside identity.md */
   picture?: string;
+  /** where its video is, or its pictures when it has several. These last a day or so, so they're fetched at once */
+  sources?: string[];
+  /** the same, kept here, and when they were */
+  files?: string[];
+  kept?: number;
   /** against its account's usual, 1; an ad's is the share of its ended ads that it outlasted */
   score?: number;
   says?: string;
@@ -226,13 +231,17 @@ export function postsOf(on: Post["on"], out: any): Post[] {
   return all
     .filter((p) => p?.id)
     .map((p) => {
-      const parts = [p.likes, p.comments, p.shares ?? p.reshares, p.saves].map(count);
+      const parts = [p.likes, p.comments, p.shares ?? p.reshares, p.saves].map(count),
+        media: any[] = p.media ?? [],
+        film = p.videoUrl ?? media.find((m) => m.videoUrl)?.videoUrl,
+        pictures = media.flatMap((m) => m.url ?? []);
       return {
         id: `${on}-${p.id}`,
         on,
         url: p.url ?? `https://www.facebook.com/ads/library/?id=${p.id}`,
         text: text(p.caption && on !== "ads" ? p.caption : (p.text ?? p.title)),
-        cover: p.image ?? p.thumbnail ?? p.media?.[0]?.url ?? "",
+        cover: p.image ?? p.thumbnail ?? pictures[0] ?? "",
+        ...((film || pictures.length > 1) && { sources: film ? [film] : pictures.slice(0, 20) }),
         at: (p.createdUtc ?? p.publishedUtc ?? p.startDate ?? 0) * 1000,
         ...(on === "ads" && !p.active && { until: p.endDate * 1000 }),
         views: count(p.views),
@@ -336,6 +345,57 @@ async function keep(dir: string, url: string | undefined, as: string) {
     if (!existsSync(to)) return;
   }
   return name;
+}
+
+/** Keeps a post as it was: its cover, and its video or each of its pictures. One that can't be had isn't worth stopping for. */
+export async function store(dir: string, p: Post) {
+  const at = `posts/${p.id}`,
+    film = p.sources?.length === 1 ? p.sources[0] : undefined;
+  p.picture ??= await keep(dir, p.cover, at);
+  if (film && /^https:/.test(film)) {
+    const half = join(dir, `${at}.half`),
+      to = join(dir, `${at}.mp4`);
+    try {
+      mkdirSync(dirname(to), { recursive: true });
+      const r = await fetch(film, { signal: AbortSignal.timeout(120e3) });
+      if (!r.ok) throw new Error(`${r.status}`);
+      await Bun.write(half, r);
+      const { video } = await probe(half),
+        as =
+          video?.codec === "h264"
+            ? ["-c", "copy"]
+            : "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac".split(" ");
+      await ffmpeg(["-i", half, ...as, "-movflags", "+faststart", to]);
+      p.files = [`${at}.mp4`];
+      if (!p.picture) {
+        await ffmpeg(["-i", to, "-frames:v", "1", join(dir, `${at}.jpg`)]);
+        p.picture = `${at}.jpg`;
+      }
+    } catch {
+      // half a video is worse than none
+      if (!p.files) rmSync(to, { force: true });
+    }
+    rmSync(half, { force: true });
+  } else if (p.sources) {
+    const all = await Promise.all(p.sources.map((u, i) => keep(dir, u, `${at}-${i + 1}`)));
+    p.files = all.filter((f) => f !== undefined);
+  }
+  if (p.files?.length || p.picture) p.kept = Date.now();
+}
+/** How long a post's video is kept with nobody having added it to what the space learns from. */
+const WAITS = 30 * DAY;
+/** Clears away the videos of posts nobody added. Their covers stay, and so does all that's known of them. */
+export function tidy(space: string, now = Date.now()) {
+  const at = join(space, "research");
+  if (!existsSync(at)) return;
+  const on = new Set(learned(space).research.map((r) => r.id));
+  for (const name of readdirSync(at)) {
+    const file = join(at, name, "found.json");
+    if (!existsSync(file)) continue;
+    for (const p of (JSON.parse(readFileSync(file, "utf8")) as Found).posts)
+      if (p.kept && now - p.kept > WAITS && !on.has(p.id))
+        for (const f of p.files ?? []) rmSync(join(at, name, f), { force: true });
+  }
 }
 
 /** Finds all there is about the identity whose folder this is, and fills in what identity.md doesn't say yet. */
@@ -497,7 +557,7 @@ export async function look(
         first = await ask(),
         next = first?.data?.nextCursor,
         // the first time, a page further back, to know what's usual
-        more = next && !had?.posts.some((p) => p.on === on) ? await ask(next) : undefined;
+        more = next && !had?.posts.some((p) => p.on === on && p.kept) ? await ask(next) : undefined;
       return [...postsOf(on, first), ...postsOf(on, more)];
     }),
     "app" in link || "play" in link
@@ -529,13 +589,20 @@ export async function look(
           return postsOf("ads", { data: { ads } });
         }),
   ]);
-  const pics = new Map(had?.posts.map((p) => [p.id, p.picture])),
+  const was = new Map(had?.posts.map((p) => [p.id, p])),
     every = new Map([...(had?.posts ?? []), ...got.flat()].map((p) => [p.id, p])),
     posts = scored([...every.values()]).sort((a, b) => b.at - a.at),
     top = [...best(posts, false, 12), ...best(posts, true, 8)];
+  // each is kept once, a few at a time, so what's been cleared away since isn't fetched again
+  const left = [...posts];
   await Promise.all(
-    top.map(async (p) => {
-      p.picture = pics.get(p.id) ?? (await keep(dir, p.cover, `posts/${p.id}`));
+    Array.from({ length: 8 }, async () => {
+      for (let p = left.shift(); p; p = left.shift()) {
+        const { picture, files, kept } = was.get(p.id) ?? {};
+        Object.assign(p, { picture, files, kept });
+        if (!kept || (p.sources && !files?.length)) await store(dir, p);
+        delete p.sources;
+      }
     }),
   );
   const heard = await Promise.all(

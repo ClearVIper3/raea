@@ -18,7 +18,7 @@ of one thing.
 |---|---|
 | a | 1 |
 
-<Posts of="https://a.example/1, https://a.example/2" />
+<Posts title="Dogs" of="https://a.example/1, https://a.example/2" />
 <Compare by="opening" />
 
 <Idea title="The news" opening="joke" of="tiktok-1">
@@ -46,7 +46,13 @@ Open on a dog.
         ["a", "1"],
       ],
     },
-    { is: "posts", of: ["https://a.example/1", "https://a.example/2"], where: {}, most: 6 },
+    {
+      is: "posts",
+      title: "Dogs",
+      of: ["https://a.example/1", "https://a.example/2"],
+      where: {},
+      most: 12,
+    },
     { is: "compare", by: "opening" },
     {
       is: "idea",

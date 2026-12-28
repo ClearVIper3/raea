@@ -282,9 +282,23 @@ export function learned(space: string): Learned {
     const file = path(from, dir, "found.json");
     if (!existsSync(file)) continue;
     const who = page(path(from, dir, "identity.md")).title;
-    for (const { id, url, text, picture, says, score } of JSON.parse(readFileSync(file, "utf8"))
-      .posts)
-      posts.set(id, { id, who, from: dir, url, text, picture, says, score });
+    const kept = new Set(
+      existsSync(path(from, dir, "posts")) ? readdirSync(path(from, dir, "posts")) : [],
+    );
+    for (const { id, url, text, picture, files, says, score } of JSON.parse(
+      readFileSync(file, "utf8"),
+    ).posts)
+      posts.set(id, {
+        id,
+        who,
+        from: dir,
+        url,
+        text,
+        picture,
+        files: files?.filter((f: string) => kept.has(basename(f))),
+        says,
+        score,
+      });
   }
   const has = (row: Record<string, string>, not: readonly string[]) =>
       Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),

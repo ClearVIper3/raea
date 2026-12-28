@@ -36,7 +36,7 @@ import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
-import { begin, spent, watching } from "./identity.ts";
+import { begin, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
@@ -548,6 +548,7 @@ function workspace(root: string, socket = false) {
       looking = true;
       try {
         await starts(minutes++ % 5 === 0 && has("apps"));
+        if (minutes % 1440 === 1) for (const s of spacesIn(root)) tidy(join(root, s));
         if (has("apps"))
           for (const s of spacesIn(root)) {
             if (due(join(root, s))) await readAds(join(root, s));

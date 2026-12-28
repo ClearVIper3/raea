@@ -12,7 +12,7 @@ export type Block =
   | { is: "list"; items: Line[]; numbered: boolean }
   | { is: "table"; rows: string[][] }
   /** posts side by side: the ones it names, or the best of one kind */
-  | { is: "posts"; of: string[]; where: Factors; most: number }
+  | { is: "posts"; title: string; of: string[]; where: Factors; most: number }
   /** how each value of a factor does, against each account's own usual */
   | { is: "compare"; by: string }
   /** something to make: what it is by the space's factors, and the posts behind it */
@@ -27,7 +27,8 @@ function piece(name: string, given: string, text: string): Block {
   const { of, by = "", most, title = "", ...where } = said(given);
   if (name === "Compare") return { is: "compare", by };
   if (name === "Idea") return { is: "idea", title, of: list(of), where, text };
-  if (name === "Posts") return { is: "posts", of: list(of), where, most: +(most ?? 0) || 6 };
+  if (name === "Posts")
+    return { is: "posts", title, of: list(of), where, most: +(most ?? 0) || 12 };
   return { is: "wrong", text: `<${name}>` };
 }
 /** The lines of a list, those further in under the one above. */

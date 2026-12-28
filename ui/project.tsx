@@ -35,11 +35,10 @@ import {
   type View,
   within,
 } from "./arrange.ts";
-import { Adds } from "./adds.tsx";
 import { Report } from "./report.tsx";
 import { Before } from "./before.tsx";
 import { Comment } from "./comment.tsx";
-import { Whose } from "./flow.tsx";
+import { productOf, Whose } from "./flow.tsx";
 import { logo } from "./main.tsx";
 import { Marks, Markup } from "./marks.tsx";
 import { type Group, Matrix } from "./matrix.tsx";
@@ -122,7 +121,12 @@ export function Project(p: {
     guest = () => !!here().guest,
     /** before there's anything to look at or anything said, there's nothing to say beside it */
     quiet = () => !videos().some((v) => v.versions.length) && !notes().length,
-    talks = () => panes().talk && !quiet(),
+    /** a report's are out of the way until somebody wants them, and that's its own business */
+    [aside, setAside] = createSignal(false),
+    hushed = () => !!productOf(loaded())?.hushed,
+    talk = () => (hushed() ? aside() : panes().talk),
+    setTalk = (on: boolean) => (hushed() ? setAside(on) : setPanes((x) => ({ ...x, talk: on }))),
+    talks = () => talk() && !quiet(),
     ready = () => picked().filter((v) => newest(v)),
     approved = () => ready().length > 0 && ready().every((v) => v.standing === "approved"),
     sentBack = () => ready().length > 0 && ready().every((v) => v.standing === "changes"),
@@ -182,6 +186,7 @@ export function Project(p: {
     alone = () => {
       const is = panes();
       if (is.grid || is.talk) before = is;
+      setAside(false);
       setPanes(is.grid || is.talk ? { grid: false, talk: false } : before);
     },
     show = (n: Noted) => {
@@ -191,7 +196,7 @@ export function Project(p: {
         if (to) open(to.id);
       }
       setPart();
-      setPanes((x) => ({ ...x, talk: true }));
+      setTalk(true);
       setShown(n.id);
       if (timed(n)) {
         player?.pause();
@@ -199,7 +204,7 @@ export function Project(p: {
       }
     },
     speak = () => {
-      setPanes((x) => ({ ...x, talk: true }));
+      setTalk(true);
       setTimeout(() => field?.focus(), 60);
     };
   // it's written down by now, or somebody else changed something
@@ -726,12 +731,12 @@ export function Project(p: {
         </Show>
         <Show when={!quiet()}>
           <IconButton
-            icon={panes().talk ? "fold" : "unfold"}
-            name={panes().talk ? "Hide comments" : "Show comments"}
+            icon={talk() ? "fold" : "unfold"}
+            name={talk() ? "Hide comments" : "Show comments"}
             class="wide turned"
-            onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
+            onClick={() => setTalk(!talk())}
           >
-            <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
+            <Show when={!talk() && here1().some((n) => !n.answers.length)}>
               <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
             </Show>
           </IconButton>
@@ -905,7 +910,7 @@ export function Project(p: {
                               await note(text, { from, ink, ...(until - from > 0.3 && { until }) })
                             ) {
                               setPart();
-                              setPanes((x) => ({ ...x, talk: true }));
+                              setTalk(true);
                             }
                           }}
                         />
@@ -1102,7 +1107,7 @@ export function Project(p: {
                   : "Approve"}
             </Button>
           </div>
-          <Show when={panes().talk}>
+          <Show when={talk()}>
             <Say
               class="talk"
               name={`Comment on ${wide() ? whole() : `Cut ${number(video())}`}`}
@@ -1205,12 +1210,9 @@ function Piece(p: { space: Space; kind: string; src: string; wide: number }) {
   return (
     <div class="piece">
       {p.kind === "report" ? (
-        <>
-          <article>
-            <Report space={p.space} text={text()} />
-          </article>
-          <Adds space={p.space} />
-        </>
+        <article>
+          <Report space={p.space} text={text()} />
+        </article>
       ) : p.kind === "picture" ? (
         <img src={p.src} alt="" />
       ) : (

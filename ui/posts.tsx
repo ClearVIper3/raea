@@ -1,0 +1,256 @@
+// The posts research found: each one's picture, whose it is and how it did, a group of them to go through, and one up close.
+// Their videos are kept here, so nothing leads out of the page to be seen.
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import type { Learned, Research } from "../sdk/edit/learned.ts";
+import { act as change, changed, file, here, of, type Space } from "./api.ts";
+import { axes, called, spoken, tone } from "./arrange.ts";
+import { act, Button, Icon, IconButton, Logo, Names, Sheet, Tag, yes } from "./parts.tsx";
+import { Whom } from "./subject.tsx";
+
+export type Found = Pick<Learned, "research" | "proposed" | "meanings">;
+const NONE: Found = { research: [], proposed: { research: [], meanings: {} }, meanings: {} };
+/** What's known of a space's research, which somebody outside isn't told. */
+export const found = (space: Space) =>
+  createMemo(async (): Promise<Found> => {
+    changed(space.name);
+    return here().guest ? NONE : of(space.name, "learn").catch(() => NONE);
+  });
+export const everyone = (f: Found) => [...f.proposed.research, ...f.research];
+export const waiting = (f: Found, r: Research) => f.proposed.research.some((x) => x.id === r.id);
+export const decide = (space: Space, does: "add" | "leave", what: string[]) =>
+  change(space.name, "learn", { args: [does, ...what] });
+
+export const place = (r: Research) => r.id.split("-")[0];
+const beside = (space: Space, r: Research, f: string) => file(space.name, "research", r.from, f);
+export const pic = (space: Space, r: Research) => r.picture && beside(space, r, r.picture);
+const film = (r: Research) => r.files?.find((f) => f.endsWith(".mp4"));
+/** The player of whoever has it, for one that isn't kept here. */
+function player(r: Research) {
+  const [, code] = /\/(?:p|reels?|tv)\/([\w-]+)/.exec(r.url) ?? [],
+    id = r.id.slice(r.id.indexOf("-") + 1);
+  return {
+    tiktok: `https://www.tiktok.com/player/v1/${id}?rel=0`,
+    youtube: `https://www.youtube-nocookie.com/embed/${id}`,
+    instagram: code && `https://www.instagram.com/p/${code}/embed`,
+  }[place(r)];
+}
+const Who = (p: { space: Space; of: Research }) => (
+  <Show
+    when={p.space.watching?.find((w) => w.name === p.of.from)}
+    fallback={<Logo name={p.of.who} />}
+  >
+    {(w) => <Whom space={p.space} of={w()} />}
+  </Show>
+);
+/** Somebody's post. Its video plays while it's pointed at. */
+export function Post(p: {
+  space: Space;
+  of: Research;
+  all: Research[];
+  onOpen: () => void;
+  /** it can be picked, and whether it is */
+  on?: boolean;
+  onPick?: () => void;
+}) {
+  const [over, setOver] = createSignal(false);
+  return (
+    <figure
+      class={["post", { on: !!p.on }]}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
+      onPointerLeave={() => setOver(false)}
+    >
+      <span class="face-of">
+        <Show when={pic(p.space, p.of)} fallback={<q>{p.of.text}</q>}>
+          {(src) => <img src={src()} alt="" loading="lazy" />}
+        </Show>
+        <Show when={over() && film(p.of)}>
+          {(f) => <video src={beside(p.space, p.of, f())} muted autoplay loop playsinline />}
+        </Show>
+        <Show when={film(p.of) || (player(p.of) && place(p.of) !== "instagram")}>
+          <Icon name="play" />
+        </Show>
+      </span>
+      <button
+        type="button"
+        class="over"
+        aria-label={`Open ${p.of.who}: ${p.of.text.slice(0, 80)}`}
+        onClick={() => p.onOpen()}
+      />
+      <Show when={p.onPick}>
+        <button
+          type="button"
+          class="tick"
+          aria-pressed={yes(!!p.on)}
+          aria-label={`Pick ${p.of.who}: ${p.of.text.slice(0, 80)}`}
+          onClick={() => p.onPick!()}
+        >
+          <Icon name={p.on ? "check" : "plus"} />
+        </button>
+      </Show>
+      <figcaption>
+        <span>
+          <Who space={p.space} of={p.of} />
+          <b>{p.of.who}</b>
+        </span>
+        <small>{p.of.says}</small>
+        <span class="tags">
+          <Names of={called(p.of.factors, axes(p.all)).slice(0, 2)} all={axes(p.all)} />
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+/** A few that belong together, to go along. */
+export function Group(p: {
+  space: Space;
+  title?: string;
+  of: Research[];
+  all: Research[];
+  onOpen: (r: Research) => void;
+}) {
+  let row!: HTMLDivElement;
+  const along = (way: number) =>
+    row.scrollBy({ left: way * row.clientWidth * 0.8, behavior: "smooth" });
+  return (
+    <section class="group" aria-label={p.title || "Posts"}>
+      <Show when={p.title || p.of.length > 4}>
+        <header>
+          <h3>{p.title}</h3>
+          <small>{p.of.length}</small>
+          <Show when={p.of.length > 4}>
+            <IconButton icon="prev" name="Back" onClick={() => along(-1)} />
+            <IconButton icon="next" name="On" onClick={() => along(1)} />
+          </Show>
+        </header>
+      </Show>
+      <div ref={row}>
+        <For each={p.of} keyed={(r) => r.id}>
+          {(r) => <Post space={p.space} of={r()} all={p.all} onOpen={() => p.onOpen(r())} />}
+        </For>
+      </div>
+    </section>
+  );
+}
+/** One of them up close, with the others it was among on either side. */
+export function Viewer(p: {
+  space: Space;
+  of: Research[];
+  at: Research;
+  all: Research[];
+  known: Found;
+  onAt: (r: Research) => void;
+  onClose: () => void;
+}) {
+  const i = () => p.of.findIndex((r) => r.id === p.at.id),
+    turn = (by: number) => p.of[i() + by] && p.onAt(p.of[i() + by]),
+    keys = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") turn(-1);
+      if (e.key === "ArrowRight") turn(1);
+    };
+  addEventListener("keydown", keys);
+  onCleanup(() => removeEventListener("keydown", keys));
+  return (
+    <Sheet name={p.at.who} class="wide seen" onClose={p.onClose}>
+      <div class="reel">
+        <Show when={p.at.id} keyed>
+          <Shown space={p.space} of={p.at} />
+        </Show>
+      </div>
+      <div>
+        <header>
+          <Who space={p.space} of={p.at} />
+          <h2>{p.at.who}</h2>
+        </header>
+        <Show when={p.at.says}>
+          <span>
+            <Tag>{p.at.says}</Tag>
+          </span>
+        </Show>
+        <dl>
+          <For each={called(p.at.factors, axes(p.all))}>
+            {(x) => (
+              <>
+                <dt>{spoken(x.name)}</dt>
+                <dd>
+                  <span class={["tone", tone(axes(p.all), x.name)]}>{spoken(x.value)}</span>
+                </dd>
+              </>
+            )}
+          </For>
+        </dl>
+        <p>{p.at.text}</p>
+        <footer>
+          <Show when={p.of.length > 1}>
+            <IconButton icon="prev" name="Previous" off={i() < 1} onClick={() => turn(-1)} />
+            <small>
+              {i() + 1} of {p.of.length}
+            </small>
+            <IconButton
+              icon="next"
+              name="Next"
+              off={i() >= p.of.length - 1}
+              onClick={() => turn(1)}
+            />
+          </Show>
+          <p />
+          <Show when={!here().guest}>
+            <Show when={waiting(p.known, p.at)} fallback={<Tag tone="good">On the matrix</Tag>}>
+              <Button
+                kind="main"
+                onClick={() => void act(decide(p.space, "add", [p.at.id]), "Added")}
+              >
+                Add to the matrix
+              </Button>
+            </Show>
+          </Show>
+        </footer>
+      </div>
+    </Sheet>
+  );
+}
+/** What was posted: the video, its pictures side by side, or the player of whoever has it. */
+const Shown = (p: { space: Space; of: Research }) => (
+  <Show
+    when={film(p.of)}
+    fallback={
+      <Show
+        when={p.of.files?.length}
+        fallback={
+          <Show
+            when={player(p.of)}
+            fallback={
+              <Show when={pic(p.space, p.of)} fallback={<q>{p.of.text}</q>}>
+                {(src) => <img src={src()} alt="" />}
+              </Show>
+            }
+          >
+            {(src) => (
+              <iframe
+                title={`${p.of.who}’s post`}
+                src={src()}
+                sandbox="allow-scripts allow-same-origin allow-presentation"
+                allow="fullscreen; encrypted-media"
+                referrerpolicy="strict-origin-when-cross-origin"
+              />
+            )}
+          </Show>
+        }
+      >
+        <div class="slides">
+          <For each={p.of.files}>{(f) => <img src={beside(p.space, p.of, f)} alt="" />}</For>
+        </div>
+      </Show>
+    }
+  >
+    {(f) => (
+      <video
+        src={beside(p.space, p.of, f())}
+        poster={pic(p.space, p.of)}
+        controls
+        autoplay
+        loop
+        playsinline
+      />
+    )}
+  </Show>
+);

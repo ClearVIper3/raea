@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
@@ -22,11 +23,13 @@ import {
   postsOf,
   scored,
   spent,
+  store,
+  tidy,
   watching,
   worth,
 } from "../../sdk/identity.ts";
 import { open } from "../../sdk/edit/project.ts";
-import { ffmpeg } from "../../sdk/ffmpeg.ts";
+import { ffmpeg, probe } from "../../sdk/ffmpeg.ts";
 import { signedIn, signIn, signInCode } from "../../sdk/signin.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-identity-")),
@@ -218,4 +221,74 @@ test("a space's own videos are pictured for sorting, and a report beside them is
   p.close();
   await pictured(space);
   assert.deepEqual(readdirSync(join(space, "research/own/ideas")), ["a.mp4.jpg"]);
+});
+
+test("a post's video is kept as it was found, and cleared away a month later unless it was added", async () => {
+  const space = join(root, "kept"),
+    dir = join(space, "research", "acme"),
+    film = join(root, "film.mp4");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(space, "space.md"), "---\nname: Kept\n---\n");
+  await ffmpeg([..."-f lavfi -i testsrc=s=90x160:d=1 -c:v mpeg4".split(" "), film]);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) =>
+    `${u}`.endsWith("gone")
+      ? new Response("", { status: 403 })
+      : new Response(readFileSync(film), { headers: { "content-type": "video/mp4" } });
+  const [a, b, c] = postsOf("tiktok", {
+    data: {
+      videos: [
+        { id: 1, videoUrl: "https://a.example/1" },
+        { id: 2, videoUrl: "https://a.example/2" },
+        { id: 3, videoUrl: "https://a.example/gone" },
+      ],
+    },
+  });
+  try {
+    await Promise.all([a, b, c].map((p) => store(dir, p)));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(a.files, ["posts/tiktok-1.mp4"]);
+  assert.equal(a.picture, "posts/tiktok-1.jpg", "one with no cover gets its first picture");
+  assert.equal((await probe(join(dir, a.files[0]))).video.codec, "h264", "in a kind a page plays");
+  assert.equal(c.kept, undefined, "one that couldn't be had is tried again");
+  assert.deepEqual(
+    readdirSync(join(dir, "posts")).sort(),
+    ["tiktok-1.jpg", "tiktok-1.mp4", "tiktok-2.jpg", "tiktok-2.mp4"],
+    "and leaves nothing behind",
+  );
+  writeFileSync(join(dir, "identity.md"), "---\nname: Acme\nlink: acme.com\n---\n");
+  writeFileSync(
+    join(dir, "found.json"),
+    JSON.stringify({ when: "", pages: [], posts: [a, b], comments: [] }),
+  );
+  writeFileSync(join(space, "research.csv"), "id,opening\ntiktok-1,question\ntiktok-2,question\n");
+  writeFileSync(join(space, "picks.csv"), "what,is,who\ntiktok-1,yes,sam\n");
+  tidy(space, a.kept + 29 * DAY);
+  assert.ok(existsSync(join(dir, "posts/tiktok-2.mp4")));
+  tidy(space, a.kept + 31 * DAY);
+  assert.ok(existsSync(join(dir, "posts/tiktok-1.mp4")), "added");
+  assert.ok(!existsSync(join(dir, "posts/tiktok-2.mp4")), "never added");
+  assert.ok(existsSync(join(dir, "posts/tiktok-2.jpg")), "its cover stays");
+});
+
+test("an ad's video is told from its poster, and a post of several pictures keeps them all", () => {
+  const [ad] = postsOf("ads", {
+      data: {
+        ads: [
+          {
+            id: 1,
+            media: [{ type: "video", url: "https://a.example/p", videoUrl: "https://a.example/v" }],
+          },
+        ],
+      },
+    }),
+    [two] = postsOf("instagram", {
+      data: {
+        posts: [{ id: 2, media: [{ url: "https://a.example/1" }, { url: "https://a.example/2" }] }],
+      },
+    });
+  assert.deepEqual([ad.cover, ad.sources], ["https://a.example/p", ["https://a.example/v"]]);
+  assert.deepEqual(two.sources, ["https://a.example/1", "https://a.example/2"]);
 });

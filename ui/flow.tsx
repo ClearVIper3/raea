@@ -902,6 +902,20 @@ function Change(p: {
           onChange={(e) => put("budget", e.currentTarget.value.replace(/[^\d.]/g, ""))}
         />
       </Field>
+      <div class="rows">
+        <label class="row">
+          <div>
+            <b>Comments beside it</b>
+            <small>Off, they’re out of the way until somebody opens them</small>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!p.of.hushed}
+            onChange={(e) => put("comments", e.currentTarget.checked ? undefined : "hidden")}
+          />
+        </label>
+      </div>
       <div class="two">
         <Field name="Group">
           <input value={p.of.group} onChange={(e) => put("group", e.currentTarget.value)} />

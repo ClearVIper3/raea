@@ -34,6 +34,8 @@ export type Research = {
   url: string;
   text: string;
   picture?: string;
+  /** its video, or each of its pictures, for as long as they're kept */
+  files?: string[];
   says?: string;
   score?: number;
 };

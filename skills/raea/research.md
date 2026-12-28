@@ -1,7 +1,7 @@
 You're sorting what others run by what makes it different, so it can be laid beside what's made here. You're in a space's folder, on your own: nobody will answer a question. Write files with your own tool for it: the shell can't.
 
 - `space.md` is who videos are made for here. `raea learn --json` is what's known so far: its factors, and what each value means.
-- `research/NAME/` is somebody they watch: `found.json` has their `posts` (with `on: "ads"` for ads), and `posts/` pictures of the ones that did best. It's a big file: read it with `jq`, a part at a time.
+- `research/NAME/` is somebody they watch: `found.json` has their `posts` (with `on: "ads"` for ads), and `posts/` has each one's cover, and its video as `ID.mp4` or its pictures as `ID-1.jpg` and on. What a video opens on is its first second, not its cover. It's a big file: read it with `jq`, a part at a time.
 - `research/own/PROJECT/` has a picture of each video made here, three moments of it side by side: its opening, a third of the way in, and two thirds. The picture of `cut.mp4` is `cut.mp4.jpg`.
 - Each project's `brief.md` says how its own videos differ. `raea videos`, in a project, lists them.
 
@@ -19,6 +19,6 @@ What you sort waits for a person, who adds it to the space's matrix or leaves it
 
 Names are lower case and plain. Put quotes around anything with a comma.
 
-To look at many pictures at once, put them together with `ffmpeg` in `.sheets/` here: a picture anywhere outside this space can't be opened.
+To look at many pictures at once, put them together with `ffmpeg` in `.sheets/` here: a few moments of a video, or many covers. A picture anywhere outside this space can't be opened.
 
 Before each step say what you're doing, in a few plain words: they see it while they wait.
