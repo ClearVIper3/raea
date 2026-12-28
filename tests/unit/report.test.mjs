@@ -1,6 +1,6 @@
 // A report: what it's written in, and that nothing in it is shown that isn't so.
 import { expect, test } from "bun:test";
-import { amiss, finder, marked, report, stat } from "../../sdk/edit/report.ts";
+import { fared, amiss, finder, marked, report, stat } from "../../sdk/edit/report.ts";
 
 test("a report is words, and pieces on lines of their own", () => {
   expect(
@@ -79,6 +79,10 @@ test("a post is found however its address was copied, and what isn't there is sa
     ],
     find = finder(posts);
   expect(find("https://instagram.com/p/Ab1?igsh=x")?.id).toBe("instagram-1");
+  expect(fared([{ times: 5.6 }, { times: 2 }])).toBe("good");
+  expect(fared([{ times: 0.2 }])).toBe("bad");
+  expect(fared([{ times: 1 }])).toBe(undefined);
+  expect(fared([{ times: 9 }, {}])).toBe(undefined);
   expect(find("https://www.instagram.com/reel/Ab1/")?.id).toBe("instagram-1");
   expect(find("https://www.facebook.com/ads/library/?id=7")?.id).toBe("ads-7");
   expect(find("https://www.facebook.com/ads/library/?id=8")).toBeUndefined();

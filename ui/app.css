@@ -4,7 +4,7 @@
    space   2 4 8 12 16 24 32 48
    corners --small on what's tiny, --mid on what's pressed, --large on what holds things, --round on people and dots
    depth   the frame, the page on it, cards on the page (--rise), keys (--rise), wells (--sink), what floats (--float)
-   colour  only for how something stands, and for telling one factor from another */
+   colour  only for how something stands, and for telling one factor, or one kind of number, from another */
 @font-face {
   font-family: Geist;
   src: url(geist.woff2) format("woff2");
@@ -52,6 +52,10 @@
   --good: light-dark(#16a34a, #2e9e5b);
   --good-ink: light-dark(#147a48, #4fca8a);
   --mark: #ffd60a;
+  /* what people did with a post */
+  --likes: light-dark(#d6247a, #ff85b8);
+  --views: light-dark(#2563eb, #82aaff);
+  --replies: light-dark(#a86400, #ffc45c);
 
   /* light comes from above: what's raised has a bright top edge and a soft shadow, what's sunk has it the other way */
   --rim: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.09));
@@ -640,6 +644,12 @@ select {
 }
 .t3 {
   --t: light-dark(#0a7480, #5fd4df);
+}
+.t4 {
+  --t: light-dark(#667000, #ccd45a);
+}
+.t5 {
+  --t: light-dark(#9a2bb5, #e29bff);
 }
 .pill,
 .tone {
@@ -1480,6 +1490,17 @@ button.tone {
     }
     small {
       color: var(--soft);
+      &.good {
+        color: var(--good-ink);
+      }
+      &.bad {
+        color: var(--bad-ink);
+      }
+      .icon {
+        width: 13px;
+        margin-right: 4px;
+        vertical-align: -3px;
+      }
     }
     .tags {
       display: flex;
@@ -1639,31 +1660,44 @@ dialog.seen[open] {
 }
 /* a number of a post's, in a sentence or on its own */
 .stat {
+  --c: var(--soft);
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 22px;
   padding: 0 8px 0 6px;
   border-radius: var(--round);
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: inherit;
+  background: color-mix(in oklab, var(--c) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 18%, transparent);
+  color: color-mix(in oklab, var(--c) 78%, var(--ink));
   white-space: nowrap;
   vertical-align: -5px;
   transition: background var(--quick);
   .icon {
     width: 13px;
-    color: var(--soft);
+    color: var(--c);
   }
   b {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
-  span {
-    color: var(--soft);
+  &:is(.likes, .reacted) {
+    --c: var(--likes);
+  }
+  &.views {
+    --c: var(--views);
+  }
+  &.comments {
+    --c: var(--replies);
+  }
+  &.good {
+    --c: var(--good-ink);
+  }
+  &.bad {
+    --c: var(--bad-ink);
   }
   &:hover:enabled {
-    background: var(--line);
+    background: color-mix(in oklab, var(--c) 20%, transparent);
   }
 }
 .numbers {
@@ -1671,10 +1705,20 @@ dialog.seen[open] {
   flex-wrap: wrap;
   gap: 8px;
 }
-.words p > .tone {
-  padding: 0 6px;
+.words p > .factor {
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px;
+  background: color-mix(in oklab, var(--c) 14%, transparent);
   font: inherit;
   font-weight: 500;
+  small {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--c);
+    color: var(--page);
+    opacity: 1;
+  }
 }
 .talked {
   display: flex;
@@ -1702,6 +1746,10 @@ dialog.seen[open] {
     }
     b {
       font: var(--title);
+      color: var(--c);
+    }
+    span {
+      color: var(--soft);
     }
   }
 }
@@ -1720,6 +1768,12 @@ dialog.seen[open] {
     background: var(--fill);
     break-inside: avoid;
   }
+  &.good > div {
+    background: light-dark(#e8f6ec, #1a2e21);
+  }
+  &.bad > div {
+    background: light-dark(#fdeceb, #361f20);
+  }
   small {
     display: flex;
     align-items: center;
@@ -1730,6 +1784,7 @@ dialog.seen[open] {
     }
     .icon {
       width: 13px;
+      color: var(--likes);
     }
     .cited {
       margin-right: auto;
@@ -1854,7 +1909,7 @@ dialog.seen[open] {
     }
   }
 }
-/* where posts stand, and how long ads have been up: one colour, since the pictures say which is which */
+/* where posts stand, and how long ads have been up: green did well over what's usual, red well under */
 .chart {
   display: flex;
   flex-direction: column;
@@ -1926,6 +1981,12 @@ dialog.seen[open] {
     box-shadow: 0 0 0 2px var(--card);
     opacity: 0.6;
     translate: -50%;
+    &.good {
+      background: var(--good);
+    }
+    &.bad {
+      background: var(--bad);
+    }
     &:hover {
       z-index: 3;
       background: var(--ink);
@@ -1968,6 +2029,12 @@ dialog.seen[open] {
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
+    &.good b {
+      color: var(--good-ink);
+    }
+    &.bad b {
+      color: var(--bad-ink);
+    }
   }
   .days {
     display: flex;
@@ -2009,6 +2076,9 @@ dialog.seen[open] {
         height: 100%;
         border-radius: 4px;
         background: var(--ink);
+        &.good {
+          background: var(--good);
+        }
         &.over {
           opacity: 0.4;
         }

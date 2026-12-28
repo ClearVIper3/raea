@@ -5,14 +5,14 @@ It's Markdown, and these can go anywhere in it. raea fills them in from what was
 
 In a sentence:
 - `[the trash can](URL)` is a post, which plays when it's opened. Never a bare address.
-- `<Stat of="URL" is="views" />` is a number: `views`, `likes`, `comments`, `usual` (times its account's usual), `days` (how long an ad's been up) or `reacted`. Several posts are added up. A line of only these is shown large.
-- `<Factor opening="question" />` is a value of a factor, and opens the posts that have it.
+- `<Stat of="URL" is="views" />` is a number: `views`, `likes`, `comments`, `usual` (times its account's usual, green when it's well over and red when it's well under), `days` (how long an ad's been up) or `reacted`. Several posts are added up. A line of only these is shown large.
+- `<Factor opening="question" />` is a value of a factor, and opens the posts that have it. Say it where the sentence is about what a post is like. One nobody has added to the matrix yet is marked as new by itself.
 
 On lines of their own:
 - `<Posts title="" of="URL URL" />` is a row of posts to go along, or a wall of them with `look="wall"`. `<Posts opening="question" />` is the best of one kind.
 - `<Beside of="URL">` ... `</Beside>` is one post, large and playing, or two or three as a stack, next to anything you write in it. `side="right"` turns it round.
 - `<Columns>` ... `---` ... `</Columns>` puts things side by side: what worked and what didn't, two brands, before and after.
-- `<Comments title="" of="URL URL">` with a list of how each one starts, then `</Comments>`, is what people said. Without a list, `<Comments of="URL" />` is the most liked.
+- `<Comments title="" of="URL URL">` with a list of how each one starts, then `</Comments>`, is what people said. Without a list, `<Comments of="URL" />` is the most liked. When they're all pleased or all cross, `mood="good"` or `mood="bad"` colours them.
 - `<Chart title="" of="URL URL" />` shows where posts stand among everything their accounts posted. `is="days"` is how long ads have been up.
 - `<Compare by="opening" />` is how each value of a factor does.
 - `<Idea title="" opening="question" of="URL URL">` one or two sentences that let somebody picture it, then `</Idea>`, is something to make. Give it its factors. How it's shot is worked out when somebody starts it. Put it right after what it came from.

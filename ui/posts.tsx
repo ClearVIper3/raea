@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
 import { act as change, changed, file, here, of, type Space } from "./api.ts";
-import { stat } from "../sdk/edit/report.ts";
+import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
 import {
   act,
@@ -65,10 +65,11 @@ const LOOKS: Record<string, IconName> = {
   views: "eye",
   likes: "heart",
   comments: "comments",
-  usual: "rise",
+  usual: "level",
   days: "clock",
   reacted: "heart",
 };
+const FARED: Record<string, IconName> = { good: "rise", bad: "fall" };
 /** A number of a post's, or of a few together, as it was looked up. */
 export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => (
   <Show when={stat(p.of, p.by)}>
@@ -77,12 +78,12 @@ export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => 
       return (
         <button
           type="button"
-          class={["stat", p.by]}
+          class={["stat", p.by, fared(p.of, p.by)]}
           disabled={!p.onOpen}
           data-tip={p.of.length > 1 ? `${p.of.length} posts together` : p.of[0].who}
           onClick={() => p.onOpen?.()}
         >
-          <Icon name={LOOKS[p.by]} />
+          <Icon name={(p.by === "usual" && FARED[fared(p.of) ?? ""]) || LOOKS[p.by]} />
           <b>{n}</b> <span>{what.join(" ")}</span>
         </button>
       );
@@ -90,9 +91,9 @@ export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => 
   </Show>
 );
 /** What people said, in their own words. */
-export const Said = (p: { of: Heard[]; under?: (h: Heard) => JSX.Element }) => (
+export const Said = (p: { of: Heard[]; mood?: string; under?: (h: Heard) => JSX.Element }) => (
   <Show when={p.of.length}>
-    <div class="said">
+    <div class={["said", p.mood]}>
       <For each={p.of}>
         {(h) => (
           <div>
@@ -162,7 +163,10 @@ export function Post(p: {
           <Who space={p.space} of={p.of} />
           <b>{p.of.who}</b>
         </span>
-        <small>{p.of.says}</small>
+        <small class={fared([p.of]) ?? fared([p.of], "days")}>
+          <Show when={FARED[fared([p.of]) ?? ""]}>{(name) => <Icon name={name()} />}</Show>
+          {p.of.says}
+        </small>
         <Show when={p.sorted}>
           <span class="tags">
             <Names of={called(p.of.factors, axes(p.all)).slice(0, 2)} all={axes(p.all)} />

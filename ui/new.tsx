@@ -251,7 +251,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
                 const put = (x: object) =>
                   setDiffers((l) => l.map((y, k) => (k === i ? { ...y, ...x } : y)));
                 return (
-                  <div class={["differs", `t${i % 4}`]}>
+                  <div class={["differs", `t${i % 6}`]}>
                     <input
                       aria-label="What differs"
                       placeholder="Opening"

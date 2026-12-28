@@ -91,6 +91,7 @@ export function Report(p: { space: Space; text: string }) {
             <h3>{b.title}</h3>
           </Show>
           <Said
+            mood={b.mood}
             of={heardOn(
               known().heard,
               on.map((r) => r.id),
@@ -166,12 +167,15 @@ export function Report(p: { space: Space; text: string }) {
     return (
       <button
         type="button"
-        class={["tone", tone(axes(all()), m.name)]}
+        class={["tone", "factor", tone(axes(all()), m.name)]}
         data-tip={`${spoken(m.name)} · ${many(its.length, "post")}`}
         disabled={!its.length}
         onClick={() => show(its.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)))}
       >
         {spoken(m.value)}
+        <Show when={known().proposed.meanings[m.name]?.[m.value]}>
+          <small>New</small>
+        </Show>
       </button>
     );
   };

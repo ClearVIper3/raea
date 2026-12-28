@@ -18,7 +18,7 @@ export type Block =
   /** where posts stand against each account's usual, or how long ads have been up */
   | { is: "chart"; by: string; title: string; of: string[] }
   /** what people said: the ones it starts to quote, or the most liked */
-  | { is: "comments"; title: string; of: string[]; picked: string[]; most: number }
+  | { is: "comments"; title: string; of: string[]; picked: string[]; most: number; mood: string }
   /** one post, large, with anything beside it */
   | { is: "beside"; of: string[]; flip: boolean; in: Block[] }
   | { is: "columns"; in: Block[][] }
@@ -48,7 +48,17 @@ export const marked = (text: string): (string | Inline)[] =>
       : { is: "factor", name, value };
   });
 function piece(name: string, given: string, text: string): Block {
-  const { of: posts, by = "", is = "", look, side, most, title = "", ...where } = said(given),
+  const {
+      of: posts,
+      by = "",
+      is = "",
+      look,
+      side,
+      most,
+      mood = "",
+      title = "",
+      ...where
+    } = said(given),
     of = list(posts);
   if (name === "Compare") return { is: "compare", by };
   if (name === "Chart") return { is: "chart", by: is || "usual", title, of };
@@ -60,7 +70,7 @@ function piece(name: string, given: string, text: string): Block {
   if (name === "More") return { is: "more", title, in: report(text) };
   if (name === "Comments") {
     const picked = text.split("\n").flatMap((l) => l.replace(/^[-*>\s]+/, "").trim() || []);
-    return { is: "comments", title, of, picked, most: +(most ?? 0) || 6 };
+    return { is: "comments", title, of, picked, most: +(most ?? 0) || 6, mood };
   }
   return { is: "wrong", text: `<${name}>` };
 }
@@ -187,6 +197,15 @@ const middle = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1],
         (l) => `${middle(l).toFixed(1)}% reacted`,
       ],
     };
+/** Whether that's well over what's usual, well under it, or neither; an ad that's still up after a month is well over. */
+export function fared(posts: Research[], by = "usual"): "good" | "bad" | undefined {
+  const l = posts.flatMap(
+    (r) => (by === "days" ? days(r) : by === "usual" ? r.times : undefined) ?? [],
+  );
+  if (!l.length || l.length < posts.length) return;
+  if (by === "days") return Math.min(...l) >= 30 ? "good" : undefined;
+  return middle(l) >= 1.5 ? "good" : middle(l) < 0.75 ? "bad" : undefined;
+}
 /** A number of a post's, or of several together, if it's known for every one of them. */
 export function stat(posts: Research[], by: string): string | undefined {
   const [get, say] = STATS[by] ?? [],
@@ -264,6 +283,7 @@ export function amiss(text: string, known: Learned): string[] {
           got = heardOn(heard, ids, b.picked, b.most);
         return [
           ...lacks(b.of.length, '<Comments> needs of="URL URL"'),
+          ...lacks(["", "good", "bad"].includes(b.mood), '<Comments> mood="good" or mood="bad"'),
           ...none(b.of),
           ...lacks(got.length, `<Comments>: none were read under ${b.of.join(" ")}`),
           ...b.picked.filter((_, i) => !got[i]).map((q) => `nobody said “${q}” there`),

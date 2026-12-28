@@ -81,7 +81,7 @@ export function Plan(p: { l: Loaded }) {
             <For each={is().good}>
               {(g, i) => (
                 <span>
-                  <span class={["tone", `t${i() % 4}`]}>{spoken(g.value)}</span>
+                  <span class={["tone", `t${i() % 6}`]}>{spoken(g.value)}</span>
                   <small>
                     {g.times.toFixed(1)}× usual, {many(g.who, "brand")}
                   </small>
