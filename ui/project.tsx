@@ -41,6 +41,8 @@ import {
   Cat,
   choices,
   clock,
+  dragged,
+  Edge,
   Icon,
   IconButton,
   type Item,
@@ -434,7 +436,7 @@ export function Project(p: {
   return (
     <div
       class={["project", { grid: grid(), talk: panes().talk, bare: !version() }]}
-      style={{ "--wide": size() }}
+      style={{ "--wide": size(), ...dragged("video", "talk") }}
     >
       <header class="top" onContextMenu={(e) => projectMenu(e)}>
         <IconButton icon="back" name="Back" onClick={() => p.onBack()} />
@@ -589,7 +591,10 @@ export function Project(p: {
             />
           </section>
         </Show>
-        <section class="watch" aria-label="Video">
+        <Show when={grid()}>
+          <Edge name="Width of the matrix" before={2} makes={[undefined, "video"]} />
+        </Show>
+        <section class="watch" aria-label="Video" data-size="video">
           <Show
             when={version()}
             fallback={
@@ -719,7 +724,12 @@ export function Project(p: {
           </Show>
         </section>
         <Show when={panes().talk}>
-          <section class="talk" aria-label="Comments">
+          <Edge
+            name="Width of the comments"
+            before={grid() ? 3 : 2}
+            makes={[grid() ? "video" : undefined, "talk"]}
+          />
+          <section class="talk" aria-label="Comments" data-size="talk">
             <Show when={said().length > here1().length || every()}>
               <Seg
                 name="Which comments"

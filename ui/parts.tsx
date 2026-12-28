@@ -407,3 +407,71 @@ export const Said = () => (
     </Show>
   </>
 );
+
+/* how wide each panel was made, kept from visit to visit */
+const [sizes, setSizes] = createSignal<Record<string, number>>(
+  JSON.parse(localStorage.getItem("sizes") ?? "{}"),
+);
+/** The widths that were dragged, for the element whose panels they are. */
+export const dragged = (...names: string[]) =>
+  Object.fromEntries(names.flatMap((n) => (sizes()[n] ? [[`--own-${n}`, `${sizes()[n]}px`]] : [])));
+/** The edge between two panels, to drag. It sits in the gap before a panel, and `makes` says which it widens to the left
+ *  and which to the right. The arrow keys move it, and two clicks put it back. */
+export const Edge = (p: { name: string; before: number; makes: [string?, string?] }) => {
+  let el!: HTMLDivElement;
+  const move = () => {
+      const [left, right] = p.makes,
+        now = (n: string) => el.parentElement!.querySelector(`[data-size="${n}"]`)!.clientWidth,
+        was = { ...(left && { [left]: now(left) }), ...(right && { [right]: now(right) }) };
+      return (by: number) =>
+        setSizes((s) => ({
+          ...s,
+          ...(left && { [left]: Math.max(240, was[left] + by) }),
+          ...(right && { [right]: Math.max(240, was[right] - by) }),
+        }));
+    },
+    keep = () => localStorage.setItem("sizes", JSON.stringify(sizes()));
+  return (
+    // biome-ignore lint/a11y: a separator that moves is one to focus on
+    <div
+      ref={el}
+      class="divider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={p.name}
+      tabindex="0"
+      style={{ "grid-column": `${p.before}` }}
+      onPointerDown={(e) => {
+        if (e.button) return;
+        e.preventDefault();
+        const to = move(),
+          from = e.clientX,
+          drag = (e: PointerEvent) => to(e.clientX - from);
+        el.setPointerCapture(e.pointerId);
+        el.addEventListener("pointermove", drag);
+        el.addEventListener(
+          "lostpointercapture",
+          () => {
+            el.removeEventListener("pointermove", drag);
+            keep();
+          },
+          { once: true },
+        );
+      }}
+      onKeyDown={(e) => {
+        const by = { ArrowLeft: -24, ArrowRight: 24 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        e.stopPropagation();
+        move()(by);
+        keep();
+      }}
+      onDblClick={() => {
+        setSizes((s) =>
+          Object.fromEntries(Object.entries(s).filter(([n]) => !p.makes.includes(n))),
+        );
+        keep();
+      }}
+    />
+  );
+};

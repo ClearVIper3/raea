@@ -1294,7 +1294,7 @@ button.tone {
 
 /* a project */
 .project {
-  --talk: clamp(260px, 22cqw, 320px);
+  --talk: clamp(240px, var(--own-talk, clamp(260px, 22cqw, 320px)), 100cqw - 580px);
   --video: calc((100cqh - 252px) * var(--wide));
   --columns: minmax(0, 1fr);
   display: flex;
@@ -1316,13 +1316,49 @@ button.tone {
     --columns: minmax(0, 1fr) var(--talk);
   }
   &.grid > * {
-    --columns: minmax(0, 1fr) clamp(240px, var(--video), 100cqw - 560px);
+    --columns: minmax(0, 1fr)
+      clamp(240px, var(--own-video, min(var(--video), 100cqw - 560px)), 100cqw - 310px);
   }
   &.grid.talk > * {
-    --columns: minmax(0, 1fr) clamp(240px, var(--video), 100cqw - 580px - var(--talk)) var(--talk);
+    --columns: minmax(0, 1fr)
+      clamp(
+        240px,
+        var(--own-video, min(var(--video), 100cqw - 580px - var(--talk))),
+        100cqw -
+        330px -
+        var(--talk)
+      )
+      var(--talk);
+  }
+}
+.divider {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -20px;
+  width: 20px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  &::after {
+    position: absolute;
+    top: 50%;
+    left: 8px;
+    width: 4px;
+    height: 40px;
+    border-radius: 4px;
+    background: var(--over);
+    transition: background 0.15s;
+    translate: 0 -50%;
+    content: "";
+  }
+  &:is(:hover, :active, :focus-visible)::after {
+    background: var(--ink);
   }
 }
 .columns {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: var(--columns);
@@ -1821,6 +1857,7 @@ section.talk {
   }
 }
 footer.columns {
+  position: static;
   flex: none;
   align-items: center;
   padding: 14px 24px;
@@ -2296,13 +2333,14 @@ footer.columns {
   }
 }
 .learning {
+  position: relative;
   display: grid;
   flex: 1;
   gap: 32px;
   min-height: 0;
   padding: 8px 24px 24px;
   &.open {
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, var(--own-close, 360px), 60%);
   }
   > section {
     display: flex;
@@ -3047,6 +3085,9 @@ dialog {
 
 /* a narrow page is one column: the video first, then what's said, then the matrix */
 @media (width < 1180px) {
+  .project .divider {
+    display: none;
+  }
   .project {
     overflow-y: auto;
     container-type: inline-size;
@@ -3103,6 +3144,9 @@ dialog {
   }
 }
 @media (width < 1024px) {
+  .divider {
+    display: none;
+  }
   .top.space {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;

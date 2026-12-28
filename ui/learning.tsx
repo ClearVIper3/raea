@@ -22,7 +22,7 @@ import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
 import { Filter, type Group } from "./matrix.tsx";
 import { suggest } from "./new.tsx";
-import { act, Icon, IconButton, Names, Pop, yes } from "./parts.tsx";
+import { act, dragged, Edge, Icon, IconButton, Names, Pop, yes } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 const LAYERS = { research: "Research", creative: "Creative", results: "Results" } as const;
@@ -228,7 +228,7 @@ export function Learning(p: { space: Space }) {
           </p>
         }
       >
-        <div class={["learning", { open: !!at() }]}>
+        <div class={["learning", { open: !!at() }]} style={dragged("close")}>
           <section>
             <header>
               <h2>{title()}</h2>
@@ -309,6 +309,9 @@ export function Learning(p: { space: Space }) {
               </For>
             </fieldset>
           </section>
+          <Show when={at()}>
+            <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
+          </Show>
           <Show when={at()}>{(g) => <Close where={g()} />}</Show>
         </div>
       </Show>
@@ -330,7 +333,7 @@ export function Learning(p: { space: Space }) {
         return only && !more && all().meanings[only.name]?.[only.value]?.means;
       };
     return (
-      <aside aria-label="Up close">
+      <aside aria-label="Up close" data-size="close">
         <header>
           <Show when={names().length} fallback={<h2>Everything</h2>}>
             <span class="chips">
