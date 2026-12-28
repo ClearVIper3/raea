@@ -4,7 +4,17 @@ import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { begin, best, cited, linked, postsOf, scored, spent, worth } from "../../sdk/identity.ts";
+import {
+  begin,
+  best,
+  cited,
+  linked,
+  postsOf,
+  scored,
+  spent,
+  watching,
+  worth,
+} from "../../sdk/identity.ts";
 import { signedIn, signIn, signInCode } from "../../sdk/signin.ts";
 
 const root = mkdtempSync(join(tmpdir(), "raea-identity-")),
@@ -81,6 +91,31 @@ test("a post is measured against its own account, an ad by how long it ran", () 
     ["ads-a"],
     "the same ad once",
   );
+});
+
+test("whom a space watches is shown with its logo and what it posted, once it's been read", () => {
+  const space = join(root, "cedar"),
+    at = join(space, "research/oak");
+  mkdirSync(join(at, "posts"), { recursive: true });
+  writeFileSync(
+    join(space, "space.md"),
+    "---\nwatch: [https://oak.example, https://elm.example]\n---\n",
+  );
+  assert.deepEqual(watching(join(root, "nowhere")), []);
+  writeFileSync(
+    join(at, "identity.md"),
+    "---\nname: Oak\nlink: https://oak.example\nlogo: logo.png\n---\n",
+  );
+  writeFileSync(join(at, "posts/a.jpg"), "");
+  assert.deepEqual(watching(space), [
+    {
+      name: "oak",
+      title: "Oak",
+      link: "https://oak.example",
+      logo: "logo.png",
+      posts: ["posts/a.jpg"],
+    },
+  ]);
 });
 
 test("the pages worth reading are its own", () => {

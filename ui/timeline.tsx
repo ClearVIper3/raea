@@ -2,11 +2,11 @@
 // done in it. Only a comment has a bubble.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { file, type Loaded } from "./api.ts";
+import { Look } from "./subject.tsx";
 import { type Act, axes, called, type Entry, entries, hour, many, named } from "./arrange.ts";
-import { look } from "./before.tsx";
 import { Comment } from "./comment.tsx";
 import { go, logo } from "./main.tsx";
-import { agentOf, Button, Cat, Face, Logo, Names, person, Thumb } from "./parts.tsx";
+import { agentOf, Button, Cat, Face, Logo, Names, person } from "./parts.tsx";
 
 export function Timeline(p: { of: Loaded[]; whose: boolean }) {
   const [all, setAll] = createSignal(false),
@@ -48,7 +48,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
     open = () => go(p.l.space.name, p.l.project.name);
   return (
     <article>
-      <Thumb src={look(p.l)} />
+      <Look l={p.l} />
       <div>
         <b>
           <Show when={p.whose}>

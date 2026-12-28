@@ -18,7 +18,7 @@ import { Refused } from "./edit/project.ts";
 import { outside } from "./outside.ts";
 
 const SDK = process.env.ANDROID_HOME ?? "/opt/android",
-  IMAGE = "system-images;android-35;google_apis_playstore;x86_64",
+  IMAGE = "system-images;android-36.1;google_apis_playstore;x86_64",
   STORE = "com.android.vending",
   /** how long it's left on with nobody using it */
   IDLE = 15 * 60e3,

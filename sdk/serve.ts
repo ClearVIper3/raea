@@ -36,7 +36,7 @@ import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
-import { begin, spent } from "./identity.ts";
+import { begin, spent, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
@@ -422,7 +422,10 @@ function workspace(root: string, socket = false) {
   const everything = (who: Who) => ({
     ...settings(),
     ...who,
-    spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
+    spaces: spacesIn(root).map((name) => ({
+      ...projectsIn(join(root, name)),
+      watching: watching(join(root, name)),
+    })),
     identities: identities(root).map((i) => ({ ...i, logo: at(i.logo) })),
     people: pages(root, "people").map((p) => ({ ...p, photo: p.photo && `people/${p.photo}` })),
     skills: pages(root, "skills"),

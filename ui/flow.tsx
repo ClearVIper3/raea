@@ -13,8 +13,6 @@ import {
   load,
   say,
   set,
-  still,
-  face,
   stop,
   write,
   tools,
@@ -39,10 +37,10 @@ import {
   AppLogo,
   Chip,
   Say,
-  Thumb,
   Top,
   Words,
 } from "./parts.tsx";
+import { Look } from "./subject.tsx";
 import { Lead, One, says, Starts } from "./starts.tsx";
 import { type Way, withWays } from "../sdk/edit/ways.ts";
 import { IDEATE, named, NEW, type Row as Outcome, type Spot, tree } from "./tree.ts";
@@ -62,6 +60,9 @@ const HUES: Record<string, string> = {
 export const hue = (p?: Product) => HUES[p?.color ?? ""] ?? HUES.slate;
 const picture = (of: "products" | "steps", f?: string) => f && file("workflow", of, f);
 export const cover = (p: Product) => picture("products", p.picture);
+/** What kind of thing a project is. */
+export const productOf = (l: { stage: { product?: string } }) =>
+  here().products.find((x) => x.name === l.stage.product);
 /** Whose turn a step is, as a picture. */
 export const Whose = (p: { step: Step }) => (
   <Show
@@ -843,7 +844,7 @@ function Does(p: { of: Step; on: Loaded[] }) {
             <For each={p.on} keyed={(l) => l.id}>
               {(l) => (
                 <Row
-                  lead={<Thumb src={still(l(), face(l()))} />}
+                  lead={<Look l={l()} />}
                   title={l().project.title}
                   says={l().space.title}
                   opens={`Open ${l().project.title}`}

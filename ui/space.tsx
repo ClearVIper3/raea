@@ -18,7 +18,7 @@ import {
   workOn,
 } from "./api.ts";
 import { day, days, many, STANDS, summary } from "./arrange.ts";
-import { look } from "./before.tsx";
+import { Look, Subject } from "./subject.tsx";
 import { go, logo, newSpace } from "./main.tsx";
 import {
   None,
@@ -39,7 +39,6 @@ import {
   type Sign,
   Tag,
   type Tone,
-  Thumb,
   Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
@@ -373,7 +372,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                   <Row
                     opens={`Open ${l().project.title}`}
                     onOpen={() => open(l())}
-                    lead={<Thumb src={look(l())} />}
+                    lead={<Look l={l()} />}
                     title={l().project.title}
                     says={
                       <Stands
@@ -394,7 +393,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                   <Row
                     opens={`Open ${l().project.title}`}
                     onOpen={() => open(l())}
-                    lead={<Thumb src={look(l())} />}
+                    lead={<Look l={l()} />}
                     title={l().project.title}
                     says={
                       <Stands
@@ -486,7 +485,7 @@ function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
 /** One project: its picture, its name, and where it stands. It plays while you point at it. */
 function Story(p: { l: Loaded; whose: boolean }) {
   const [over, setOver] = createSignal(false),
-    pic = () => look(p.l),
+    pic = () => still(p.l, face(p.l)),
     job = () => jobOf(p.l),
     sign = () => signOf(p.l),
     is = () => summary(p.l.videos),
@@ -520,10 +519,10 @@ function Story(p: { l: Loaded; whose: boolean }) {
         )
       }
     >
-      <Show when={pic()}>
+      <Show when={pic()} fallback={<Subject l={p.l} />}>
         <img src={pic()} alt="" />
       </Show>
-      <Show when={over() && still(p.l, face(p.l))}>
+      <Show when={over() && pic()}>
         <video
           src={file(p.l.space.name, p.l.project.name, newest(face(p.l))!.file)}
           autoplay
@@ -594,19 +593,26 @@ const Turn = (p: { n: Need; whose: boolean }) => {
     <Row
       opens={`Open ${p.n.l.project.title}`}
       onOpen={() => open(p.n.l, p.n.kind === "review" ? first() : undefined)}
-      lead={<Thumb src={look(p.n.l)} />}
+      lead={<Look l={p.n.l} />}
       title={
         <>
           <Show when={p.whose}>
             <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />
           </Show>
           {p.n.l.project.title}
-          <Show when={p.n.l.project.due}>
-            <span class={["pill", pressing(p.n.l.project.due)]}>{dueIn(p.n.l.project.due!)}</span>
-          </Show>
         </>
       }
-      says={<Stands tone={SIGNS[p.n.kind].tone} is={SIGNS[p.n.kind].says} says={p.n.says} />}
+      says={
+        <>
+          <Tag tone={SIGNS[p.n.kind].tone}>{SIGNS[p.n.kind].says}</Tag>
+          <Show when={p.n.l.project.due}>
+            <span class={["pill", pressing(p.n.l.project.due) || "calm"]}>
+              {dueIn(p.n.l.project.due!)}
+            </span>
+          </Show>
+          <span>{p.n.says}</span>
+        </>
+      }
     >
       <Button
         onClick={() =>

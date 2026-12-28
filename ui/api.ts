@@ -25,7 +25,11 @@ export type Page = {
   factors: Record<string, string>;
   lists: Record<string, string[]>;
 };
-export type Space = Page & { projects: Page[] };
+export type Space = Page & {
+  projects: Page[];
+  /** whom it watches, and pictures of what they posted */
+  watching?: { name: string; title: string; link: string; logo?: string; posts: string[] }[];
+};
 /** Something written down for the whole workspace: a person, or a skill. */
 export type Written = {
   name: string;

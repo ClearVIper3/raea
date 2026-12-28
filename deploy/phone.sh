@@ -24,5 +24,5 @@ sdk=$ANDROID_HOME/cmdline-tools/latest
   9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e /opt/scrcpy
 # Google's licence is for whoever runs this to read and accept, the first time
 [ -s "$ANDROID_HOME/licenses/android-sdk-license" ] || "$sdk/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
-"$sdk/bin/sdkmanager" --sdk_root="$ANDROID_HOME" platform-tools emulator 'system-images;android-35;google_apis_playstore;x86_64' >/dev/null
+"$sdk/bin/sdkmanager" --sdk_root="$ANDROID_HOME" platform-tools emulator 'system-images;android-36.1;google_apis_playstore;x86_64' >/dev/null
 for name in "$@"; do systemctl enable --now "raea-phone@$name"; done

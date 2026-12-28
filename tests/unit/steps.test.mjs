@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { command } from "../../sdk/edit/commands.ts";
 import { follow, open, page } from "../../sdk/edit/project.ts";
 import { videosOf } from "../../sdk/edit/review.ts";
+import { asked } from "../../sdk/edit/form.ts";
 import { SAY } from "../../sdk/edit/say.ts";
 import { carry, flow } from "../../sdk/edit/steps.ts";
 
@@ -210,6 +211,18 @@ test("one that was only described has no steps, and can still ask", async () => 
     command("step", [], { person: "ann" }, other),
     /isn't one of the workspace's products/,
   );
+});
+
+test("a brief is shown by what it asks for first", () => {
+  assert.deepEqual(asked("What do they open with? Say what to try.\n\nFor gifts."), {
+    head: "What do they open with?",
+    more: "Say what to try.",
+    rest: "For gifts.",
+  });
+  assert.equal(asked("## Idea\nA dog reads the news.").head, "A dog reads the news.");
+  const long = "word ".repeat(60).trim();
+  assert.deepEqual(asked(long), { head: "", more: "", rest: long });
+  assert.equal(asked("").head, "");
 });
 
 test("a video that was copied is still there, and one that was changed isn't", () => {

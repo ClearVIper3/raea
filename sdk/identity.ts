@@ -5,6 +5,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -573,17 +574,44 @@ export function cited(dir: string) {
 }
 /** Whom a space watches. */
 export const watched = (space: string) => page(join(space, "space.md")).lists.watch ?? [];
+/** The same as they're shown: what each is called, its logo, and pictures of the best it posted. */
+export const watching = (space: string) => {
+  const links = watched(space),
+    at = join(space, "research");
+  if (!links.length || !existsSync(at)) return [];
+  return readdirSync(at).flatMap((name) => {
+    if (!existsSync(join(at, name, "identity.md"))) return [];
+    const { title, factors } = page(join(at, name, "identity.md")),
+      posts = join(at, name, "posts");
+    if (!links.includes(factors.link)) return [];
+    return {
+      name,
+      title,
+      link: factors.link,
+      logo: factors.logo,
+      posts: existsSync(posts)
+        ? readdirSync(posts)
+            .slice(0, 6)
+            .map((f) => `posts/${f}`)
+        : [],
+    };
+  });
+};
 /** Looks at everyone a space watches, for its agent to sort. Theirs are in research/, and what it costs is the space's. */
 export async function research(space: string, tell: (what: string) => void) {
   const watch = watched(space);
   if (!watch.length) throw new Refused("nobody is watched here yet: add someone under Learning");
+  if (!has("monid"))
+    throw new Refused("Posts and ads can’t be looked up here yet: the lookups aren’t set up.");
   const names = watch.map((link) => begin(space, link, "research"));
   tell(`Looking at ${names.join(", ")}`);
   const all = await Promise.all(
     names.map((n) => look(join(space, "research", n), tell, dirname(space), basename(space))),
   );
   if (!all.some((f) => f.posts.length))
-    throw new Refused("none of them have posts or ads that could be found");
+    throw new Refused(
+      `No posts or ads were found for ${all.length > 1 ? "any of them" : watch[0]}. Links to their own channels work best.`,
+    );
   // what was made here is sorted beside it, by three moments of each video
   for (const { name } of projectsIn(space).projects) {
     const p = open(join(space, "raea.db"), join(space, name));

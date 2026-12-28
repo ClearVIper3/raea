@@ -630,87 +630,90 @@ export function Project(p: {
               </For>
             </ol>
           </Pop>
-          <Show
-            when={working()}
-            fallback={
-              <Show
-                when={!waiting().length && place().mine && job()?.state !== "failed"}
-                fallback={
-                  <Show
-                    when={
-                      waiting().length ||
-                      job()?.state === "failed" ||
-                      (!place().done &&
-                        !place().asked &&
-                        (!place().step || place().step!.by === "raea"))
-                    }
-                    fallback={
-                      <Show when={!place().asked && place().step}>
-                        {(s) => (
-                          <Button off>
-                            <Whose step={s()} />
-                            Waiting for {person(s().by).name}
-                          </Button>
-                        )}
-                      </Show>
-                    }
-                  >
-                    <Show when={job()?.state === "failed" && place().step?.by === "send"}>
-                      <Button icon="check" onClick={() => void step()}>
-                        Mark as sent
-                      </Button>
-                    </Show>
-                    <Button
-                      kind={
-                        waiting().length || !anyMade() || job()?.state === "failed"
-                          ? "main"
-                          : "solid"
+          {/* before anything's made, what's next is on the card in the middle */}
+          <Show when={!quiet() || (place().mine && !place().asked && !working())}>
+            <Show
+              when={working()}
+              fallback={
+                <Show
+                  when={!waiting().length && place().mine && job()?.state !== "failed"}
+                  fallback={
+                    <Show
+                      when={
+                        waiting().length ||
+                        job()?.state === "failed" ||
+                        (!place().done &&
+                          !place().asked &&
+                          (!place().step || place().step!.by === "raea"))
                       }
-                      icon="send"
-                      tip={
-                        waiting().length
-                          ? undefined
-                          : anyMade()
-                            ? "Comment first, then send it"
-                            : undefined
-                      }
-                      onClick={() =>
-                        waiting().length || !anyMade() || job()?.state === "failed"
-                          ? void work()
-                          : speak()
+                      fallback={
+                        <Show when={!place().asked && place().step}>
+                          {(s) => (
+                            <Button off>
+                              <Whose step={s()} />
+                              Waiting for {person(s().by).name}
+                            </Button>
+                          )}
+                        </Show>
                       }
                     >
-                      {job()?.state === "failed"
-                        ? place().step?.by === "send"
-                          ? "Send again"
-                          : "Try again"
-                        : waiting().length
-                          ? `Send ${many(waiting().length, "comment")}`
-                          : anyMade()
-                            ? "Send"
-                            : "Start"}
-                    </Button>
-                  </Show>
-                }
-              >
-                <Button
-                  kind="main"
-                  icon="check"
-                  tip={
-                    videos().some((v) => v.standing === "review")
-                      ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
-                      : undefined
+                      <Show when={job()?.state === "failed" && place().step?.by === "send"}>
+                        <Button icon="check" onClick={() => void step()}>
+                          Mark as sent
+                        </Button>
+                      </Show>
+                      <Button
+                        kind={
+                          waiting().length || !anyMade() || job()?.state === "failed"
+                            ? "main"
+                            : "solid"
+                        }
+                        icon="send"
+                        tip={
+                          waiting().length
+                            ? undefined
+                            : anyMade()
+                              ? "Comment first, then send it"
+                              : undefined
+                        }
+                        onClick={() =>
+                          waiting().length || !anyMade() || job()?.state === "failed"
+                            ? void work()
+                            : speak()
+                        }
+                      >
+                        {job()?.state === "failed"
+                          ? place().step?.by === "send"
+                            ? "Send again"
+                            : "Try again"
+                          : waiting().length
+                            ? `Send ${many(waiting().length, "comment")}`
+                            : anyMade()
+                              ? "Send"
+                              : "Start"}
+                      </Button>
+                    </Show>
                   }
-                  onClick={() => void step()}
                 >
-                  {onward(loaded())}
-                </Button>
-              </Show>
-            }
-          >
-            <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
-              Stop
-            </Button>
+                  <Button
+                    kind="main"
+                    icon="check"
+                    tip={
+                      videos().some((v) => v.standing === "review")
+                        ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
+                        : undefined
+                    }
+                    onClick={() => void step()}
+                  >
+                    {onward(loaded())}
+                  </Button>
+                </Show>
+              }
+            >
+              <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
+                Stop
+              </Button>
+            </Show>
           </Show>
         </Show>
         <Show when={!quiet()}>
@@ -914,15 +917,11 @@ export function Project(p: {
           <section class="talk" aria-label="Comments" data-size="talk">
             <Show when={!guest() && loaded().stage.asks.some((a) => !a.answer)}>
               <div class="question">
-                <h2>
-                  <Cat of={`${p.space.name}/${p.name}`} />
-                  {agent().name} needs to know
-                </h2>
                 <Questions
                   of={loaded().stage.asks.filter((a) => !a.answer)}
+                  id={`${p.space.name}/${p.name}`}
                   space={p.space.name}
                   project={p.name}
-                  name={agent().name}
                 />
               </div>
             </Show>
@@ -1118,7 +1117,7 @@ export function Project(p: {
                     <Icon name="clock" />
                     <Show when={withTime()}>{clock(now())}</Show>
                   </button>
-                  <span class="whom">
+                  <span class={["whom", { lots: wide() }]}>
                     <Show when={wide()} fallback={<span class="tone">Cut {number(video())}</span>}>
                       <Show
                         when={Object.keys(group()!).length}

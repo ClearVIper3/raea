@@ -250,7 +250,21 @@ export function Tips() {
     const pic = of.getAttribute("data-pic");
     tip.replaceChildren(
       ...(pic ? [Object.assign(new Image(), { src: pic, alt: "" })] : []),
-      of.getAttribute("data-tip")!,
+      Object.assign(document.createElement("b"), { textContent: of.getAttribute("data-tip") }),
+      // what it is, each factor's name beside its value in that factor's colour
+      ...(JSON.parse(of.getAttribute("data-tags") ?? "[]") as string[][]).map(
+        ([tint, name, value]) => {
+          const row = document.createElement("span");
+          row.append(
+            Object.assign(document.createElement("small"), { textContent: name }),
+            Object.assign(document.createElement("span"), {
+              className: `tone ${tint}`,
+              textContent: value,
+            }),
+          );
+          return row;
+        },
+      ),
     );
     tip.classList.toggle("seeing", !!pic);
     tip.showPopover();

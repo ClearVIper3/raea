@@ -1435,151 +1435,223 @@ button.tone {
   background: var(--card);
   box-shadow: var(--rise);
 }
-/* what raea needs to know: each with answers to tap */
+/* what raea needs to know: a question at a time, with answers to tap */
 .questions {
   display: grid;
-  gap: 24px;
+  gap: 16px;
+  > header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--soft);
+    .face {
+      --size: 24px;
+    }
+    b {
+      font-weight: 500;
+    }
+    small {
+      margin-left: auto;
+    }
+  }
   fieldset {
     display: grid;
-    gap: 8px;
+    gap: 12px;
     min-width: 0;
     padding: 0;
     border: 0;
+    animation: arrive 0.28s var(--ease);
   }
   legend {
-    margin-bottom: 4px;
-    font: var(--text);
-    font-weight: 500;
+    margin-bottom: 8px;
+    font: var(--head);
   }
-  .chips {
-    margin: 4px 0;
+  fieldset > p {
+    color: var(--soft);
   }
-  .main {
-    justify-self: start;
+  .logo {
+    --size: 20px;
+  }
+  > footer {
+    display: flex;
+    justify-content: end;
+    gap: 8px;
   }
 }
-/* a project with nothing to look at yet */
+/* a project with nothing to look at yet: what it's about, and what's next, on one card */
 .before {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
   width: 100%;
   max-width: 720px;
-  margin: 0 auto;
-  padding: 8px var(--edge) 48px;
-  > header {
-    position: relative;
-    display: flex;
-    align-items: end;
-    height: 216px;
+  margin: auto;
+  padding: 16px var(--edge) 48px;
+  > article {
     overflow: hidden;
-    border-radius: var(--large);
-    background: color-mix(in oklab, var(--hue, #525252) 70%, #000);
-    box-shadow: var(--rise);
-    color: #fff;
-    img {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    > div {
-      position: relative;
-      display: grid;
-      flex: 1;
-      gap: 2px;
-      padding: 48px 24px 24px;
-      background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
-    }
-    h2 {
-      font: var(--title);
-    }
-    small {
-      color: rgb(255 255 255 / 0.8);
-    }
-  }
-  .wrote {
-    max-height: 320px;
-    padding: 16px;
-    overflow-y: auto;
-    border-radius: var(--large);
-    background: var(--sunk);
-    box-shadow: var(--sink);
-    overflow-wrap: anywhere;
-  }
-  .questions {
-    padding: 24px;
     border-radius: var(--large);
     background: var(--card);
     box-shadow: var(--rise);
   }
-}
-/* the steps it goes through, and the one it's at */
-.along {
-  display: flex;
-  padding: 0;
-  list-style: none;
-  li {
+  header:has(> .subject) {
     position: relative;
-    display: grid;
-    flex: 1;
-    justify-items: center;
-    align-content: start;
-    gap: 8px;
-    color: var(--soft);
-    font: var(--note);
-    text-align: center;
-    + li::before {
-      position: absolute;
-      top: 15px;
-      right: calc(50% + 24px);
-      left: calc(-50% + 24px);
-      height: 2px;
-      border-radius: var(--round);
-      background: var(--line);
-      content: "";
-    }
-    &:is(.past, .now)::before {
-      background: var(--ink);
-    }
-    > span {
+    display: flex;
+    align-items: end;
+    min-height: 304px;
+    color: #fff;
+    > div {
+      position: relative;
       display: grid;
-      place-items: center;
-      width: 32px;
-      height: 32px;
-      border-radius: var(--round);
-      background: var(--fill);
+      flex: 1;
+      gap: 6px;
+      padding: 96px 24px 24px;
+      background: linear-gradient(transparent, rgb(0 0 0 / 0.55) 45%, rgb(0 0 0 / 0.85));
     }
-    .face {
-      --size: 28px;
+    h2 {
+      font: var(--title);
+      text-wrap: balance;
     }
-    &.past > span {
-      background: var(--main);
-      color: var(--on-main);
+    :is(p, small) {
+      color: rgb(255 255 255 / 0.8);
     }
-    &.now {
-      color: var(--ink);
-      font-weight: 500;
-      > span {
-        box-shadow: var(--picked);
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+    color: var(--soft);
+    > span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo {
+      --size: 24px;
+    }
+    .crew {
+      display: flex;
+      .logo {
+        box-shadow: 0 0 0 2px var(--card);
+        + .logo {
+          margin-left: -6px;
+        }
       }
+    }
+  }
+  section {
+    padding: 24px;
+  }
+  details {
+    padding: 0 24px 16px;
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 0;
+      color: var(--soft);
+      cursor: pointer;
+      list-style: none;
+      .icon {
+        transition: rotate var(--quick);
+      }
+    }
+    &[open] summary .icon {
+      rotate: 180deg;
+    }
+  }
+}
+/* what a project is about, drawn: a wall of posts, real ones once there are any, with what's asked about lit */
+.subject {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(
+    120% 90% at 70% 0%,
+    color-mix(in oklab, var(--hue) 62%, #000),
+    color-mix(in oklab, var(--hue) 20%, #0a0a0a) 75%
+  );
+  > span {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    grid-template-columns: repeat(8, 88px);
+    gap: 12px;
+    rotate: -10deg;
+    translate: -50% -56%;
+  }
+  i {
+    position: relative;
+    display: block;
+    aspect-ratio: 9 / 16;
+    border-radius: var(--mid);
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05));
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      0 8px 24px rgb(0 0 0 / 0.25);
+    &:nth-child(even) {
+      translate: 0 32px;
+    }
+    > img {
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      object-fit: cover;
+    }
+    > .logo {
+      --size: 28px;
+      position: absolute;
+      top: -8px;
+      right: -8px;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+    }
+  }
+  svg {
+    width: 100%;
+    height: 100%;
+    fill: rgb(255 255 255 / 0.17);
+  }
+  .lit {
+    fill: color-mix(in oklab, var(--hue) 55%, #fff);
+  }
+  .story > & > span {
+    grid-template-columns: repeat(6, 64px);
+    gap: 8px;
+    translate: -50% -58%;
+  }
+  .story > & .logo {
+    --size: 20px;
+  }
+  /* small, it's one post */
+  &.small {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+    > span {
+      inset: 0;
+      display: block;
+      rotate: none;
+      translate: none;
+    }
+    i {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+      border-radius: 0;
+      box-shadow: none;
     }
   }
 }
 .doing {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border-radius: var(--large);
-  background: var(--card);
-  box-shadow: var(--rise);
+  gap: 12px;
   .face {
     --size: 36px;
   }
   > div {
-    flex: 1;
+    flex: 1 1 200px;
     min-width: 0;
   }
   p {
@@ -2971,9 +3043,18 @@ footer.columns {
   .whom {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: 4px;
-    max-width: 50%;
-    overflow: hidden;
+  }
+  /* what several are about goes over the words, so there's a whole line to write on */
+  .say:has(> .lots) {
+    flex-wrap: wrap;
+    padding: 4px;
+    > .lots {
+      order: -1;
+      width: 100%;
+      padding: 4px 4px 0;
+    }
   }
 }
 .when {
@@ -4492,17 +4573,45 @@ footer.columns {
       translate: 0 4px;
     }
   }
+  b {
+    font-weight: 400;
+  }
+  /* a video, with what it is: each factor's name, and its value in that factor's colour */
   &.seeing {
-    max-width: 152px;
+    width: 216px;
     padding: 4px 4px 8px;
-    border-radius: var(--mid);
-    text-align: center;
-    text-wrap: balance;
+    border-radius: var(--large);
+    background: var(--raised);
+    box-shadow: var(--float);
+    color: var(--ink);
     img {
-      width: 144px;
-      height: 176px;
+      width: 100%;
+      height: 216px;
       margin-bottom: 8px;
-      border-radius: var(--small);
+      border-radius: var(--mid);
+    }
+    b {
+      display: block;
+      padding: 0 8px 4px;
+      font-weight: 600;
+    }
+    > span {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 2px 8px;
+    }
+    small {
+      flex: none;
+      padding-top: 2px;
+      color: var(--soft);
+    }
+    .tone {
+      height: auto;
+      min-height: 20px;
+      padding: 2px 8px;
+      white-space: normal;
     }
   }
 }
@@ -5105,6 +5214,13 @@ dialog {
   }
   .row:has(> .over) > .solid {
     padding: 0 8px;
+  }
+  /* two tags say enough where there's no room for more */
+  .desk .row small:has(.pill + .pill) {
+    gap: 4px;
+    > span:last-child {
+      display: none;
+    }
   }
   .about > header {
     align-items: start;

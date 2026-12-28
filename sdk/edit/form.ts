@@ -109,6 +109,20 @@ export function brief(form: Question[], f: Filled, more: Record<string, string |
     text: `---\n${lines.join("\n")}\n---\n${body.filter(Boolean).join("\n\n")}\n`,
   };
 }
+/** A brief as it's shown: what's asked for, which is its first sentence, what to do about it, and the rest. */
+export function asked(text: string) {
+  const [first = "", ...after] = text.trim().split(/\n\s*\n/),
+    plain = first.replace(/^#+ .*\n?/, "").trim(),
+    [, head = plain, more = ""] = /^([^]{12,150}?[.?!])(?:\s+([^]*))?$/.exec(plain) ?? [];
+  // one that doesn't say it in a sentence is only read whole
+  if (head.length > 150) return { head: "", more: "", rest: text.trim() };
+  const long = more.length > 200;
+  return {
+    head,
+    more: long ? "" : more,
+    rest: [long ? more : "", ...after].filter(Boolean).join("\n\n"),
+  };
+}
 /** Something that's in a space already, for a project to use. */
 export type Picked = {
   name: string;
