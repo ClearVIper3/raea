@@ -14,6 +14,7 @@ import { execFile } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
+import { copies, see, vectors } from "./alike.ts";
 import { shape } from "./edit/learned.ts";
 import { learned, open, page, projectsIn, Refused } from "./edit/project.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
@@ -49,6 +50,10 @@ export type Post = {
   /** its views, or its likes when it has none, over its account's usual */
   times?: number;
   says?: string;
+  /** what's plain from that, one way or the other. Most did neither, or it can't be known */
+  went?: "well" | "badly";
+  /** the ad this is another copy of */
+  same?: string;
 };
 export type Found = {
   when: string;
@@ -126,6 +131,7 @@ export function spent(root: string, by: "whose" | "what" = "whose"): Record<stri
     }
   return all;
 }
+export type Purse = Pick<ReturnType<typeof purse>, "check" | "pay">;
 /** What a workspace pays others with: whether there's any left this month, and what was paid. */
 export function purse(root: string, whose: string) {
   const limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
@@ -264,20 +270,39 @@ const usual = (l: (number | undefined)[]) => {
   return s.length < 5 ? undefined : (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
 };
 /** How each did, against its own account's usual and nobody else's: a post's views and how many of those did something,
- *  once it's a week old; an ad by how long it ran, since nobody pays for long for one that doesn't work. */
+ *  once it's a week old; an ad by how long it ran, since nobody pays for long for one that doesn't work. YouTube says only
+ *  how often something was seen, and ads are seen there too, so nothing's made of that. */
 export function scored(posts: Post[], now = Date.now()): Post[] {
-  const times = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}×`;
-  return posts.map((p) => {
-    const same = posts.filter((x) => x.on === p.on);
-    if (p.on === "ads") {
-      const ran = (x: Post) => ((x.until ?? now) - x.at) / DAY,
-        ended = same.filter((x) => x.until && x.id !== p.id),
-        days = Math.max(1, Math.round(ran(p)));
+  const times = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}×`,
+    ran = (x: Post) => ((x.until ?? now) - x.at) / DAY,
+    // an ad that ran in twenty copies is one ad
+    each = posts.filter((x) => !x.same);
+  return posts.map(({ times: _, score: __, says: ___, went: ____, ...p }) => {
+    if (p.on === "youtube")
       return {
         ...p,
-        score:
-          ended.length < 4 ? undefined : ended.filter((x) => ran(x) < ran(p)).length / ended.length,
+        says: p.views
+          ? `${new Intl.NumberFormat("en", { notation: "compact" }).format(p.views)} views, maybe paid for`
+          : undefined,
+      };
+    const same = each.filter((x) => x.on === p.on);
+    if (p.on === "ads") {
+      const ended = same.filter((x) => x.until && x.id !== p.id),
+        long = ran(p),
+        days = Math.max(1, Math.round(long)),
+        score =
+          ended.length < 4 ? undefined : ended.filter((x) => ran(x) < long).length / ended.length;
+      return {
+        ...p,
+        score,
         says: `${p.until ? "Ran" : "Running"} ${days} day${days === 1 ? "" : "s"}`,
+        went:
+          // with too few that ended to lay it beside, it takes two months
+          days >= 60 || (score !== undefined && score >= 0.75 && days >= 30)
+            ? "well"
+            : score !== undefined && score <= 0.25 && days <= 7 && p.until
+              ? "badly"
+              : undefined,
       };
     }
     // a picture has no views, so its likes are what's compared
@@ -288,19 +313,42 @@ export function scored(posts: Post[], now = Date.now()): Post[] {
       did = usual(old.map(rate)),
       reach = p[by] && seen ? p[by] / seen : undefined,
       care = rate(p) !== undefined && did ? rate(p)! / did : undefined,
-      fresh = now - p.at < 7 * DAY;
+      fresh = now - p.at < 7 * DAY,
+      // many more saw it and few of them cared: that's how it looks when it ran as an ad
+      bought = reach !== undefined && reach >= 2 && care !== undefined && care < 0.5;
     return {
       ...p,
       times: reach,
       // what's new isn't done yet, so it's told and not counted
-      score: reach === undefined || fresh ? undefined : Math.sqrt(reach * (care ?? reach)),
+      score:
+        reach === undefined || fresh || bought ? undefined : Math.sqrt(reach * (care ?? reach)),
       says: reach
-        ? `${times(reach)} its usual ${by}${fresh ? " so far" : ""}`
+        ? `${times(reach)} its usual ${by}${bought ? ", maybe paid for" : fresh ? " so far" : ""}`
         : fresh
           ? "Under a week old"
           : undefined,
+      // one that's new can have done well already, and never badly yet
+      went:
+        reach === undefined || bought
+          ? undefined
+          : reach >= 2
+            ? "well"
+            : reach <= 0.5 && !fresh
+              ? "badly"
+              : undefined,
     };
   });
+}
+/** Finds the copies among what was found, and says how each of the others did. */
+export async function weighed(dir: string, posts: Post[], pay: Purse, tell: (s: string) => void) {
+  await see(dir, posts, pay, tell);
+  const ran = (p: Post) => (p.until ?? Date.now()) - p.at,
+    // the one that ran the longest stands for them all
+    same = copies(
+      posts.toSorted((a, b) => ran(b) - ran(a)),
+      vectors(dir),
+    );
+  return scored(posts.map((p) => ({ ...p, same: same.get(p.id) })));
 }
 /** The best of them first: posts by how they did, ads by how long they ran, and the same ad only once. */
 export function best(posts: Post[], ads: boolean, n: number) {
@@ -614,6 +662,7 @@ export async function look(
   const was = new Map(had?.posts.map((p) => [p.id, p])),
     every = new Map([...(had?.posts ?? []), ...got.flat()].map((p) => [p.id, p])),
     posts = scored([...every.values()]).sort((a, b) => b.at - a.at),
+    // where people said the most, of late and of the best
     top = [...best(posts, false, 12), ...best(posts, true, 8)];
   // each is kept once, a few at a time, so what's been cleared away since isn't fetched again
   const left = [...posts];
@@ -629,7 +678,6 @@ export async function look(
     }),
   );
   const heard = await Promise.all(
-    // where people said the most, of late and of the best
     [...new Set([...top, ...posts.filter((p) => Date.now() - p.at < 30 * DAY)])]
       .filter((p) => (p.on === "tiktok" || p.on === "instagram") && p.comments! > 2)
       .sort((a, b) => b.comments! - a.comments!)
@@ -654,7 +702,7 @@ export async function look(
   const found: Found = {
     when: new Date().toISOString(),
     pages: pages.length ? pages : (had?.pages ?? []),
-    posts,
+    posts: await weighed(dir, posts, purse(root, whose), tell),
     comments,
   };
   writeFileSync(join(dir, "found.json"), `${JSON.stringify(found, null, 1)}\n`);

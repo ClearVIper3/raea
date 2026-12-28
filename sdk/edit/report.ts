@@ -173,8 +173,15 @@ const plain = (url: string) => {
   return (/[?&](id|v)=/.test(to) ? to : to.replace(/[?#].*$/, "")).replace(/\/+$/, "");
 };
 /** Finds a post by its address or its id. */
-export function finder<T extends Pick<Research, "id" | "url">>(posts: T[]) {
-  const by = new Map(posts.flatMap((p) => [[p.id, p] as const, [plain(p.url), p] as const]));
+export function finder<T extends Pick<Research, "id" | "url" | "copies">>(posts: T[]) {
+  const by = new Map(
+    posts.flatMap((p) =>
+      [p, ...(p.copies ?? [])].flatMap(({ id, url }) => [
+        [id, p] as const,
+        [plain(url), p] as const,
+      ]),
+    ),
+  );
   return (of: string) => by.get(of) ?? by.get(plain(of));
 }
 /** The most an idea says: enough to picture it. How it's shot is for whoever makes it. */
@@ -205,14 +212,21 @@ const middle = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1],
         (l) => `${middle(l).toFixed(1)}% reacted`,
       ],
     };
-/** Whether that's well over what's usual, well under it, or neither; an ad that's still up after a month is well over. */
-export function fared(posts: Research[], by = "usual"): "good" | "bad" | undefined {
-  const l = posts.flatMap(
-    (r) => (by === "days" ? days(r) : by === "usual" ? r.times : undefined) ?? [],
-  );
-  if (!l.length || l.length < posts.length) return;
-  if (by === "days") return Math.min(...l) >= 30 ? "good" : undefined;
-  return middle(l) >= 1.5 ? "good" : middle(l) < 0.75 ? "bad" : undefined;
+/** Whether they plainly did well, all of them, or badly. */
+export function fared(posts: Research[]): "good" | "bad" | undefined {
+  const [{ went } = {}] = posts;
+  return went && posts.every((r) => r.went === went)
+    ? went === "well"
+      ? "good"
+      : "bad"
+    : undefined;
+}
+/** How many of them did well, and how many badly, in words. */
+export function tally(posts: Research[]) {
+  const n = (went: string) => posts.filter((r) => r.went === went).length;
+  return [n("well") && `${n("well")} did well`, n("badly") && `${n("badly")} did badly`]
+    .filter(Boolean)
+    .join(", ");
 }
 /** A number of a post's, or of several together, if it's known for every one of them. */
 export function stat(posts: Research[], by: string): string | undefined {
@@ -268,7 +282,17 @@ export function amiss(text: string, known: Learned): string[] {
       if (b.is === "compare")
         return lacks(values.has(b.by), `<Compare by="${b.by}">: no such factor here`);
       if (b.is === "reference")
-        return [...lacks(b.of.length, '<Reference> needs of="URL"'), ...none(b.of)];
+        return [
+          ...lacks(b.of.length, '<Reference> needs of="URL"'),
+          ...none(b.of),
+          ...b.of
+            .flatMap((x) => find(x) ?? [])
+            .filter((r) => !r.went)
+            .map(
+              (r) =>
+                `<Reference>: ${r.url} didn't plainly do well or badly (${r.says ?? "nothing is known of it"}), so it shows nothing. Pick one with \`went\``,
+            ),
+        ];
       if (b.is === "pattern") {
         const its = Object.entries(b.where),
           fits = (r: Research) => its.every(([k, v]) => r.factors[k] === v);
@@ -282,8 +306,8 @@ export function amiss(text: string, known: Learned): string[] {
             .filter((r) => !fits(r))
             .map((r) => `<Pattern title="${b.title}">: ${r.url} isn't sorted as that`),
           ...lacks(
-            [...research, ...proposed.research].filter(fits).length > 1,
-            `<Pattern title="${b.title}">: it takes two posts to be one`,
+            [...research, ...proposed.research].filter((r) => fits(r) && r.went).length > 2,
+            `<Pattern title="${b.title}">: it takes three posts that plainly did well or badly to say anything of it`,
           ),
         ];
       }
@@ -328,13 +352,24 @@ export function amiss(text: string, known: Learned): string[] {
             `<Idea title="${b.title}"> comes from what others do: name a post of theirs in of=""`,
           ),
           ...lacks(
+            b.of.some((x) => find(x)?.went === "well"),
+            `<Idea title="${b.title}">: nothing it comes from plainly did well. Name a post that did, or leave the idea out`,
+          ),
+          ...lacks(
             b.text.length <= SHORT,
             `<Idea title="${b.title}"> says too much: one or two plain sentences, ${SHORT} letters`,
           ),
         ];
       return [];
     };
+  // what didn't work is as much of an answer, when there's any of it
+  const bad = [...research, ...proposed.research].filter((r) => r.went === "badly"),
+    named = bad.some((r) => [r, ...(r.copies ?? [])].some((x) => text.includes(x.url)));
   return [
+    ...lacks(
+      bad.length < 3 || named,
+      `it shows nothing that did badly, and ${bad.length} posts did. Show one or two beside what did well, and say what's different`,
+    ),
     ...pieces(report(text)).flatMap(check),
     ...(text.match(MARKS) ?? []).flatMap((x) => marked(x).flatMap(mark)),
     ...[...text.replace(MARKS, "").matchAll(/<(Stat|Factor)\b[^>]*>?/g)].map(

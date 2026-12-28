@@ -281,31 +281,44 @@ const table = (file: string) => {
   const [names, ...rows] = existsSync(file) ? cells(readFileSync(file, "utf8")) : [[]];
   return rows.map((r) => Object.fromEntries(names.map((n, i) => [n.trim(), r[i] ?? ""])));
 };
+/** The folders of what was found: its own identity's, and those of everyone it watches. */
+export function finds(space: string): string[] {
+  const { factors, lists } = page(path(space, "space.md")),
+    mine = whose({ factors, lists }),
+    from = path(space, "research");
+  return [
+    ...(mine ? [path(space, "..", "identities", mine)] : []),
+    ...folders(from).map((d) => path(from, d)),
+  ].filter((d) => existsSync(path(d, "found.json")));
+}
 /** What a space has learned from: research.csv is what others ran and what it is, results.csv how its own did, and
  *  own.csv what the videos made here are beyond what their briefs say, and factors/NAME.csv what each value means. */
 export function learned(space: string): Learned {
   const { factors, lists } = page(path(space, "space.md")),
-    from = path(space, "research"),
-    mine = whose({ factors, lists }),
     posts = new Map<string, Omit<Research, "factors">>(),
-    heard: Heard[] = [];
-  for (const dir of [
-    ...(mine ? [path(space, "..", "identities", mine)] : []),
-    ...folders(from).map((d) => path(from, d)),
-  ]) {
+    heard: Heard[] = [],
+    /** an ad's copies, by the one that stands for them */
+    first = new Map<string, string>(),
+    as = (id: string) => first.get(id) ?? id;
+  for (const dir of finds(space)) {
     const file = path(dir, "found.json");
-    if (!existsSync(file)) continue;
     const who = page(path(dir, "identity.md")).title,
       kept = new Set(existsSync(path(dir, "posts")) ? readdirSync(path(dir, "posts")) : []);
     const { posts: all, comments = [] } = JSON.parse(readFileSync(file, "utf8"));
     heard.push(...comments);
     for (const { on: _, cover: __, kept: ___, sources: ____, files, ...post } of all)
-      posts.set(post.id, {
-        ...post,
-        who,
-        from: relative(path(space, ".."), dir),
-        files: files?.filter((f: string) => kept.has(basename(f))),
-      });
+      if (post.same) first.set(post.id, post.same);
+      else
+        posts.set(post.id, {
+          ...post,
+          who,
+          from: relative(path(space, ".."), dir),
+          files: files?.filter((f: string) => kept.has(basename(f))),
+        });
+    for (const { id, url, same } of all) {
+      const of = same && posts.get(same);
+      if (of) (of.copies ??= []).push({ id, url });
+    }
   }
   const has = (row: Record<string, string>, not: readonly string[]) =>
       Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),
@@ -320,15 +333,16 @@ export function learned(space: string): Learned {
         ]),
       );
   const rows = table(path(space, "research.csv")).flatMap((r) => {
-    const post = posts.get(r.id);
+    // one of an ad's copies being sorted is all of them
+    const post = posts.get(as(r.id));
     if (!post?.from.includes("/research/")) return [];
-    posts.delete(r.id);
+    posts.delete(post.id);
     return { post, as: has(r, ["id"]) };
   });
   const { research, proposed, left, meanings } = sorted(
     rows,
     given,
-    new Map(table(path(space, "picks.csv")).map((r) => [r.what, r.is])),
+    new Map(table(path(space, "picks.csv")).map((r) => [as(r.what), r.is])),
   );
   const liked = new Map<string, Liked>();
   for (const r of table(path(space, "stars.csv"))) {

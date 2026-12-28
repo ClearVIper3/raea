@@ -79,6 +79,60 @@ export function sorted(
   }
   return { research, meanings, proposed, left };
 }
+/** How far one factor says what another does already, 0 to 1: Cramér's V, less what chance alone would give. */
+export function overlap(all: Factors[], a: string, b: string) {
+  const l = all.filter((f) => f[a] && f[b]),
+    n = l.length,
+    count = (key: (f: Factors) => string) => {
+      const by = new Map<string, number>();
+      for (const f of l) by.set(key(f), (by.get(key(f)) ?? 0) + 1);
+      return by;
+    },
+    x = count((f) => f[a]),
+    y = count((f) => f[b]),
+    both = count((f) => JSON.stringify([f[a], f[b]]));
+  if (n < 30 || x.size < 2 || y.size < 2) return 0;
+  let off = 0;
+  for (const [i, p] of x)
+    for (const [j, q] of y)
+      off += ((both.get(JSON.stringify([i, j])) ?? 0) - (p * q) / n) ** 2 / ((p * q) / n);
+  const less = (k: number) => k - (k - 1) ** 2 / (n - 1),
+    phi = Math.max(0, off / n - ((x.size - 1) * (y.size - 1)) / (n - 1));
+  return Math.sqrt(phi / (Math.min(less(x.size), less(y.size)) - 1));
+}
+/** What's wrong with how research was sorted, to whoever sorted it. */
+export function muddled(
+  posts: Factors[],
+  known: Record<string, Meaning>,
+  own: Factors[],
+): string[] {
+  const names = [...new Set([...Object.keys(known), ...posts.flatMap(Object.keys)])].filter(
+      (k) => !FACTS.includes(k),
+    ),
+    out: string[] = [];
+  for (const [i, k] of names.entries()) {
+    const has = posts.filter((f) => f[k]);
+    if (has.length < posts.length * 0.6)
+      out.push(
+        `${k} is empty on ${posts.length - has.length} of ${posts.length} posts: ask something that can be seen on most of them, or drop it`,
+      );
+    for (const v of new Set([...Object.keys(known[k] ?? {}), ...has.map((f) => f[k])])) {
+      const n = has.filter((f) => f[k] === v).length;
+      if (!known[k]?.[v]) out.push(`${k}=${v} isn't in factors/${k}.csv`);
+      else if (n < 3 && !own.some((f) => f[k] === v))
+        out.push(`${k}=${v} has ${n} posts: it takes three to be worth a value of its own`);
+    }
+    for (const b of names.slice(i + 1)) {
+      const v = overlap(posts, k, b);
+      if (v >= OVERLAP)
+        out.push(
+          `${k} and ${b} mostly say the same (${v.toFixed(2)} of 1): keep the one that's more use to somebody planning a video, or make one of them`,
+        );
+    }
+  }
+  return out;
+}
+const OVERLAP = 0.6;
 /** Somebody else's post or ad. */
 export type Research = {
   factors: Factors;
@@ -101,6 +155,10 @@ export type Research = {
   comments?: number;
   /** likes, comments, shares and saves */
   did?: number;
+  /** whether it plainly did well or badly, for its account */
+  went?: "well" | "badly";
+  /** an ad's other copies: it counts once */
+  copies?: { id: string; url: string }[];
   /** when it went up, and an ad's last day */
   at?: number;
   until?: number;

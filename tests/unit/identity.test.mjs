@@ -80,6 +80,22 @@ test("a post is measured against its own account, an ad by how long it ran", () 
   assert.equal(by["tiktok-big"].says, "4.0× its usual views");
   assert.ok(Math.abs(by["tiktok-big"].score - 2) < 1e-9, "four times seen, and liked as often");
   assert.equal(by["tiktok-new"].score, undefined, "too new to count");
+  assert.deepEqual([by["tiktok-big"].went, by["tiktok-0"].went], ["well", undefined]);
+  // seen by many, and next to nobody did anything: it ran as an ad
+  const paid = scored(
+    [...posts, { ...posts[5], id: "tiktok-paid", did: posts[5].did / 20 }],
+    now,
+  ).at(-1);
+  assert.deepEqual(
+    [paid.says, paid.score, paid.went],
+    ["4.0× its usual views, maybe paid for", undefined, undefined],
+  );
+  const [shown] = scored(postsOf("youtube", { data: { videos: [{ id: "y", views: 55e6 }] } }), now);
+  assert.deepEqual(
+    [shown.says, shown.times, shown.score, shown.went],
+    ["55M views, maybe paid for", undefined, undefined, undefined],
+    "YouTube's views prove nothing",
+  );
   assert.equal(by["tiktok-new"].says, "90× its usual views so far", "and told all the same");
   const liked = postsOf("instagram", {
     data: {
@@ -108,6 +124,12 @@ test("a post is measured against its own account, an ad by how long it ran", () 
     );
   assert.equal(ads.at(-1).score, 1, "it outlasted every one that ended");
   assert.equal(ads.at(-1).says, "Running 90 days");
+  assert.equal(ads.at(-1).went, "well");
+  const copied = scored(
+    ads.map((x, i) => (i && i < 4 ? { ...x, same: "ads-a" } : x)),
+    now,
+  );
+  assert.equal(copied.at(-1).score, undefined, "copies of one ad that ended are one that ended");
   assert.equal(ads[0].score, undefined, "three others aren't enough to say");
   const twice = postsOf("ads", {
     data: { ads: [ad("a", 9, true, "same"), ad("b", 5, true, "same")] },

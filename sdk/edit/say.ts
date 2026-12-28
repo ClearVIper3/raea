@@ -269,6 +269,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
         : []),
       ...d.known,
     ].join("\n"),
+  alike: ({ posts }) => posts.join("\n") || "nothing here looks like that",
   ads: (d) =>
     d.choices.map((a) => `${a.id}  ${a.name}, in ${a.currency}`).join("\n") || "done: raea learn",
   brief: (d) => {

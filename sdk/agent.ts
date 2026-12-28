@@ -7,7 +7,8 @@ import { existsSync, readFileSync, realpathSync, renameSync, rmSync } from "node
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Refused, start } from "./edit/project.ts";
+import { muddled } from "./edit/learned.ts";
+import { learned, Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
@@ -154,7 +155,17 @@ export const study = (dir: string, name: string | undefined, tell: (what: string
 
 /** Has an agent sort what others run by a space's factors. */
 export const sort = (space: string, name: string | undefined, tell: (what: string) => void) =>
-  work(space, name, tell, read("research.md"), space);
+  work(space, name, tell, read("research.md"), space, {
+    undone: () => {
+      const { research, proposed, meanings, own } = learned(space),
+        wrong = muddled(
+          [...research, ...proposed.research].map((r) => r.factors),
+          { ...proposed.meanings, ...meanings },
+          Object.values(own),
+        );
+      return wrong.length ? wrong.join("\n") : undefined;
+    },
+  });
 
 /** Has an agent change a workspace's workflow as it's told to. */
 export const reshape = (

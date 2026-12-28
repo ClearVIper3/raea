@@ -1,11 +1,21 @@
 // All that research found, to look through. All of it is for the space's matrix unless somebody leaves some out, and it's
 // there once a person has said so.
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, onCleanup } from "solid-js";
 import { FACTS, type Meaning, type Research } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
 import { axes, many, spoken, tone } from "./arrange.ts";
 import { act, Button, Chip, choices, Icon, IconButton, Sheet, Tag, tell, yes } from "./parts.tsx";
-import { decide, everyone, type Found, found, isOut, onPost, Post, Viewer } from "./posts.tsx";
+import {
+  alike,
+  decide,
+  everyone,
+  type Found,
+  found,
+  isOut,
+  onPost,
+  Post,
+  Viewer,
+} from "./posts.tsx";
 
 /** What's waiting, where a space's matrix is. */
 export function Adds(p: { space: Space }) {
@@ -269,7 +279,42 @@ export function Everything(p: {
           return l.every((w) => has.includes(w));
         })
         .sort((a, b) => +!!b.picture - +!!a.picture || (b.score ?? 0) - (a.score ?? 0));
+    }),
+    [near, setNear] = createSignal<string[] | undefined>([]),
+    /** then what looks like what was typed, though no word of it is there */
+    also = createMemo(() => {
+      const has = new Set(seen().map((r) => r.id));
+      return (near() ?? []).flatMap(
+        (id) => of().find((r) => r.id === id && !has.has(id) && (!who() || r.who === who())) ?? [],
+      );
     });
+  let soon: ReturnType<typeof setTimeout>;
+  const type = (w: string) => {
+    setWords(w);
+    clearTimeout(soon);
+    setNear(w.trim().length > 2 ? undefined : []);
+    if (w.trim().length > 2)
+      soon = setTimeout(async () => {
+        const ids = await alike(p.space, w.trim());
+        if (words() === w) setNear(ids.slice(0, 12));
+      }, 400);
+  };
+  onCleanup(() => clearTimeout(soon));
+  const card = (r: () => Research, among: () => Research[]) => (
+    <Post
+      space={p.space}
+      of={r()}
+      all={all()}
+      sorted
+      onOpen={() => p.onOpen(among(), r())}
+      out={out(r())}
+      onKeep={
+        here().guest
+          ? undefined
+          : (on) => void act(decide(p.space, on ? "back" : "leave", [r().id]))
+      }
+    />
+  );
   return (
     <section class="everything" ref={p.ref}>
       <header>
@@ -280,9 +325,9 @@ export function Everything(p: {
         <input
           type="search"
           aria-label="Search the posts"
-          placeholder="Search by what they say, a brand or a factor"
+          placeholder="Search by what’s in them, or what they say"
           value={words()}
-          onInput={(e) => setWords(e.currentTarget.value)}
+          onInput={(e) => type(e.currentTarget.value)}
         />
       </label>
       <div class="chips">
@@ -303,24 +348,26 @@ export function Everything(p: {
         </Show>
       </div>
       <div class="posts" onContextMenu={p.onMenu}>
-        <For each={seen()} keyed={(r) => r.id} fallback={<p>Nothing like that was found.</p>}>
-          {(r) => (
-            <Post
-              space={p.space}
-              of={r()}
-              all={all()}
-              sorted
-              onOpen={() => p.onOpen(seen(), r())}
-              out={out(r())}
-              onKeep={
-                here().guest
-                  ? undefined
-                  : (on) => void act(decide(p.space, on ? "back" : "leave", [r().id]))
-              }
-            />
-          )}
+        <For
+          each={seen()}
+          keyed={(r) => r.id}
+          fallback={
+            <Show when={!also().length}>
+              <p>{near() ? "Nothing like that was found." : "Looking"}</p>
+            </Show>
+          }
+        >
+          {(r) => card(r, seen)}
         </For>
       </div>
+      <Show when={also().length}>
+        <h3>Looks like “{words().trim()}”</h3>
+        <div class="posts" onContextMenu={p.onMenu}>
+          <For each={also()} keyed={(r) => r.id}>
+            {(r) => card(r, also)}
+          </For>
+        </div>
+      </Show>
     </section>
   );
 }

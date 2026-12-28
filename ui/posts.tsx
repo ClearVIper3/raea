@@ -1,9 +1,9 @@
 // The posts research found: each one's picture, whose it is and how it did, a group of them to go through, and one up close.
 // Their videos are kept here, so nothing leads out of the page to be seen.
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, onCleanup, Show } from "solid-js";
 import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
-import { act as change, changed, file, here, of, type Space, steady } from "./api.ts";
+import { act as change, ask, changed, file, here, of, type Space, steady } from "./api.ts";
 import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
 import {
@@ -50,6 +50,13 @@ export const decide = (
   what: string[],
 ) => change(space.name, "learn", { args: [does, ...what] });
 
+/** The posts that look like one of them, or like what's said, by their ids, the nearest first. */
+export const alike = async (space: Space, what: string): Promise<string[]> =>
+  here().guest
+    ? []
+    : ask(space.name, "alike", { args: [what] })
+        .then((x) => x.posts)
+        .catch(() => []);
 /** Whether somebody left it out. */
 export const isOut = (known: Found, r: Research) => known.left.research.some((x) => x.id === r.id);
 /** What can be done to a post by a right-click, wherever on the page it is: whatever shows one says which by data-post. */
@@ -120,7 +127,7 @@ export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => 
       return (
         <button
           type="button"
-          class={["stat", p.by, fared(p.of, p.by)]}
+          class={["stat", p.by, p.by === "usual" || p.by === "days" ? fared(p.of) : undefined]}
           disabled={!p.onOpen}
           data-tip={p.of.length > 1 ? `${p.of.length} posts together` : p.of[0].who}
           onClick={() => p.onOpen?.()}
@@ -209,6 +216,14 @@ export function Post(p: {
         <small class={fared([p.of])}>
           <Show when={FARED[fared([p.of]) ?? ""]}>{(name) => <Icon name={name()} />}</Show>
           {p.of.says}
+          <Show when={p.of.copies}>
+            {(l) => (
+              <span data-tip="Other sizes and cuts of it. It counts once">
+                {" "}
+                · {l().length + 1} versions
+              </span>
+            )}
+          </Show>
         </small>
         <Show when={p.sorted}>
           <span class="tags">
@@ -260,6 +275,34 @@ export function Group(p: {
         </For>
       </div>
     </section>
+  );
+}
+/** The posts that look most like it. */
+function Alike(p: {
+  space: Space;
+  at: Research;
+  all: Research[];
+  known: Found;
+  onAt: (r: Research) => void;
+}) {
+  const ids = createMemo(() => alike(p.space, p.at.id)),
+    of = () =>
+      ids()
+        .flatMap((id) => p.all.find((r) => r.id === id) ?? [])
+        .slice(0, 6);
+  return (
+    <Loading>
+      <Show when={of().length}>
+        <Group
+          space={p.space}
+          title="More like it"
+          of={of()}
+          all={p.all}
+          out={(r) => isOut(p.known, r)}
+          onOpen={p.onAt}
+        />
+      </Show>
+    </Loading>
   );
 }
 /** One of them up close, with the others it was among on either side. */
@@ -315,6 +358,7 @@ export function Viewer(p: {
           </For>
         </dl>
         <p>{p.at.text}</p>
+        <Alike {...p} />
         <footer>
           <Show when={p.of.length > 1}>
             <IconButton icon="prev" name="Previous" off={i() < 1} onClick={() => turn(-1)} />

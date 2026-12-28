@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
-import { type Block, finder, heardOn, type Inline } from "../sdk/edit/report.ts";
+import { type Block, finder, heardOn, type Inline, tally } from "../sdk/edit/report.ts";
 import { Chart, Large } from "./evidence.tsx";
 import { Everything, Keep, type Review } from "./adds.tsx";
 import { here, type Space } from "./api.ts";
@@ -62,7 +62,13 @@ export function Report(p: { space: Space; project: string; text: string; review?
       return (
         <Kinds
           is="reference"
-          note={[brands(of), of.length > 1 && many(of.length, "post")].filter(Boolean).join(" · ")}
+          note={[
+            brands(of),
+            of.length > 1 && many(of.length, "post"),
+            of.length === 1 ? tally(of).slice(2) : tally(of),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           star={
             <Show when={of.length}>
               <Star space={p.space} known={known()} is="reference" what={of.map((r) => r.id)} />
@@ -85,7 +91,12 @@ export function Report(p: { space: Space; project: string; text: string; review?
           is="pattern"
           note={
             its.length
-              ? `${many(its.length, "post")} from ${many(new Set(its.map((r) => r.who)).size, "brand")}`
+              ? [
+                  `${many(its.length, "post")} from ${many(new Set(its.map((r) => r.who)).size, "brand")}`,
+                  tally(its),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : ""
           }
           star={<Star space={p.space} known={known()} is="pattern" what={[p.project, b.title]} />}

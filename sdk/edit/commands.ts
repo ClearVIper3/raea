@@ -2,7 +2,7 @@
 // the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import {
   around,
   type Cut,
@@ -27,6 +27,7 @@ import {
   job,
   decide,
   star,
+  finds,
   learned,
   named,
   open,
@@ -38,6 +39,8 @@ import {
   links,
   start,
 } from "./project.ts";
+import { like } from "../alike.ts";
+import { purse } from "../identity.ts";
 import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
 import { known, type Learned } from "./learned.ts";
 import { amiss } from "./report.ts";
@@ -147,6 +150,7 @@ export type Answers = {
   share: { link?: string };
   learn: Learned & { known: string[] };
   ads: { choices: Account[] };
+  alike: { posts: string[] };
   stage: Stage;
   brief: ReturnType<typeof job> & {
     /** the workflow it goes through, what it's asked for, and what's done now */
@@ -905,6 +909,15 @@ const LIST: {
       }
       const all = ownResults(p);
       return { ...all, known: known(all) };
+    },
+  ],
+  alike: [
+    "alike POST | WORDS...                  the posts here that look most like one of them, by its id; or like what's said",
+    0,
+    async ({ p, args }) => {
+      if (!args.length) throw new Refused("alike needs a post's id, or a few words");
+      const root = dirname(p.space);
+      return { posts: await like(args.join(" "), finds(p.space), purse(root, basename(p.space))) };
     },
   ],
   ads: [

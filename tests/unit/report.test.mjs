@@ -84,10 +84,14 @@ test("a post is found however its address was copied, and what isn't there is sa
     ],
     find = finder(posts);
   expect(find("https://instagram.com/p/Ab1?igsh=x")?.id).toBe("instagram-1");
-  expect(fared([{ times: 5.6 }, { times: 2 }])).toBe("good");
-  expect(fared([{ times: 0.2 }])).toBe("bad");
-  expect(fared([{ times: 1 }])).toBe(undefined);
-  expect(fared([{ times: 9 }, {}])).toBe(undefined);
+  expect(fared([{ went: "well" }, { went: "well" }])).toBe("good");
+  expect(fared([{ went: "badly" }])).toBe("bad");
+  expect(fared([{ went: "well" }, {}])).toBe(undefined);
+  // any of an ad's copies is that ad
+  const twice = finder([
+    { ...posts[1], copies: [{ id: "ads-8", url: "https://www.facebook.com/ads/library/?id=8" }] },
+  ]);
+  expect(twice("https://facebook.com/ads/library/?id=8")?.id).toBe("ads-7");
   expect(find("https://www.instagram.com/reel/Ab1/")?.id).toBe("instagram-1");
   expect(find("https://www.facebook.com/ads/library/?id=7")?.id).toBe("ads-7");
   expect(find("https://www.facebook.com/ads/library/?id=8")).toBeUndefined();
@@ -109,9 +113,10 @@ test("a post is found however its address was copied, and what isn't there is sa
   const pattern = '<Pattern title="Jokes" opening="joke" of="ads-7">\nThey joke.\n</Pattern>';
   expect(amiss(pattern, known)).toEqual([
     '<Pattern title="Jokes">: https://www.facebook.com/ads/library/?id=7 isn\'t sorted as that',
-    '<Pattern title="Jokes">: it takes two posts to be one',
+    '<Pattern title="Jokes">: it takes three posts that plainly did well or badly to say anything of it',
   ]);
   expect(amiss(`<Idea title="Long" of="ads-7">\n${"word ".repeat(60)}\n</Idea>`, known)).toEqual([
+    '<Idea title="Long">: nothing it comes from plainly did well. Name a post that did, or leave the idea out',
     '<Idea title="Long"> says too much: one or two plain sentences, 240 letters',
   ]);
   expect(
@@ -119,12 +124,19 @@ test("a post is found however its address was copied, and what isn't there is sa
       '<Posts of="https://a.example/x" />\n<Compare by="mood" />\n<Idea opening="sad">\n</Idea>\n<Chart />',
       known,
     ),
-  ).toHaveLength(6);
+  ).toHaveLength(7);
 });
 
 test("numbers and what people said come from what was looked up, and pieces hold others", () => {
   const post = (id, more) => ({ id, url: `https://x.example/${id}`, factors: {}, ...more }),
-    a = post("tiktok-1", { views: 42100, likes: 900, comments: 1, did: 901, times: 5.64 }),
+    a = post("tiktok-1", {
+      views: 42100,
+      likes: 900,
+      comments: 1,
+      did: 901,
+      times: 5.64,
+      went: "well",
+    }),
     b = post("instagram-2", { likes: 100, comments: 11 }),
     ad = post("ads-3", { at: 1, until: 38 * 86400e3 }),
     known = {
