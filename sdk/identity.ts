@@ -43,6 +43,8 @@ export type Post = {
   kept?: number;
   /** against its account's usual, 1; an ad's is the share of its ended ads that it outlasted */
   score?: number;
+  /** its views, or its likes when it has none, over its account's usual */
+  times?: number;
   says?: string;
 };
 export type Found = {
@@ -275,18 +277,25 @@ export function scored(posts: Post[], now = Date.now()): Post[] {
         says: `${p.until ? "Ran" : "Running"} ${days} day${days === 1 ? "" : "s"}`,
       };
     }
-    if (now - p.at < 7 * DAY) return { ...p, score: undefined, says: "Under a week old" };
+    // a picture has no views, so its likes are what's compared
     const old = same.filter((x) => now - x.at >= 7 * DAY),
+      by = p.views ? "views" : "likes",
       rate = (x: Post) => (x.views && x.did !== undefined ? x.did / x.views : undefined),
-      seen = usual(old.map((x) => x.views)),
+      seen = usual(old.map((x) => (by === "views" || !x.views ? x[by] : undefined))),
       did = usual(old.map(rate)),
-      reach = p.views && seen ? p.views / seen : undefined,
-      care = rate(p) !== undefined && did ? rate(p)! / did : undefined;
-    if (reach === undefined) return { ...p, score: undefined, says: undefined };
+      reach = p[by] && seen ? p[by] / seen : undefined,
+      care = rate(p) !== undefined && did ? rate(p)! / did : undefined,
+      fresh = now - p.at < 7 * DAY;
     return {
       ...p,
-      score: Math.sqrt(reach * (care ?? reach)),
-      says: `${times(reach)} its usual views`,
+      times: reach,
+      // what's new isn't done yet, so it's told and not counted
+      score: reach === undefined || fresh ? undefined : Math.sqrt(reach * (care ?? reach)),
+      says: reach
+        ? `${times(reach)} its usual ${by}${fresh ? " so far" : ""}`
+        : fresh
+          ? "Under a week old"
+          : undefined,
     };
   });
 }
@@ -608,9 +617,11 @@ export async function look(
     }),
   );
   const heard = await Promise.all(
-    top
-      .filter((p) => (p.on === "tiktok" || p.on === "instagram") && p.comments)
-      .slice(0, 4)
+    // where people said the most, of late and of the best
+    [...new Set([...top, ...posts.filter((p) => Date.now() - p.at < 30 * DAY)])]
+      .filter((p) => (p.on === "tiktok" || p.on === "instagram") && p.comments! > 2)
+      .sort((a, b) => b.comments! - a.comments!)
+      .slice(0, 10)
       .map(async (p) => {
         const r = await lookup(
           "comments",
@@ -625,13 +636,14 @@ export async function look(
   );
   const comments = heard
     .flat()
-    .sort((a, b) => b.likes - a.likes)
-    .slice(0, 80);
+    .concat(had?.comments ?? [])
+    .filter((c, i, l) => l.findIndex((x) => x.on === c.on && x.text === c.text) === i)
+    .sort((a, b) => b.likes - a.likes);
   const found: Found = {
     when: new Date().toISOString(),
     pages: pages.length ? pages : (had?.pages ?? []),
     posts,
-    comments: comments.length ? comments : (had?.comments ?? []),
+    comments,
   };
   writeFileSync(join(dir, "found.json"), `${JSON.stringify(found, null, 1)}\n`);
   return found;

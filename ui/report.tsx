@@ -1,15 +1,17 @@
 // A report as it's shown: its words, and the posts and videos it's about where it speaks of them, with all that was found
 // after it. The posts are the ones that were looked up, so their pictures and numbers are theirs and not the writer's.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
-import { type Block, finder } from "../sdk/edit/report.ts";
+import { type Block, finder, heardOn, type Inline } from "../sdk/edit/report.ts";
+import { Chart, Large } from "./evidence.tsx";
 import { Everything } from "./adds.tsx";
 import { here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { suggest } from "./new.tsx";
 import { Button, Icon, Words } from "./parts.tsx";
-import { everyone, found, Group, pic, place, Viewer } from "./posts.tsx";
+import { everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
 
 export function Report(p: { space: Space; text: string }) {
   let rest!: HTMLElement;
@@ -20,13 +22,15 @@ export function Report(p: { space: Space; text: string }) {
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
     fits = (r: Research, where: Record<string, string>) =>
       Object.entries(where).every(([k, v]) => r.factors[k] === v),
-    Posts = (x: { of: Research[]; title?: string }) => (
+    show = (of: Research[], at = of[0]) => setOpen({ of, at }),
+    Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
       <Group
         space={p.space}
         title={x.title}
         of={x.of}
         all={all()}
-        onOpen={(at) => setOpen({ of: x.of, at })}
+        wall={x.wall}
+        onOpen={(at) => show(x.of, at)}
       />
     );
   const piece = (b: Block) => {
@@ -34,6 +38,7 @@ export function Report(p: { space: Space; text: string }) {
       return (
         <Posts
           title={b.title}
+          wall={b.wall}
           of={
             b.of.length
               ? named(b.of)
@@ -44,10 +49,65 @@ export function Report(p: { space: Space; text: string }) {
           }
         />
       );
-    if (b.is === "compare")
+    if (b.is === "compare") return <Compare space={p.space} all={all()} by={b.by} onOpen={show} />;
+    if (b.is === "beside")
       return (
-        <Compare space={p.space} all={all()} by={b.by} onOpen={(of, at) => setOpen({ of, at })} />
+        <section class={["beside", { flip: b.flip }]}>
+          <Large space={p.space} of={named(b.of)} onOpen={show} />
+          <Text of={b.in} />
+        </section>
       );
+    if (b.is === "columns")
+      return (
+        <section class="side-by-side">
+          <For each={b.in}>{(x) => <Text of={x} />}</For>
+        </section>
+      );
+    if (b.is === "more")
+      return (
+        <details class="more-of-it">
+          <summary>
+            <Icon name="chevron" />
+            {b.title}
+          </summary>
+          <Text of={b.in} />
+        </details>
+      );
+    if (b.is === "chart")
+      return (
+        <Chart
+          by={b.by}
+          title={b.title}
+          of={named(b.of)}
+          all={[...known().loose, ...all()]}
+          onOpen={show}
+        />
+      );
+    if (b.is === "comments") {
+      const on = named(b.of);
+      return (
+        <section class="group" aria-label={b.title || "Comments"}>
+          <Show when={b.title}>
+            <header>
+              <h3>{b.title}</h3>
+            </header>
+          </Show>
+          <Said
+            of={heardOn(
+              known().heard,
+              on.map((r) => r.id),
+              b.picked,
+              b.most,
+            ).flatMap((h) => h ?? [])}
+            under={(h) => (
+              <Show when={on.length > 1 && on.find((r) => r.id === h.on)}>
+                {(r) => link(r().id, r().who)}
+              </Show>
+            )}
+          />
+        </section>
+      );
+    }
     if (b.is === "idea")
       return (
         <section class="idea">
@@ -70,7 +130,7 @@ export function Report(p: { space: Space; text: string }) {
               </Button>
             </Show>
           </header>
-          <Words of={b.text} link={link} />
+          <Text of={b.text} />
           <Show when={named(b.of).length}>
             <Posts of={named(b.of)} />
           </Show>
@@ -101,10 +161,29 @@ export function Report(p: { space: Space; text: string }) {
       )
     );
   };
+  const mark = (m: Inline) => {
+    if (m.is === "stat")
+      return <Stat of={named(m.of)} by={m.by} onOpen={() => show(named(m.of))} />;
+    const its = all().filter((r) => r.factors[m.name] === m.value);
+    return (
+      <button
+        type="button"
+        class={["tone", tone(axes(all()), m.name)]}
+        data-tip={`${spoken(m.name)} · ${many(its.length, "post")}`}
+        disabled={!its.length}
+        onClick={() => show(its.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)))}
+      >
+        {spoken(m.value)}
+      </button>
+    );
+  };
+  const Text = (x: { of: string | Block[] }): JSX.Element => (
+    <Words of={x.of} link={link} piece={piece} mark={mark} />
+  );
   return (
     <>
       <div class="report">
-        <Words of={p.text} link={link} piece={piece} />
+        <Text of={p.text} />
         <Show when={all().length}>
           <button
             type="button"
@@ -123,12 +202,7 @@ export function Report(p: { space: Space; text: string }) {
         </Show>
       </div>
       <Show when={all().length}>
-        <Everything
-          ref={(e) => (rest = e)}
-          space={p.space}
-          known={known()}
-          onOpen={(of, at) => setOpen({ of, at })}
-        />
+        <Everything ref={(e) => (rest = e)} space={p.space} known={known()} onOpen={show} />
       </Show>
       <Show when={open()}>
         <Viewer

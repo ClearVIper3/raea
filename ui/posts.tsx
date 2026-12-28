@@ -1,17 +1,31 @@
 // The posts research found: each one's picture, whose it is and how it did, a group of them to go through, and one up close.
 // Their videos are kept here, so nothing leads out of the page to be seen.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { Learned, Research } from "../sdk/edit/learned.ts";
+import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
 import { act as change, changed, file, here, of, type Space } from "./api.ts";
+import { stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
-import { act, Button, Icon, IconButton, Logo, Names, Sheet, Tag, yes } from "./parts.tsx";
+import {
+  act,
+  Button,
+  Icon,
+  type IconName,
+  IconButton,
+  Logo,
+  Names,
+  Sheet,
+  Tag,
+  yes,
+} from "./parts.tsx";
 import { Whom } from "./subject.tsx";
 
-export type Found = Pick<Learned, "research" | "proposed" | "loose" | "meanings">;
+export type Found = Pick<Learned, "research" | "proposed" | "loose" | "heard" | "meanings">;
 const NONE: Found = {
   research: [],
   proposed: { research: [], meanings: {} },
   loose: [],
+  heard: [],
   meanings: {},
 };
 /** What's known of a space's research, which somebody outside isn't told. */
@@ -26,9 +40,9 @@ export const decide = (space: Space, does: "add" | "leave", what: string[]) =>
   change(space.name, "learn", { args: [does, ...what] });
 
 export const place = (r: Research) => r.id.split("-")[0];
-const beside = (r: Research, f: string) => file(r.from, f);
+export const beside = (r: Research, f: string) => file(r.from, f);
 export const pic = (r: Research) => r.picture && beside(r, r.picture);
-const film = (r: Research) => r.files?.find((f) => f.endsWith(".mp4"));
+export const film = (r: Research) => r.files?.find((f) => f.endsWith(".mp4"));
 /** The player of whoever has it, for one that isn't kept here. */
 function player(r: Research) {
   const [, code] = /\/(?:p|reels?|tv)\/([\w-]+)/.exec(r.url) ?? [],
@@ -39,7 +53,7 @@ function player(r: Research) {
     instagram: code && `https://www.instagram.com/p/${code}/embed`,
   }[place(r)];
 }
-const Who = (p: { space: Space; of: Research }) => (
+export const Who = (p: { space: Space; of: Research }) => (
   <Show
     when={p.space.watching?.find((w) => p.of.from.endsWith(`/research/${w.name}`))}
     fallback={<Logo name={p.of.who} />}
@@ -47,6 +61,55 @@ const Who = (p: { space: Space; of: Research }) => (
     {(w) => <Whom space={p.space} of={w()} />}
   </Show>
 );
+const LOOKS: Record<string, IconName> = {
+  views: "eye",
+  likes: "heart",
+  comments: "comments",
+  usual: "rise",
+  days: "clock",
+  reacted: "heart",
+};
+/** A number of a post's, or of a few together, as it was looked up. */
+export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => (
+  <Show when={stat(p.of, p.by)}>
+    {(says) => {
+      const [n, ...what] = says().split(" ");
+      return (
+        <button
+          type="button"
+          class={["stat", p.by]}
+          disabled={!p.onOpen}
+          data-tip={p.of.length > 1 ? `${p.of.length} posts together` : p.of[0].who}
+          onClick={() => p.onOpen?.()}
+        >
+          <Icon name={LOOKS[p.by]} />
+          <b>{n}</b> <span>{what.join(" ")}</span>
+        </button>
+      );
+    }}
+  </Show>
+);
+/** What people said, in their own words. */
+export const Said = (p: { of: Heard[]; under?: (h: Heard) => JSX.Element }) => (
+  <Show when={p.of.length}>
+    <div class="said">
+      <For each={p.of}>
+        {(h) => (
+          <div>
+            <p>{h.text}</p>
+            <small>
+              {p.under?.(h)}
+              <Show when={h.likes}>
+                <Icon name="heart" /> {h.likes}
+              </Show>
+            </small>
+          </div>
+        )}
+      </For>
+    </div>
+  </Show>
+);
+
 /** Somebody's post. Its video plays while it's pointed at. */
 export function Post(p: {
   space: Space;
@@ -115,18 +178,20 @@ export function Group(p: {
   title?: string;
   of: Research[];
   all: Research[];
+  /** all of them at once, only as pictures */
+  wall?: boolean;
   onOpen: (r: Research) => void;
 }) {
   let row!: HTMLDivElement;
   const along = (way: number) =>
     row.scrollBy({ left: way * row.clientWidth * 0.8, behavior: "smooth" });
   return (
-    <section class="group" aria-label={p.title || "Posts"}>
+    <section class={["group", { wall: !!p.wall }]} aria-label={p.title || "Posts"}>
       <Show when={p.title || p.of.length > 4}>
         <header>
           <h3>{p.title}</h3>
           <small>{p.of.length}</small>
-          <Show when={p.of.length > 4}>
+          <Show when={p.of.length > 4 && !p.wall}>
             <IconButton icon="prev" name="Back" onClick={() => along(-1)} />
             <IconButton icon="next" name="On" onClick={() => along(1)} />
           </Show>
@@ -170,11 +235,11 @@ export function Viewer(p: {
           <Who space={p.space} of={p.at} />
           <h2>{p.at.who}</h2>
         </header>
-        <Show when={p.at.says}>
-          <span>
-            <Tag>{p.at.says}</Tag>
-          </span>
-        </Show>
+        <div class="numbers">
+          <For each={["usual", "days", "views", "likes", "comments"]}>
+            {(by) => <Stat of={[p.at]} by={by} />}
+          </For>
+        </div>
         <dl>
           <For each={called(p.at.factors, axes(p.all))}>
             {(x) => (
@@ -188,6 +253,7 @@ export function Viewer(p: {
           </For>
         </dl>
         <p>{p.at.text}</p>
+        <Said of={p.known.heard.filter((h) => h.on === p.at.id).slice(0, 8)} />
         <footer>
           <Show when={p.of.length > 1}>
             <IconButton icon="prev" name="Previous" off={i() < 1} onClick={() => turn(-1)} />

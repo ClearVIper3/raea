@@ -1,5 +1,5 @@
 // The small things every screen is made of.
-import { type Block, type Line, report } from "../sdk/edit/report.ts";
+import { type Block, type Line, type Inline, marked, report } from "../sdk/edit/report.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import "./pip.js";
@@ -358,13 +358,17 @@ export const Face = (p: { who: string }) => (
 
 /** What's written in a page: its headings, its lists and its links. */
 export const Words = (p: {
-  of: string;
+  of: string | Block[];
   /** shows a link as what it leads to, when it knows */
   link?: (to: string, says?: string) => JSX.Element | undefined;
   /** draws what isn't words */
   piece?: (b: Block) => JSX.Element;
+  /** draws what stands in a sentence and isn't words */
+  mark?: (m: Inline) => JSX.Element;
 }): JSX.Element => {
-  const line = (t: string) =>
+  const line = (t: string): JSX.Element =>
+    marked(t).map((x) => (typeof x === "string" ? plain(x) : p.mark?.(x)));
+  const plain = (t: string) =>
     // a link to one of the project's own files is only its name here
     t
       .replace(/\[([^\]]+)\]\((?!https?:)[^)\s]+\)/g, "$1")
@@ -407,7 +411,15 @@ export const Words = (p: {
       ) : (
         <h3>{line(b.text)}</h3>
       );
-    if (b.is === "text") return <p>{line(b.text)}</p>;
+    if (b.is === "text") {
+      // numbers with no words around them are the point, so they're large
+      const all = marked(b.text).filter((x) => typeof x !== "string" || x.trim());
+      return all.every((x) => typeof x !== "string") ? (
+        <div class="stats">{line(b.text)}</div>
+      ) : (
+        <p>{line(b.text)}</p>
+      );
+    }
     if (b.is === "quote") return <blockquote>{line(b.text)}</blockquote>;
     if (b.is === "list") return <List of={b.items} numbered={b.numbered} />;
     if (b.is === "table")
@@ -428,7 +440,7 @@ export const Words = (p: {
   };
   return (
     <div class="words">
-      <For each={report(p.of)}>{show}</For>
+      <For each={typeof p.of === "string" ? report(p.of) : p.of}>{show}</For>
     </div>
   );
 };

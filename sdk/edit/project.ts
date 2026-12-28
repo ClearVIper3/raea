@@ -1,6 +1,6 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
-import { COUNTS, type Learned, type Research } from "./learned.ts";
+import { COUNTS, type Heard, type Learned, type Research } from "./learned.ts";
 import {
   appendFileSync,
   existsSync,
@@ -278,7 +278,8 @@ export function learned(space: string): Learned {
   const { factors, lists } = page(path(space, "space.md")),
     from = path(space, "research"),
     mine = whose({ factors, lists }),
-    posts = new Map<string, Omit<Research, "factors">>();
+    posts = new Map<string, Omit<Research, "factors">>(),
+    heard: Heard[] = [];
   for (const dir of [
     ...(mine ? [path(space, "..", "identities", mine)] : []),
     ...folders(from).map((d) => path(from, d)),
@@ -287,19 +288,14 @@ export function learned(space: string): Learned {
     if (!existsSync(file)) continue;
     const who = page(path(dir, "identity.md")).title,
       kept = new Set(existsSync(path(dir, "posts")) ? readdirSync(path(dir, "posts")) : []);
-    for (const { id, url, text, picture, files, says, score } of JSON.parse(
-      readFileSync(file, "utf8"),
-    ).posts)
-      posts.set(id, {
-        id,
+    const { posts: all, comments = [] } = JSON.parse(readFileSync(file, "utf8"));
+    heard.push(...comments);
+    for (const { on: _, cover: __, kept: ___, sources: ____, files, ...post } of all)
+      posts.set(post.id, {
+        ...post,
         who,
         from: relative(path(space, ".."), dir),
-        url,
-        text,
-        picture,
         files: files?.filter((f: string) => kept.has(basename(f))),
-        says,
-        score,
       });
   }
   const has = (row: Record<string, string>, not: readonly string[]) =>
@@ -338,6 +334,7 @@ export function learned(space: string): Learned {
     meanings,
     research,
     proposed,
+    heard: heard.sort((a, b) => b.likes - a.likes),
     loose: [...posts.values()].map((p) => ({ ...p, factors: {} })),
     own: Object.fromEntries(table(path(space, "own.csv")).map((r) => [r.video, has(r, ["video"])])),
     results: table(path(space, "results.csv")).map((r) => ({

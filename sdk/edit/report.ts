@@ -2,7 +2,7 @@
 // They're read here and never run, since whoever wrote them has just read what strangers post. What a piece says of a post
 // comes from what was looked up, so a number in it can't be made up.
 import type { Factors } from "./cut.ts";
-import type { Learned, Research } from "./learned.ts";
+import type { Heard, Learned, Research } from "./learned.ts";
 
 export type Line = { text: string; items: Line[]; numbered?: boolean };
 export type Block =
@@ -11,24 +11,57 @@ export type Block =
   | { is: "quote"; text: string }
   | { is: "list"; items: Line[]; numbered: boolean }
   | { is: "table"; rows: string[][] }
-  /** posts side by side: the ones it names, or the best of one kind */
-  | { is: "posts"; title: string; of: string[]; where: Factors; most: number }
+  /** posts to go along, or all at once on a wall: the ones it names, or the best of one kind */
+  | { is: "posts"; title: string; of: string[]; where: Factors; most: number; wall: boolean }
   /** how each value of a factor does, against each account's own usual */
   | { is: "compare"; by: string }
+  /** where posts stand against each account's usual, or how long ads have been up */
+  | { is: "chart"; by: string; title: string; of: string[] }
+  /** what people said: the ones it starts to quote, or the most liked */
+  | { is: "comments"; title: string; of: string[]; picked: string[]; most: number }
+  /** one post, large, with anything beside it */
+  | { is: "beside"; of: string[]; flip: boolean; in: Block[] }
+  | { is: "columns"; in: Block[][] }
+  /** what's there for whoever wants it */
+  | { is: "more"; title: string; in: Block[] }
   /** something to make: what it is by the space's factors, and the posts behind it */
   | { is: "idea"; title: string; of: string[]; where: Factors; text: string }
   | { is: "wrong"; text: string };
 
-const TAGS = ["Posts", "Compare", "Idea"],
+/** What can stand in a sentence: a number of a post's, or what a factor is. */
+export type Inline =
+  { is: "stat"; of: string[]; by: string } | { is: "factor"; name: string; value: string };
+const TAGS = "Posts Beside Columns Comments Chart Compare Idea More".split(" "),
+  MARK = String.raw`<(?:Stat|Factor)(?:\s+[\w-]+="[^"]*")*\s*/>`,
+  MARKS = new RegExp(MARK, "g"),
   list = (s = "") => s.split(/[\s,]+/).filter(Boolean),
   said = (s: string) =>
     Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+/** A sentence, taken apart where something else than words is in it. */
+export const marked = (text: string): (string | Inline)[] =>
+  text.split(new RegExp(`(${MARK})`)).map((x) => {
+    if (!/^<[SF]\w+\s/.test(x)) return x;
+    const { of, is = "", ...where } = said(x),
+      [name = "", value = ""] = Object.entries(where)[0] ?? [];
+    return x.startsWith("<Stat")
+      ? { is: "stat", of: list(of), by: is }
+      : { is: "factor", name, value };
+  });
 function piece(name: string, given: string, text: string): Block {
-  const { of, by = "", most, title = "", ...where } = said(given);
+  const { of: posts, by = "", is = "", look, side, most, title = "", ...where } = said(given),
+    of = list(posts);
   if (name === "Compare") return { is: "compare", by };
-  if (name === "Idea") return { is: "idea", title, of: list(of), where, text };
+  if (name === "Chart") return { is: "chart", by: is || "usual", title, of };
+  if (name === "Idea") return { is: "idea", title, of, where, text };
   if (name === "Posts")
-    return { is: "posts", title, of: list(of), where, most: +(most ?? 0) || 12 };
+    return { is: "posts", title, of, where, most: +(most ?? 0) || 12, wall: look === "wall" };
+  if (name === "Beside") return { is: "beside", of, flip: side === "right", in: report(text) };
+  if (name === "Columns") return { is: "columns", in: text.split(/^---$/m).map(report) };
+  if (name === "More") return { is: "more", title, in: report(text) };
+  if (name === "Comments") {
+    const picked = text.split("\n").flatMap((l) => l.replace(/^[-*>\s]+/, "").trim() || []);
+    return { is: "comments", title, of, picked, most: +(most ?? 0) || 6 };
+  }
   return { is: "wrong", text: `<${name}>` };
 }
 /** The lines of a list, those further in under the one above. */
@@ -51,7 +84,7 @@ function items(lines: string[]): Line[] {
   }
   return out;
 }
-const START = /^(#{1,6} |> |\s*([-*]|\d+[.)]) |\||<\/?[A-Z])/;
+const START = /^(#{1,6} |> |\s*([-*]|\d+[.)]) |\||<\/?(?!Stat\b|Factor\b)[A-Z])/;
 export function report(text: string): Block[] {
   const lines = text.replace(/\r/g, "").split("\n"),
     out: Block[] = [];
@@ -62,7 +95,8 @@ export function report(text: string): Block[] {
         while (i < lines.length && on(lines[i])) i++;
         return lines.slice(from, i);
       },
-      [, name, given, end] = /^<([A-Z]\w*)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>\s*$/.exec(l) ?? [];
+      [, name, given, end] =
+        /^<(?!Stat\b|Factor\b)([A-Z]\w*)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>\s*$/.exec(l) ?? [];
     if (!l.trim()) i++;
     else if (name) {
       i++;
@@ -77,7 +111,7 @@ export function report(text: string): Block[] {
         i = close + 1;
       }
       out.push(piece(name, given, inside));
-    } else if (/^<\/?[A-Z]/.test(l)) {
+    } else if (/^<\/?(?!Stat\b|Factor\b)[A-Z]/.test(l)) {
       out.push({ is: "wrong", text: l.trim() });
       i++;
     } else if (/^#{1,6} /.test(l)) {
@@ -125,32 +159,140 @@ export function finder<T extends Pick<Research, "id" | "url">>(posts: T[]) {
 }
 /** The most an idea says: enough to picture it. How it's shot is for whoever makes it. */
 const SHORT = 240;
+const DAY = 86400e3,
+  short = (n: number) =>
+    new Intl.NumberFormat("en", { notation: n < 1e4 ? "standard" : "compact" }).format(n);
+export const times = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}×`;
+export const days = (r: Research, now = Date.now()) =>
+  r.id.startsWith("ads-") && r.at
+    ? Math.max(1, Math.round(((r.until ?? now) - r.at) / DAY))
+    : undefined;
+const middle = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1],
+  sum = (l: number[]) => l.reduce((a, b) => a + b, 0),
+  one = (n: string, l: number[], what: string) => `${n} ${sum(l) === 1 ? what.slice(0, -1) : what}`,
+  STATS: Record<string, [get: (r: Research) => number | undefined, say: (l: number[]) => string]> =
+    {
+      views: [(r) => r.views, (l) => one(short(sum(l)), l, "views")],
+      likes: [(r) => r.likes, (l) => one(short(sum(l)), l, "likes")],
+      comments: [(r) => r.comments, (l) => one(short(sum(l)), l, "comments")],
+      usual: [(r) => r.times, (l) => `${times(middle(l))} usual`],
+      days: [
+        (r) => days(r),
+        (l) => (l.length > 1 ? `${Math.min(...l)}+ days` : one(`${l[0]}`, l, "days")),
+      ],
+      reacted: [
+        (r) => (r.views && r.did !== undefined ? (100 * r.did) / r.views : undefined),
+        (l) => `${middle(l).toFixed(1)}% reacted`,
+      ],
+    };
+/** A number of a post's, or of several together, if it's known for every one of them. */
+export function stat(posts: Research[], by: string): string | undefined {
+  const [get, say] = STATS[by] ?? [],
+    all = posts.flatMap((r) => get?.(r) ?? []);
+  return all?.length && all.length === posts.length ? say(all) : undefined;
+}
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+/** What people said under those posts: what's quoted, in that order, or the most liked. */
+export function heardOn(heard: Heard[], ids: string[], picked: string[], most: number) {
+  const on = heard.filter((h) => !ids.length || ids.includes(h.on));
+  return picked.length
+    ? picked.map((q) => on.find((h) => words(h.text).includes(words(q))))
+    : on.slice(0, most);
+}
 /** What a report couldn't be shown with, to whoever wrote it. */
-export function amiss(text: string, { research, proposed, loose, meanings }: Learned): string[] {
-  const find = finder([...loose, ...research, ...proposed.research]),
+export function amiss(text: string, known: Learned): string[] {
+  const { research, proposed, loose, heard, meanings } = known,
+    find = finder([...loose, ...research, ...proposed.research]),
     values = new Map<string, Set<string>>();
   for (const { factors } of [...research, ...proposed.research])
     for (const [k, v] of Object.entries(factors))
       values.set(k, (values.get(k) ?? new Set()).add(v));
   for (const [k, l] of [...Object.entries(meanings), ...Object.entries(proposed.meanings)])
     for (const v of Object.keys(l)) values.set(k, (values.get(k) ?? new Set()).add(v));
-  return report(text).flatMap((b) => {
-    if (b.is === "wrong") return `${b.text}: there's ${TAGS.map((t) => `<${t}>`).join(", ")}`;
-    if (b.is === "compare")
-      return values.has(b.by) ? [] : `<Compare by="${b.by}">: no such factor here`;
-    if (b.is !== "posts" && b.is !== "idea") return [];
-    return [
-      ...b.of.filter((x) => !find(x)).map((x) => `${x} isn't a post that was looked up here`),
-      ...Object.entries(b.where)
+  const none = (of: string[]) =>
+      of.filter((x) => !find(x)).map((x) => `${x} isn't a post that was looked up here`),
+    kinds = (where: Factors) =>
+      Object.entries(where)
         .filter(([k, v]) => !values.get(k)?.has(v))
         .map(([k, v]) => `${k}="${v}": no such factor and value here`),
-      ...(b.is === "idea" && !b.title ? ["<Idea> needs a title"] : []),
-      ...(b.is === "idea" && b.text.length > SHORT
-        ? [`<Idea title="${b.title}"> says too much: one or two plain sentences, ${SHORT} letters`]
-        : []),
-      ...(b.is === "posts" && !b.of.length && !Object.keys(b.where).length
-        ? ['<Posts> needs of="URL URL", or a factor']
-        : []),
-    ];
-  });
+    lacks = (is: unknown, say: string) => (is ? [] : [say]),
+    mark = (m: string | Inline): string[] => {
+      if (typeof m === "string") return [];
+      if (m.is === "factor") return kinds({ [m.name]: m.value });
+      const posts = m.of.flatMap((x) => find(x) ?? []);
+      return [
+        ...none(m.of),
+        ...lacks(
+          posts.length < m.of.length || stat(posts, m.by),
+          STATS[m.by]
+            ? `<Stat is="${m.by}">: that isn't known of ${m.of.join(" ") || "nothing"}`
+            : `<Stat is="${m.by}">: there's ${Object.keys(STATS).join(", ")}`,
+        ),
+      ];
+    },
+    check = (b: Block): string[] => {
+      if (b.is === "wrong") return [`${b.text}: there's ${TAGS.map((t) => `<${t}>`).join(", ")}`];
+      if (b.is === "compare")
+        return lacks(values.has(b.by), `<Compare by="${b.by}">: no such factor here`);
+      if (b.is === "beside")
+        return [
+          ...lacks(b.of.length, '<Beside> needs of="URL"'),
+          ...none(b.of),
+          ...b.in.flatMap(check),
+        ];
+      if (b.is === "columns") return b.in.flat().flatMap(check);
+      if (b.is === "more")
+        return [...lacks(b.title, "<More> needs a title"), ...b.in.flatMap(check)];
+      if (b.is === "chart")
+        return [
+          ...lacks(b.of.length, '<Chart> needs of="URL URL"'),
+          ...lacks(b.by === "usual" || b.by === "days", '<Chart> is="usual" or is="days"'),
+          ...none(b.of),
+          ...b.of
+            .flatMap((x) => find(x) ?? [])
+            .filter((r) => !(b.by === "days" ? days(r) : r.times))
+            .map((r) => `<Chart is="${b.by}">: that isn't known of ${r.url}`),
+        ];
+      if (b.is === "comments") {
+        const ids = b.of.flatMap((x) => find(x)?.id ?? []),
+          got = heardOn(heard, ids, b.picked, b.most);
+        return [
+          ...lacks(b.of.length, '<Comments> needs of="URL URL"'),
+          ...none(b.of),
+          ...lacks(got.length, `<Comments>: none were read under ${b.of.join(" ")}`),
+          ...b.picked.filter((_, i) => !got[i]).map((q) => `nobody said “${q}” there`),
+        ];
+      }
+      if (b.is === "posts")
+        return [
+          ...none(b.of),
+          ...kinds(b.where),
+          ...lacks(
+            b.of.length || Object.keys(b.where).length,
+            '<Posts> needs of="URL URL", or a factor',
+          ),
+        ];
+      if (b.is === "idea")
+        return [
+          ...none(b.of),
+          ...kinds(b.where),
+          ...lacks(b.title, "<Idea> needs a title"),
+          ...lacks(
+            b.text.length <= SHORT,
+            `<Idea title="${b.title}"> says too much: one or two plain sentences, ${SHORT} letters`,
+          ),
+        ];
+      return [];
+    };
+  return [
+    ...report(text).flatMap(check),
+    ...(text.match(MARKS) ?? []).flatMap((x) => marked(x).flatMap(mark)),
+    ...[...text.replace(MARKS, "").matchAll(/<(Stat|Factor)\b[^>]*>?/g)].map(
+      ([x]) => `${x} has to end in />`,
+    ),
+  ];
 }

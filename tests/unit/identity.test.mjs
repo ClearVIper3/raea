@@ -79,7 +79,18 @@ test("a post is measured against its own account, an ad by how long it ran", () 
     by = Object.fromEntries(scored(posts, now).map((p) => [p.id, p]));
   assert.equal(by["tiktok-big"].says, "4.0× its usual views");
   assert.ok(Math.abs(by["tiktok-big"].score - 2) < 1e-9, "four times seen, and liked as often");
-  assert.equal(by["tiktok-new"].score, undefined, "too new to say");
+  assert.equal(by["tiktok-new"].score, undefined, "too new to count");
+  assert.equal(by["tiktok-new"].says, "90× its usual views so far", "and told all the same");
+  const liked = postsOf("instagram", {
+    data: {
+      posts: [10, 10, 10, 10, 10, 300].map((likes, id) => ({
+        id: `${id}p`,
+        likes,
+        createdUtc: (now - 20 * DAY) / 1000,
+      })),
+    },
+  });
+  assert.equal(scored(liked, now)[5].says, "30× its usual likes", "a picture has no views");
   assert.equal(best(scored(posts, now), false, 1)[0].id, "tiktok-big");
 
   const ad = (id, days, active, text = id) => ({

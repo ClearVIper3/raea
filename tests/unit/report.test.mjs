@@ -1,6 +1,6 @@
 // A report: what it's written in, and that nothing in it is shown that isn't so.
 import { expect, test } from "bun:test";
-import { amiss, finder, report } from "../../sdk/edit/report.ts";
+import { amiss, finder, marked, report, stat } from "../../sdk/edit/report.ts";
 
 test("a report is words, and pieces on lines of their own", () => {
   expect(
@@ -52,6 +52,7 @@ Open on a dog.
       of: ["https://a.example/1", "https://a.example/2"],
       where: {},
       most: 12,
+      wall: false,
     },
     { is: "compare", by: "opening" },
     {
@@ -84,6 +85,7 @@ test("a post is found however its address was copied, and what isn't there is sa
     research: [posts[0]],
     proposed: { research: [posts[1]], meanings: {} },
     loose: [],
+    heard: [],
     meanings: {},
   };
   expect(
@@ -101,4 +103,69 @@ test("a post is found however its address was copied, and what isn't there is sa
       known,
     ),
   ).toHaveLength(5);
+});
+
+test("numbers and what people said come from what was looked up, and pieces hold others", () => {
+  const post = (id, more) => ({ id, url: `https://x.example/${id}`, factors: {}, ...more }),
+    a = post("tiktok-1", { views: 42100, likes: 900, comments: 1, did: 901, times: 5.64 }),
+    b = post("instagram-2", { likes: 100, comments: 11 }),
+    ad = post("ads-3", { at: 1, until: 38 * 86400e3 }),
+    known = {
+      research: [a, b, ad],
+      proposed: { research: [], meanings: { opening: { joke: {} } } },
+      loose: [],
+      meanings: {},
+      heard: [
+        { on: "tiktok-1", text: "Mine did this too!! \u{1F602}", likes: 4 },
+        { on: "instagram-2", text: "What does it cost?", likes: 2 },
+      ],
+    };
+  expect(stat([a], "views")).toBe("42K views");
+  expect(stat([a], "usual")).toBe("5.6× usual");
+  expect(stat([a], "comments")).toBe("1 comment");
+  expect(stat([a, b], "likes")).toBe("1,000 likes");
+  expect(stat([a, b], "views")).toBeUndefined();
+  expect(stat([ad], "days")).toBe("38 days");
+  expect(marked('It got <Stat of="tiktok-1" is="views" /> and <Factor opening="joke" />.')).toEqual(
+    [
+      "It got ",
+      { is: "stat", of: ["tiktok-1"], by: "views" },
+      " and ",
+      { is: "factor", name: "opening", value: "joke" },
+      ".",
+    ],
+  );
+  const text = `<Stat of="tiktok-1" is="views" /> in a day.
+
+<Beside of="tiktok-1" side="right">
+## A room
+<Comments of="tiktok-1">
+- mine did this
+</Comments>
+</Beside>
+
+<Columns>
+One
+---
+<Posts of="instagram-2" look="wall" />
+</Columns>
+
+<Chart is="days" title="Up" of="ads-3" />`;
+  const [first, beside, columns] = report(text);
+  expect(first.is).toBe("text");
+  expect(beside.flip).toBe(true);
+  expect(beside.in.map((x) => x.is)).toEqual(["head", "comments"]);
+  expect(columns.in.map((l) => l.map((x) => x.is))).toEqual([["text"], ["posts"]]);
+  expect(amiss(text, known)).toEqual([]);
+  for (const [wrong, says] of [
+    ['So <Stat of="instagram-2" is="views" />.', "isn't known"],
+    ['So <Stat of="tiktok-1" is="sales" />.', "there's views"],
+    ['So <Factor opening="price" />.', "no such factor"],
+    ['So <Stat of="tiktok-1">.', "end in />"],
+    ['<Comments of="tiktok-1">\n- Best ad ever\n</Comments>', "nobody said"],
+    ['<Comments of="ads-3" />', "none were read"],
+    ['<Chart of="instagram-2" />', "isn't known"],
+    ['<More title="How">\n<Posts of="tiktok-9" />\n</More>', "wasn't looked up|isn't a post"],
+  ])
+    expect(amiss(wrong, known).join()).toMatch(new RegExp(says));
 });
