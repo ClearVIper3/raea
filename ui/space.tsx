@@ -23,6 +23,7 @@ import { go, logo, newSpace } from "./main.tsx";
 import {
   None,
   act,
+  agentOf,
   Button,
   Cat,
   Chip,
@@ -38,7 +39,6 @@ import {
   Sheet,
   type Sign,
   Tag,
-  type Tone,
   Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
@@ -351,9 +351,9 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       </Show>
       <Show when={all().length}>
         <div class="desk">
-          <section aria-label="For you">
+          <section aria-label="Actions">
             <h2>
-              For you
+              Actions
               <Show when={mine().length}>
                 <small>{mine().length}</small>
               </Show>
@@ -366,45 +366,38 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
               {(n) => <Turn n={n()} whose={!p.one} />}
             </For>
             <Show when={theirs().length + others().length + runs().length + waits().length}>
-              <h2>Under way</h2>
+              <h2>Waiting</h2>
               <For each={theirs()} keyed={(l) => l.id}>
                 {(l) => (
-                  <Row
-                    opens={`Open ${l().project.title}`}
-                    onOpen={() => open(l())}
-                    lead={<Look l={l()} />}
-                    title={l().project.title}
-                    says={
-                      <Stands
-                        is="Working"
-                        says={
-                          jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
-                          "Getting ready"
-                        }
-                      />
+                  <On
+                    l={l()}
+                    whose={!p.one}
+                    who={agentOf(l().id).name}
+                    does={
+                      /ing$/.test(placed(l()).step?.says ?? "")
+                        ? `is ${placed(l()).step!.says.toLowerCase()}`
+                        : "is working"
                     }
+                    says={jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "")}
                   >
                     <Cat of={l().id} live />
-                  </Row>
+                  </On>
                 )}
               </For>
               <For each={others()} keyed={(l) => l.id}>
-                {(l) => (
-                  <Row
-                    opens={`Open ${l().project.title}`}
-                    onOpen={() => open(l())}
-                    lead={<Look l={l()} />}
-                    title={l().project.title}
-                    says={
-                      <Stands
-                        is={`With ${person(placed(l()).step!.by).name}`}
-                        says={placed(l()).step!.says}
-                      />
-                    }
-                  >
-                    <Face who={placed(l()).step!.by} />
-                  </Row>
-                )}
+                {(l) => {
+                  const n = () => l().videos.filter((v) => v.standing === "review").length;
+                  return (
+                    <On
+                      l={l()}
+                      whose={!p.one}
+                      who={person(placed(l()).step!.by).name}
+                      does={n() ? `will review ${many(n(), "video")}` : "will decide what’s next"}
+                    >
+                      <Face who={placed(l()).step!.by} />
+                    </On>
+                  );
+                }}
               </For>
               <For each={runs()} keyed={(j) => j.id}>
                 {(j) => (
@@ -414,16 +407,15 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                         <Cat of={`${j().space}/${j().project}`} live />
                       </span>
                     }
-                    title={RUNS[j().args[0]]}
+                    title={
+                      <span>
+                        raea <span class="will">is {RUNS[j().args[0]]}</span>
+                      </span>
+                    }
                     says={
-                      <Stands
-                        is="Working"
-                        says={
-                          here().spaces.find((s) => s.name === j().space)?.title ??
-                          here().identities.find((i) => i.name === j().project)?.title ??
-                          here().name
-                        }
-                      />
+                      here().spaces.find((s) => s.name === j().space)?.title ??
+                      here().identities.find((i) => i.name === j().project)?.title ??
+                      here().name
                     }
                   />
                 )}
@@ -440,11 +432,16 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                     }
                     title={s().title}
                     says={
-                      <Stands
-                        tone={s().wrong ? "bad" : undefined}
-                        is={s().wrong ? "Not working" : s().every ? "Scheduled" : "Listening"}
-                        says={s().wrong ?? startsWhen(s())}
-                      />
+                      s().wrong ? (
+                        <>
+                          <Tag tone="bad">Not working</Tag>
+                          <span>{s().wrong}</span>
+                        </>
+                      ) : s().every ? (
+                        `Starts ${startsWhen(s()).replace(/^\S+ day/, (x) => x.toLowerCase())}`
+                      ) : (
+                        `Starts by itself: ${startsWhen(s())}`
+                      )
                     }
                   />
                 )}
@@ -573,19 +570,45 @@ const SIGNS: Record<Need["kind"], Sign> = {
   ask: { icon: "comments", tone: "soon", says: "Question" },
   on: { icon: "eye", tone: "you", says: "Your turn" },
 };
-/** How something stands as a tag, and then what of it. */
-const Stands = (p: { tone?: Tone; is: string; says: string }) => (
-  <>
-    <Tag tone={p.tone}>{p.is}</Tag>
-    <span>{p.says}</span>
-  </>
-);
 /** What runs without being a project's: which of the pages it's for. */
 const RUNS: Record<string, string> = {
-  research: "Looking at what others run",
-  identity: "Finding out who they are",
-  workflow: "Changing the workflow",
+  research: "looking at what others run",
+  identity: "finding out who they are",
+  workflow: "changing the workflow",
 };
+/** What's on somebody else: who has it, what they're doing or will do, and what of. */
+const On = (p: {
+  l: Loaded;
+  whose: boolean;
+  who: string;
+  does: string;
+  says?: string;
+  children: JSX.Element;
+}) => (
+  <Row
+    opens={`Open ${p.l.project.title}`}
+    onOpen={() => open(p.l)}
+    lead={<span class="round">{p.children}</span>}
+    title={
+      <span>
+        {p.who} <span class="will">{p.does}</span>
+      </span>
+    }
+    says={
+      <>
+        <Show when={p.whose}>
+          <Logo src={logo(p.l.space)} name={p.l.space.title} />
+        </Show>
+        <span>
+          {p.l.project.title}
+          {p.says && `: ${p.says}`}
+        </span>
+      </>
+    }
+  >
+    <Look l={p.l} />
+  </Row>
+);
 /** Yours: the project, what it needs, and the button that does it. */
 const Turn = (p: { n: Need; whose: boolean }) => {
   const first = () => p.n.l.videos.find((v) => v.standing === "review")?.id;

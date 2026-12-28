@@ -64,31 +64,45 @@ export const Lead = (p: { of: Start }) => (
     <AppLogo of={p.of.from![0].split(" ")[0]} />
   </Show>
 );
+/** Writes down something that starts work by itself: its name there. */
+export async function begins(title: string, how: Record<string, string | undefined>, text = "") {
+  const taken = (n: string) => here().starts.some((s) => s.name === n),
+    first = folder(title);
+  let name = first;
+  for (let i = 2; taken(name); i++) name = `${first}-${i}`;
+  const head = {
+    name: title,
+    ...how,
+    zone: how.every && Intl.DateTimeFormat().resolvedOptions().timeZone,
+    by: here().person,
+  };
+  await write(
+    `---\n${Object.entries(head)
+      .flatMap(([k, v]) => (v ? [`${k}: ${v}`] : []))
+      .join("\n")}\n---\n${text && `${text.trim()}\n`}`,
+    "workflow",
+    "starts",
+    `${name}.md`,
+  );
+  return name;
+}
 /** What starts a product by itself, and the way to add more. */
 export function Starts(p: { of: Product; onAt: (name: string) => void }) {
   const add = (kind: Kind, app = "") => {
-    const title = app ? `From ${nameOf(app)}` : KINDS[kind][0],
-      taken = (n: string) => here().starts.some((s) => s.name === n);
-    let name = folder(title);
-    for (let i = 2, first = name; taken(name); i++) name = `${first}-${i}`;
-    const how = {
-        every: `every: monday 09:00\nzone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-        clickup: "from: [clickup, Ready]",
-        slack: "from: [slack, #briefs]",
-        app: `from: [${app}]`,
-        link: `link: ${token()}`,
-      }[kind],
-      where = here().spaces.find((s) => !s.archived)?.name;
-    const head = [
-      `name: ${title}`,
-      how,
-      `product: ${p.of.name}`,
-      where && `space: ${where}`,
-      `by: ${here().person}`,
-    ];
+    const how: Record<Kind, Record<string, string>> = {
+      every: { every: "monday 09:00" },
+      clickup: { from: "[clickup, Ready]" },
+      slack: { from: "[slack, #briefs]" },
+      app: { from: `[${app}]` },
+      link: { link: token() },
+    };
     void act(
-      write(`---\n${head.filter(Boolean).join("\n")}\n---\n`, "workflow", "starts", `${name}.md`),
-    ).then((ok) => ok && p.onAt(name));
+      begins(app ? `From ${nameOf(app)}` : KINDS[kind][0], {
+        ...how[kind],
+        product: p.of.name,
+        space: here().spaces.find((s) => !s.archived)?.name,
+      }).then(p.onAt),
+    );
   };
   return (
     <Part title="Starts by itself">

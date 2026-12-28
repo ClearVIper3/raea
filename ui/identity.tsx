@@ -6,6 +6,7 @@ import type { Identity } from "../sdk/edit/project.ts";
 import { ask, busy, changed, file, folder, here, set, stop, write } from "./api.ts";
 import { go } from "./main.tsx";
 import { known, mark } from "./library.tsx";
+import { begins } from "./starts.tsx";
 import {
   act,
   Ask,
@@ -66,6 +67,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
   const [who, setWho] = createSignal<string[]>([]),
     [fresh, setFresh] = createSignal(!known().length),
     [where, setWhere] = createSignal(""),
+    weekly = () => here().products.filter((x) => x.weekly && !x.archived),
     // it's called what they are, until somebody says otherwise
     called = () =>
       known().find((i) => i.name === who()[0])?.title ??
@@ -80,7 +82,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
       does="Make it"
       class="space"
       onClose={p.onClose}
-      onDo={async ({ name, about }) => {
+      onDo={async ({ name, about, ...on }) => {
         const title = name.trim() || called(),
           to = folder(title);
         if (!to) throw new Error("It needs a name, or somebody it’s for.");
@@ -93,6 +95,12 @@ export const NewSpace = (p: { onClose: () => void }) => {
           to,
           "space.md",
         );
+        for (const x of weekly().filter((x) => on[x.name]))
+          await begins(
+            `${x.title} for ${title}`,
+            { every: "monday 09:00", product: x.name, space: to },
+            x.weekly,
+          );
         go(to);
       }}
     >
@@ -140,6 +148,21 @@ export const NewSpace = (p: { onClose: () => void }) => {
       <Field name="What it’s for">
         <textarea name="about" rows="2" placeholder="Can be left empty" />
       </Field>
+      <Show when={weekly().length}>
+        <div class="rows">
+          <For each={weekly()}>
+            {(x) => (
+              <label class="row">
+                <div>
+                  <b>{x.title} every Monday</b>
+                  <small>{x.makes}</small>
+                </div>
+                <input type="checkbox" role="switch" name={x.name} value="yes" checked />
+              </label>
+            )}
+          </For>
+        </div>
+      </Show>
     </Ask>
   );
 };

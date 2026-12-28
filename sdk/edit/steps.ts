@@ -24,6 +24,8 @@ export type Product = {
   differs: string[];
   /** what agents may use on each, in dollars, before raea asks */
   budget?: number;
+  /** what each new space is offered of it every week: the brief it starts from */
+  weekly?: string;
   /** it isn't offered any more */
   archived?: boolean;
 };
@@ -85,6 +87,7 @@ export function flow(root: string): Flow {
         form: (text.match(FORM)?.[1] ?? "").split("\n").flatMap(question),
         differs: lists.differs ?? [],
         budget: +factors.budget || undefined,
+        weekly: factors.weekly,
       }),
     ),
     steps: written(join(root, "workflow"), "steps").map(

@@ -109,6 +109,36 @@ export function goalOf(text?: string, currency = "USD"): Goal | undefined {
   };
 }
 
+/** What there is to go on, and what does well for more than one of those who are watched: a value whose posts are seen well
+ *  over their own account's usual. One brand's luck isn't a pattern. */
+export function standing({ research, results }: Pick<Learned, "research" | "results">) {
+  const by = new Map<string, { name: string; value: string; who: Set<string>; of: number[] }>();
+  for (const r of research)
+    if (r.score && !r.id.startsWith("ads-"))
+      for (const [name, value] of Object.entries(r.factors)) {
+        const key = JSON.stringify([name, value]),
+          is = by.get(key) ?? { name, value, who: new Set(), of: [] };
+        is.who.add(r.who);
+        is.of.push(r.score);
+        by.set(key, is);
+      }
+  return {
+    posts: research.length,
+    brands: new Set(research.map((r) => r.who)).size,
+    results: results.length,
+    good: [...by.values()]
+      .filter((x) => x.who.size > 1 && x.of.length > 2)
+      .map(({ name, value, who, of }) => ({
+        name,
+        value,
+        who: who.size,
+        times: of.sort((a, b) => a - b)[of.length >> 1],
+      }))
+      .filter((x) => x.times >= 1.2)
+      .sort((a, b) => b.times - a.times)
+      .slice(0, 3),
+  };
+}
 /* How sure it is. Each ad says something of its square, and more when more people answered. A square with little of its own
    leans on its row and its column, and lets go of them as its own ads come in. */
 export type Guess = {

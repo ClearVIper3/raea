@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { command } from "../../sdk/edit/commands.ts";
-import { goalOf, judge } from "../../sdk/edit/learned.ts";
+import { goalOf, judge, standing } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
 
 const ad = (opening, spend, sales) => ({ name: opening, factors: { opening }, spend, sales });
@@ -76,4 +76,23 @@ test("a space's three layers come together, and an agent is told only what's sur
   } finally {
     rmSync(at, { recursive: true, force: true });
   }
+});
+
+test("what does well is what does for more than one brand, over each one's own usual", () => {
+  const post = (id, who, score, opening) => ({ id, who, score, factors: { opening } }),
+    research = [
+      post("tiktok-1", "Oak", 3, "question"),
+      post("tiktok-2", "Oak", 2, "question"),
+      post("instagram-3", "Elm", 1.5, "question"),
+      ...[9, 9, 9].map((n, i) => post(`tiktok-x${i}`, "Oak", n, "price")),
+      post("tiktok-4", "Oak", 0.5, "dog"),
+      post("tiktok-5", "Elm", 0.4, "dog"),
+      post("tiktok-6", "Elm", 0.6, "dog"),
+      // how long an ad ran is another kind of number
+      post("ads-7", "Elm", 1, "dog"),
+    ],
+    is = standing({ research, results: [] });
+  expect([is.posts, is.brands, is.results]).toEqual([10, 2, 0]);
+  expect(is.good).toEqual([{ name: "opening", value: "question", who: 2, times: 2 }]);
+  expect(standing({ research: [], results: [] }).good).toEqual([]);
 });

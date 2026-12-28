@@ -1559,6 +1559,94 @@ button.tone {
     }
   }
 }
+/* what research goes on, what does well in it, and what it'll do */
+.before .plan {
+  display: grid;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+  h3 {
+    margin-bottom: 8px;
+    color: var(--soft);
+    font: var(--note);
+    font-weight: 500;
+  }
+  :is(ul, ol) {
+    display: grid;
+    gap: 8px;
+    padding: 0;
+    list-style: none;
+  }
+  ul > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    > span {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: var(--round);
+      background: var(--fill);
+      color: var(--soft);
+      .icon {
+        width: 12px;
+      }
+    }
+    &.there > span {
+      background: color-mix(in oklab, var(--good) 20%, transparent);
+      color: var(--good-ink);
+    }
+    b {
+      flex: none;
+      font-weight: 500;
+    }
+    small {
+      flex: 1;
+      min-width: 0;
+      color: var(--soft);
+    }
+  }
+  ol {
+    counter-reset: step;
+    li {
+      display: flex;
+      gap: 8px;
+      counter-increment: step;
+      &::before {
+        flex: none;
+        width: 20px;
+        color: var(--soft);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        content: counter(step);
+      }
+    }
+  }
+  .good {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    > span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    small {
+      color: var(--soft);
+    }
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--soft);
+    span {
+      flex: 1;
+    }
+  }
+}
 /* what a project is about, drawn: a wall of posts, real ones once there are any, with what's asked about lit */
 .subject {
   position: absolute;
@@ -2360,6 +2448,10 @@ button.tone {
     }
     .round {
       --size: 36px;
+    }
+    .will {
+      color: var(--soft);
+      font-weight: 400;
     }
   }
   .face {

@@ -3,7 +3,7 @@
 import { createSignal, For, Show } from "solid-js";
 import type { Stage } from "../sdk/edit/steps.ts";
 import { act as change } from "./api.ts";
-import { act, agentOf, Button, Cat, Chip, Words } from "./parts.tsx";
+import { act, agentOf, Button, Cat, Chip, Icon, Words } from "./parts.tsx";
 import { Site } from "./subject.tsx";
 
 type Ask = Stage["asks"][number];
@@ -23,6 +23,7 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
           [a.id]: had.includes(x) ? had.filter((y) => y !== x) : a.accounts ? [...had, x] : [x],
         };
       }),
+    write = (a: Ask, text: string) => setTyped((all) => ({ ...all, [a.id]: text })),
     answer = (a: Ask) =>
       [...mine(a), typed()[a.id]?.trim()].filter(Boolean).join(a.accounts ? ", " : ". "),
     send = async () => {
@@ -69,20 +70,25 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
                     </Chip>
                   )}
                 </For>
+                {/* what's offered does for most, so a line to write on comes when it's asked for */}
+                <Show when={typed()[a.id] === undefined}>
+                  <Chip on={false} onPick={() => write(a, "")}>
+                    <Icon name="plus" />
+                    {a.accounts ? "Others" : "Something else"}
+                  </Chip>
+                </Show>
               </div>
             </Show>
-            <input
-              aria-label={`Your answer: ${a.text}`}
-              autocomplete="off"
-              placeholder={
-                a.accounts ? "Add links to others" : a.picks ? "Or say it yourself" : "Your answer"
-              }
-              value={typed()[a.id] ?? ""}
-              onInput={(e) => {
-                const text = e.currentTarget.value;
-                setTyped((all) => ({ ...all, [a.id]: text }));
-              }}
-            />
+            <Show when={!a.picks || typed()[a.id] !== undefined}>
+              <input
+                aria-label={`Your answer: ${a.text}`}
+                autocomplete="off"
+                placeholder={a.accounts ? "Their site or channel" : "Your answer"}
+                value={typed()[a.id] ?? ""}
+                ref={(f) => a.picks && queueMicrotask(() => f.focus())}
+                onInput={(e) => write(a, e.currentTarget.value)}
+              />
+            </Show>
           </fieldset>
         )}
       </Show>

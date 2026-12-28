@@ -7,6 +7,7 @@ import { asked } from "../sdk/edit/form.ts";
 import { many } from "./arrange.ts";
 import { productOf } from "./flow.tsx";
 import { go } from "./main.tsx";
+import { Plan } from "./plan.tsx";
 import { Questions } from "./questions.tsx";
 import { says } from "./starts.tsx";
 import { after, Subject, Whom, whom } from "./subject.tsx";
@@ -24,7 +25,7 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
         by = here().starts.find((s) => s.name === factors.start),
         size = factors.size;
       return [
-        ...(by ? [["calendar", says(by)] as [IconName, string]] : []),
+        ...(by && !after(p.l) ? [["calendar", says(by)] as [IconName, string]] : []),
         ...(size ? [["wide", size.replace("x", " × ")] as [IconName, string]] : []),
       ];
     };
@@ -126,6 +127,9 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
               </div>
             )}
           </section>
+        </Show>
+        <Show when={!p.guest && after(p.l)}>
+          <Plan l={p.l} />
         </Show>
         <Show when={brief().rest}>
           <details>
