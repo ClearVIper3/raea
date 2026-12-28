@@ -37,7 +37,7 @@ import { Frame, type Group } from "./matrix.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
 import { everyone, Group as Posts, isOut, onPost, pic, Viewer } from "./posts.tsx";
-import { Kinds, Star } from "./kinds.tsx";
+import { Kinds, mix, Star } from "./kinds.tsx";
 import {
   None,
   act,
@@ -180,6 +180,17 @@ export function Learning(p: { space: Space }) {
       const x = all().creative.find((c) => c.factors[name] === value);
       return x && still(x.from, x.video);
     };
+  /** Takes a group of factors to Ideate, with what's been said of it or what each of them means. */
+  const ideate = (g: Group, said?: string) => {
+    suggest(
+      Object.entries(g).map(([name, value]) => ({
+        name,
+        value,
+        means: said || all().meanings[name]?.[value]?.means,
+      })),
+    );
+    go(p.space.name, "~new", "~ideate");
+  };
   /** What others do that hasn't been tried here, in a row and a column that aren't known to fail. */
   const tries = createMemo(() => {
     const g = guess(),
@@ -225,7 +236,7 @@ export function Learning(p: { space: Space }) {
               LOOKS[g()!.call],
             ]
           : made()
-            ? [`${made()}`, "made", "made"]
+            ? [`${made()}`, "made", "ours"]
             : others()
               ? [`${others()}`, others() === 1 ? "company" : "companies", "others"]
               : ["", "", ""];
@@ -314,28 +325,35 @@ export function Learning(p: { space: Space }) {
                     />
                   }
                 >
-                  <h3>{x().title}</h3>
+                  <Show when={x().project}>
+                    <h3>{x().title}</h3>
+                  </Show>
                   <Show when={x().text}>
                     <p>{x().text}</p>
                   </Show>
                   <span class="mix">
-                    <Names of={called(x().factors, sorts())} all={sorts()} />
+                    <Names
+                      of={called(x().factors, every().length ? m().axes : sorts())}
+                      all={every().length ? m().axes : sorts()}
+                    />
                   </span>
                   <footer>
-                    <Button onClick={() => go(p.space.name, x().project)}>See the report</Button>
                     <Button
-                      onClick={() => {
-                        suggest(
-                          Object.entries(x().factors).map(([name, value]) => ({
-                            name,
-                            value,
-                            means: [x().title, x().text].filter(Boolean).join(". "),
-                          })),
-                        );
-                        go(p.space.name, "~new");
-                      }}
+                      onClick={() =>
+                        x().project ? go(p.space.name, x().project) : setAt(x().factors)
+                      }
                     >
-                      New project
+                      {x().project ? "See the report" : "See what’s known"}
+                    </Button>
+                    <Button
+                      onClick={() =>
+                        ideate(
+                          x().factors,
+                          x().project && [x().title, x().text].filter(Boolean).join(". "),
+                        )
+                      }
+                    >
+                      Ideate
                     </Button>
                   </footer>
                 </Kinds>
@@ -443,6 +461,17 @@ export function Learning(p: { space: Space }) {
           .sort((a, b) => b.by - a.by)
           .slice(0, 12),
       names = () => called(c.where, m().axes),
+      /** what can still go with it: only values that something here has together with it */
+      more = () => {
+        const has = every().filter((x) => within(x.factors, c.where));
+        return m()
+          .axes.filter((a) => !(a.name in c.where))
+          .map((a) => ({
+            ...a,
+            values: a.values.filter((v) => has.some((x) => x.factors[a.name] === v)),
+          }))
+          .filter((a) => a.values.length);
+      },
       means = () => {
         const [only, more] = names();
         return only && !more && all().meanings[only.name]?.[only.value]?.means;
@@ -451,12 +480,53 @@ export function Learning(p: { space: Space }) {
       <aside aria-label="Up close" data-size="close">
         <header>
           <Show when={names().length} fallback={<h2>Everything</h2>}>
-            <span class="chips">
-              <Names of={names()} all={m().axes} />
+            <span class="mix">
+              <Names
+                of={names()}
+                all={m().axes}
+                onOut={(name) => {
+                  const { [name]: _, ...left } = c.where;
+                  setAt(Object.keys(left).length ? left : undefined);
+                }}
+              />
+              <Show when={more().length}>
+                <Pop button={(id) => <IconButton icon="plus" name="Add a factor" opens={id} />}>
+                  <div class="more">
+                    <For each={more()}>
+                      {(a) => (
+                        <section>
+                          <h3>{a.name}</h3>
+                          <div class="mix">
+                            <For each={a.values}>
+                              {(v) => (
+                                <button
+                                  type="button"
+                                  class={["tone", tone(m().axes, a.name)]}
+                                  onClick={(e) => {
+                                    e.currentTarget
+                                      .closest<HTMLElement>("[popover]")
+                                      ?.hidePopover();
+                                    setAt({ ...c.where, [a.name]: v });
+                                  }}
+                                >
+                                  {spoken(v)}
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </section>
+                      )}
+                    </For>
+                  </div>
+                </Pop>
+              </Show>
             </span>
           </Show>
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
+        <Show when={names().length}>
+          <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} />
+        </Show>
         <Show when={means()}>
           <p>{means()}</p>
         </Show>
@@ -622,21 +692,7 @@ export function Learning(p: { space: Space }) {
           />
         </Show>
         <Show when={names().length}>
-          <Button
-            kind="main"
-            onClick={() => {
-              suggest(
-                names().map(({ name, value }) => ({
-                  name,
-                  value,
-                  means: all().meanings[name]?.[value]?.means,
-                })),
-              );
-              go(p.space.name, "~new");
-            }}
-          >
-            Make this
-          </Button>
+          <Button onClick={() => ideate(c.where)}>Ideate</Button>
         </Show>
       </aside>
     );

@@ -1,6 +1,7 @@
 // What posts look like, as numbers: near for two that are alike, and for words that say what's in them. It finds the
-// copies of an ad, more like a post, and posts by what's meant. Each folder of posts has its own in alike.csv, and all of
-// them are compared each time: that's milliseconds for a hundred thousand.
+// copies of an ad, more like a post, and posts by what's meant. Each folder of posts has its own in alike.csv, so no post is
+// paid for twice, and the workspace's index has them all to search. With no index here, they're all compared each time.
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { has, outside } from "./outside.ts";
@@ -52,6 +53,34 @@ async function moments(dir: string, p: Shown): Promise<Buffer[]> {
   const pictures = (p.files ?? []).flatMap(at).slice(0, 3);
   return Promise.all((pictures.length ? pictures : at(p.picture)).map((f) => snap(f)));
 }
+/** What a folder is called in the index: the end of where it is, which is the same wherever the workspaces are kept. */
+const called = (dir: string) => dir.split("/").slice(-3).join("/");
+async function index(what: "write" | "query", body: object) {
+  const r = await outside(`index/${what}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30e3),
+    }),
+    is: any = await r.json();
+  if (!r.ok) throw new Error(is.error ?? r.status);
+  return is;
+}
+/** Puts all that's known of a folder in the index. What's there already is written over with the same. */
+export async function keep(dir: string) {
+  const all = [...vectors(dir)],
+    folder = called(dir);
+  for (let i = 0; i < all.length; i += 500)
+    await index("write", {
+      distance_metric: "cosine_distance",
+      upsert_rows: all.slice(i, i + 500).map(([post, v]) => ({
+        id: createHash("sha1").update(`${folder}/${post}`).digest("hex"),
+        vector: unit([...v]),
+        folder,
+        post,
+      })),
+    });
+}
 /** What's known of a folder's posts already. */
 export function vectors(dir: string): Map<string, Float32Array> {
   const file = join(dir, FILE);
@@ -93,6 +122,7 @@ export async function see(dir: string, posts: Shown[], pay: Pay, tell: (what: st
         }
     }),
   );
+  if (has("index")) await keep(dir).catch((e: Error) => (not ||= e.message));
   if (not) tell(`Some posts couldn't be compared with the others (${not})`);
 }
 export function near(a: ArrayLike<number>, b: ArrayLike<number>) {
@@ -125,6 +155,18 @@ export async function like(what: string, dirs: string[], pay: Pay, most = 24): P
   const all = new Map(dirs.flatMap((d) => [...vectors(d)])),
     to = all.get(what) ?? (has("brain") && (await ask([{ type: "text", text: what }], pay))[0]);
   if (!to) return [];
+  if (has("index"))
+    return (
+      await index("query", {
+        rank_by: ["vector", "ANN", unit([...to])],
+        filters: ["folder", "In", dirs.map(called)],
+        limit: most + 1,
+        include_attributes: ["post"],
+      })
+    ).rows
+      .map((r: any) => r.post)
+      .filter((id: string) => id !== what)
+      .slice(0, most);
   return [...all]
     .filter(([id]) => id !== what)
     .map(([id, v]) => [id, near(to, v)] as const)

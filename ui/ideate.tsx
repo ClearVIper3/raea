@@ -96,7 +96,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
         parts: finds.length
           ? [
               {
-                name: "What has worked",
+                name: "What to go by",
                 text: finds
                   .map((f) => [`${f.name}: ${spoken(f.value)}`, f.means].filter(Boolean).join(". "))
                   .join("\n"),

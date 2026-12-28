@@ -43,6 +43,14 @@ export const stars = (known: Found, is: Liked["kind"], what: string[]) =>
         [],
     )
     .reduce((a, b) => a.filter((w) => b.includes(w)));
+/** What a group of factors is starred as: a pattern somebody put together, instead of a report. */
+export const mix = (factors: Record<string, string>) => [
+  "",
+  Object.entries(factors)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map((x) => x.join("="))
+    .join("; "),
+];
 /** Stars an idea or a pattern by its project and title, or posts as references by their ids; with how many people have. */
 export const Star = (p: { space: Space; known: Found; is: Liked["kind"]; what: string[] }) => {
   const who = () => stars(p.known, p.is, p.what),

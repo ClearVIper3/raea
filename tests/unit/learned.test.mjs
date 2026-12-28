@@ -232,6 +232,16 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
       ["pattern", "Dogs"],
       ["reference", "tiktok-1"],
     ]);
+    // one that somebody put together is in no report, and goes by its factors
+    const own = ["pattern", "", "mood=sad; opening=dog"];
+    await learn(["like", ...own]);
+    expect((await learn([])).liked.find((x) => !x.project && x.kind === "pattern")).toMatchObject({
+      factors: { mood: "sad", opening: "dog" },
+      of: [],
+    });
+    await learn(["unlike", ...own]);
+    expect((await learn([])).liked).toHaveLength(3);
+    await expect(learn(["like", "pattern", "", "dogs"])).rejects.toThrow("no pattern");
     await expect(learn(["like", "reference", "tiktok-99"])).rejects.toThrow("no reference");
   } finally {
     rmSync(at, { recursive: true, force: true });

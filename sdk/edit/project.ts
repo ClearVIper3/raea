@@ -422,7 +422,7 @@ export function decide(space: string, does: "add" | "leave" | "back", what: stri
     );
 }
 /** Stars something, or takes that back: `idea PROJECT TITLE` or `pattern PROJECT TITLE` from a report, or `reference ID...`
- *  for posts. It's kept as it was, since a report is written over. */
+ *  for posts. A pattern somebody put together is in no project, and its title is its factors: `opening=price; face=dog`. It's kept as it was, since a report is written over. */
 export function star(space: string, [kind, ...what]: string[], on: boolean, who: string) {
   const { liked, research, proposed, left, loose } = learned(space),
     posts = [...research, ...proposed.research, ...left.research, ...loose],
@@ -431,6 +431,11 @@ export function star(space: string, [kind, ...what]: string[], on: boolean, who:
       return r && { title: id, text: r.text, factors: r.factors, of: [r.url] };
     },
     inReport = (project: string, title: string) => {
+      if (!project && kind === "pattern") {
+        const each = title.split("; ").map((x) => /^([^=]+)=(.+)$/.exec(x)?.slice(1) ?? []);
+        if (each.some((x) => !x.length)) return;
+        return { title, text: "", factors: Object.fromEntries(each), of: [] };
+      }
       const file = path(space, basename(project), "report.md");
       for (const b of existsSync(file) ? pieces(report(readFileSync(file, "utf8"))) : [])
         if ((b.is === "idea" || b.is === "pattern") && b.is === kind && b.title === title)

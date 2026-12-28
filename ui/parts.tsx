@@ -467,10 +467,29 @@ export const Badge = (p: { of: Sign }) => (
 export const Tag = (p: { tone?: Tone; children: JSX.Element }) => (
   <span class={["pill", p.tone ?? "calm"]}>{p.children}</span>
 );
-export const Names = (p: { of: { name: string; value: string }[]; all: Axis[]; most?: number }) => (
+export const Names = (p: {
+  of: { name: string; value: string }[];
+  all: Axis[];
+  most?: number;
+  /** takes one of them off */
+  onOut?: (name: string) => void;
+}) => (
   <>
     <For each={p.of.slice(0, p.most ?? 9)}>
-      {(x) => <span class={["tone", tone(p.all, x.name)]}>{spoken(x.value)}</span>}
+      {(x) => (
+        <span class={["tone", tone(p.all, x.name)]}>
+          {spoken(x.value)}
+          <Show when={p.onOut}>
+            <button
+              type="button"
+              aria-label={`Take off ${spoken(x.value)}`}
+              onClick={() => p.onOut!(x.name)}
+            >
+              <Icon name="close" />
+            </button>
+          </Show>
+        </span>
+      )}
     </For>
     <Show when={p.of.length > (p.most ?? 9)}>
       <small>+{p.of.length - p.most!}</small>
