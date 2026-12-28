@@ -127,9 +127,10 @@ if (command === "work") {
         made = letMake(p),
         was = moved(p);
       p.close();
-      if (ready.includes("research")) {
-        const { research } = await import("./identity.ts"),
-          { sort } = await import("./agent.ts");
+      const { research, watched } = await import("./identity.ts");
+      // with nobody to look at, whoever does the step asks who it should be
+      if (ready.includes("research") && watched(p.space).length) {
+        const { sort } = await import("./agent.ts");
         await research(p.space, say);
         await sort(p.space, file, say);
       }

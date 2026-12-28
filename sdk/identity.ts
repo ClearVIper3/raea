@@ -571,10 +571,12 @@ export function cited(dir: string) {
     ),
   );
 }
+/** Whom a space watches. */
+export const watched = (space: string) => page(join(space, "space.md")).lists.watch ?? [];
 /** Looks at everyone a space watches, for its agent to sort. Theirs are in research/, and what it costs is the space's. */
 export async function research(space: string, tell: (what: string) => void) {
-  const watch = page(join(space, "space.md")).lists.watch ?? [];
-  if (!watch.length) throw new Refused("space.md watches nobody: watch: [their links]");
+  const watch = watched(space);
+  if (!watch.length) throw new Refused("nobody is watched here yet: add someone under Learning");
   const names = watch.map((link) => begin(space, link, "research"));
   tell(`Looking at ${names.join(", ")}`);
   const all = await Promise.all(
