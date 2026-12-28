@@ -2865,6 +2865,14 @@ footer.columns {
       color: var(--soft);
       font: var(--note);
       white-space: pre-wrap;
+      /* over the picture: a white one on a white page has an edge too */
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid var(--line);
+        border-radius: inherit;
+      }
       &:not(:has(img, .icon)) {
         display: block;
         padding: 16px;
