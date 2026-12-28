@@ -70,7 +70,7 @@ test("a space's three layers come together, and an agent is told only what's sur
     expect(got.own).toEqual({ "may/a.mp4": { opening: "price" } });
     // price with a host works too, but that says nothing price alone doesn't
     expect(got.known.join()).not.toContain(" with ");
-    expect(got.known[0]).toStartWith("opening price works: $12 a purchase, from 4 ads");
+    expect(got.known[0]).toStartWith("opening price works: $12 a purchase, from 4 videos");
     const brief = await command("brief", [], { person: "sam" }, join(at, "space", "may"));
     expect(brief.known).toEqual(got.known);
   } finally {

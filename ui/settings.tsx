@@ -187,6 +187,8 @@ const APPS = [
   ["googledrive", "Google Drive", "Footage in, finished videos out"],
   ["dropbox", "Dropbox", "Footage in, finished videos out"],
   ["frame_io_v4", "Frame.io", "Footage in, finished videos out"],
+  ["metaads", "Meta Ads", "How videos did as ads, in Learning"],
+  ["tiktok_ads", "TikTok Ads", "How videos did as ads, in Learning"],
   ["slack", "Slack", "Says when something waits, or is ready"],
 ];
 /** The apps this workspace works with, each by an account that's signed in once for everybody. */

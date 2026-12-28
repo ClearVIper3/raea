@@ -1,5 +1,6 @@
 // What a space has learned, in one matrix of its factors with three layers: what others run (research), what was made here
 // (creative), and how that did (results). Only results say something works: what others do is a reason to try it.
+import type { Ads } from "../ads.ts";
 import type { Factors } from "./cut.ts";
 
 /** What an ad account counts of an ad, as a column of results.csv. */
@@ -15,9 +16,14 @@ export const COUNTS = [
   "ended",
 ] as const;
 type Count = (typeof COUNTS)[number];
-export type Result = { factors: Factors; name: string; video?: string } & Partial<
-  Record<Count, number>
->;
+export type Counts = Partial<Record<Count, number>>;
+export type Result = {
+  factors: Factors;
+  name: string;
+  video?: string;
+  /** how many ads it ran as */
+  runs?: number;
+} & Counts;
 /** Somebody else's post or ad. */
 export type Research = {
   factors: Factors;
@@ -42,8 +48,18 @@ export type Learned = {
   /** what a video made here is, by its file, as PROJECT/FILE */
   own: Record<string, Factors>;
   results: Result[];
+  /** the ad accounts its results come from, and the ads that aren't known to be any video here */
+  ads?: Ads;
 };
 
+export const money = (x: number, currency = "USD") =>
+  new Intl.NumberFormat("en", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: x < 10 ? 2 : 0,
+    maximumFractionDigits: x < 10 ? 2 : 0,
+  }).format(x);
 /** What a space can go by: its name, one count over another, and whether less is better. */
 const GOALS: [name: string, top: Count, under: Count, says: string][] = [
   ["cost per purchase", "spend", "sales", "a purchase"],
@@ -52,7 +68,7 @@ const GOALS: [name: string, top: Count, under: Count, says: string][] = [
   ["cost per click", "spend", "clicks", "a click"],
   ["return on spend", "value", "spend", "back for each dollar"],
   ["click rate", "clicks", "seen", "clicked"],
-  ["hook rate", "held", "seen", "watched past 3 seconds"],
+  ["hook rate", "held", "seen", "watched past the start"],
   ["hold rate", "ended", "seen", "watched to the end"],
 ];
 export const goals = GOALS.map(([name]) => name);
@@ -66,7 +82,7 @@ export type Goal = {
   of: (r: Result) => [got: number, from: number, times: number] | undefined;
 };
 /** A goal as it's written: cost per purchase 28, or click rate 1.2%. */
-export function goalOf(text?: string): Goal | undefined {
+export function goalOf(text?: string, currency = "USD"): Goal | undefined {
   const [, name, n, pc] =
       /^(.*?)\s*\$?([\d.]+)\s*(%?)\s*$/.exec(text?.trim().toLowerCase() ?? "") ?? [],
     g = GOALS.find((x) => x[0] === name);
@@ -83,7 +99,7 @@ export function goalOf(text?: string): Goal | undefined {
       rate
         ? `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`
         : low
-          ? `$${x < 10 ? x.toFixed(2) : Math.round(x).toLocaleString("en")}`
+          ? money(x, currency)
           : `${x.toFixed(1)}×`,
     of: (r) => {
       const a = r[low ? under : top],
@@ -122,17 +138,20 @@ const pool = (l: { x: number; v: number }[], mean: number, sd: number) => {
 };
 const fits = (at: Factors, want: Factors) => Object.entries(want).every(([k, v]) => at[k] === v);
 export function judge(results: Result[], goal: Goal) {
-  const l = results.flatMap((r) => {
+  const rate = goal.low ? 1 / goal.at : goal.at,
+    want = Math.log(rate),
+    all = results.flatMap((r) => {
       const n = goal.of(r);
-      if (!n) return [];
-      const [got, from, times] = n;
-      return {
-        at: r.factors,
-        x: Math.log(Math.max(got, 0.5) / from),
-        v: 1 / (times + 0.5) + AD ** 2,
-      };
+      return n ? [{ at: r.factors, n }] : [];
     }),
-    want = Math.log(goal.low ? 1 / goal.at : goal.at),
+    // half of one more, at just the goal: a dollar spent and nothing sold says next to nothing, and thousands say a lot
+    half =
+      0.5 * (all.reduce((a, { n }) => a + n[0], 0) / all.reduce((a, { n }) => a + n[2], 0) || 1),
+    l = all.map(({ at, n: [got, from, times] }) => ({
+      at,
+      x: Math.log((got + half) / (from + half / rate)),
+      v: 1 / (times + 0.5) + AD ** 2,
+    })),
     middle = pool(l, want, 1).m;
   return (at: Factors): Guess => {
     const mine = l.filter((o) => fits(o.at, at)),
@@ -161,8 +180,8 @@ export function judge(results: Result[], goal: Goal) {
   };
 }
 /** What's known for sure, a line each: what an agent is told before it makes something. */
-export function known({ results, goal: text }: Learned): string[] {
-  const goal = goalOf(text);
+export function known({ results, goal: text, ads }: Learned): string[] {
+  const goal = goalOf(text, ads?.accounts[0]?.currency);
   if (!goal) return [];
   const guess = judge(results, goal),
     all = new Map<string, Factors>();
@@ -196,6 +215,6 @@ export function known({ results, goal: text }: Learned): string[] {
           .map(([k, v]) => `${k} ${v}`)
           .join(
             " with ",
-          )} ${g.call === "works" ? "works" : "doesn't work"}: ${goal.say(g.at)} ${goal.short}, from ${g.ads} ads, for a goal of ${goal.say(goal.at)}`,
+          )} ${g.call === "works" ? "works" : "doesn't work"}: ${goal.say(g.at)} ${goal.short}, from ${g.ads} videos, for a goal of ${goal.say(goal.at)}`,
     );
 }

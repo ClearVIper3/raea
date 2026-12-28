@@ -1,9 +1,20 @@
 // What a space has learned: one matrix of its factors, in three layers. A square says the strongest thing known of it, and
 // opening one, or a row, takes it apart: how it did, what was made, what people asked for, and what others run.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { goalOf, goals, judge, type Goal, type Guess, type Research } from "../sdk/edit/learned.ts";
+import type { Ads } from "../sdk/ads.ts";
+import {
+  goalOf,
+  goals,
+  judge,
+  money,
+  type Goal,
+  type Guess,
+  type Research,
+  type Result,
+} from "../sdk/edit/learned.ts";
 import type { Video } from "../sdk/edit/review.ts";
 import {
+  act as change,
   ask,
   busy,
   changed,
@@ -110,17 +121,27 @@ export function Learning(p: { space: Space }) {
     [at, setAt] = createSignal<Group>();
   const on = (l: Layer) => !off().includes(l),
     every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
-    goal = () => goalOf(all().goal),
+    goal = () => goalOf(all().goal, all().ads?.accounts[0]?.currency),
     guess = createMemo(() => {
       const g = goal();
       return g && judge(all().results, g);
     });
+  const sure = (g: Group) => {
+    const is = guess()?.(g);
+    return is?.ads && is.call !== "early";
+  };
   /** At first, the two factors that say the most: on most of what there is, with values that come up again. */
   const first = (): View => {
       const a = axes(every()),
         worth = (name: string, values: string[]) => {
           const n = every().filter((x) => x.factors[name] !== undefined).length;
-          return n * (1 - values.length / Math.max(n, 1)) * (values.length > 8 ? 0.3 : 1);
+          // one that results already tell apart says the most of all
+          return (
+            n *
+            (1 - values.length / Math.max(n, 1)) *
+            (values.length > 8 ? 0.3 : 1) *
+            (values.some((v) => sure({ [name]: v })) ? 3 : 1)
+          );
         },
         two = [...a].sort((x, y) => worth(y.name, y.values) - worth(x.name, x.values)).slice(0, 2);
       return { off: a.filter((x) => !two.includes(x)).map((x) => x.name), hidden: {} };
@@ -166,12 +187,15 @@ export function Learning(p: { space: Space }) {
     const g = guess(),
       best =
         g &&
-        pairs()
-          .map((c) => ({ c, g: g(c.where) }))
+        [
+          ...pairs().map((c) => c.where),
+          ...m().axes.flatMap((a) => a.values.map((v): Group => ({ [a.name]: v }))),
+        ]
+          .map((where) => ({ where, g: g(where) }))
           .filter((x) => x.g.call === "works")
           .sort((a, b) => b.g.sure - a.g.sure)[0];
     if (best)
-      return `${Object.values(best.c.where).map(spoken).join(" with ")} works best, at ${goal()!.say(best.g.at)} ${goal()!.short}`.replace(
+      return `${Object.values(best.where).map(spoken).join(" with ")} works best, at ${goal()!.say(best.g.at)} ${goal()!.short}`.replace(
         /^./,
         (c) => c.toUpperCase(),
       );
@@ -222,6 +246,21 @@ export function Learning(p: { space: Space }) {
       <Head space={p.space} tab="~learning">
         <Aim goal={all().goal} space={p.space} />
         <Watch watch={all().watch} space={p.space} />
+        <Show when={here().apps}>
+          <Accounts
+            is={all().ads!}
+            space={p.space}
+            videos={all().creative.map((c) => [
+              `${c.from.project.name}/${newest(c.video)!.file}`,
+              [
+                c.from.project.title,
+                ...Object.entries(c.video.factors)
+                  .filter(([k]) => k !== "size")
+                  .map(([, v]) => spoken(v)),
+              ].join(", "),
+            ])}
+          />
+        </Show>
       </Head>
       <Show
         when={every().length}
@@ -294,6 +333,22 @@ export function Learning(p: { space: Space }) {
           .filter((r) => r.picture)
           .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)),
       asked = () => all().asked.filter((e) => within(e.factors, c.where)),
+      /** its videos as ads, the best first; one that has sold nothing says so */
+      did = () =>
+        (has("results", c.where) as Result[])
+          .flatMap((r) => {
+            const n = goal()!.of(r);
+            if (!n) return [];
+            const [got, from] = n,
+              x = got ? (goal()!.low ? from / got : got / from) : undefined;
+            return {
+              ...r,
+              by: x === undefined ? Number.NEGATIVE_INFINITY : goal()!.low ? -x : x,
+              says: x === undefined ? "None yet" : goal()!.say(x),
+            };
+          })
+          .sort((a, b) => b.by - a.by)
+          .slice(0, 12),
       names = () => called(c.where, m().axes),
       means = () => {
         const [only, more] = names();
@@ -317,7 +372,7 @@ export function Learning(p: { space: Space }) {
             <Part title={`${goal()!.say(x().at)} ${goal()!.short}`}>
               <Bar goal={goal()!} guess={x()} most={1} />
               <small>
-                {many(x().ads, "ad")}, for a goal of {goal()!.say(goal()!.at)}
+                {many(x().ads, "video")}, for a goal of {goal()!.say(goal()!.at)}
               </small>
             </Part>
           )}
@@ -409,6 +464,22 @@ export function Learning(p: { space: Space }) {
                 )}
               </For>
             </div>
+          </Part>
+        </Show>
+        <Show when={goal() && has("results", c.where).length}>
+          <Part title="How each did" n={has("results", c.where).length}>
+            <For each={did()}>
+              {(r) => (
+                <Row
+                  title={r.name}
+                  says={[r.runs && many(r.runs, "ad"), r.factors.network]
+                    .filter(Boolean)
+                    .join(" on ")}
+                >
+                  <span class="did">{r.says}</span>
+                </Row>
+              )}
+            </For>
           </Part>
         </Show>
         <Show when={asked().length}>
@@ -523,6 +594,123 @@ const Aim = (p: { goal?: string; space: Space }) => {
     </Pop>
   );
 };
+/** The ad accounts results come from, and which video each ad is, where its name doesn't say. */
+const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says: string][] }) => {
+  const [choices, setChoices] = createSignal<Ads["accounts"]>(),
+    networks = () => here().apps!.filter((a) => a === "metaads" || a === "tiktok_ads"),
+    picked = () => p.space.lists.ads ?? [],
+    name = (id: string) =>
+      [...p.is.accounts, ...(choices() ?? [])].find((a) => a.id === id)?.name ?? id,
+    left = () => (choices() ?? []).filter((a) => !picked().includes(a.id)),
+    again = () => change(p.space.name, "ads", { args: ["read"] }),
+    put = (l: string[]) =>
+      act(
+        set("ads", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md").then(
+          again,
+        ),
+      );
+  return (
+    <Pop
+      class="watching"
+      button={(id) => (
+        <Button icon="money" opens={id} tip="Where results come from">
+          {picked().length ? many(picked().length, "ad account") : "Ad accounts"}
+        </Button>
+      )}
+    >
+      <Show when={p.is.error}>
+        <p role="alert">{p.is.error}</p>
+      </Show>
+      <For each={picked()}>
+        {(a) => (
+          <Row
+            title={name(a)}
+            says={
+              p.is.read
+                ? `Read ${new Date(p.is.read).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`
+                : "Not read yet"
+            }
+          >
+            <IconButton
+              icon="close"
+              name={`Stop using ${name(a)}`}
+              onClick={() => void put(picked().filter((x) => x !== a))}
+            />
+          </Row>
+        )}
+      </For>
+      <Show
+        when={networks().length}
+        fallback={
+          <>
+            <p>Results come from Meta Ads or TikTok Ads, once one is connected.</p>
+            <Button onClick={() => go("~settings")}>Open settings</Button>
+          </>
+        }
+      >
+        <Show
+          when={choices()}
+          fallback={
+            <Button
+              onClick={() =>
+                void act(ask(p.space.name, "ads").then((r) => void setChoices(r.choices)))
+              }
+            >
+              {picked().length ? "Add another" : "Choose this space’s account"}
+            </Button>
+          }
+        >
+          <For each={left()} fallback={<p>There are no others to choose.</p>}>
+            {(a) => (
+              <Row title={a.name} says={a.id.startsWith("meta") ? "Meta Ads" : "TikTok Ads"}>
+                <Button
+                  onClick={() => {
+                    void put([...picked(), a.id]);
+                    setChoices();
+                  }}
+                >
+                  Use
+                </Button>
+              </Row>
+            )}
+          </For>
+        </Show>
+      </Show>
+      <Show when={p.is.others.length}>
+        <Part title="Which video is it?" n={p.is.others.length}>
+          <For each={p.is.others.slice(0, 5)}>
+            {(o) => (
+              <Field
+                name={`${o.name || o.id}, ${money(o.spend, p.is.accounts[0]?.currency)} spent`}
+              >
+                <select
+                  onChange={(e) => {
+                    const v = e.currentTarget.value;
+                    if (v)
+                      void act(
+                        change(p.space.name, "ads", {
+                          args: ["is", o.id, ...(v === "none" ? [] : [v])],
+                        }),
+                      );
+                  }}
+                >
+                  <option value="">Choose</option>
+                  <option value="none">None of these</option>
+                  <For each={p.videos}>
+                    {([file, says]) => <option value={file}>{says}</option>}
+                  </For>
+                </select>
+              </Field>
+            )}
+          </For>
+        </Part>
+      </Show>
+      <Show when={picked().length}>
+        <Button onClick={() => void act(again())}>Read again</Button>
+      </Show>
+    </Pop>
+  );
+};
 /** Whose posts and ads are the research. */
 const Watch = (p: { watch: string[]; space: Space }) => {
   const job = () => here().jobs.find((j) => j.space === p.space.name && j.args[0] === "research"),
@@ -533,7 +721,7 @@ const Watch = (p: { watch: string[]; space: Space }) => {
     <Pop
       class="watching"
       button={(id) => (
-        <Button icon="eye" opens={id}>
+        <Button icon="eye" opens={id} tip="Whose ads are the research">
           {busy(job())
             ? "Researching"
             : p.watch.length

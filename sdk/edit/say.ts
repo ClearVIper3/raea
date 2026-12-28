@@ -256,8 +256,14 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
     [
       `the goal: ${d.goal ?? "none yet: write it in space.md, as goal: cost per purchase 28"}`,
       `${d.research.length} posts and ads of others, ${d.results.length} results of its own`,
+      ...(d.ads?.error ? [d.ads.error] : []),
+      ...(d.ads?.others.length
+        ? [`${d.ads.others.length} ads aren't known to be any video here`]
+        : []),
       ...d.known,
     ].join("\n"),
+  ads: (d) =>
+    d.choices.map((a) => `${a.id}  ${a.name}, in ${a.currency}`).join("\n") || "done: raea learn",
   brief: (d) => {
     const part = (name: string, s: string) => (s ? [`## ${name}\n${s}`] : []),
       lists = Object.entries(d.lists).map(([k, l]) => `${k}: ${l.join(" or ")}`);

@@ -34,6 +34,7 @@ import {
   Refused,
   start,
 } from "./project.ts";
+import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
 import { known, type Learned } from "./learned.ts";
 import {
   entry,
@@ -137,6 +138,7 @@ export type Answers = {
   made: { id: number; file: string };
   share: { link?: string };
   learn: Learned & { known: string[] };
+  ads: { choices: Account[] };
   stage: Stage;
   brief: ReturnType<typeof job> & {
     /** the workflow it goes through, what it's asked for, and what's done now */
@@ -251,7 +253,7 @@ function sightings(p: Project, one?: number, want = "") {
 function ownResults(p: Project): Learned {
   const all = learned(p.space),
     made = new Map(
-      all.results.some((r) => r.video)
+      all.results.some((r) => r.video) || existsSync(join(p.space, "ads.json"))
         ? projectsIn(p.space).projects.flatMap(({ name }) =>
             open(join(p.space, "raea.db"), join(p.space, name))
               .log()
@@ -260,10 +262,12 @@ function ownResults(p: Project): Learned {
               ),
           )
         : [],
-    );
+    ),
+    { ads, results } = ran(p.space, made);
   return {
     ...all,
-    results: all.results.map((r) => ({
+    ads,
+    results: [...all.results, ...results].map((r) => ({
       ...r,
       factors: { ...all.own[r.video ?? ""], ...made.get(r.video ?? ""), ...r.factors },
     })),
@@ -836,6 +840,16 @@ const LIST: {
     ({ p }) => {
       const all = ownResults(p);
       return { ...all, known: known(all) };
+    },
+  ],
+  ads: [
+    "ads [read | is AD [PROJECT/FILE]]      the ad accounts that can be picked for this space; read its own again; or say which video an ad is",
+    0,
+    async ({ p, args: [does, ad, video] }) => {
+      if (does === "read") await readAds(p.space);
+      else if (does === "is") sayAd(p.space, ad, video);
+      else if (does) throw new Refused(`ads doesn't know what ${does} is`);
+      return { choices: does ? [] : await choices() };
     },
   ],
   check: [

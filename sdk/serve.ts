@@ -37,6 +37,7 @@ import { monthly, used } from "./budget.ts";
 import { begin, spent } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
+import { due, read as readAds } from "./ads.ts";
 import { isLink, look as follow, placed } from "./apps.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
@@ -486,6 +487,8 @@ function workspace(root: string, socket = false) {
       looking = true;
       try {
         await starts(minutes++ % 5 === 0 && has("apps"));
+        if (has("apps"))
+          for (const s of spacesIn(root)) if (due(join(root, s))) await readAds(join(root, s));
       } catch (e: any) {
         console.error(`nothing could be started: ${e.message}`);
       }

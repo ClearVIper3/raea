@@ -2484,6 +2484,7 @@ footer.columns {
     > span:first-child {
       min-width: 0;
       overflow-wrap: break-word;
+      hyphens: auto;
     }
     .faces {
       top: -4px;
@@ -3272,6 +3273,9 @@ footer.columns {
     width: 100%;
     margin-top: 8px;
   }
+  > .part {
+    margin: 16px 0 8px;
+  }
 }
 .filter {
   position-area: bottom span-right;
@@ -3599,6 +3603,17 @@ dialog {
 }
 
 /* ---- narrower: the panels go one under another ---- */
+@media (width < 1400px) {
+  /* what has an icon goes by it, so the tabs have room */
+  .tabbed > .does > .solid:has(> .icon) {
+    justify-content: start;
+    width: var(--key-size);
+    padding: 0 calc((var(--key-size) - 16px) / 2 - 1px);
+    gap: 16px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
 @media (width < 1180px) {
   .project {
     overflow-y: auto;
