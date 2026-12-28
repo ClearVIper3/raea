@@ -19,8 +19,10 @@ export type Block =
   | { is: "chart"; by: string; title: string; of: string[] }
   /** what people said: the ones it starts to quote, or the most liked */
   | { is: "comments"; title: string; of: string[]; picked: string[]; most: number }
-  /** one post, large, with anything beside it */
-  | { is: "beside"; of: string[]; flip: boolean; in: Block[] }
+  /** a post worth looking at, large, with anything beside it */
+  | { is: "reference"; of: string[]; flip: boolean; in: Block[] }
+  /** what several posts have in common, by the space's factors, and what's said of it */
+  | { is: "pattern"; title: string; of: string[]; where: Factors; in: Block[] }
   | { is: "columns"; in: Block[][] }
   /** what's there for whoever wants it */
   | { is: "more"; title: string; in: Block[] }
@@ -31,7 +33,7 @@ export type Block =
 /** What can stand in a sentence: a number of a post's, or what a factor is. */
 export type Inline =
   { is: "stat"; of: string[]; by: string } | { is: "factor"; name: string; value: string };
-const TAGS = "Posts Beside Columns Comments Chart Compare Idea More".split(" "),
+const TAGS = "Idea Pattern Reference Posts Columns Comments Chart Compare More".split(" "),
   MARK = String.raw`<(?:Stat|Factor)(?:\s+[\w-]+="[^"]*")*\s*/>`,
   MARKS = new RegExp(MARK, "g"),
   list = (s = "") => s.split(/[\s,]+/).filter(Boolean),
@@ -65,7 +67,9 @@ function piece(name: string, given: string, text: string): Block {
   if (name === "Idea") return { is: "idea", title, of, where, text };
   if (name === "Posts")
     return { is: "posts", title, of, where, most: +(most ?? 0) || 12, wall: look === "wall" };
-  if (name === "Beside") return { is: "beside", of, flip: side === "right", in: report(text) };
+  if (name === "Reference")
+    return { is: "reference", of, flip: side === "right", in: report(text) };
+  if (name === "Pattern") return { is: "pattern", title, of, where, in: report(text) };
   if (name === "Columns") return { is: "columns", in: text.split(/^---$/m).map(report) };
   if (name === "More") return { is: "more", title, in: report(text) };
   if (name === "Comments") {
@@ -157,20 +161,9 @@ export function report(text: string): Block[] {
   return out;
 }
 
-/** The ideas in a report, wherever in it they are. */
-export const ideas = (text: string) => {
-  const inside = (l: Block[]): Extract<Block, { is: "idea" }>[] =>
-    l.flatMap((b) =>
-      b.is === "idea"
-        ? b
-        : b.is === "columns"
-          ? inside(b.in.flat())
-          : b.is === "beside" || b.is === "more"
-            ? inside(b.in)
-            : [],
-    );
-  return inside(report(text));
-};
+/** Every piece of a report, those inside others too. */
+export const pieces = (l: Block[]): Block[] =>
+  l.flatMap((b) => ("in" in b ? [b, ...pieces(b.in.flat())] : b));
 
 /** A post's address as it's told apart: however it was copied, it's the same post. */
 const plain = (url: string) => {
@@ -274,15 +267,28 @@ export function amiss(text: string, known: Learned): string[] {
       if (b.is === "wrong") return [`${b.text}: there's ${TAGS.map((t) => `<${t}>`).join(", ")}`];
       if (b.is === "compare")
         return lacks(values.has(b.by), `<Compare by="${b.by}">: no such factor here`);
-      if (b.is === "beside")
+      if (b.is === "reference")
+        return [...lacks(b.of.length, '<Reference> needs of="URL"'), ...none(b.of)];
+      if (b.is === "pattern") {
+        const its = Object.entries(b.where),
+          fits = (r: Research) => its.every(([k, v]) => r.factors[k] === v);
         return [
-          ...lacks(b.of.length, '<Beside> needs of="URL"'),
+          ...lacks(b.title, "<Pattern> needs a title"),
+          ...lacks(its.length, '<Pattern> needs what its posts share, like opening="question"'),
+          ...kinds(b.where),
           ...none(b.of),
-          ...b.in.flatMap(check),
+          ...b.of
+            .flatMap((x) => find(x) ?? [])
+            .filter((r) => !fits(r))
+            .map((r) => `<Pattern title="${b.title}">: ${r.url} isn't sorted as that`),
+          ...lacks(
+            [...research, ...proposed.research].filter(fits).length > 1,
+            `<Pattern title="${b.title}">: it takes two posts to be one`,
+          ),
         ];
-      if (b.is === "columns") return b.in.flat().flatMap(check);
-      if (b.is === "more")
-        return [...lacks(b.title, "<More> needs a title"), ...b.in.flatMap(check)];
+      }
+      if (b.is === "columns") return [];
+      if (b.is === "more") return lacks(b.title, "<More> needs a title");
       if (b.is === "chart")
         return [
           ...lacks(b.of.length, '<Chart> needs of="URL URL"'),
@@ -329,7 +335,7 @@ export function amiss(text: string, known: Learned): string[] {
       return [];
     };
   return [
-    ...report(text).flatMap(check),
+    ...pieces(report(text)).flatMap(check),
     ...(text.match(MARKS) ?? []).flatMap((x) => marked(x).flatMap(mark)),
     ...[...text.replace(MARKS, "").matchAll(/<(Stat|Factor)\b[^>]*>?/g)].map(
       ([x]) => `${x} has to end in />`,

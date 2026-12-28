@@ -7,6 +7,7 @@ import { act as change, changed, file, here, of, type Space, steady } from "./ap
 import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
 import { act, Button, Icon, type IconName, IconButton, Logo, Names, Sheet, Tag } from "./parts.tsx";
+import { Star } from "./kinds.tsx";
 import { Whom } from "./subject.tsx";
 
 export type Found = Pick<
@@ -275,6 +276,7 @@ export function Viewer(p: {
             />
           </Show>
           <p />
+          <Star space={p.space} known={p.known} is="reference" what={[p.at.id]} />
           <Show when={!here().guest}>
             <Show
               when={p.known.left.research.some((r) => r.id === p.at.id)}

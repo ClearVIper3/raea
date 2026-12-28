@@ -35,8 +35,8 @@ import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
-import { decide, everyone, pic, Viewer } from "./posts.tsx";
-import { Star } from "./report.tsx";
+import { everyone, Group as Posts, pic, Viewer } from "./posts.tsx";
+import { Kinds, Star } from "./kinds.tsx";
 import {
   None,
   act,
@@ -248,7 +248,15 @@ export function Learning(p: { space: Space }) {
       </button>
     );
   };
-  const sorts = createMemo(() => axes(everyone(all())));
+  const sorts = createMemo(() => axes(everyone(all()))),
+    [seen, setSeen] = createSignal<Research>(),
+    /** the posts somebody starred, whether or not they're on the matrix */
+    references = () => {
+      const known = [...everyone(all()), ...all().left.research, ...all().loose];
+      return all().liked.flatMap(
+        (x) => (x.kind === "reference" && known.find((r) => r.id === x.title)) || [],
+      );
+    };
   return (
     <div class="scroll">
       <Head space={p.space} tab="~learning">
@@ -271,23 +279,41 @@ export function Learning(p: { space: Space }) {
         </Show>
       </Head>
       <Adds space={p.space} />
+      <Show when={seen()}>
+        <Viewer
+          space={p.space}
+          of={references().some((r) => r.id === seen()!.id) ? references() : [seen()!]}
+          at={seen()!}
+          all={everyone(all())}
+          known={all()}
+          onAt={setSeen}
+          onClose={() => setSeen()}
+        />
+      </Show>
       <Show when={!here().guest && all().liked.length}>
-        <section class="liked" aria-label="Starred ideas">
-          <h2>Starred ideas</h2>
+        <section class="liked" aria-label="Starred">
+          <h2>Starred</h2>
           <div>
-            <For each={all().liked} keyed={(x) => `${x.project}/${x.title}`}>
+            <For
+              each={all().liked.filter((x) => x.kind !== "reference")}
+              keyed={(x) => `${x.kind}/${x.project}/${x.title}`}
+            >
               {(x) => (
-                <article>
-                  <header>
-                    <h3>{x().title}</h3>
+                <Kinds
+                  is={x().kind}
+                  star={
                     <Star
-                      who={x().who}
-                      onStar={(on) =>
-                        void act(decide(p.space, on ? "like" : "unlike", [x().project, x().title]))
-                      }
+                      space={p.space}
+                      known={all()}
+                      is={x().kind}
+                      what={[x().project, x().title]}
                     />
-                  </header>
-                  <p>{x().text}</p>
+                  }
+                >
+                  <h3>{x().title}</h3>
+                  <Show when={x().text}>
+                    <p>{x().text}</p>
+                  </Show>
                   <span class="mix">
                     <Names of={called(x().factors, sorts())} all={sorts()} />
                   </span>
@@ -299,7 +325,7 @@ export function Learning(p: { space: Space }) {
                           Object.entries(x().factors).map(([name, value]) => ({
                             name,
                             value,
-                            means: `${x().title}. ${x().text}`,
+                            means: [x().title, x().text].filter(Boolean).join(". "),
                           })),
                         );
                         go(p.space.name, "~new");
@@ -308,10 +334,19 @@ export function Learning(p: { space: Space }) {
                       New project
                     </Button>
                   </footer>
-                </article>
+                </Kinds>
               )}
             </For>
           </div>
+          <Show when={references().length}>
+            <Posts
+              space={p.space}
+              title="References"
+              of={references()}
+              all={everyone(all())}
+              onOpen={setSeen}
+            />
+          </Show>
         </section>
       </Show>
       <Show

@@ -1657,17 +1657,6 @@ dialog.seen[open] {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border-radius: var(--large);
-  background: var(--card);
-  box-shadow: var(--rise);
-  figcaption {
-    display: flex;
-    flex-direction: column;
-    small {
-      color: var(--soft);
-    }
-  }
   > div {
     display: grid;
     grid-template-columns: 128px minmax(40px, 1fr) 40px 112px 80px;
@@ -1765,7 +1754,7 @@ dialog.seen[open] {
   flex-wrap: wrap;
   gap: 8px;
 }
-.words p > .factor {
+.words :is(p, .mix) > .factor {
   gap: 6px;
   min-height: 24px;
   padding: 0 8px;
@@ -1778,14 +1767,6 @@ dialog.seen[open] {
     background: var(--c);
     color: var(--page);
     opacity: 1;
-  }
-}
-.talked {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  h3 {
-    margin: 0;
   }
 }
 /* numbers with nothing around them are the point: a card each, across the whole line */
@@ -1864,7 +1845,8 @@ dialog.seen[open] {
   grid-template-columns: 240px minmax(0, 1fr);
   gap: 32px;
   align-items: center;
-  margin: 16px 0;
+  /* a stack of them leans out on both sides */
+  padding: 12px 16px;
   &.flip {
     grid-template-columns: minmax(0, 1fr) 240px;
     > .large {
@@ -1978,18 +1960,6 @@ dialog.seen[open] {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin: 8px 0;
-  padding: 16px;
-  border-radius: var(--large);
-  background: var(--card);
-  box-shadow: var(--rise);
-  figcaption {
-    display: flex;
-    flex-direction: column;
-    small {
-      color: var(--soft);
-    }
-  }
   .usual {
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
@@ -2042,7 +2012,7 @@ dialog.seen[open] {
     height: 10px;
     border-radius: var(--round);
     background: var(--soft);
-    box-shadow: 0 0 0 2px var(--card);
+    box-shadow: 0 0 0 2px var(--raised);
     opacity: 0.6;
     translate: -50%;
     &:hover {
@@ -2071,7 +2041,7 @@ dialog.seen[open] {
       height: 48px;
       border-radius: var(--small);
       box-shadow:
-        0 0 0 2px var(--card),
+        0 0 0 2px var(--raised),
         var(--rise);
       object-fit: cover;
     }
@@ -2081,7 +2051,7 @@ dialog.seen[open] {
       left: 42px;
       padding: 0 4px;
       border-radius: 4px;
-      background: var(--card);
+      background: var(--raised);
       font: var(--note);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
@@ -2159,20 +2129,61 @@ dialog.seen[open] {
     gap: 0 16px;
   }
 }
-/* something to make reads on from the page: its name, a line or two, and what it's like */
-.idea {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px 0 16px;
-  header {
+/* a kind of thing in a report, named on a strip across its top */
+.kind {
+  overflow: hidden;
+  margin: 8px 0;
+  border-radius: var(--large);
+  background: var(--raised);
+  box-shadow: var(--rise);
+  > header {
     display: flex;
     align-items: center;
-    gap: 12px;
-    h3 {
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 6px 6px 16px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in oklab, var(--fill) 45%, var(--raised));
+    > .icon {
+      flex: none;
+      width: 16px;
+      color: var(--soft);
+    }
+    > b {
+      font-weight: 600;
+    }
+    > small {
       flex: 1;
-      margin: 0;
-      font: var(--head);
+      overflow: hidden;
+      min-width: 0;
+      color: var(--soft);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+  }
+  h3 {
+    margin: 0;
+    font: var(--head);
+  }
+  /* what people say has its own bubbles, so it's only named */
+  &.open {
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    > header {
+      min-height: 32px;
+      padding: 0 0 6px;
+      background: none;
+    }
+    > div {
+      padding: 12px 0 0;
     }
   }
 }
@@ -2201,46 +2212,50 @@ dialog.seen[open] {
   &:hover .icon {
     scale: 1.15;
   }
+  small {
+    color: var(--soft);
+  }
   &[aria-pressed="true"] .icon {
     fill: var(--soon);
     color: var(--soon);
   }
 }
-/* the ideas somebody wanted to come back to */
+/* what somebody starred, to make more like it */
 .liked {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 12px;
   margin: 4px var(--edge) 24px;
   h2 {
-    margin-bottom: 12px;
     font: var(--head);
   }
   > div {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     gap: 12px;
+    &:empty {
+      display: none;
+    }
   }
-  article {
+  .kind {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-    border-radius: var(--large);
-    background: var(--raised);
-    box-shadow: var(--rise);
-    header,
-    footer {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    margin: 0;
+    > div {
+      flex: 1;
     }
     h3 {
-      flex: 1;
       font: var(--text);
       font-weight: 500;
     }
     p {
-      flex: 1;
       color: var(--soft);
+    }
+    footer {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
     }
   }
 }

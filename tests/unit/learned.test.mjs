@@ -182,7 +182,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
       ["tiktok-3"],
     ]);
     // an idea is starred as it's written, and is still there when the report isn't
-    const like = (does, who) => learn([does, "week", "A dog, voting"], { person: who });
+    const like = (does, who) => learn([does, "idea", "week", "A dog, voting"], { person: who });
     put(
       "week/report.md",
       '# Week\n\n<Idea title="A dog, voting" opening="dog" of="https://x/4">\nOne dog, "two" bowls.\n</Idea>\n',
@@ -194,6 +194,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await like("unlike", "sam");
     expect((await learn([])).liked).toEqual([
       {
+        kind: "idea",
         project: "week",
         title: "A dog, voting",
         text: 'One dog, "two" bowls.',
@@ -202,7 +203,21 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
         who: ["ann"],
       },
     ]);
-    await expect(learn(["like", "week", "A cat"])).rejects.toThrow("no idea");
+    await expect(learn(["like", "idea", "week", "A cat"])).rejects.toThrow("no idea");
+    // a pattern goes by its title too, and a post is a reference by its id
+    put(
+      "week/report.md",
+      '<Columns>\n<Pattern title="Dogs" opening="dog">\nThey bark.\n</Pattern>\n</Columns>\n',
+    );
+    await learn(["like", "pattern", "week", "Dogs"]);
+    await learn(["like", "reference", "tiktok-1", "tiktok-2"]);
+    await learn(["unlike", "reference", "tiktok-2"]);
+    expect((await learn([])).liked.map((x) => [x.kind, x.title])).toEqual([
+      ["idea", "A dog, voting"],
+      ["pattern", "Dogs"],
+      ["reference", "tiktok-1"],
+    ]);
+    await expect(learn(["like", "reference", "tiktok-99"])).rejects.toThrow("no reference");
   } finally {
     rmSync(at, { recursive: true, force: true });
   }

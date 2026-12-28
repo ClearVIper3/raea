@@ -8,8 +8,9 @@ import { Chart, Large } from "./evidence.tsx";
 import { Everything, Keep, type Review } from "./adds.tsx";
 import { here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
-import { act, Icon, Names, person, Words, yes } from "./parts.tsx";
-import { decide, everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
+import { Kinds, Star } from "./kinds.tsx";
+import { Icon, Names, Words } from "./parts.tsx";
+import { everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
 
 export function Report(p: { space: Space; project: string; text: string; review?: Review }) {
   let rest!: HTMLElement;
@@ -18,8 +19,20 @@ export function Report(p: { space: Space; project: string; text: string; review?
     find = createMemo(() => finder([...known().loose, ...known().left.research, ...all()])),
     [open, setOpen] = createSignal<{ of: Research[]; at: Research }>(),
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
-    fits = (r: Research, where: Record<string, string>) =>
-      Object.entries(where).every(([k, v]) => r.factors[k] === v),
+    /** the ones that are all of that, the best first */
+    fitting = (where: Record<string, string>) =>
+      all()
+        .filter((r) => Object.entries(where).every(([k, v]) => r.factors[k] === v))
+        .sort((x, y) => +!!y.picture - +!!x.picture || (y.score ?? 0) - (x.score ?? 0)),
+    brands = (l: Research[]) => {
+      const [a, b, ...more] = new Set(l.map((r) => r.who));
+      return [
+        more.length || !b ? a : `${a} and ${b}`,
+        more.length && many(more.length + 1, "other"),
+      ]
+        .filter(Boolean)
+        .join(" and ");
+    },
     show = (of: Research[], at = of[0]) => setOpen({ of, at }),
     Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
       <Group
@@ -37,24 +50,52 @@ export function Report(p: { space: Space; project: string; text: string; review?
         <Posts
           title={b.title}
           wall={b.wall}
-          of={
-            b.of.length
-              ? named(b.of)
-              : all()
-                  .filter((r) => fits(r, b.where))
-                  .sort((x, y) => +!!y.picture - +!!x.picture || (y.score ?? 0) - (x.score ?? 0))
-                  .slice(0, b.most)
-          }
+          of={b.of.length ? named(b.of) : fitting(b.where).slice(0, b.most)}
         />
       );
     if (b.is === "compare") return <Compare space={p.space} all={all()} by={b.by} onOpen={show} />;
-    if (b.is === "beside")
+    if (b.is === "reference") {
+      const of = named(b.of);
       return (
-        <section class={["beside", { flip: b.flip }]}>
-          <Large space={p.space} of={named(b.of)} onOpen={show} />
-          <Text of={b.in} />
-        </section>
+        <Kinds
+          is="reference"
+          note={[brands(of), of.length > 1 && many(of.length, "post")].filter(Boolean).join(" · ")}
+          star={
+            <Show when={of.length}>
+              <Star space={p.space} known={known()} is="reference" what={of.map((r) => r.id)} />
+            </Show>
+          }
+        >
+          <div class={["beside", { flip: b.flip }]}>
+            <Large space={p.space} of={of} onOpen={show} />
+            <Text of={b.in} />
+          </div>
+        </Kinds>
       );
+    }
+    if (b.is === "pattern") {
+      const its = fitting(b.where);
+      return (
+        <Kinds
+          is="pattern"
+          note={
+            its.length
+              ? `${many(its.length, "post")} from ${many(new Set(its.map((r) => r.who)).size, "brand")}`
+              : ""
+          }
+          star={<Star space={p.space} known={known()} is="pattern" what={[p.project, b.title]} />}
+        >
+          <h3>{b.title}</h3>
+          <span class="mix">
+            {Object.entries(b.where).map(([name, value]) => mark({ is: "factor", name, value }))}
+          </span>
+          <Text of={b.in} />
+          <Show when={its.length}>
+            <Posts of={b.of.length ? named(b.of) : its.slice(0, 12)} />
+          </Show>
+        </Kinds>
+      );
+    }
     if (b.is === "columns")
       return (
         <section class="side-by-side">
@@ -84,10 +125,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
     if (b.is === "comments") {
       const on = named(b.of);
       return (
-        <section class="talked" aria-label={b.title || "Comments"}>
-          <Show when={b.title}>
-            <h3>{b.title}</h3>
-          </Show>
+        <Kinds is="comments" note={b.title || brands(on)}>
           <Said
             of={heardOn(
               known().heard,
@@ -101,26 +139,17 @@ export function Report(p: { space: Space; project: string; text: string; review?
               </Show>
             )}
           />
-        </section>
+        </Kinds>
       );
     }
     if (b.is === "idea")
       return (
-        <section class="idea">
-          <header>
-            <h3>{b.title}</h3>
-            <Show when={!here().guest && named(b.of).some((r) => r.from.includes("/research/"))}>
-              <Star
-                who={
-                  known().liked.find((x) => x.project === p.project && x.title === b.title)?.who ??
-                  []
-                }
-                onStar={(on) =>
-                  void act(decide(p.space, on ? "like" : "unlike", [p.project, b.title]))
-                }
-              />
-            </Show>
-          </header>
+        <Kinds
+          is="idea"
+          note={named(b.of).length ? `from ${brands(named(b.of))}` : ""}
+          star={<Star space={p.space} known={known()} is="idea" what={[p.project, b.title]} />}
+        >
+          <h3>{b.title}</h3>
           <Text of={b.text} />
           <span class="mix">
             <Names of={called(b.where, axes(all()))} all={axes(all())} />
@@ -128,7 +157,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
           <Show when={named(b.of).length}>
             <Posts of={named(b.of)} />
           </Show>
-        </section>
+        </Kinds>
       );
   };
   const link = (to: string, says?: string) => {
@@ -218,25 +247,6 @@ export function Report(p: { space: Space; project: string; text: string; review?
     </>
   );
 }
-/** How many here like an idea, and whether you're one of them. */
-export const Star = (p: { who: string[]; onStar: (on: boolean) => void }) => {
-  const mine = () => p.who.includes(here().person);
-  return (
-    <button
-      type="button"
-      class="star"
-      aria-pressed={yes(mine())}
-      aria-label={mine() ? "Take your star back" : "Star this idea"}
-      data-tip={p.who.map((w) => person(w).name).join(", ") || "Star it to come back to it"}
-      onClick={() => p.onStar(!mine())}
-    >
-      <Icon name="star" />
-      <Show when={p.who.length} fallback="Star">
-        {p.who.length}
-      </Show>
-    </button>
-  );
-};
 /** What each value of a factor does against each account's own usual, which is the line it starts from. */
 function Compare(p: {
   space: Space;
@@ -257,40 +267,39 @@ function Compare(p: {
         .slice(0, 3);
   return (
     <Show when={rows().length}>
-      <figure class={["compare", tone(axes(p.all), p.by)]}>
-        <figcaption>
-          <b>{spoken(p.by)}</b>
-          <small>How its middle post did, against each account’s own usual</small>
-        </figcaption>
-        <For each={rows()}>
-          {(x) => (
-            <div class={{ dim: few(x) }}>
-              <span>{spoken(x.value)}</span>
-              <span class="far">
-                <i style={{ width: `${far(x.times) * 100}%` }} />
-              </span>
-              <b>{x.times < 10 ? x.times.toFixed(1) : Math.round(x.times)}×</b>
-              <small>
-                {many(x.posts, "post")}, {many(x.who, "brand")}
-              </small>
-              <span class="few">
-                <For each={best(x.value)}>
-                  {(r) => (
-                    <button
-                      type="button"
-                      aria-label={r.who}
-                      data-tip={r.says ?? r.who}
-                      onClick={() => p.onOpen(best(x.value), r)}
-                    >
-                      <img src={pic(r)} alt="" loading="lazy" />
-                    </button>
-                  )}
-                </For>
-              </span>
-            </div>
-          )}
-        </For>
-      </figure>
+      <Kinds is="chart" note="How its middle post did, against each account’s own usual">
+        <figure class={["compare", tone(axes(p.all), p.by)]}>
+          <h3>{spoken(p.by)}</h3>
+          <For each={rows()}>
+            {(x) => (
+              <div class={{ dim: few(x) }}>
+                <span>{spoken(x.value)}</span>
+                <span class="far">
+                  <i style={{ width: `${far(x.times) * 100}%` }} />
+                </span>
+                <b>{x.times < 10 ? x.times.toFixed(1) : Math.round(x.times)}×</b>
+                <small>
+                  {many(x.posts, "post")}, {many(x.who, "brand")}
+                </small>
+                <span class="few">
+                  <For each={best(x.value)}>
+                    {(r) => (
+                      <button
+                        type="button"
+                        aria-label={r.who}
+                        data-tip={r.says ?? r.who}
+                        onClick={() => p.onOpen(best(x.value), r)}
+                      >
+                        <img src={pic(r)} alt="" loading="lazy" />
+                      </button>
+                    )}
+                  </For>
+                </span>
+              </div>
+            )}
+          </For>
+        </figure>
+      </Kinds>
     </Show>
   );
 }

@@ -52,8 +52,11 @@ export type Research = {
 export type Heard = { on: string; text: string; likes: number };
 /** A factor as it's told apart: what each value means, so two people would sort a video the same way. */
 export type Meaning = Record<string, { means?: string; also?: string }>;
-/** An idea from a report, as it was when it was starred, and who did. */
+/** What can be starred: something to make, what several posts have in common, or one post. */
+export const STARRED = ["idea", "pattern", "reference"] as const;
+/** Something research came up with, as it was when it was starred, and who did. A reference goes by its post's id. */
 export type Liked = {
+  kind: (typeof STARRED)[number];
   project: string;
   title: string;
   text: string;
@@ -71,7 +74,7 @@ export type Learned = {
   proposed: { research: Research[]; meanings: Record<string, Meaning> };
   /** what somebody left out of it, which can be put back */
   left: { research: Research[]; meanings: Record<string, Meaning> };
-  /** the ideas in its reports that somebody starred, the most starred first */
+  /** what somebody starred, the most starred first */
   liked: Liked[];
   /** what was looked up and never sorted, and what the space's own identity posted: to be shown, not learned from */
   loose: Research[];

@@ -36,7 +36,7 @@ export { named };
 import { type Ran, runAutomation, type View } from "./automate.ts";
 import type { Seen } from "./look.ts";
 import { hashOf, quiet, readFile, Refused } from "./read.ts";
-import { ideas } from "./report.ts";
+import { pieces, report } from "./report.ts";
 
 const VERSION = 4,
   ID = 0x72616561;
@@ -329,10 +329,11 @@ export function learned(space: string): Learned {
     (is === "yes" ? research : (is ? left : proposed).research).push({ ...post, factors: its });
   }
   const liked = new Map<string, Liked>();
-  for (const r of table(path(space, "ideas.csv"))) {
-    const key = `${r.project}/${r.title}`,
+  for (const r of table(path(space, "stars.csv"))) {
+    const key = `${r.kind}/${r.project}/${r.title}`,
       who = (liked.get(key)?.who ?? []).filter((w) => w !== r.who);
     liked.set(key, {
+      kind: r.kind as Liked["kind"],
       project: r.project,
       title: r.title,
       text: r.text,
@@ -401,18 +402,34 @@ export function decide(space: string, does: "add" | "leave" | "back", what: stri
       [...said].map((w) => [w, does === "leave" ? "no" : is(w), who]),
     );
 }
-/** Stars an idea in a project's report, or takes that back. It's kept as it was, since a report is written over. */
-export function star(space: string, [project, title]: string[], on: boolean, who: string) {
-  const was = learned(space).liked.find((x) => x.project === project && x.title === title),
-    file = path(space, basename(project ?? ""), "report.md"),
-    all = existsSync(file) ? ideas(readFileSync(file, "utf8")) : [],
-    idea = all.find((x) => x.title === title),
-    { text, factors, of } = idea ? { ...idea, factors: idea.where } : (was ?? {});
-  if (text === undefined || !factors || !of)
-    throw new Refused(`there's no idea “${title}” in ${project}'s report`);
-  write(path(space, "ideas.csv"), "project,title,text,factors,of,who,is", [
-    [project, title, text, JSON.stringify(factors), of.join(" "), who, on ? "yes" : "no"],
-  ]);
+/** Stars something, or takes that back: `idea PROJECT TITLE` or `pattern PROJECT TITLE` from a report, or `reference ID...`
+ *  for posts. It's kept as it was, since a report is written over. */
+export function star(space: string, [kind, ...what]: string[], on: boolean, who: string) {
+  const { liked, research, proposed, left, loose } = learned(space),
+    posts = [...research, ...proposed.research, ...left.research, ...loose],
+    asReference = (id: string) => {
+      const r = posts.find((x) => x.id === id);
+      return r && { title: id, text: r.text, factors: r.factors, of: [r.url] };
+    },
+    inReport = (project: string, title: string) => {
+      const file = path(space, basename(project), "report.md");
+      for (const b of existsSync(file) ? pieces(report(readFileSync(file, "utf8"))) : [])
+        if ((b.is === "idea" || b.is === "pattern") && b.is === kind && b.title === title)
+          return { title, text: b.is === "idea" ? b.text : "", factors: b.where, of: b.of };
+    },
+    each = kind === "reference" ? what.map((id) => ["", id]) : [[what[0] ?? "", what[1] ?? ""]];
+  const rows = each.map(([project, title]) => {
+    const is =
+      (kind === "reference" ? asReference(title) : inReport(project, title)) ??
+      liked.find((x) => x.kind === kind && x.project === project && x.title === title);
+    if (!is) throw new Refused(`there's no ${kind} “${title}” to star`);
+    const { text, factors, of } = is;
+    return [
+      ...[kind, project, title, text, JSON.stringify(factors), of.join(" "), who],
+      on ? "yes" : "no",
+    ];
+  });
+  write(path(space, "stars.csv"), "kind,project,title,text,factors,of,who,is", rows);
 }
 
 // A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.

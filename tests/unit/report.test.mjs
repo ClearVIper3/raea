@@ -105,6 +105,12 @@ test("a post is found however its address was copied, and what isn't there is sa
       known,
     ),
   ).toEqual([]);
+  // a pattern is of posts that are sorted as that, and of more than one
+  const pattern = '<Pattern title="Jokes" opening="joke" of="ads-7">\nThey joke.\n</Pattern>';
+  expect(amiss(pattern, known)).toEqual([
+    '<Pattern title="Jokes">: https://www.facebook.com/ads/library/?id=7 isn\'t sorted as that',
+    '<Pattern title="Jokes">: it takes two posts to be one',
+  ]);
   expect(amiss(`<Idea title="Long" of="ads-7">\n${"word ".repeat(60)}\n</Idea>`, known)).toEqual([
     '<Idea title="Long"> says too much: one or two plain sentences, 240 letters',
   ]);
@@ -149,12 +155,12 @@ test("numbers and what people said come from what was looked up, and pieces hold
   );
   const text = `<Stat of="tiktok-1" is="views" /> in a day.
 
-<Beside of="tiktok-1" side="right">
+<Reference of="tiktok-1" side="right">
 ## A room
 <Comments of="tiktok-1">
 - mine did this
 </Comments>
-</Beside>
+</Reference>
 
 <Columns>
 One

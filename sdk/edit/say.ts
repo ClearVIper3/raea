@@ -260,7 +260,8 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
         ? [`${d.proposed.research.length} more were found, and wait for a person to add them`]
         : []),
       ...d.liked.map(
-        (x) => `${x.who.length} starred the idea “${x.title}” (${named(x.factors)}): ${x.text}`,
+        (x) =>
+          `${x.who.length} starred the ${x.kind} ${x.kind === "reference" ? x.of[0] : `“${x.title}”`}${named(x.factors) && ` (${named(x.factors)})`}${x.text && `: ${x.text}`}`,
       ),
       ...(d.ads?.error ? [d.ads.error] : []),
       ...(d.ads?.others.length

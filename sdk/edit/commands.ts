@@ -892,7 +892,7 @@ const LIST: {
     },
   ],
   learn: [
-    "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, or all; learn like PROJECT IDEA stars one of a report's",
+    "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, or all; learn like idea PROJECT TITLE, like pattern PROJECT TITLE or like reference POST... stars it",
     0,
     ({ p, args: [does, ...what], by }) => {
       if (does) {
