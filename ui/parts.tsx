@@ -6,6 +6,7 @@ import { file, here } from "./api.ts";
 import type { Axis } from "./arrange.ts";
 import { spoken, tone } from "./arrange.ts";
 import { ICONS } from "./icons.ts";
+import { Mark } from "./mark.tsx";
 
 declare module "@solidjs/web" {
   namespace JSX {
@@ -255,7 +256,7 @@ export function Tips() {
 export const Logo = (p: { src?: string; name: string; class?: string }) => (
   <span class={["logo", p.class ?? ""]}>
     <Show when={p.src} fallback={p.name[0]?.toUpperCase()}>
-      <img src={p.src} alt="" />
+      <Mark src={p.src!} />
     </Show>
   </span>
 );
@@ -514,7 +515,10 @@ export const Picture = (p: {
   return (
     <label class={["pick", p.class ?? ""]} data-tip={p.name}>
       <Show when={mine() ?? p.src} fallback={p.children ?? <Icon name="image" />}>
-        <img src={mine() ?? p.src} alt="" />
+        {/* a person's is a photo, and anything else a logo */}
+        <Show when={p.class !== "round"} fallback={<img src={mine() ?? p.src} alt="" />}>
+          <Mark src={(mine() ?? p.src)!} />
+        </Show>
       </Show>
       <input
         type="file"

@@ -469,16 +469,27 @@ select {
     height: calc(var(--size) * 0.5);
   }
 }
+.mark {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--quick);
+  &.there {
+    opacity: 1;
+  }
+  img {
+    object-fit: contain;
+    &.whole {
+      object-fit: cover;
+    }
+  }
+}
 .logo,
 .pick {
   color: var(--ink);
   font-size: calc(var(--size) * 0.42);
   font-weight: 600;
   line-height: 1;
-  img {
-    background: #fff;
-    object-position: center;
-  }
   /* its own edge, so a white one shows on white */
   &::after {
     position: absolute;
