@@ -414,6 +414,10 @@ export const Badge = (p: { of: Sign }) => (
   </span>
 );
 /** Factors by their values, each in its colour. Two at most, unless there's room. */
+/** How something stands, in a word on its own colour. */
+export const Tag = (p: { tone?: Tone; children: JSX.Element }) => (
+  <span class={["pill", p.tone ?? "calm"]}>{p.children}</span>
+);
 export const Names = (p: { of: { name: string; value: string }[]; all: Axis[]; most?: number }) => (
   <>
     <For each={p.of.slice(0, p.most ?? 9)}>

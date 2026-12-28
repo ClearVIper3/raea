@@ -658,8 +658,16 @@ select {
   white-space: nowrap;
 }
 .pill {
-  &:not(.bad, .soon) {
+  &.calm {
     color: var(--soft);
+  }
+  &.you {
+    --c: var(--you);
+    color: light-dark(#1d4fd8, #8fb4ff);
+  }
+  &.good {
+    --c: var(--good);
+    color: var(--good-ink);
   }
   &.bad {
     --c: var(--bad);
@@ -1419,19 +1427,166 @@ button.tone {
   }
 }
 .question {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  gap: 16px;
   margin: 12px;
-  padding: 12px;
+  padding: 16px;
   border-radius: var(--large);
   background: var(--card);
   box-shadow: var(--rise);
-  > div {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
+}
+/* what raea needs to know: each with answers to tap */
+.questions {
+  display: grid;
+  gap: 24px;
+  fieldset {
+    display: grid;
     gap: 8px;
     min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    margin-bottom: 4px;
+    font: var(--text);
+    font-weight: 500;
+  }
+  .chips {
+    margin: 4px 0;
+  }
+  .main {
+    justify-self: start;
+  }
+}
+/* a project with nothing to look at yet */
+.before {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px var(--edge) 48px;
+  > header {
+    position: relative;
+    display: flex;
+    align-items: end;
+    height: 216px;
+    overflow: hidden;
+    border-radius: var(--large);
+    background: color-mix(in oklab, var(--hue, #525252) 70%, #000);
+    box-shadow: var(--rise);
+    color: #fff;
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    > div {
+      position: relative;
+      display: grid;
+      flex: 1;
+      gap: 2px;
+      padding: 48px 24px 24px;
+      background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
+    }
+    h2 {
+      font: var(--title);
+    }
+    small {
+      color: rgb(255 255 255 / 0.8);
+    }
+  }
+  .wrote {
+    max-height: 320px;
+    padding: 16px;
+    overflow-y: auto;
+    border-radius: var(--large);
+    background: var(--sunk);
+    box-shadow: var(--sink);
+    overflow-wrap: anywhere;
+  }
+  .questions {
+    padding: 24px;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+  }
+}
+/* the steps it goes through, and the one it's at */
+.along {
+  display: flex;
+  padding: 0;
+  list-style: none;
+  li {
+    position: relative;
+    display: grid;
+    flex: 1;
+    justify-items: center;
+    align-content: start;
+    gap: 8px;
+    color: var(--soft);
+    font: var(--note);
+    text-align: center;
+    + li::before {
+      position: absolute;
+      top: 15px;
+      right: calc(50% + 24px);
+      left: calc(-50% + 24px);
+      height: 2px;
+      border-radius: var(--round);
+      background: var(--line);
+      content: "";
+    }
+    &:is(.past, .now)::before {
+      background: var(--ink);
+    }
+    > span {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--round);
+      background: var(--fill);
+    }
+    .face {
+      --size: 28px;
+    }
+    &.past > span {
+      background: var(--main);
+      color: var(--on-main);
+    }
+    &.now {
+      color: var(--ink);
+      font-weight: 500;
+      > span {
+        box-shadow: var(--picked);
+      }
+    }
+  }
+}
+.doing {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  .face {
+    --size: 36px;
+  }
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+  p {
+    color: var(--soft);
+  }
+  &.bad > .icon {
+    color: var(--bad-ink);
   }
 }
 :is(.making, .ideate) .chips > small {
@@ -1651,9 +1806,7 @@ button.tone {
   }
 }
 /* what a page holds, down the middle of it */
-.page,
-.mid,
-.timeline {
+.page {
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
@@ -1672,9 +1825,6 @@ button.tone {
   gap: 12px;
   > .solid {
     align-self: start;
-  }
-  &.mid {
-    padding-bottom: 32px;
   }
   > .seg {
     align-self: start;
@@ -1885,6 +2035,9 @@ button.tone {
     0 2px 4px var(--shade),
     0 14px 28px -14px rgb(0 0 0 / 0.45);
   color: #fff;
+  &:not(.new, .kept) {
+    color-scheme: dark;
+  }
   transition:
     translate var(--slow),
     box-shadow var(--slow);
@@ -2084,12 +2237,82 @@ button.tone {
     scale: 0 1;
   }
 }
+/* two panels side by side, each with its own way down: what's yours and what's under way, and what happened */
+.desk {
+  display: grid;
+  flex: 1 0 360px;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1280px;
+  height: 0;
+  margin: 0 auto;
+  padding: 0 var(--edge) var(--edge);
+  > section {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    > h2 {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 16px 16px 12px;
+      border-radius: var(--large) var(--large) 0 0;
+      background: var(--card);
+    }
+    > p {
+      padding: 0 16px 16px;
+      color: var(--soft);
+    }
+  }
+  .row {
+    min-height: 72px;
+    margin: 0 8px;
+    padding: 8px;
+    border-radius: var(--mid);
+    > div > small {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pill {
+        flex: none;
+      }
+    }
+    .round {
+      --size: 36px;
+    }
+  }
+  .face {
+    --size: 28px;
+  }
+  @media (width < 1024px) {
+    flex: none;
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    > section {
+      overflow: visible;
+    }
+  }
+}
 /* what happened: only what a person said has a bubble */
 .timeline {
   display: flex;
   flex-direction: column;
-  gap: 32px;
-  padding-bottom: 48px;
+  gap: 24px;
+  padding-bottom: 16px;
+  article {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
   > .ghost {
     align-self: center;
   }
@@ -2097,22 +2320,30 @@ button.tone {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    > h2 {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 16px 16px 0;
+      border-radius: var(--large) var(--large) 0 0;
+      background: var(--card);
+    }
   }
   article {
     position: relative;
     display: flex;
-    gap: 24px;
+    gap: 16px;
     padding-bottom: 16px;
     &:not(:last-child)::before {
       position: absolute;
       top: 60px;
       bottom: -8px;
-      left: 17px;
+      left: 33px;
       width: 2px;
       background: var(--line);
       content: "";
     }
-    > .lead {
+    > .thumb {
       align-self: start;
     }
     > div {
@@ -4842,7 +5073,20 @@ dialog {
       box-shadow: 0 0 0 2px var(--frame);
     }
   }
+  /* what it's called on one line, and what can be done with it on the next */
+  .project:not(.bare) > .top {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 12px;
+    padding-bottom: 8px;
+    > .does {
+      flex: 1 0 100%;
+    }
+  }
   .project > .top {
+    .versions {
+      white-space: nowrap;
+    }
     .logo,
     .due span {
       display: none;

@@ -1,27 +1,13 @@
 // What happened, newest first, by day. Each entry reads from left to right: the project's picture, its name, then what was
 // done in it. Only a comment has a bubble.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { face, file, type Loaded, still } from "./api.ts";
+import { file, type Loaded } from "./api.ts";
 import { type Act, axes, called, type Entry, entries, hour, many, named } from "./arrange.ts";
+import { look } from "./before.tsx";
 import { Comment } from "./comment.tsx";
 import { go, logo } from "./main.tsx";
-import {
-  agentOf,
-  Badge,
-  Button,
-  Cat,
-  Face,
-  Logo,
-  Names,
-  person,
-  type Sign,
-  Thumb,
-} from "./parts.tsx";
+import { agentOf, Button, Cat, Face, Logo, Names, person, Thumb } from "./parts.tsx";
 
-const SIGNS: Record<string, Sign> = {
-  approve: { icon: "check", tone: "good", says: "Approved" },
-  note: { icon: "comments", tone: "calm", says: "Comments" },
-};
 export function Timeline(p: { of: Loaded[]; whose: boolean }) {
   const [all, setAll] = createSignal(false),
     list = createMemo(() =>
@@ -32,49 +18,37 @@ export function Timeline(p: { of: Loaded[]; whose: boolean }) {
     shown = () => (all() ? list() : list().slice(0, 12)),
     days = () => [...new Set(shown().map((x) => named(x.e.at)))];
   return (
-    <Show when={list().length}>
-      <div class="timeline" role="feed" aria-label="Timeline">
-        <For each={days()}>
-          {(d) => (
-            <section aria-label={d}>
-              <h2>{d}</h2>
-              <For each={shown().filter((x) => named(x.e.at) === d)} keyed={(x) => x.id}>
-                {(x) => <Item l={x().l} e={x().e} whose={p.whose} />}
-              </For>
-            </section>
-          )}
-        </For>
-        <Show when={list().length > 12}>
-          <Button kind="ghost" onClick={() => setAll(!all())}>
-            {all() ? "Show less" : "Show earlier"}
-          </Button>
-        </Show>
-      </div>
-    </Show>
+    <section class="timeline" role="feed" aria-label="Timeline">
+      <Show when={!list().length}>
+        <h2>Timeline</h2>
+        <p>What’s made, said and approved shows up here.</p>
+      </Show>
+      <For each={days()}>
+        {(d) => (
+          <section aria-label={d}>
+            <h2>{d}</h2>
+            <For each={shown().filter((x) => named(x.e.at) === d)} keyed={(x) => x.id}>
+              {(x) => <Item l={x().l} e={x().e} whose={p.whose} />}
+            </For>
+          </section>
+        )}
+      </For>
+      <Show when={list().length > 12}>
+        <Button kind="ghost" onClick={() => setAll(!all())}>
+          {all() ? "Show less" : "Show earlier"}
+        </Button>
+      </Show>
+    </section>
   );
 }
 function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
-  const pic = () => still(p.l, face(p.l)),
-    sign = () => SIGNS[p.e.acts[0].op],
-    agent = () => p.e.acts.filter((a) => a.by !== "person"),
+  const agent = () => p.e.acts.filter((a) => a.by !== "person"),
     said = () => p.e.acts.filter((a) => a.op === "note"),
     team = () => p.e.acts.filter((a) => a.by === "person" && a.op !== "note"),
     open = () => go(p.l.space.name, p.l.project.name);
   return (
     <article>
-      <span class="lead">
-        <Thumb src={pic()} />
-        <Show
-          when={sign()}
-          fallback={
-            <span class="on">
-              <Cat of={p.l.id} />
-            </span>
-          }
-        >
-          <Badge of={sign()} />
-        </Show>
-      </span>
+      <Thumb src={look(p.l)} />
       <div>
         <b>
           <Show when={p.whose}>

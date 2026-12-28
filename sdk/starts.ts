@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isLink, reaches } from "./apps.ts";
 import { ANYTHING, brief, type Filled, folder, lacks } from "./edit/form.ts";
-import { page, projectsIn, Refused, written } from "./edit/project.ts";
+import { follow, links, projectsIn, Refused, written } from "./edit/project.ts";
 import { flow } from "./edit/steps.ts";
 import { app } from "./outside.ts";
 
@@ -85,23 +85,10 @@ export function begin(
   for (let i = 2; had.includes(name) || existsSync(join(root, space, name)); i++)
     name = `${first}-${i}`;
   // the space watches them from now on, so what's found about them is there for the next one too
-  const watch = form
-    .filter((q) => q.kind === "accounts")
-    .flatMap((q) => (f.said[q.name] ?? "").split(/[\s,]+/))
-    .filter((s) => /^[^\s[\]]+\.[^\s[\]]+$/.test(s))
-    .map((s) => (/^https?:/.test(s) ? s : `https://${s}`));
-  if (watch.length) {
-    const at = join(root, space, "space.md"),
-      was = existsSync(at) ? readFileSync(at, "utf8") : "---\n---\n",
-      all = [...new Set([...(page(at).lists.watch ?? []), ...watch])];
-    writeFileSync(
-      at,
-      was.replace(/^---\n([^]*?)---\n/, (_, head) => {
-        const rest = head.replace(/^watch:.*\n/m, "");
-        return `---\n${rest}watch: [${all.join(", ")}]\n---\n`;
-      }),
-    );
-  }
+  follow(
+    join(root, space),
+    form.filter((q) => q.kind === "accounts").flatMap((q) => links(f.said[q.name] ?? "")),
+  );
   mkdirSync(join(root, space, name), { recursive: true });
   writeFileSync(join(root, space, name, "brief.md"), text);
   return name;

@@ -32,6 +32,8 @@ import {
   type Project,
   projectsIn,
   Refused,
+  follow,
+  links,
   start,
 } from "./project.ts";
 import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
@@ -727,6 +729,7 @@ const LIST: {
       const like = v.like && number(v.like);
       if (like && !examples(p, text).some((e) => e.id === like))
         throw new Refused(`${like} isn't an earlier note with an answer: raea brief shows them`);
+      if (entry(p.log(), "ask", id)?.accounts) follow(p.space, links(args.slice(1).join(" ")));
       return edit(() => [
         {
           op: "answer",
@@ -808,9 +811,22 @@ const LIST: {
     },
   ],
   ask: [
-    "ask TEXT                               ask whoever sent the job for what only they can say; the work waits for it",
+    "ask TEXT [--why TEXT] [--pick TEXT]... [--accounts]  one short question for whoever sent the job, what's behind it, and answers to tap; --accounts when it's whose posts to look at",
     1,
-    ({ args, edit }) => edit(() => [{ op: "ask", text: args.join(" ") }]),
+    ({ args, v, edit }) => {
+      const text = args.join(" ").trim(),
+        picks: string[] | undefined = v.pick;
+      // it's read in a list, between other things
+      if (text.length > 140 || (text.match(/\?/g)?.length ?? 0) > 1)
+        throw new Refused(
+          `one question to a raea ask, in 140 letters (that's ${text.length}): what's behind it goes in --why, and the next one in a raea ask of its own`,
+        );
+      if (v.accounts && picks && !picks.every((x) => links(x).length))
+        throw new Refused("with --accounts, each --pick is a link: https://oak.example");
+      return edit(() => [
+        { op: "ask", text, ...(picks && { picks }), ...(v.accounts && { accounts: true }) },
+      ]);
+    },
   ],
   brief: [
     "brief                                  the job, the notes to answer, and what people said of work like it",

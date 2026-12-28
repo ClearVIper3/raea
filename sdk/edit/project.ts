@@ -1,7 +1,7 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
 import { COUNTS, type Learned, type Research } from "./learned.ts";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -175,6 +175,26 @@ export function page(file: string) {
     factors: others,
     lists,
   };
+}
+/** The links in what somebody wrote, with or without what they start with. */
+export const links = (text: string) =>
+  text
+    .split(/[\s,]+/)
+    .filter((s) => /^[^\s[\]]+\.[^\s[\]]+$/.test(s))
+    .map((s) => (/^https?:/.test(s) ? s : `https://${s}`));
+/** Has a space watch whoever these links are to, beside those it does already. */
+export function follow(space: string, whom: string[]) {
+  if (!whom.length) return;
+  const at = path(space, "space.md"),
+    was = existsSync(at) ? readFileSync(at, "utf8") : "---\n---\n",
+    all = [...new Set([...(page(at).lists.watch ?? []), ...whom])];
+  writeFileSync(
+    at,
+    was.replace(/^---\n([^]*?)---\n/, (_, head) => {
+      const rest = head.replace(/^watch:.*\n/m, "");
+      return `---\n${rest}watch: [${all.join(", ")}]\n---\n`;
+    }),
+  );
 }
 /** What a factor's values bring with them: factors/offer.csv, whose first column is the values of `offer` and the others
  *  what each of them has. A space's are there for its projects, and a project's own go over them. */

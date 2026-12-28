@@ -39,7 +39,14 @@ export type Op =
   /** where a project goes on its way through a workflow; "" is the end */
   | { op: "step"; to: string; why?: string }
   /** something only a person can say, which the work waits for */
-  | { op: "ask"; text: string }
+  | {
+      op: "ask";
+      text: string;
+      /** answers to tap, the best first */
+      picks?: string[];
+      /** it's about whose posts to look at, which the space watches from then on */
+      accounts?: boolean;
+    }
   | { op: "back"; to: number /** the scene as it was before */; files: Files }
   | {
       op: "render";

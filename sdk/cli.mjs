@@ -41,6 +41,8 @@ const OPTIONS = {
   ink: { type: "string" },
   re: { type: "string" },
   like: { type: "string" },
+  pick: { type: "string", multiple: true },
+  accounts: { type: "boolean" },
   all: { type: "boolean" },
   json: { type: "boolean" },
   port: { type: "string" },

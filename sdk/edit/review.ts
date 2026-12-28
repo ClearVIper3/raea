@@ -17,6 +17,13 @@ import {
 } from "./cut.ts";
 import { answers, type By, job, lineage, named, type Project, Refused } from "./project.ts";
 
+/** Whether a file is still the one that was stamped. A copy keeps its size and its time, but often only to the second. */
+const kept = (file: string, was: string) => {
+  if (!existsSync(file)) return false;
+  const [size, when] = was.split(" ").map(Number),
+    is = statSync(file);
+  return is.size === size && Math.floor(is.mtimeMs / 1000) === Math.floor(when / 1000);
+};
 const stamp = (file: string) => {
   const s = statSync(file);
   return `${s.size} ${s.mtimeMs}`;
@@ -57,7 +64,7 @@ async function keep(
   when: "before" | "after",
 ) {
   const file = full(p.dir, r.file);
-  if (!r.length || !existsSync(file) || stamp(file) !== r.stamp) return false;
+  if (!r.length || !kept(file, r.stamp)) return false;
   const out = join(p.dir, "notes", `${note.id}-${when}`),
     seconds = Math.min(at, r.length - RATE / 20) / RATE;
   mkdirSync(dirname(out), { recursive: true });
@@ -241,7 +248,7 @@ export function videosOf(p: Project): Video[] {
         id: r.id,
         file: r.file,
         length: r.length,
-        there: existsSync(file) && stamp(file) === r.stamp,
+        there: kept(file, r.stamp),
       });
       all.set(id, v);
     }

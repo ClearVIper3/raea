@@ -1,11 +1,12 @@
 // A workflow: what can be asked for, the steps it goes through, whose turn it is, and what holds it up.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { command } from "../../sdk/edit/commands.ts";
-import { open } from "../../sdk/edit/project.ts";
+import { follow, open, page } from "../../sdk/edit/project.ts";
+import { videosOf } from "../../sdk/edit/review.ts";
 import { SAY } from "../../sdk/edit/say.ts";
 import { carry, flow } from "../../sdk/edit/steps.ts";
 
@@ -98,6 +99,35 @@ test("a question holds the work until a person answers it", async () => {
   );
 });
 
+test("a question is one short one, and answering whose posts to look at has the space watch them", async () => {
+  await assert.rejects(ask("ask", ["Who?", "And when?"]), /one question to a raea ask/);
+  await assert.rejects(ask("ask", ["a".repeat(141)]), /that's 141/);
+  await assert.rejects(
+    command("ask", ["Whose posts?"], { accounts: true, pick: ["Oak"] }, at),
+    /each --pick is a link/,
+  );
+  const { edits } = await command(
+    "ask",
+    ["Whose posts?"],
+    { accounts: true, pick: ["https://oak.example", "https://elm.example"], why: "None is named." },
+    at,
+  );
+  const { id, who, ...is } = (await ask("stage")).asks.at(-1);
+  assert.deepEqual(is, {
+    text: "Whose posts?",
+    why: "None is named.",
+    picks: ["https://oak.example", "https://elm.example"],
+    accounts: true,
+  });
+  const watched = () => page(join(root, "garden/space.md")).lists.watch;
+  await ask("answer", [`${edits[0].id}`, "https://oak.example, ash.example/shop"], "ann");
+  assert.deepEqual(watched(), ["https://oak.example", "https://ash.example/shop"]);
+  // what it's called is kept, and nobody's there twice
+  follow(join(root, "garden"), ["https://oak.example"]);
+  assert.equal(watched().length, 2);
+  assert.equal(page(join(root, "garden/space.md")).title, "Garden");
+});
+
 test("it goes on to whoever is next, who alone hands it on", async () => {
   assert.equal(await carried(), false, "the next is a person's");
   assert.equal((await ask("stage")).at, "look");
@@ -180,6 +210,37 @@ test("one that was only described has no steps, and can still ask", async () => 
     command("step", [], { person: "ann" }, other),
     /isn't one of the workspace's products/,
   );
+});
+
+test("a video that was copied is still there, and one that was changed isn't", () => {
+  put("garden/moved/brief.md", "Anything.");
+  put("garden/moved/a.mp4", "film");
+  const dir = join(root, "garden/moved"),
+    file = join(dir, "a.mp4"),
+    p = open(join(root, "garden/raea.db"), dir),
+    there = () => videosOf(p).flatMap((v) => v.versions.map((r) => r.there));
+  utimesSync(file, 1000.678, 1000.678);
+  const { size, mtimeMs } = statSync(file);
+  p.edit({ by: "agent", who: "raea" }, () => [
+    {
+      op: "render",
+      file: "a.mp4",
+      stamp: `${size} ${mtimeMs}`,
+      head: 0,
+      for: {},
+      length: 1,
+      pictures: [],
+      parts: [],
+      files: {},
+    },
+  ]);
+  assert.deepEqual(there(), [true]);
+  // most copies keep the time only to the second
+  utimesSync(file, 1000, 1000);
+  assert.deepEqual(there(), [true]);
+  utimesSync(file, 1002, 1002);
+  assert.deepEqual(there(), [false]);
+  p.close();
 });
 
 test("the drawing puts a shared step under the products that share it, and nothing on top of anything", async () => {

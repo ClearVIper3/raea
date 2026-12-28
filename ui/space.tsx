@@ -18,12 +18,11 @@ import {
   workOn,
 } from "./api.ts";
 import { day, days, many, STANDS, summary } from "./arrange.ts";
+import { look } from "./before.tsx";
 import { go, logo, newSpace } from "./main.tsx";
 import {
   None,
   act,
-  agentOf,
-  Badge,
   Button,
   Cat,
   Chip,
@@ -33,16 +32,18 @@ import {
   IconButton,
   type IconName,
   Logo,
-  Part,
   person,
   Row,
   Seg,
   Sheet,
   type Sign,
+  Tag,
+  type Tone,
   Thumb,
   Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
+import { says as startsWhen, Lead } from "./starts.tsx";
 import { Timeline } from "./timeline.tsx";
 
 const TABS = {
@@ -88,7 +89,7 @@ export function signOf(l: Loaded): Sign | undefined {
     is = summary(l.videos),
     { step, done, asked } = placed(l);
   if (jobOf(l)?.state === "failed") return { icon: "alert", tone: "bad", says: "Couldn’t finish" };
-  if (asked) return { icon: "comments", tone: "soon", says: "Has a question" };
+  if (asked) return { icon: "comments", tone: "soon", says: "Question" };
   if (done) return { icon: "check", tone: "good", says: "Done" };
   if (is.standing === "approved" && !step) return { icon: "check", tone: "good", says: "Approved" };
   if (n > 0) return { icon: "clock", tone: "bad", says: `${many(n, "day")} late` };
@@ -123,10 +124,13 @@ export function needs(l: Loaded): Need[] {
     open = l.notes.filter((n) => !n.answers.length).length;
   if (job?.state === "failed")
     add("fix", job.said.split("\n").filter(Boolean).at(-1) ?? "It couldn’t finish.", "Try again");
-  if (asked) add("ask", asked.text.replace(/[*`]/g, ""), "Answer");
+  if (asked) {
+    const more = l.stage.asks.filter((a) => !a.answer).length - 1;
+    add("ask", `${asked.text.replace(/[*`]/g, "")}${more ? ` And ${more} more.` : ""}`, "Answer");
+  }
   // it's somebody else's turn, or nobody's any more
   if (done || (step && step.by !== "raea" && !mine)) return out;
-  if (ready) add("review", `${many(ready, "video")} ready to check`, "Review");
+  if (ready) add("review", `${many(ready, "video")} to check`, "Review");
   if (busy(job) || job?.state === "failed") return out;
   if (asked) return out;
   if (open) add("change", `${many(open, "comment")} nobody has answered`, "Make the changes");
@@ -271,7 +275,16 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       shown().filter((l) => {
         const { step, mine } = placed(l);
         return !l.project.archived && !!step && !mine && step.by !== "raea" && !busy(jobOf(l));
-      });
+      }),
+    names = () => p.spaces.map((s) => s.name),
+    /** what runs that isn't a project */
+    runs = () =>
+      here().jobs.filter(
+        (j) => busy(j) && RUNS[j.args[0]] && (!p.one || names().includes(j.space)) && !narrowed(),
+      ),
+    /** what starts work by itself: a day, or something that happens in an app */
+    waits = () =>
+      here().starts.filter((s) => (s.every || s.from) && names().includes(s.space) && !narrowed());
   return (
     <div class="scroll">
       <Head space={p.one ? p.spaces[0] : undefined} />
@@ -332,56 +345,115 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           </button>
         </Show>
       </section>
-      <Show when={mine().length}>
-        <Part title="For you" class="mid">
-          <div class="rows">
-            <For each={mine()} keyed={(n) => n.l.id + n.kind}>
-              {(n) => <Turn n={n()} whose={!p.one} />}
-            </For>
-          </div>
-        </Part>
-      </Show>
-      <Show when={theirs().length + others().length}>
-        <Part title="With others" class="mid">
-          <div class="rows">
-            <For each={theirs()} keyed={(l) => l.id}>
-              {(l) => (
-                <Row
-                  opens={`Open ${l().project.title}`}
-                  onOpen={() => open(l())}
-                  lead={<Cat of={l().id} live />}
-                  title={`${agentOf(l().id).name} on ${l().project.title}`}
-                  says={
-                    jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") || "Getting ready"
-                  }
-                >
-                  <Thumb src={still(l(), face(l()))} />
-                </Row>
-              )}
-            </For>
-            <For each={others()} keyed={(l) => l.id}>
-              {(l) => (
-                <Row
-                  opens={`Open ${l().project.title}`}
-                  onOpen={() => open(l())}
-                  lead={<Face who={placed(l()).step!.by} />}
-                  title={`${person(placed(l()).step!.by).name} on ${l().project.title}`}
-                  says={placed(l()).step!.says}
-                >
-                  <Thumb src={still(l(), face(l()))} />
-                </Row>
-              )}
-            </For>
-          </div>
-        </Part>
-      </Show>
       <Show when={p.one && !all().length}>
         <None>
           Say what you’d like made, and raea makes it. It shows up here when it’s ready to look at.
         </None>
       </Show>
-      <Show when={shown().length || !narrowed()} fallback={<None>Nothing matches.</None>}>
-        <Timeline of={shown()} whose={!p.one} />
+      <Show when={all().length}>
+        <div class="desk">
+          <section aria-label="For you">
+            <h2>
+              For you
+              <Show when={mine().length}>
+                <small>{mine().length}</small>
+              </Show>
+            </h2>
+            <For
+              each={mine()}
+              keyed={(n) => n.l.id + n.kind}
+              fallback={<p>{narrowed() ? "Nothing matches." : "Nothing needs you right now."}</p>}
+            >
+              {(n) => <Turn n={n()} whose={!p.one} />}
+            </For>
+            <Show when={theirs().length + others().length + runs().length + waits().length}>
+              <h2>Under way</h2>
+              <For each={theirs()} keyed={(l) => l.id}>
+                {(l) => (
+                  <Row
+                    opens={`Open ${l().project.title}`}
+                    onOpen={() => open(l())}
+                    lead={<Thumb src={look(l())} />}
+                    title={l().project.title}
+                    says={
+                      <Stands
+                        is="Working"
+                        says={
+                          jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
+                          "Getting ready"
+                        }
+                      />
+                    }
+                  >
+                    <Cat of={l().id} live />
+                  </Row>
+                )}
+              </For>
+              <For each={others()} keyed={(l) => l.id}>
+                {(l) => (
+                  <Row
+                    opens={`Open ${l().project.title}`}
+                    onOpen={() => open(l())}
+                    lead={<Thumb src={look(l())} />}
+                    title={l().project.title}
+                    says={
+                      <Stands
+                        is={`With ${person(placed(l()).step!.by).name}`}
+                        says={placed(l()).step!.says}
+                      />
+                    }
+                  >
+                    <Face who={placed(l()).step!.by} />
+                  </Row>
+                )}
+              </For>
+              <For each={runs()} keyed={(j) => j.id}>
+                {(j) => (
+                  <Row
+                    lead={
+                      <span class="round">
+                        <Cat of={`${j().space}/${j().project}`} live />
+                      </span>
+                    }
+                    title={RUNS[j().args[0]]}
+                    says={
+                      <Stands
+                        is="Working"
+                        says={
+                          here().spaces.find((s) => s.name === j().space)?.title ??
+                          here().identities.find((i) => i.name === j().project)?.title ??
+                          here().name
+                        }
+                      />
+                    }
+                  />
+                )}
+              </For>
+              <For each={waits()} keyed={(s) => s.name}>
+                {(s) => (
+                  <Row
+                    opens={`Open ${s().title} in the workflow`}
+                    onOpen={() => go("~workflow")}
+                    lead={
+                      <span class="round">
+                        <Lead of={s()} />
+                      </span>
+                    }
+                    title={s().title}
+                    says={
+                      <Stands
+                        tone={s().wrong ? "bad" : undefined}
+                        is={s().wrong ? "Not working" : s().every ? "Scheduled" : "Listening"}
+                        says={s().wrong ?? startsWhen(s())}
+                      />
+                    }
+                  />
+                )}
+              </For>
+            </Show>
+          </section>
+          <Timeline of={shown()} whose={!p.one} />
+        </div>
       </Show>
       <Show when={old() && kept().length}>
         <Archive all={kept()} whose={!p.one} onClose={() => setOld(false)} />
@@ -414,7 +486,7 @@ function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
 /** One project: its picture, its name, and where it stands. It plays while you point at it. */
 function Story(p: { l: Loaded; whose: boolean }) {
   const [over, setOver] = createSignal(false),
-    pic = () => still(p.l, face(p.l)),
+    pic = () => look(p.l),
     job = () => jobOf(p.l),
     sign = () => signOf(p.l),
     is = () => summary(p.l.videos),
@@ -451,7 +523,7 @@ function Story(p: { l: Loaded; whose: boolean }) {
       <Show when={pic()}>
         <img src={pic()} alt="" />
       </Show>
-      <Show when={over() && pic()}>
+      <Show when={over() && still(p.l, face(p.l))}>
         <video
           src={file(p.l.space.name, p.l.project.name, newest(face(p.l))!.file)}
           autoplay
@@ -471,12 +543,11 @@ function Story(p: { l: Loaded; whose: boolean }) {
         </Show>
         <b>{p.l.project.title}</b>
         <span>
-          <Show when={sign() && !p.l.project.archived}>
-            <Badge of={sign()!} />
-          </Show>
-          {p.l.project.archived
-            ? "Archived"
-            : (sign()?.says ?? (busy(job()) ? "Being worked on" : is().text))}
+          <Tag tone={p.l.project.archived ? "calm" : sign()?.tone}>
+            {p.l.project.archived
+              ? "Archived"
+              : (sign()?.says ?? (busy(job()) ? "Being worked on" : is().text))}
+          </Tag>
         </span>
         {/* done first, so green grows from the left */}
         <Show when={p.l.videos.some((v) => v.versions.length) && is().standing !== "approved"}>
@@ -500,8 +571,21 @@ const SIGNS: Record<Need["kind"], Sign> = {
   review: { icon: "eye", tone: "you", says: "Ready for you" },
   change: { icon: "comments", tone: "soon", says: "To change" },
   start: { icon: "plus", tone: "calm", says: "Not started" },
-  ask: { icon: "comments", tone: "soon", says: "Has a question" },
+  ask: { icon: "comments", tone: "soon", says: "Question" },
   on: { icon: "eye", tone: "you", says: "Your turn" },
+};
+/** How something stands as a tag, and then what of it. */
+const Stands = (p: { tone?: Tone; is: string; says: string }) => (
+  <>
+    <Tag tone={p.tone}>{p.is}</Tag>
+    <span>{p.says}</span>
+  </>
+);
+/** What runs without being a project's: which of the pages it's for. */
+const RUNS: Record<string, string> = {
+  research: "Looking at what others run",
+  identity: "Finding out who they are",
+  workflow: "Changing the workflow",
 };
 /** Yours: the project, what it needs, and the button that does it. */
 const Turn = (p: { n: Need; whose: boolean }) => {
@@ -510,12 +594,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
     <Row
       opens={`Open ${p.n.l.project.title}`}
       onOpen={() => open(p.n.l, p.n.kind === "review" ? first() : undefined)}
-      lead={
-        <span class="lead">
-          <Thumb src={still(p.n.l, face(p.n.l))} />
-          <Badge of={SIGNS[p.n.kind]} />
-        </span>
-      }
+      lead={<Thumb src={look(p.n.l)} />}
       title={
         <>
           <Show when={p.whose}>
@@ -527,7 +606,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
           </Show>
         </>
       }
-      says={p.n.says}
+      says={<Stands tone={SIGNS[p.n.kind].tone} is={SIGNS[p.n.kind].says} says={p.n.says} />}
     >
       <Button
         onClick={() =>

@@ -34,6 +34,7 @@ import {
   type View,
   within,
 } from "./arrange.ts";
+import { Before } from "./before.tsx";
 import { Comment } from "./comment.tsx";
 import { Whose } from "./flow.tsx";
 import { logo } from "./main.tsx";
@@ -65,6 +66,7 @@ import {
   yes,
 } from "./parts.tsx";
 import { type Handle, type Part, Player } from "./player.tsx";
+import { Questions } from "./questions.tsx";
 import { Share } from "./share.tsx";
 import { onward } from "./space.tsx";
 import { aim, maker } from "../sdk/edit/ways.ts";
@@ -116,6 +118,9 @@ export function Project(p: {
     /** what's approved, or sent back, by the buttons */
     picked = () => (wide() ? seen() : [video()]),
     guest = () => !!here().guest,
+    /** before there's anything to look at or anything said, there's nothing to say beside it */
+    quiet = () => !videos().some((v) => v.versions.length) && !notes().length,
+    talks = () => panes().talk && !quiet(),
     ready = () => picked().filter((v) => newest(v)),
     approved = () => ready().length > 0 && ready().every((v) => v.standing === "approved"),
     sentBack = () => ready().length > 0 && ready().every((v) => v.standing === "changes"),
@@ -475,7 +480,7 @@ export function Project(p: {
   };
   return (
     <div
-      class={["project", { grid: grid(), talk: panes().talk, bare: !version() }]}
+      class={["project", { grid: grid(), talk: talks(), bare: !version() }]}
       style={{ "--wide": size(), ...dragged("video", "talk") }}
     >
       <Top
@@ -708,16 +713,18 @@ export function Project(p: {
             </Button>
           </Show>
         </Show>
-        <IconButton
-          icon={panes().talk ? "fold" : "unfold"}
-          name={panes().talk ? "Hide comments" : "Show comments"}
-          class="wide turned"
-          onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
-        >
-          <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
-            <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
-          </Show>
-        </IconButton>
+        <Show when={!quiet()}>
+          <IconButton
+            icon={panes().talk ? "fold" : "unfold"}
+            name={panes().talk ? "Hide comments" : "Show comments"}
+            class="wide turned"
+            onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
+          >
+            <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
+              <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
+            </Show>
+          </IconButton>
+        </Show>
       </Top>
       <div class="columns">
         <Show when={grid()}>
@@ -750,10 +757,17 @@ export function Project(p: {
           <Show
             when={version()}
             fallback={
-              <div class="nothing">
-                <h2>{video()?.versions.length ? "Its file is gone" : "What to make"}</h2>
-                <p>{card()?.text}</p>
-              </div>
+              <Show
+                when={!video()?.versions.length}
+                fallback={
+                  <div class="nothing">
+                    <h2>Its file is gone</h2>
+                    <p>{video()!.versions.at(-1)!.file}</p>
+                  </div>
+                }
+              >
+                <Before l={loaded()} guest={guest()} onStart={() => void work()} />
+              </Show>
             }
           >
             <div class="which">
@@ -891,31 +905,27 @@ export function Project(p: {
             </div>
           </Show>
         </section>
-        <Show when={panes().talk}>
+        <Show when={talks()}>
           <Edge
             name="Width of the comments"
             before={grid() ? 3 : 2}
             makes={[grid() ? "video" : undefined, "talk"]}
           />
           <section class="talk" aria-label="Comments" data-size="talk">
-            <For each={loaded().stage.asks.filter((a) => !a.answer)} keyed={(a) => a.id}>
-              {(a) => (
-                <div class="question">
+            <Show when={!guest() && loaded().stage.asks.some((a) => !a.answer)}>
+              <div class="question">
+                <h2>
                   <Cat of={`${p.space.name}/${p.name}`} />
-                  <div>
-                    <b>{agent().name} needs to know</b>
-                    <Words of={a().text} />
-                    <Say
-                      name="Your answer"
-                      does="Answer"
-                      onSay={(text) =>
-                        act(change(p.space.name, "answer", of({ args: [`${a().id}`, text] })))
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-            </For>
+                  {agent().name} needs to know
+                </h2>
+                <Questions
+                  of={loaded().stage.asks.filter((a) => !a.answer)}
+                  space={p.space.name}
+                  project={p.name}
+                  name={agent().name}
+                />
+              </div>
+            </Show>
             <Show when={said().length > here1().length || every()}>
               <Seg
                 name="Which comments"

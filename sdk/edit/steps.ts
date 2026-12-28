@@ -136,7 +136,16 @@ export function faults(root: string): string[] {
   ];
 }
 
-type Asked = { id: number; text: string; who: string; answer?: { who: string; text: string } };
+type Asked = {
+  id: number;
+  text: string;
+  who: string;
+  /** what's behind it */
+  why?: string;
+  picks?: string[];
+  accounts?: boolean;
+  answer?: { who: string; text: string };
+};
 /** Where a project is. No step once it's been through them all. */
 export type Stage = {
   /** none, for one that was only described */
@@ -169,6 +178,9 @@ export function stage(p: Project, log: Edit[] = p.log()): Stage & { steps: Step[
           id: e.id,
           text: e.text,
           who: e.who,
+          ...(e.why && { why: e.why }),
+          ...(e.picks && { picks: e.picks }),
+          ...(e.accounts && { accounts: true }),
           ...(a?.op === "answer" && { answer: { who: a.who, text: a.text } }),
         },
       ];
