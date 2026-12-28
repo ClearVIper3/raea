@@ -101,11 +101,7 @@ export function Starts() {
               >
                 {(s) => (
                   <Row
-                    lead={
-                      <span class="lead">
-                        <Icon name={KINDS[kindOf(s())][1]} />
-                      </span>
-                    }
+                    lead={<Icon name={KINDS[kindOf(s())][1]} />}
                     title={s().title}
                     says={
                       s().wrong ? (

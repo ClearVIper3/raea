@@ -141,9 +141,14 @@ export const Say = (p: {
   </form>
 );
 /** Something to fill in, with its name over it. */
-export const Field = (p: { name: string; children: JSX.Element }) => (
+export const Field = (p: { name: string; must?: boolean; children: JSX.Element }) => (
   <label class="field">
-    {p.name}
+    <span>
+      {p.name}
+      <Show when={p.must}>
+        <small>Must have</small>
+      </Show>
+    </span>
     {p.children}
   </label>
 );

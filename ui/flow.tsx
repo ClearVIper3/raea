@@ -157,7 +157,7 @@ export function Workflow() {
           </None>
         }
       >
-        <Canvas w={drawn().w} h={drawn().h} aside={!!at()}>
+        <Canvas w={drawn().w} h={drawn().h} at={at()}>
           <For each={drawn().groups}>
             {(g) => (
               <section
@@ -322,13 +322,13 @@ const workOf = (l: Loaded) =>
   );
 
 /** Something without edges, to drag about and come closer to. It fits what's on it until someone moves it. */
-function Canvas(p: { w: number; h: number; aside: boolean; children: any }) {
+function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
   let box!: HTMLDivElement;
   const [view, setView] = createSignal({ x: 0, y: 0, z: 1 }),
     [moved, setMoved] = createSignal(false),
     [gliding, setGliding] = createSignal(true),
     fit = () => {
-      const w = box.clientWidth - (p.aside && innerWidth >= 1024 ? 416 : 0),
+      const w = box.clientWidth - (p.at && innerWidth >= 1024 ? 416 : 0),
         // what floats at the top and the bottom is left free
         h = box.clientHeight - 176,
         z = Math.min(1, (w - 48) / p.w, h / p.h),
@@ -336,7 +336,13 @@ function Canvas(p: { w: number; h: number; aside: boolean; children: any }) {
         by = Math.max(z, innerWidth < 768 ? 0.6 : 0.5);
       setView({
         z: by,
-        x: p.w * by < w ? (w - p.w * by) / 2 : 24,
+        // what's open beside it is kept in sight
+        x:
+          p.w * by < w
+            ? (w - p.w * by) / 2
+            : p.at
+              ? Math.max(w - p.w * by - 24, Math.min(24, w / 2 - p.at.x * by))
+              : 24,
         y: 72 + Math.max(0, (h - p.h * by) / 2),
       });
     },
@@ -350,7 +356,7 @@ function Canvas(p: { w: number; h: number; aside: boolean; children: any }) {
   const again = new ResizeObserver(() => !moved() && fit());
   onCleanup(() => again.disconnect());
   createEffect(
-    () => [p.w, p.h, p.aside],
+    () => [p.w, p.h, p.at],
     () => {
       if (!moved()) fit();
     },
@@ -434,7 +440,7 @@ function Canvas(p: { w: number; h: number; aside: boolean; children: any }) {
 const Asks = (p: { q: Question }) => (
   <Row
     lead={
-      <span class="lead" data-tip={KINDS[p.q.kind][0]}>
+      <span data-tip={KINDS[p.q.kind][0]}>
         <Icon name={KINDS[p.q.kind][1]} />
       </span>
     }
@@ -511,11 +517,7 @@ function Does(p: { of: Step; on: Loaded[] }) {
             <For each={here().skills.filter((s) => p.of.skills.includes(s.name))}>
               {(s) => (
                 <Row
-                  lead={
-                    <span class="lead">
-                      <Icon name="learned" />
-                    </span>
-                  }
+                  lead={<Icon name="learned" />}
                   title={s.title}
                   opens={`Open ${s.title}`}
                   onOpen={() => go("~library", "skills")}

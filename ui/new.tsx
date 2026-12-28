@@ -55,7 +55,7 @@ function Choose(p: { space: Space }) {
         onBack={() => go(p.space.name)}
       />
       <div class="page">
-        <h1>What should raea make?</h1>
+        <h2>What should raea make?</h2>
         <div class="cards">
           <For each={offered()}>
             {(x) => (
@@ -250,8 +250,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
         </Button>
       </Top>
       <div class="page">
-        <label>
-          <h1>{main.name}</h1>
+        <Field name={main.name} must>
           <textarea
             name={main.name}
             required
@@ -260,7 +259,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
             ref={(f) => queueMicrotask(() => f.focus())}
             placeholder={main.says}
           />
-        </label>
+        </Field>
         <For each={rest}>
           {(q) =>
             q.kind === "one" ? (
@@ -268,7 +267,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
             ) : q.kind === "files" && !p.onDone ? (
               <Footage q={q} />
             ) : (
-              <Field name={q.name}>
+              <Field name={q.name} must={q.needed}>
                 {q.kind === "date" ? (
                   <input name={q.name} type="date" />
                 ) : q.kind === "short" || q.kind === "files" ? (

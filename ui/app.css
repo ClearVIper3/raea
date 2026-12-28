@@ -110,7 +110,8 @@ h1 {
   white-space: nowrap;
 }
 h2,
-legend {
+legend,
+.making .field > span {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -359,6 +360,11 @@ textarea {
   box-shadow: var(--sink);
   resize: none;
   transition: box-shadow var(--quick);
+  /* a browser draws these taller than the rest */
+  &:is([type="date"], [type="time"]) {
+    height: var(--key-size);
+    padding-block: 0;
+  }
   &:focus-visible {
     box-shadow: var(--sink), var(--ring);
   }
@@ -380,7 +386,7 @@ select {
   gap: 8px;
   min-width: 0;
   font-weight: 500;
-  > * {
+  > :not(span) {
     font-weight: 400;
   }
 }
@@ -905,8 +911,10 @@ button.tone {
       }
     }
   }
+  /* between what it zooms by and what's open */
   &:has(.panel) > .bar {
-    left: calc(50% - 208px);
+    left: max(50% - 208px, 370px);
+    width: min(440px, 100% - 448px);
   }
   > .closer {
     position: absolute;
@@ -952,6 +960,13 @@ button.tone {
         border-radius: var(--mid);
         background: var(--raised);
         translate: 0 -8px;
+      }
+    }
+    &:has(> .cover) > .does {
+      margin: 0 8px -16px;
+      > button {
+        box-shadow: var(--rise);
+        translate: 0 8px;
       }
     }
     > .cover {
@@ -3148,8 +3163,8 @@ footer.columns {
 }
 .making .page {
   max-width: 688px;
-  h1 {
-    margin-bottom: 12px;
+  .field {
+    gap: 12px;
   }
   textarea {
     padding: 16px;
@@ -3201,7 +3216,7 @@ footer.columns {
   position-try-fallbacks: flip-inline, flip-block;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 32px);
-  margin: 8px 0 0;
+  margin: 8px 0;
   padding: 12px;
   overflow-y: auto;
   border: 0;
@@ -3623,6 +3638,14 @@ dialog {
   }
 }
 @media (width < 1180px) {
+  .flow:has(.panel) {
+    > .closer {
+      display: none;
+    }
+    > .bar {
+      left: calc(50% - 208px);
+    }
+  }
   .project {
     overflow-y: auto;
     container-type: inline-size;
@@ -3784,6 +3807,7 @@ dialog {
     }
     &:has(.panel) > .bar {
       left: 50%;
+      width: calc(100% - 32px);
     }
     > .panel {
       inset: auto 8px 88px;
