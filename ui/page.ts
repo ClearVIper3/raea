@@ -28,18 +28,28 @@ async function script() {
   });
   return outputs[0].text();
 }
-export async function page(what: string): Promise<Response> {
-  if (what !== "app.js")
-    return new Response(Bun.file(join(here, what || "index.html")), {
-      headers: { "cache-control": "no-cache" },
-    });
-  const newest = Math.max(
-    ...[...new Bun.Glob("*.{ts,tsx,js}").scanSync(here)].map(
+/** When any of it last changed. */
+const newest = () =>
+  Math.max(
+    ...[...new Bun.Glob("*.{ts,tsx,js,css}").scanSync(here)].map(
       (f) => statSync(join(here, f)).mtimeMs,
     ),
   );
-  if (newest > from) {
-    from = newest;
+export async function page(what: string): Promise<Response> {
+  // the page asks for the rest by when it changed, so nobody's browser, and nothing on the way to it, holds on to an old one
+  if (!what)
+    return new Response(
+      (await Bun.file(join(here, "index.html")).text()).replace(
+        /app\.(?:js|css)/g,
+        (f) => `${f}?${Math.round(newest())}`,
+      ),
+      { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-cache" } },
+    );
+  if (what !== "app.js")
+    return new Response(Bun.file(join(here, what)), { headers: { "cache-control": "no-cache" } });
+  const now = newest();
+  if (now > from) {
+    from = now;
     made = script();
   }
   return new Response(await made, {

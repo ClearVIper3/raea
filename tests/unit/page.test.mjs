@@ -13,6 +13,8 @@ const root = mkdtempSync(join(tmpdir(), "raea-page-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 test("the page builds, and is for a browser", async () => {
+  // each by when it last changed, so an old one isn't kept
+  assert.match(await (await page("")).text(), /app\.css\?\d+[^]*app\.js\?\d+/);
   const js = await (await page("app.js")).text();
   assert.ok(js.length > 20000 && js.length < 350000, `${js.length} letters`);
   assert.ok(!/node:fs|bun:sqlite/.test(js), "nothing of the server's is in it");
