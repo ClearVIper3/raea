@@ -1298,6 +1298,23 @@ button.tone {
   }
 }
 /* something that was written, to read */
+.words .table {
+  overflow-x: auto;
+  table {
+    border-collapse: collapse;
+  }
+  td,
+  th {
+    padding: 8px 16px 8px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    color: var(--soft);
+    font: var(--note);
+  }
+}
 .words {
   display: flex;
   flex-direction: column;

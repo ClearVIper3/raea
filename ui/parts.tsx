@@ -341,16 +341,20 @@ export const Face = (p: { who: string }) => (
 /** What's written in a page: its headings, its lists and its links. */
 export const Words = (p: { of: string }) => {
   const line = (t: string) =>
-    t.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/\S+)/).map((x) => {
-      const [, says, to] = /^\[(.+)\]\((.+)\)$/.exec(x) ?? [];
-      if (to || /^https?:/.test(x))
-        return (
-          <a href={to ?? x} target="_blank" rel="noreferrer">
-            {says ?? new URL(x).hostname.replace(/^www\./, "")}
-          </a>
-        );
-      return /^\*\*|^`/.test(x) ? <b>{x.replace(/^(\*\*|`)|(\*\*|`)$/g, "")}</b> : x;
-    });
+    // a link to one of the project's own files is only its name here
+    t
+      .replace(/\[([^\]]+)\]\((?!https?:)[^)\s]+\)/g, "$1")
+      .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/\S+)/)
+      .map((x) => {
+        const [, says, to] = /^\[(.+)\]\((.+)\)$/.exec(x) ?? [];
+        if (to || /^https?:/.test(x))
+          return (
+            <a href={to ?? x} target="_blank" rel="noreferrer">
+              {says ?? new URL(x).hostname.replace(/^www\./, "")}
+            </a>
+          );
+        return /^\*\*|^`/.test(x) ? <b>{x.replace(/^(\*\*|`)|(\*\*|`)$/g, "")}</b> : x;
+      });
   return (
     <div class="words">
       <For each={p.of.split(/\n\s*\n|\n(?=#)|(?<=^#.*)\n/m).filter((b) => b.trim())}>
@@ -361,6 +365,25 @@ export const Words = (p: { of: string }) => {
             <ul>
               <For each={b.split(/\n(?=[-*] )/)}>{(l) => <li>{line(l.slice(2))}</li>}</For>
             </ul>
+          ) : /^\|.*\n\|[\s:|-]+(\n|$)/.test(b) ? (
+            <div class="table">
+              <table>
+                <For
+                  each={b
+                    .trim()
+                    .split("\n")
+                    .filter((_, i) => i !== 1)}
+                >
+                  {(r, i) => (
+                    <tr>
+                      <For each={r.replace(/^\||\|\s*$/g, "").split("|")}>
+                        {(c) => (i() ? <td>{line(c.trim())}</td> : <th>{line(c.trim())}</th>)}
+                      </For>
+                    </tr>
+                  )}
+                </For>
+              </table>
+            </div>
           ) : (
             <p>{line(b)}</p>
           )
