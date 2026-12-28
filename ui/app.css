@@ -3637,6 +3637,205 @@ dialog {
   }
 }
 
+/* ---- an idea, talked through: the brief is the page, and what's said is under it ---- */
+.ideate {
+  > header:not(.top) {
+    margin-top: auto;
+    padding: 24px var(--edge) 32px;
+    text-align: center;
+    text-wrap: balance;
+    h2 {
+      display: block;
+      margin-bottom: 4px;
+      font: var(--title);
+    }
+    p {
+      color: var(--soft);
+    }
+  }
+  .page {
+    max-width: 688px;
+    gap: 24px;
+    padding-top: 24px;
+    animation: arrive 0.4s var(--ease);
+  }
+  /* it reads as a page until somebody writes on it */
+  article :is(input:not([type]), textarea) {
+    display: block;
+    width: calc(100% + 24px);
+    min-height: 0;
+    margin-left: -12px;
+    padding: 4px 12px;
+    background: none;
+    box-shadow: none;
+    field-sizing: content;
+    transition: background-color var(--quick);
+    &:hover {
+      background: var(--hover);
+    }
+    &:focus {
+      background: var(--sunk);
+      box-shadow: var(--sink);
+    }
+  }
+  article section input:not([type]) {
+    font: var(--head);
+  }
+  article .title:not([type]) {
+    font: var(--title);
+    letter-spacing: -0.02em;
+  }
+  .page section {
+    animation: arrive 0.5s var(--ease);
+  }
+  .page .ghost {
+    margin-left: -12px;
+  }
+  .chip {
+    max-width: 100%;
+    > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  > .bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 688px;
+    margin: auto auto 0;
+    padding: 24px var(--edge);
+    background: linear-gradient(transparent, var(--page) 24px);
+    > small {
+      text-align: center;
+    }
+  }
+  &:not(.begun) > .bar {
+    max-width: 536px;
+    margin-top: 0;
+    margin-bottom: auto;
+    padding: 0 var(--edge) 64px;
+    gap: 32px;
+    /* the words have their place before there are any, so nothing moves when they come */
+    .last {
+      min-height: 16px;
+      text-align: center;
+    }
+    .talks {
+      flex-direction: column;
+      gap: 32px;
+    }
+    .say {
+      width: 100%;
+    }
+    .orb {
+      --size: 112px;
+      .icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+  }
+  .say {
+    flex: 1;
+    background: var(--raised);
+    box-shadow: var(--float);
+  }
+}
+.last {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  p {
+    font: var(--head);
+    font-weight: 500;
+    text-wrap: pretty;
+  }
+}
+.talks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* what listens and speaks: a drop of ink that swells with the sound there is, its own or yours */
+.orb {
+  --size: 40px;
+  --level: 0;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--round);
+  color: var(--on-main);
+  transition: scale var(--slow);
+  &:active {
+    scale: 0.95;
+  }
+  /* the air around it, and the drop */
+  &::before,
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+  &::before {
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--ink) 40%, transparent) 40%,
+      transparent 70%
+    );
+    opacity: calc(0.2 + var(--level) * 0.5);
+    scale: calc(1.25 + var(--level) * 0.6);
+  }
+  &::after {
+    background:
+      radial-gradient(circle at 34% 24%, light-dark(rgb(255 255 255 / 0.5), #fff), transparent 46%),
+      radial-gradient(
+        circle at 70% 84%,
+        light-dark(rgb(255 255 255 / 0.22), rgb(0 0 0 / 0.3)),
+        transparent 52%
+      ),
+      var(--main);
+    box-shadow:
+      inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.4)),
+      0 8px 24px -8px var(--shade);
+    scale: calc(1 + var(--level) * 0.12);
+  }
+  .icon {
+    z-index: 1;
+    transition: opacity var(--quick);
+  }
+  &:is(.listening, .speaking, .thinking) .icon {
+    opacity: 0;
+  }
+  &:is(.opening, .thinking)::after {
+    animation: turning 1.6s linear infinite;
+  }
+  &.speaking::after {
+    animation: turning 6s linear infinite;
+  }
+  &.listening:not(.thinking)::after {
+    animation: breathe 4s ease-in-out infinite;
+  }
+}
+@keyframes turning {
+  to {
+    rotate: 1turn;
+  }
+}
+
 /* ---- narrower: the panels go one under another ---- */
 @media (width < 1400px) {
   /* what has an icon goes by it, so the tabs have room */
@@ -3848,5 +4047,10 @@ dialog {
   * {
     animation: none !important;
     transition: none !important;
+  }
+  /* it still brightens with the sound */
+  .orb::before,
+  .orb::after {
+    scale: 1;
   }
 }

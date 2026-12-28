@@ -8,6 +8,7 @@ import { many } from "./arrange.ts";
 import { bring } from "./files.tsx";
 import { ByLink, bytes } from "./share.tsx";
 import { cover, hue } from "./flow.tsx";
+import { Ideate } from "./ideate.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { act, Button, Chip, Field, Icon, IconButton, Logo, tell, Top } from "./parts.tsx";
@@ -39,8 +40,8 @@ export function New(p: { space: Space; product?: string }) {
   const product = () => offered().find((x) => x.name === p.product);
   return (
     <Show
-      when={product() || !offered().length || p.product === "~other"}
-      fallback={<Choose space={p.space} />}
+      when={p.product !== "~ideate" && (product() || !offered().length || p.product === "~other")}
+      fallback={p.product === "~ideate" ? <Ideate space={p.space} /> : <Choose space={p.space} />}
     >
       <Fill space={p.space} product={product()} />
     </Show>

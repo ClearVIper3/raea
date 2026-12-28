@@ -421,10 +421,10 @@ export function Settings() {
           <Line
             icon="money"
             name="Spending"
-            says={`Lookups ${dollars(total())}, agents ${dollars(here().used.month)} this month`}
+            says={`Lookups and Ideate ${dollars(total())}, agents ${dollars(here().used.month)} this month`}
           >
             <label class="row">
-              Stop lookups each month at
+              Stop lookups and Ideate each month at
               <span class="money">
                 $
                 <input
@@ -489,8 +489,8 @@ export function Settings() {
               )}
             </For>
             <p>
-              {here().lookups
-                ? "Looking up brands, posts and ads costs a few cents each time. Claude and Codex are on your subscriptions: theirs is what the same work would cost without one."
+              {here().lookups || here().ideates
+                ? "Looking up brands, posts and ads costs a few cents each time, and so does talking an idea through. Claude and Codex are on your subscriptions: theirs is what the same work would cost without one."
                 : "Nothing here costs anything yet. With a Monid key, raea can also look up brands, posts and ads."}
             </p>
           </Line>
