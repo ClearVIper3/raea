@@ -275,7 +275,18 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
         ...(d.way.now
           ? part(
               `Your part of it now: ${d.way.now.title}`,
-              `${d.way.now.text}\n\nAfter this: ${d.way.next}.`,
+              [
+                d.way.now.text,
+                ...(d.way.now.why
+                  ? [`It was sent here from "${d.way.now.from}": ${d.way.now.why}`]
+                  : []),
+                `After this: ${d.way.next}.`,
+                ...(d.way.now.ways.length
+                  ? [
+                      `But not always. Go another way, and end there, when:\n${d.way.now.ways.map((w) => `- ${w.when}: raea step ${w.to || "done"} "why"`).join("\n")}`,
+                    ]
+                  : []),
+              ].join("\n\n"),
             )
           : []),
         ...part("What you asked", d.way.asks.map(asked).join("\n")),

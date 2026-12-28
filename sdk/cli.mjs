@@ -104,14 +104,15 @@ if (command === "work") {
   const { work } = await import("./agent.ts"),
     { budget, Spent } = await import("./budget.ts");
   try {
-    const { carry, now, stage } = await import("./edit/steps.ts"),
+    const { carry, moved, now, stage } = await import("./edit/steps.ts"),
       say = (what) => console.log(`${what}\n\n`);
     // one agent carries it as far as the next person
     for (let on = true; on; ) {
       const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
         p = its(),
         { ready = [], apps = [] } = now(stage(p)) ?? {},
-        most = budget(p);
+        most = budget(p),
+        was = moved(p);
       p.close();
       if (ready.includes("research")) {
         const { research } = await import("./identity.ts"),
@@ -130,7 +131,7 @@ if (command === "work") {
         break;
       }
       const after = its();
-      on = await carry(after);
+      on = await carry(after, was);
       after.close();
     }
   } catch (e) {

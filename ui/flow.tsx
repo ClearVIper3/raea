@@ -42,8 +42,9 @@ import {
   Top,
   Words,
 } from "./parts.tsx";
-import { Starts } from "./starts.tsx";
-import { small, type Spot, tree } from "./tree.ts";
+import { Lead, says, Starts } from "./starts.tsx";
+import { type Way, withWays } from "../sdk/edit/ways.ts";
+import { IDEATE, MORE, named, NEW, type Row as Outcome, type Spot, tree } from "./tree.ts";
 
 /** What a product's line can be. It says which product, and nothing else. */
 const HUES: Record<string, string> = {
@@ -112,7 +113,30 @@ export function Workflow(p: { fresh?: boolean }) {
       products: here().products.filter((x) => !x.archived),
       steps: here().steps,
     }),
-    drawn = createMemo(() => tree(flow())),
+    starts = () => here().starts.filter((x) => !x.archived),
+    drawn = createMemo(() => tree(flow(), starts())),
+    // what's different since it was last drawn lights up for a moment
+    was = new Map<string, string>(),
+    fresh = createMemo(() => {
+      const first = !was.size,
+        l = drawn().spots.filter((s) => {
+          const is = JSON.stringify([s.product, s.step, s.start, s.on]),
+            had = was.get(s.id);
+          was.set(s.id, is);
+          return !first && had !== is;
+        });
+      return l.map((s) => s.id);
+    }),
+    // what the next wish is about: parts that were pressed, or that a box was drawn around
+    [pointing, setPointing] = createSignal(false),
+    [picks, setPicks] = createSignal<string[]>([]),
+    parts = () => picks().map((id) => ({ id, ...named(drawn(), id) })),
+    flip = (id: string) =>
+      setPicks((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
+    quit = () => {
+      setPicks([]);
+      setPointing(false);
+    },
     [open, setOpen] = createSignal<string>(),
     [edit, setEdit] = createSignal(false),
     at = () => drawn().spots.find((s) => s.id === open()),
@@ -136,8 +160,9 @@ export function Workflow(p: { fresh?: boolean }) {
     return name;
   };
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !(e.target as Element).closest("input, textarea, [popover]"))
-      setOpen();
+    if (e.key !== "Escape" || (e.target as Element).closest("input, textarea, [popover]")) return;
+    if (pointing() || picks().length) quit();
+    else setOpen();
   };
   addEventListener("keydown", keys);
   onCleanup(() => removeEventListener("keydown", keys));
@@ -167,7 +192,21 @@ export function Workflow(p: { fresh?: boolean }) {
           </None>
         }
       >
-        <Canvas w={drawn().w} h={drawn().h} at={at()}>
+        <Canvas
+          w={drawn().w}
+          h={drawn().h}
+          at={at()}
+          pointing={pointing()}
+          onPart={flip}
+          onBox={(x0, y0, x1, y1) => {
+            const l = drawn().spots.filter(
+              (s) => s.x + s.w / 2 > x0 && s.x - s.w / 2 < x1 && s.y + s.h > y0 && s.y < y1,
+            );
+            setPicks((had) =>
+              [...new Set([...had, ...l.map((s) => s.id)])].filter((x) => x !== MORE),
+            );
+          }}
+        >
           <For each={drawn().groups}>
             {(g) => (
               <section
@@ -184,30 +223,55 @@ export function Workflow(p: { fresh?: boolean }) {
                 viewBox="0 0 8 8"
                 refX="6"
                 refY="4"
-                markerWidth="7"
-                markerHeight="7"
+                markerUnits="userSpaceOnUse"
+                markerWidth="11"
+                markerHeight="11"
                 orient="auto"
               >
                 <path d="M1 1 6 4 1 7" />
               </marker>
+              <marker
+                id="from"
+                viewBox="0 0 8 8"
+                refX="1"
+                refY="4"
+                markerUnits="userSpaceOnUse"
+                markerWidth="8"
+                markerHeight="8"
+              >
+                <circle cx="4" cy="4" r="3" />
+              </marker>
             </defs>
             <For each={drawn().lines}>
               {(l) => (
-                <path
-                  class={{ dim: !lit([l.product]) }}
-                  d={l.d}
-                  pathLength="1"
-                  stroke={hue(here().products.find((p) => p.name === l.product))}
-                />
+                <>
+                  <path
+                    class={{ dim: !lit([l.product]), picked: picks().includes(l.id) }}
+                    d={l.d}
+                    pathLength="1"
+                    stroke={hue(here().products.find((p) => p.name === l.product))}
+                  />
+                  <path class="reach" d={l.d} data-part={l.id} />
+                </>
               )}
             </For>
-            <For each={drawn().backs}>
-              {(b) => (
-                <path
-                  class={["back", { dim: at() ? ![b.from, b.to].includes(open()!) : false }]}
-                  d={b.d}
-                  marker-end="url(#arrow)"
-                />
+            <For each={drawn().ways}>
+              {(w) => (
+                <>
+                  <path
+                    class={[
+                      "way",
+                      {
+                        dim: at() ? ![w.from, w.to].includes(open()!) : false,
+                        picked: picks().includes(w.id),
+                      },
+                    ]}
+                    d={w.d}
+                    marker-start="url(#from)"
+                    marker-end="url(#arrow)"
+                  />
+                  <path class="reach" d={w.d} data-part={w.id} />
+                </>
               )}
             </For>
           </svg>
@@ -217,9 +281,17 @@ export function Workflow(p: { fresh?: boolean }) {
                 type="button"
                 class={[
                   "spot",
-                  { small: !s().product && (!s().step || small(s().step)), dim: !lit(s().on) },
+                  {
+                    more: s().id === MORE,
+                    dim: !!s().row && !lit(s().on),
+                    picked: picks().includes(s().id),
+                    fresh: fresh().includes(s().id),
+                  },
                 ]}
                 aria-pressed={open() === s().id ? "true" : "false"}
+                aria-label={s().id === MORE ? "Add a way in" : undefined}
+                data-tip={s().id === MORE ? "Add a way in" : undefined}
+                data-part={s().id === MORE ? undefined : s().id}
                 style={{
                   left: `${s().x - s().w / 2}px`,
                   top: `${s().y}px`,
@@ -227,33 +299,39 @@ export function Workflow(p: { fresh?: boolean }) {
                   height: `${s().h}px`,
                   ...(s().product && { "--hue": hue(s().product) }),
                 }}
-                onClick={() => pick(s().id)}
+                onClick={(e) => (e.shiftKey ? flip(s().id) : pick(s().id))}
               >
-                <Show when={s().id} fallback={<Icon name="pencil" />}>
-                  <Show when={s().step && small(s().step)}>
-                    <Whose step={s().step!} />
-                  </Show>
-                </Show>
-                <Show when={s().h > 60}>
-                  <span class="cover">
-                    <Show
-                      when={s().product ? cover(s().product!) : picture("steps", s().step!.picture)}
-                      fallback={<Icon name={s().product ? "clapper" : "start"} />}
-                    >
-                      {(src) => <img src={src()} alt="" draggable="false" />}
-                    </Show>
-                    <Show when={!s().product}>
+                <Show when={s().id !== MORE} fallback={<Icon name="plus" />}>
+                  <span class="head">
+                    <Sign of={s()} />
+                    <span>
+                      <b>{named(drawn(), s().id).says}</b>
+                      <Show when={under(s())}>{(u) => <small>{u()}</small>}</Show>
+                    </span>
+                    <Show when={on(s()).length}>
                       <span class="cats">
-                        <For each={on(s()).slice(0, 3)}>
+                        <For each={on(s()).slice(0, 2)}>
                           {(l) => <Cat of={l.id} live={busy(workOf(l))} />}
                         </For>
+                        <Show when={on(s()).length > 2}>
+                          <small>{on(s()).length}</small>
+                        </Show>
                       </span>
                     </Show>
                   </span>
-                </Show>
-                <b>{s().product?.title ?? s().step?.title ?? "Work comes in"}</b>
-                <Show when={small(s().step) && on(s()).length}>
-                  <i class="count">{on(s()).length}</i>
+                  <For each={s().rows}>
+                    {(r) => (
+                      <span
+                        class={["outcome", r.kind, { picked: picks().includes(r.id) }]}
+                        style={{ top: `${r.y}px`, height: `${r.h}px` }}
+                        data-part={r.id}
+                        data-tip={r.more?.join("\n")}
+                      >
+                        <Icon name={OUTCOMES[r.kind]} />
+                        {r.says}
+                      </span>
+                    )}
+                  </For>
                 </Show>
               </button>
             )}
@@ -264,10 +342,12 @@ export function Workflow(p: { fresh?: boolean }) {
         {(s) => (
           <aside
             class="panel"
-            aria-label={at()?.product?.title ?? at()?.step?.title ?? "How work comes in"}
+            aria-label={
+              at() && at()!.id !== MORE ? named(drawn(), at()!.id).says : "How work comes in"
+            }
           >
             <span class="does">
-              <Show when={s().id}>
+              <Show when={s().product ?? s().step}>
                 <IconButton
                   icon={edit() ? "check" : "pencil"}
                   name={edit() ? "Done" : "Change it"}
@@ -291,8 +371,14 @@ export function Workflow(p: { fresh?: boolean }) {
                 </Show>
               )}
             </Show>
-            <Show when={!s().id}>
-              <Starts />
+            <Show when={s().id === NEW || s().id === IDEATE}>
+              <Asked ideate={s().id === IDEATE} />
+            </Show>
+            <Show when={s().start || s().id === MORE}>
+              <Starts
+                at={s().start?.name}
+                onAt={(name) => setOpen(name ? `start/${name}` : MORE)}
+              />
             </Show>
           </aside>
         )}
@@ -307,40 +393,153 @@ export function Workflow(p: { fresh?: boolean }) {
             </Show>
           </p>
         </Show>
+        <Show when={parts().length}>
+          <div class="chips">
+            <For each={parts()} keyed={(x) => x.id}>
+              {(x) => (
+                <span class="chip">
+                  <span>{x().says}</span>
+                  <IconButton
+                    icon="close"
+                    name={`Leave out ${x().says}`}
+                    onClick={() => flip(x().id)}
+                  />
+                </span>
+              )}
+            </For>
+          </div>
+        </Show>
         <Say
           name="Say what should change"
+          lead={
+            <Show when={flow().products.length}>
+              <IconButton
+                icon="point"
+                name={pointing() ? "Stop pointing" : "Point at what you mean"}
+                on={pointing()}
+                onClick={() => (pointing() ? quit() : setPointing(true))}
+              />
+            </Show>
+          }
           placeholder={
-            at()?.id
-              ? `Say what should change in “${at()!.product?.title ?? at()!.step?.title}”`
-              : p.fresh
-                ? "What should the new workflow make?"
-                : flow().products.length
-                  ? undefined
-                  : "We make podcast clips, and I check each one"
+            pointing() && !picks().length
+              ? "Press a part, or drag around a few"
+              : picks().length
+                ? "Say what should change there"
+                : at() && at()!.id !== MORE
+                  ? `Say what should change in “${named(drawn(), at()!.id).says}”`
+                  : p.fresh
+                    ? "What should the new workflow make?"
+                    : flow().products.length
+                      ? undefined
+                      : "We make podcast clips, and I check each one"
           }
           does="Send"
           ref={(f) => (says = f)}
-          onSay={(text) => {
-            const of = at()?.product?.title ?? at()?.step?.title;
-            return act(
-              ask("workflow", "workflow", {
-                args: [of ? `About "${of}": ${text}` : p.fresh ? `A new product: ${text}` : text],
-              }),
-            );
+          onEscape={quit}
+          onSay={async (text) => {
+            const about = picks().length ? picks() : at() && at()!.id !== MORE ? [at()!.id] : [],
+              wish = about.length
+                ? `Pointed at:\n${about.map((id) => `- ${named(drawn(), id).is}`).join("\n")}\n\n${text}`
+                : p.fresh
+                  ? `A new product: ${text}`
+                  : text,
+              sent = await act(ask("workflow", "workflow", { args: [wish] }));
+            if (sent) quit();
+            return sent;
           }}
         />
       </div>
     </div>
   );
 }
+const OUTCOMES: Record<Outcome["kind"], IconName> = {
+  back: "undo",
+  past: "past",
+  on: "check",
+  hold: "comments",
+};
+/** What a part looks like, at the start of its card. */
+const Sign = (p: { of: Spot }) => {
+  const pic = () => (p.of.product ? cover(p.of.product) : picture("steps", p.of.step?.picture));
+  return (
+    <Show
+      when={pic()}
+      fallback={
+        <Show
+          when={p.of.step}
+          fallback={
+            <Show when={p.of.start} fallback={<OneOf of={p.of} />}>
+              {(s) => <Lead of={s()} />}
+            </Show>
+          }
+        >
+          {(s) => <Whose step={s()} />}
+        </Show>
+      }
+    >
+      {(src) => <img src={src()} alt="" draggable="false" />}
+    </Show>
+  );
+};
+const OneOf = (p: { of: Spot }) => (
+  <Show when={p.of.id === IDEATE} fallback={<Icon name={p.of.product ? "clapper" : "pencil"} />}>
+    <span class="orb" />
+  </Show>
+);
+/** The line under a part's name: whose turn it is there, or where it goes. */
+const under = ({ step, start }: Spot) => {
+  if (start) return says(start);
+  if (!step || step.by === "raea") return;
+  return step.by === "send"
+    ? step.to.map(sentTo).join(", ") || "Nowhere yet"
+    : step.by === "client"
+      ? "Whoever it’s for decides"
+      : `${whose(step)} decides`;
+};
+/** "clickup In review", as somebody would say it. */
+const sentTo = (to: string) => {
+  const [app, ...rest] = to.split(" "),
+    name =
+      here().apps?.find((a) => a.id === app)?.name ??
+      { clickup: "ClickUp", frame: "Frame.io", tiktok: "TikTok", youtube: "YouTube" }[app] ??
+      app[0].toUpperCase() + app.slice(1);
+  return rest.length ? `${name} ${rest.join(" ").replace(/^the /, "to the ")}` : name;
+};
 const workOf = (l: Loaded) =>
   here().jobs.find(
     (j) => j.space === l.space.name && j.project === l.project.name && j.args[0] === "work",
   );
 
 /** Something without edges, to drag about and come closer to. It fits what's on it until someone moves it. */
-function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
-  let box!: HTMLDivElement;
+function Canvas(p: {
+  w: number;
+  h: number;
+  at?: Spot;
+  /** pressing picks a part, and dragging picks all that a box is drawn around */
+  pointing: boolean;
+  onPart: (id: string) => void;
+  onBox: (x0: number, y0: number, x1: number, y1: number) => void;
+  children: any;
+}) {
+  let box!: HTMLDivElement,
+    from: [number, number] | undefined,
+    // the press that ends a box isn't a press on what's under it
+    boxed = false;
+  const [round, setRound] = createSignal<[number, number, number, number]>(),
+    /** a place on the page, as a place on the drawing */
+    place = (e: PointerEvent): [number, number] => {
+      const r = box.getBoundingClientRect(),
+        { x, y, z } = view();
+      return [(e.clientX - r.left - x) / z, (e.clientY - r.top - y) / z];
+    },
+    letGo = (e: PointerEvent) => {
+      hands.delete(e.pointerId);
+      const l = round();
+      if (l) p.onBox(...l);
+      from = undefined;
+      setRound();
+    };
   const [view, setView] = createSignal({ x: 0, y: 0, z: 1 }),
     [moved, setMoved] = createSignal(false),
     [gliding, setGliding] = createSignal(true),
@@ -350,7 +549,7 @@ function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
         h = box.clientHeight - 176,
         z = Math.min(1, (w - 48) / p.w, h / p.h),
         // too small to read is worse than having to scroll
-        by = Math.max(z, innerWidth < 768 ? 0.6 : 0.5);
+        by = Math.max(z, 0.6);
       setView({
         z: by,
         // what's open beside it is kept in sight
@@ -378,6 +577,13 @@ function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
       if (!moved()) fit();
     },
   );
+  const point = (e: MouseEvent) => {
+    if (!p.pointing) return;
+    e.stopPropagation();
+    const part = (e.target as Element).closest<HTMLElement | SVGElement>("[data-part]");
+    if (part && !boxed) p.onPart(part.dataset.part!);
+    boxed = false;
+  };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     setGliding(false);
@@ -394,11 +600,16 @@ function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
           box = d;
           again.observe(d);
           d.addEventListener("wheel", wheel, { passive: false });
+          // before what's pressed hears of it, so nothing opens while pointing
+          d.addEventListener("click", point, true);
         }}
-        class="canvas"
+        class={["canvas", { pointing: p.pointing }]}
         style={{ "--x": `${view().x}px`, "--y": `${view().y}px`, "--z": view().z }}
         onPointerDown={(e) => {
-          if (!e.button) hands.set(e.pointerId, [e.clientX, e.clientY]);
+          if (e.button) return;
+          boxed = false;
+          hands.set(e.pointerId, [e.clientX, e.clientY]);
+          if (p.pointing && hands.size === 1) from = place(e);
         }}
         onPointerMove={(e) => {
           const was = hands.get(e.pointerId);
@@ -412,6 +623,16 @@ function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
             setGliding(false);
             setMoved(true);
           }
+          if (from && hands.size === 1) {
+            const [x, y] = place(e);
+            boxed = true;
+            return setRound([
+              Math.min(x, from[0]),
+              Math.min(y, from[1]),
+              Math.max(x, from[0]),
+              Math.max(y, from[1]),
+            ]);
+          }
           const other = [...hands].find(([id]) => id !== e.pointerId)?.[1];
           hands.set(e.pointerId, [e.clientX, e.clientY]);
           if (other) {
@@ -419,14 +640,30 @@ function Canvas(p: { w: number; h: number; at?: Spot; children: any }) {
             zoom(far([e.clientX, e.clientY]) / far(was));
           } else setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
         }}
-        onPointerUp={(e) => hands.delete(e.pointerId)}
-        onPointerCancel={(e) => hands.delete(e.pointerId)}
+        onPointerUp={letGo}
+        onPointerCancel={(e) => {
+          setRound();
+          letGo(e);
+        }}
       >
         <div
           class={["world", { gliding: gliding() }]}
           style={{ width: `${p.w}px`, height: `${p.h}px` }}
         >
           {p.children}
+          <Show when={round()}>
+            {(r) => (
+              <i
+                class="round"
+                style={{
+                  left: `${r()[0]}px`,
+                  top: `${r()[1]}px`,
+                  width: `${r()[2] - r()[0]}px`,
+                  height: `${r()[3] - r()[1]}px`,
+                }}
+              />
+            )}
+          </Show>
         </div>
       </div>
       <span class="closer">
@@ -467,6 +704,31 @@ const Asks = (p: { q: Question }) => (
     <small>{p.q.needed ? "Must have" : p.q.usual ? `${p.q.usual}, if not said` : ""}</small>
   </Row>
 );
+/** Picks the space for something new, and goes there. */
+const startIn = (e: MouseEvent, ...to: string[]) =>
+  choices(e, [
+    here()
+      .spaces.filter((s) => !s.archived)
+      .map((s) => ({
+        name: s.title,
+        logo: { src: logo(s), name: s.title },
+        run: () => go(s.name, "~new", ...to),
+      })),
+  ]);
+/** The two ways somebody here asks for something. */
+const Asked = (p: { ideate: boolean }) => (
+  <>
+    <h2>{p.ideate ? "Ideate" : "New project"}</h2>
+    <p>
+      {p.ideate
+        ? "Talk an idea through, or type it, and the brief is written as you go. It picks which of these it should be. If none fits, raea makes it as its own thing, without these steps."
+        : "Pick what to make and fill in its form. If something’s missing, raea asks whoever sent it, and waits."}
+    </p>
+    <Button kind="main" icon="plus" onClick={(e) => startIn(e, ...(p.ideate ? ["~ideate"] : []))}>
+      Start one
+    </Button>
+  </>
+);
 /** A product: its form, what raea is told of it, and the way to start one. */
 function Read(p: { of: Product }) {
   return (
@@ -474,21 +736,7 @@ function Read(p: { of: Product }) {
       <Show when={cover(p.of)}>{(src) => <img class="cover" src={src()} alt="" />}</Show>
       <h2>{p.of.title}</h2>
       <p>{p.of.makes}</p>
-      <Button
-        kind="main"
-        icon="plus"
-        onClick={(e) =>
-          choices(e, [
-            here()
-              .spaces.filter((s) => !s.archived)
-              .map((s) => ({
-                name: s.title,
-                logo: { src: logo(s), name: s.title },
-                run: () => go(s.name, "~new", p.of.name),
-              })),
-          ])
-        }
-      >
+      <Button kind="main" icon="plus" onClick={(e) => startIn(e, p.of.name)}>
         Start one
       </Button>
       <Part title="Its form">
@@ -528,6 +776,21 @@ function Does(p: { of: Step; on: Loaded[] }) {
         </div>
       </Show>
       <Words of={p.of.text} />
+      <Show when={p.of.ways.length}>
+        <Part title="Goes another way when">
+          <div class="rows">
+            <For each={p.of.ways}>
+              {(w) => (
+                <Row
+                  lead={<Icon name={OUTCOMES[w.to === "skip" ? "past" : "back"]} />}
+                  title={w.when}
+                  says={whereTo(w.to)}
+                />
+              )}
+            </For>
+          </div>
+        </Part>
+      </Show>
       <Show when={p.of.apps.length}>
         <Part title="Uses">
           <div class="rows">
@@ -817,10 +1080,23 @@ function Change(p: {
     </>
   );
 }
+/** Where a way goes, as somebody would say it. */
+const whereTo = (to: string) =>
+  to === "back"
+    ? "Back to whoever made it"
+    : to === "skip"
+      ? "On to the next, without doing this"
+      : `To ${here().steps.find((s) => s.name === to)?.title ?? to}`;
 /** A step, to change. */
 function Alter(p: { of: Step }) {
   const at = () => ["workflow", "steps", `${p.of.name}.md`],
-    put = (name: string, value?: string) => void act(set(name, value, ...at()));
+    put = (name: string, value?: string) => void act(set(name, value, ...at())),
+    body = (text: string, ways: Way[]) => void act(say(withWays(text, ways), ...at())),
+    way = (i: number, more: Partial<Way>) =>
+      body(
+        p.of.text,
+        p.of.ways.map((w, k) => (k === i ? { ...w, ...more } : w)),
+      );
   return (
     <>
       <Field name="Name">
@@ -893,9 +1169,54 @@ function Alter(p: { of: Step }) {
         <textarea
           rows="14"
           value={p.of.text}
-          onChange={(e) => void act(say(e.currentTarget.value, ...at()))}
+          onChange={(e) => body(e.currentTarget.value, p.of.ways)}
         />
       </Field>
+      <Show when={p.of.by !== "send"}>
+        <Part title="Goes another way when">
+          <For each={p.of.ways} keyed={false}>
+            {(w, i) => (
+              <div class="asks">
+                <input
+                  aria-label="What has to be so"
+                  value={w().when}
+                  onChange={(e) =>
+                    e.currentTarget.value.trim() && way(i, { when: e.currentTarget.value })
+                  }
+                />
+                <IconButton
+                  icon="close"
+                  name="Take it out"
+                  onClick={() =>
+                    body(
+                      p.of.text,
+                      p.of.ways.filter((_, k) => k !== i),
+                    )
+                  }
+                />
+                <select
+                  aria-label="Where it goes then"
+                  value={w().to}
+                  onChange={(e) => way(i, { to: e.currentTarget.value })}
+                >
+                  <option value="back">{whereTo("back")}</option>
+                  <option value="skip">{whereTo("skip")}</option>
+                  <For each={here().steps.filter((s) => s.name !== p.of.name)}>
+                    {(s) => <option value={s.name}>To {s.title}</option>}
+                  </For>
+                </select>
+              </div>
+            )}
+          </For>
+          <Button
+            kind="ghost"
+            icon="plus"
+            onClick={() => body(p.of.text, [...p.of.ways, { when: "Something is so", to: "back" }])}
+          >
+            Add a way
+          </Button>
+        </Part>
+      </Show>
     </>
   );
 }

@@ -49,7 +49,8 @@ import {
   where,
 } from "./review.ts";
 import { clock, type Span, stretch, talk } from "./say.ts";
-import { flow, now, onward, type Stage, stage } from "./steps.ts";
+import { flow, now, onward, others, type Stage, stage } from "./steps.ts";
+import type { Way } from "./ways.ts";
 
 /** "0:14.5" or "14.5", in samples. */
 export function moment(t: string) {
@@ -144,7 +145,18 @@ export type Answers = {
   stage: Stage;
   brief: ReturnType<typeof job> & {
     /** the workflow it goes through, what it's asked for, and what's done now */
-    way: Stage & { about: string; now?: { title: string; text: string }; next: string };
+    way: Stage & {
+      about: string;
+      now?: {
+        title: string;
+        text: string;
+        ways: Way[];
+        /** why it was sent here, and from where */
+        why?: string;
+        from?: string;
+      };
+      next: string;
+    };
     skills: { title: string; text: string }[];
     notes: Noted[];
     examples: Example[];
@@ -785,11 +797,14 @@ const LIST: {
     },
   ],
   step: [
-    "step [NAME]                            a person hands it on to the next step, or to the one that's named",
+    "step [NAME] [WHY]                      a person hands it on to the next step, or to the one that's named; raea, only where its part says",
     0,
     ({ p, args, by, edit }) => {
-      const to = onward(p, by.by === "person" ? "person" : "agent", by.who, args[0]);
-      return edit(() => [{ op: "step", to }]);
+      const to = onward(p, by.by === "person" ? "person" : "agent", by.who, args[0]),
+        why = args.slice(1).join(" ").trim();
+      if (by.by !== "person" && !why)
+        throw new Refused(`say why, for whoever has it next: raea step ${args[0]} "..."`);
+      return edit(() => [{ op: "step", to, ...(why && { why }) }]);
     },
   ],
   ask: [
@@ -808,6 +823,10 @@ const LIST: {
         at = now(way),
         all = flow(root),
         next = at && way.steps[way.steps.indexOf(at) + 1],
+        log = p.log(),
+        moves = log.filter((e) => e.op === "step" && standing(log).has(e.id)),
+        came = moves.at(-1),
+        from = moves.at(-2),
         elsewhere = all.steps.filter((s) => s !== at).flatMap((s) => s.skills);
       return {
         ...the,
@@ -817,7 +836,20 @@ const LIST: {
           at: way.at,
           asks: way.asks,
           about: all.products.find((x) => x.name === way.product)?.text ?? "",
-          ...(at && { now: { title: at.title, text: at.text } }),
+          ...(at && {
+            now: {
+              title: at.title,
+              text: at.text,
+              ways: others(way),
+              ...(came?.op === "step" &&
+                came.why && {
+                  why: came.why,
+                  from:
+                    way.steps.find((x) => x.name === (from?.op === "step" ? from.to : way.path[0]))
+                      ?.title ?? "",
+                }),
+            },
+          }),
           next: next ? next.title : "it's done",
         },
         skills: [

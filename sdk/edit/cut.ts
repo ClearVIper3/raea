@@ -37,7 +37,7 @@ export type Op =
   | { op: "use"; name: string; options: Record<string, unknown>; for?: Factors }
   | { op: "undo"; edit: number }
   /** where a project goes on its way through a workflow; "" is the end */
-  | { op: "step"; to: string }
+  | { op: "step"; to: string; why?: string }
   /** something only a person can say, which the work waits for */
   | { op: "ask"; text: string }
   | { op: "back"; to: number /** the scene as it was before */; files: Files }

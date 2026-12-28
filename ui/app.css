@@ -1065,6 +1065,25 @@ button.tone {
   &:active {
     cursor: grabbing;
   }
+  &.pointing {
+    cursor: crosshair;
+    .spot,
+    .reach {
+      cursor: crosshair;
+    }
+    .spot:hover {
+      translate: none;
+    }
+    .reach {
+      pointer-events: stroke;
+      &:hover {
+        stroke: var(--hover);
+      }
+    }
+    .outcome:hover {
+      background: var(--fill);
+    }
+  }
 }
 .world {
   position: relative;
@@ -1097,16 +1116,36 @@ button.tone {
     transition: opacity var(--slow);
     animation: along 0.9s var(--ease) both;
   }
-  > svg path.back,
+  > svg path.way,
   > svg marker path {
     stroke: var(--soft);
     stroke-width: 1.5;
     stroke-dasharray: 5 5;
-    opacity: 0.6;
     animation: none;
   }
   > svg marker path {
     stroke-dasharray: none;
+  }
+  > svg path.picked {
+    stroke: var(--ink);
+    stroke-width: 4;
+  }
+  > svg marker circle {
+    fill: var(--soft);
+  }
+  /* as wide as a finger, over a line that isn't */
+  > svg path.reach {
+    stroke: transparent;
+    stroke-width: 16;
+    stroke-dasharray: none;
+    pointer-events: none;
+    animation: none;
+  }
+  > .round {
+    position: absolute;
+    border: 1.5px solid var(--ink);
+    border-radius: var(--small);
+    background: var(--hover);
   }
   > svg path.dim {
     opacity: 0.1;
@@ -1119,8 +1158,6 @@ button.tone {
 }
 .spot {
   position: absolute;
-  display: flex;
-  flex-direction: column;
   border-radius: var(--large);
   background: var(--card);
   box-shadow: var(--rise);
@@ -1135,67 +1172,124 @@ button.tone {
       var(--rise),
       0 12px 24px -12px var(--shade);
   }
-  &[aria-pressed="true"] {
+  &[aria-pressed="true"],
+  &.picked {
     box-shadow: var(--picked);
   }
   &.dim {
     opacity: 0.3;
   }
-  .cover {
-    position: relative;
+  &[style*="--hue"] {
+    box-shadow:
+      inset 0 -3px 0 var(--hue),
+      var(--rise);
+    &[aria-pressed="true"],
+    &.picked {
+      box-shadow:
+        inset 0 -3px 0 var(--hue),
+        var(--picked);
+    }
+  }
+  &.fresh {
+    animation: lit 2s var(--ease);
+  }
+  &.more {
     display: grid;
-    flex: 1;
-    min-height: 0;
     place-items: center;
-    overflow: hidden;
-    border-radius: var(--large) var(--large) 0 0;
-    background: var(--fill);
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
     color: var(--soft);
-    box-shadow: 0 3px 0 var(--hue, transparent);
-    img {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      transition: scale 0.5s var(--ease);
-    }
   }
-  &:hover .cover img {
-    scale: 1.04;
-  }
-  .cats {
+  .head {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    inset: 0 0 auto;
     display: flex;
-    gap: 2px;
-    padding: 4px;
-    border-radius: var(--round);
-    background: rgb(0 0 0 / 0.55);
-    &:empty {
-      display: none;
-    }
-  }
-  > b {
-    overflow: hidden;
-    padding: 12px;
-    font: var(--head);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  &.small {
-    flex-direction: row;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px 0 8px;
-    border-radius: var(--round);
-    > b {
-      flex: 1;
-      padding: 0;
+    gap: 12px;
+    height: min(64px, 100%);
+    padding: 8px;
+    > img {
+      width: 64px;
+      height: 48px;
+      border-radius: var(--mid);
+      object-fit: cover;
     }
     > .icon {
       margin-left: 8px;
     }
+    > .face {
+      margin-left: 4px;
+    }
+    > .orb {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      margin-left: 4px;
+    }
+    > span:nth-child(2) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+    b {
+      display: -webkit-box;
+      overflow: hidden;
+      font-weight: 600;
+      line-height: 18px;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      &:has(+ small) {
+        -webkit-line-clamp: 1;
+      }
+    }
+    small {
+      overflow: hidden;
+      color: var(--soft);
+      font: var(--note);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cats {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+  }
+}
+/* what a step can come to. Its line leaves from here */
+.outcome {
+  position: absolute;
+  inset: auto 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: var(--small);
+  color: var(--soft);
+  line-height: 18px;
+  &.on {
+    color: var(--ink);
+    .icon {
+      color: var(--good);
+    }
+  }
+  &.picked {
+    background: var(--fill);
+    box-shadow: inset 0 0 0 2px var(--ink);
+    color: var(--ink);
+  }
+  .icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+}
+@keyframes lit {
+  from {
+    box-shadow:
+      var(--picked),
+      0 0 32px var(--soft);
   }
 }
 /* something that was written, to read */
@@ -1252,17 +1346,21 @@ button.tone {
       background: var(--good);
     }
   }
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 8px;
-    border-radius: var(--mid);
-    text-align: left;
-    &:hover:enabled {
-      background: var(--hover);
-    }
+}
+.way button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--mid);
+  text-align: left;
+  &:hover:enabled {
+    background: var(--hover);
+  }
+  small {
+    display: block;
+    color: var(--soft);
   }
 }
 /* what was made, when it isn't a video */

@@ -67,7 +67,7 @@ import {
 import { type Handle, type Part, Player } from "./player.tsx";
 import { Share } from "./share.tsx";
 import { onward } from "./space.tsx";
-import { before as sentBy } from "./tree.ts";
+import { aim, maker } from "../sdk/edit/ways.ts";
 
 /* what's open beside the video stays as you left it, from project to project */
 const [panes, setPanes] = createSignal({ grid: true, talk: innerWidth >= 1024 });
@@ -264,10 +264,21 @@ export function Project(p: {
     /** the steps it goes through, if it's one of the workspace's products */
     way = () => loaded().stage.path.flatMap((n) => here().steps.find((s) => s.name === n) ?? []),
     step = (to?: string) => act(change(p.space.name, "step", of({ args: to ? [to] : [] }))),
+    /** where else somebody can send it from here, and when */
+    others = () => {
+      const { step: at } = place(),
+        { path } = loaded().stage;
+      if (!at || at.by === "raea") return [];
+      return at.ways.flatMap(({ when, to: said }) => {
+        const to = aim(here().steps, path, at, said);
+        return to ? [{ when, to, title: way().find((s) => s.name === to)?.title }] : [];
+      });
+    },
     /** Has raea see to what was said: at a person's step, it goes back to whoever made it. */
     work = () => {
       const { step: at } = place(),
-        back = at && at.by !== "raea" && sentBy(here(), loaded().stage.path, { ...at, by: "" });
+        back =
+          at && at.by !== "raea" && maker(here().steps, loaded().stage.path, { ...at, by: "" });
       return back ? step(back.name) : act(change(p.space.name, "work", { project: p.name }));
     };
 
@@ -530,6 +541,17 @@ export function Project(p: {
                     )}
                   </For>
                 </ol>
+                <For each={others()}>
+                  {(o) => (
+                    <button type="button" disabled={working()} onClick={() => void step(o.to)}>
+                      <Icon name="arrow" />
+                      <span>
+                        {o.when}
+                        <small>{o.title}</small>
+                      </span>
+                    </button>
+                  )}
+                </For>
               </Pop>
             </Show>
             <Show when={!one()}>

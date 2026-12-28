@@ -113,6 +113,54 @@ test("it goes on to whoever is next, who alone hands it on", async () => {
   assert.equal((await ask("stage")).at, undefined);
 });
 
+test("raea sends it another way when its step says so, tells why, and doesn't go round for ever", async () => {
+  const { faults } = await import("../../sdk/edit/steps.ts"),
+    look = (to) =>
+      put(
+        "workflow/steps/view.md",
+        `---\nname: Watch it\n---\nWatch it through.\n\n## Goes another way when\n- It isn't what they asked for: ${to}\n- There's nothing to watch: skip\n\n## Has to be so\n- It was watched\n`,
+      );
+  put("workflow/products/short.md", "---\nname: Short\npath: [film, view, look]\n---\n");
+  look("back");
+  const step = flow(root).steps.find((s) => s.name === "view");
+  assert.deepEqual(
+    step.ways.map((w) => w.to),
+    ["back", "skip"],
+  );
+  assert.equal(step.text, "Watch it through.\n\n## Has to be so\n- It was watched");
+  put("garden/short/brief.md", "---\nname: Short one\nproduct: short\n---\nA short one.\n");
+  const dir = join(root, "garden/short"),
+    run = (name, args = [], person) => command(name, args, person ? { person } : {}, dir),
+    on = async (by) => {
+      const p = open(join(root, "garden/raea.db"), dir),
+        { moved } = await import("../../sdk/edit/steps.ts"),
+        was = moved(p);
+      try {
+        if (by) await run("step", by);
+        return [await carry(p, was), (await run("stage")).at];
+      } finally {
+        p.close();
+      }
+    };
+  assert.deepEqual(await on(), [true, "view"]);
+  assert.match(
+    SAY.brief(await run("brief")),
+    /when:\n- It isn't what they asked for: raea step film "why"\n- There's nothing to watch: raea step look "why"/,
+  );
+  await assert.rejects(run("step", ["film"]), /say why/);
+  await assert.rejects(run("step", ["client", "no"]), /goes on by itself/);
+  assert.deepEqual(await on(["film", "It never says spring"]), [true, "film"]);
+  assert.match(SAY.brief(await run("brief")), /sent here from "Watch it": It never says spring/);
+  await on();
+  assert.deepEqual(await on(["film", "Still not"]), [true, "film"]);
+  await on();
+  await assert.rejects(run("step", ["film", "Again"]), /back to film 2 times/);
+  assert.deepEqual(await on(["look", "It's a picture"]), [false, "look"], "a person has it now");
+  look("cinema");
+  assert.ok(faults(root).includes("steps/view.md goes to cinema, and there's no steps/cinema.md"));
+  look("back");
+});
+
 test("a person sends it back to any step, and an undo takes that back", async () => {
   await ask("step", ["film"], "ann");
   assert.equal((await ask("stage")).at, "film");
@@ -146,7 +194,7 @@ test("the drawing puts a shared step under the products that share it, and nothi
       form: [],
       differs: [],
     }),
-    step = (name, by = "raea") => ({
+    step = (name, by = "raea", ways = []) => ({
       name,
       title: name,
       text: "",
@@ -155,15 +203,24 @@ test("the drawing puts a shared step under the products that share it, and nothi
       skills: [],
       ready: [],
       to: [],
+      ways,
     }),
-    { spots, lines, backs } = tree({
-      products: [
-        product("a", ["film", "cut", "look"]),
-        product("b", ["cut", "look"]),
-        product("c", ["find"]),
-      ],
-      steps: [step("film"), step("cut"), step("look", "sam"), step("find")],
-    }),
+    { spots, lines, ways, groups } = tree(
+      {
+        products: [
+          product("a", ["film", "cut", "look"]),
+          product("b", ["cut", "look"]),
+          product("c", ["find"]),
+        ],
+        steps: [
+          step("film", "raea", [{ when: "There's a film", to: "skip" }]),
+          step("cut"),
+          step("look", "sam", [{ when: "It was filmed badly", to: "film" }]),
+          step("find"),
+        ],
+      },
+      [{ name: "monday", title: "Mondays", product: "c", every: "monday 09:00" }],
+    ),
     at = (id) => spots.find((s) => s.id === id);
   assert.equal(at("cut").x, (at("product/a").x + at("product/b").x) / 2);
   assert.ok(at("cut").y > at("film").y);
@@ -174,11 +231,39 @@ test("the drawing puts a shared step under the products that share it, and nothi
           Math.abs(s.x - o.x) >= (s.w + o.w) / 2 || s.y >= o.y + o.h || o.y >= s.y + s.h,
           `${s.id} on ${o.id}`,
         );
-  assert.equal(lines.length, 3);
   assert.deepEqual(
-    backs.map((b) => [b.from, b.to]),
-    [["look", "cut"]],
+    lines.filter((l) => l.product === "a").map((l) => [l.from, l.to]),
+    [
+      ["in", "product/a"],
+      ["product/a", "film"],
+      ["film", "cut"],
+      ["cut", "look"],
+    ],
   );
+  assert.ok(lines.some((l) => l.from === "start/monday" && l.to === "product/c"));
+  assert.deepEqual(
+    ways.map((w) => [w.from, w.to, w.on]),
+    [
+      ["film", "cut", ["a"]],
+      // only the product that was filmed can go back to that
+      ["look", "film", ["a"]],
+      ["look", "cut", ["b", "a"]],
+    ],
+  );
+  assert.deepEqual(
+    at("look").rows.map((r) => r.kind),
+    ["back", "back", "on"],
+  );
+  assert.ok(at("look").rows.every((r) => r.y + r.h <= at("look").h));
+  assert.deepEqual(
+    groups.slice(0, 2).map((g) => g.name),
+    ["Somebody asks", "By itself"],
+  );
+  const { named, IDEATE } = await import("../../ui/tree.ts"),
+    all = { spots, lines };
+  assert.equal(named(all, IDEATE).says, "Ideate");
+  assert.equal(named(all, "way/look/0").is, "steps/look.md: It was filmed badly");
+  assert.equal(named(all, "line/film/cut").says, "film to cut");
 });
 
 test("a report is handed in, commented on and approved like a video", async () => {

@@ -1,6 +1,6 @@
 // How work comes in: somebody here asks, or a day does, or another app, or somebody outside with the link to a form. Each
 // is a page in workflow/starts, read and changed right here.
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import type { Start } from "../sdk/starts.ts";
 import { address, ask, busy, folder, here, say, set, write } from "./api.ts";
 import { list } from "./flow.tsx";
@@ -45,7 +45,7 @@ const kindOf = (s: Start): Kind => {
 };
 const nameOf = (app = "") => here().apps?.find((a) => a.id === app)?.name ?? app;
 const when = (s: Start) => (s.every ?? "monday 09:00").toLowerCase().split(" ");
-const says = (s: Start) =>
+export const says = (s: Start) =>
   ({
     every: () => `${DAYS[when(s)[0]] ?? s.every} at ${when(s)[1]}`,
     clickup: () => `When a task is ${s.from?.[1] || "at a status"} in ClickUp`,
@@ -59,10 +59,15 @@ const product = (s: Start) =>
   token = () =>
     [...crypto.getRandomValues(new Uint8Array(18))].map((b) => (b % 36).toString(36)).join("");
 
-export function Starts() {
-  const [open, setOpen] = createSignal<string>(),
-    all = () => here().starts.filter((s) => !s.archived),
-    at = () => all().find((s) => s.name === open());
+/** What starts it, as a picture. */
+export const Lead = (p: { of: Start }) => (
+  <Show when={p.of.from} fallback={<Icon name={KINDS[kindOf(p.of)][1]} />}>
+    <AppLogo of={p.of.from![0].split(" ")[0]} />
+  </Show>
+);
+export function Starts(p: { at?: string; onAt: (name?: string) => void }) {
+  const all = () => here().starts.filter((s) => !s.archived),
+    at = () => all().find((s) => s.name === p.at);
   const add = (kind: Kind, app = "") => {
     const title = app ? `From ${nameOf(app)}` : KINDS[kind][0],
       taken = (n: string) => here().starts.some((s) => s.name === n);
@@ -86,7 +91,7 @@ export function Starts() {
     ];
     void act(
       write(`---\n${head.filter(Boolean).join("\n")}\n---\n`, "workflow", "starts", `${name}.md`),
-    ).then((ok) => ok && setOpen(name));
+    ).then((ok) => ok && p.onAt(name));
   };
   return (
     <Show
@@ -109,11 +114,7 @@ export function Starts() {
               >
                 {(s) => (
                   <Row
-                    lead={
-                      <Show when={s().from} fallback={<Icon name={KINDS[kindOf(s())][1]} />}>
-                        <AppLogo of={s().from![0].split(" ")[0]} />
-                      </Show>
-                    }
+                    lead={<Lead of={s()} />}
                     title={s().title}
                     says={
                       s().wrong ? (
@@ -123,7 +124,7 @@ export function Starts() {
                       )
                     }
                     opens={`Open ${s().title}`}
-                    onOpen={() => setOpen(s().name)}
+                    onOpen={() => p.onAt(s().name)}
                   ></Row>
                 )}
               </For>
@@ -162,7 +163,7 @@ export function Starts() {
         </>
       }
     >
-      {(s) => <One of={s()} onBack={() => setOpen()} />}
+      {(s) => <One of={s()} onBack={() => p.onAt()} />}
     </Show>
   );
 }

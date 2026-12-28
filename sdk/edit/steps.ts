@@ -1,11 +1,13 @@
 // How work goes through a workspace: its workflow/. products/NAME.md is something that can be asked for, with its form; steps/NAME.md is
 // something that's done to it, by raea, a person or whoever it's for. A product lists the steps it goes through, so two that
-// name the same step share it, and nobody draws the whole or writes a condition. Where a project is follows from its log.
+// name the same step share it, and nobody draws the whole. A step says itself when it goes another way than on (ways.ts).
+// Where a project is follows from its log.
 import { dirname, join } from "node:path";
 import { type Edit, standing } from "./cut.ts";
 import type { Question } from "./form.ts";
 import { answers, job, type Project, Refused, written } from "./project.ts";
 import { videosOf } from "./review.ts";
+import { aim, type Way, waysIn, without } from "./ways.ts";
 
 export type Product = {
   name: string;
@@ -43,6 +45,8 @@ export type Step = {
   apps: string[];
   /** where it's sent, or how the person is told */
   to: string[];
+  /** when it goes somewhere else than on */
+  ways: Way[];
 };
 export type Flow = { products: Product[]; steps: Step[] };
 
@@ -87,7 +91,7 @@ export function flow(root: string): Flow {
       ({ name, title, text, factors, lists, by = "raea" }) => ({
         name,
         title,
-        text,
+        text: without(text),
         by,
         says: factors.says ?? title,
         picture: factors.picture,
@@ -95,6 +99,7 @@ export function flow(root: string): Flow {
         ready: lists.ready ?? [],
         apps: lists.apps ?? [],
         to: lists.to ?? [],
+        ways: waysIn(text),
       }),
     ),
   };
@@ -121,6 +126,12 @@ export function faults(root: string): string[] {
       ...s.skills
         .filter((n) => !skills.includes(n))
         .map((n) => `steps/${s.name}.md names a skill there isn't: ${n}`),
+      ...s.ways
+        .filter(({ to }) => !["back", "skip", ...steps.map((x) => x.name)].includes(to))
+        .map(({ to }) => `steps/${s.name}.md goes to ${to}, and there's no steps/${to}.md`),
+      ...(s.by === "send" && s.ways.length
+        ? [`steps/${s.name}.md is only sent, so nobody's there to say it goes another way`]
+        : []),
     ]),
   ];
 }
@@ -177,6 +188,16 @@ export function left(p: Project, log = p.log()): string | undefined {
   if (n) return `${n} ${n === 1 ? "note isn't" : "notes aren't"} answered`;
   if (not.length) return `${not.map((v) => v.id).join("; ")} isn't made`;
 }
+/** The other ways a project can go from where it is, and the step each is to. */
+export const others = (s: ReturnType<typeof stage>) => {
+  const at = now(s);
+  return (at?.ways ?? []).flatMap(({ when, to: said }) => {
+    const to = aim(s.steps, s.path, at!, said);
+    return to === undefined ? [] : [{ when, to }];
+  });
+};
+/** How often raea may send something back by itself before a person has looked at it. */
+const ROUNDS = 2;
 /** Where a project goes next: the step after this one, or the one that's named. "" is the end. */
 export function onward(p: Project, by: "person" | "agent", who: string, name?: string): string {
   const s = stage(p),
@@ -187,7 +208,21 @@ export function onward(p: Project, by: "person" | "agent", who: string, name?: s
     throw new Refused(
       "it isn't one of the workspace's products: brief.md says which, product: ugc",
     );
-  if (by === "agent") throw new Refused("it goes on by itself once your work is done");
+  if (by === "agent") {
+    const way = at?.by === "raea" && others(s).find((w) => (w.to || "done") === name);
+    if (!way) throw new Refused("it goes on by itself once your work is done");
+    const log = p.log(),
+      since = log.slice(log.findLastIndex((e) => e.by === "person") + 1);
+    if (
+      s.path.indexOf(way.to) >= 0 &&
+      s.path.indexOf(way.to) < s.path.indexOf(at!.name) &&
+      since.filter((e) => e.op === "step" && e.to === way.to && e.why).length >= ROUNDS
+    )
+      throw new Refused(
+        `it has been back to ${way.to} ${ROUNDS} times and nobody has looked at it: raea ask what to do`,
+      );
+    return way.to;
+  }
   if (name !== undefined) {
     if (!s.path.includes(name)) throw new Refused(`there's no step ${name}: ${s.path.join(", ")}`);
     return name;
@@ -199,10 +234,14 @@ export function onward(p: Project, by: "person" | "agent", who: string, name?: s
   if (why) throw new Refused(`it can't go on yet: ${why}`);
   return s.path[s.path.indexOf(at.name) + 1] ?? "";
 }
-/** Moves a project on after raea's work, if all of it is done. True when the next step is raea's as well. */
-export async function carry(p: Project): Promise<boolean> {
+/** The last time a project went anywhere. */
+export const moved = (p: Project) => p.log().findLast((e) => e.op === "step")?.id ?? 0;
+/** Moves a project on after raea's work, if all of it is done. True when the next step is raea's as well. If it has
+ *  moved since `from`, raea's work sent it another way, and there it stays. */
+export async function carry(p: Project, from = moved(p)): Promise<boolean> {
   const s = stage(p),
     at = now(s);
+  if (moved(p) !== from) return at?.by === "raea" && !s.asks.some((a) => !a.answer);
   if (at?.by !== "raea" || left(p)) return false;
   const to = s.path[s.path.indexOf(at.name) + 1] ?? "";
   await p.edit({ by: "agent", who: process.env.RAEA_AGENT ?? "agent" }, () => [{ op: "step", to }]);
