@@ -36,6 +36,7 @@ import { logo } from "./main.tsx";
 import { Marks, Markup } from "./marks.tsx";
 import { type Group, Matrix } from "./matrix.tsx";
 import {
+  None,
   act,
   agentOf,
   Button,
@@ -754,7 +755,11 @@ export function Project(p: {
               <For
                 each={listed()}
                 keyed={(n) => n.id}
-                fallback={<li class="none">No comments yet</li>}
+                fallback={
+                  <li class="empty">
+                    <None>No comments yet. Say what you’d change, or draw on the video.</None>
+                  </li>
+                }
               >
                 {(n) => (
                   <li>

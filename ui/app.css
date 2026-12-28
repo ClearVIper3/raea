@@ -532,6 +532,10 @@ select {
   img {
     width: 100%;
     height: 100%;
+    transition: scale var(--slow);
+  }
+  :is(.row, article, .comment):hover & img {
+    scale: 1.08;
   }
 }
 .lead {
@@ -772,6 +776,7 @@ button.tone {
   flex-direction: column;
   height: 100%;
   overflow-y: auto;
+  animation: arrive 0.28s var(--ease);
   &.dropping {
     box-shadow: inset 0 0 0 2px var(--you);
     border-radius: var(--large);
@@ -825,6 +830,33 @@ button.tone {
   align-items: center;
   justify-content: end;
   gap: 8px;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.scroll > .top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--page);
+}
+/* a line under the top, once something has gone behind it */
+@supports (animation-timeline: scroll()) {
+  .scroll > .top {
+    animation: lined linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 24px;
+  }
+  @keyframes lined {
+    to {
+      box-shadow:
+        0 1px 0 var(--line),
+        0 8px 16px -12px var(--shade);
+    }
+  }
 }
 /* what a page holds, down the middle of it */
 .page,
@@ -926,12 +958,31 @@ button.tone {
     outline-offset: -4px;
   }
 }
+/* an empty place: the cat's asleep until there's something to do */
 .none {
+  display: flex;
   grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 40ch;
+  margin: auto;
   padding: 32px 0;
   color: var(--soft);
   text-align: center;
   text-wrap: balance;
+  .face {
+    --size: 40px;
+    filter: grayscale(1);
+    opacity: 0.6;
+    animation: breathe 4s ease-in-out infinite;
+  }
+}
+@keyframes breathe {
+  50% {
+    translate: 0 1px;
+    scale: 1.03 0.98;
+  }
 }
 .wrong {
   color: var(--bad-ink);
@@ -982,6 +1033,46 @@ button.tone {
   gap: 12px;
   padding: 12px var(--edge) 32px;
   overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding: var(--edge);
+  > * {
+    scroll-snap-align: start;
+  }
+}
+/* its ends fade while there's more that way */
+@supports (animation-timeline: scroll()) {
+  @property --from {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+  @property --to {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+  .stories,
+  .works,
+  .tags {
+    mask: linear-gradient(90deg, transparent, #000 var(--from) calc(100% - var(--to)), transparent);
+    animation: ends linear both;
+    animation-timeline: scroll(self inline);
+  }
+  @keyframes ends {
+    from {
+      --from: 0px;
+      --to: 40px;
+    }
+    8%,
+    92% {
+      --from: 40px;
+      --to: 40px;
+    }
+    to {
+      --from: 40px;
+      --to: 0px;
+    }
+  }
 }
 .story {
   position: relative;
@@ -1108,6 +1199,38 @@ button.tone {
       background: var(--fill);
     }
   }
+  &.new {
+    > img {
+      inset: 72px auto auto 56px;
+      width: 56px;
+      height: 80px;
+      border-radius: var(--mid);
+      opacity: 0;
+      transition:
+        rotate var(--slow),
+        translate var(--slow),
+        opacity var(--slow);
+    }
+    span {
+      z-index: 1;
+      transition: rotate var(--slow);
+    }
+    &:hover {
+      span {
+        rotate: 90deg;
+      }
+      > img {
+        opacity: 0.9;
+        rotate: -12deg;
+        scale: 1;
+        translate: -30px -26px;
+        + img {
+          rotate: 12deg;
+          translate: 30px -26px;
+        }
+      }
+    }
+  }
   &.new span {
     display: grid;
     place-items: center;
@@ -1133,6 +1256,13 @@ button.tone {
       box-shadow: 0 0 0 2px var(--page);
       rotate: calc(var(--i) * 11deg - 8deg);
       translate: calc(var(--i) * 16px - 12px) 0;
+      transition:
+        rotate var(--slow),
+        translate var(--slow);
+    }
+    &:hover img {
+      rotate: calc(var(--i) * 18deg - 18deg);
+      translate: calc(var(--i) * 26px - 26px) calc(var(--i) * 2px);
     }
   }
 }
@@ -1144,6 +1274,16 @@ button.tone {
 @keyframes sweep {
   to {
     background-position: 170% 0;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+@keyframes grow {
+  from {
+    scale: 0 1;
   }
 }
 /* what happened: only what a person said has a bubble */
@@ -1685,6 +1825,34 @@ section.watch {
     }
   }
 }
+/* the frame under the pointer */
+.glance {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--mid);
+  background: var(--ink);
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.5);
+  color: var(--page);
+  font: var(--note);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  translate: -50% 0;
+  transition: opacity var(--quick);
+  @starting-style {
+    opacity: 0;
+  }
+  video {
+    width: auto;
+    height: 112px;
+    aspect-ratio: var(--wide);
+    border-radius: var(--small);
+  }
+}
 .stretch {
   position: absolute;
   inset: 0;
@@ -1718,7 +1886,7 @@ section.talk {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    &.none {
+    &.empty {
       margin: auto;
     }
   }
@@ -1765,6 +1933,10 @@ footer.columns {
       background: color-mix(in oklab, var(--good-ink) 16%, var(--page));
       box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--good-ink) 40%, transparent);
       color: var(--good-ink);
+      .icon path {
+        stroke-dasharray: 24;
+        animation: draw 0.4s var(--ease);
+      }
     }
   }
   .whom {
@@ -1900,6 +2072,10 @@ footer.columns {
     }
     &.fails {
       --c: var(--bad-ink);
+    }
+    &.approved[aria-current] .icon path {
+      stroke-dasharray: 24;
+      animation: draw 0.4s var(--ease);
     }
     &.changes {
       background: var(--fill);
@@ -2075,6 +2251,8 @@ footer.columns {
       height: 4px;
       border-radius: var(--round);
       background: color-mix(in oklab, var(--t) 78%, var(--ink));
+      animation: grow 0.5s var(--ease);
+      transform-origin: left;
       &.others {
         background: var(--fill);
       }
@@ -2182,6 +2360,11 @@ footer.columns {
     padding: 0 24px;
     .logo {
       --size: 48px;
+      transition: translate var(--slow);
+      transition-delay: calc(sibling-index() * 0.02s);
+    }
+    button:hover > & .logo {
+      translate: 0 -4px;
     }
   }
   &.strip:has(img) {
@@ -2250,6 +2433,10 @@ footer.columns {
       inset: 0;
       width: 100%;
       height: 100%;
+      transition: scale 0.5s var(--ease);
+      button:hover > span > &:not(.whole) {
+        scale: 1.04;
+      }
       &.whole {
         padding: 24px;
         background: #fff;
@@ -2687,6 +2874,28 @@ footer.columns {
   color: var(--page);
   font: var(--note);
   pointer-events: none;
+  transition:
+    opacity var(--quick),
+    translate var(--slow);
+  @starting-style {
+    &:popover-open {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+  &.seeing {
+    max-width: 152px;
+    padding: 4px 4px 8px;
+    border-radius: var(--mid);
+    text-align: center;
+    text-wrap: balance;
+    img {
+      width: 144px;
+      height: 176px;
+      margin-bottom: 8px;
+      border-radius: var(--small);
+    }
+  }
 }
 .toast {
   position: fixed;

@@ -63,7 +63,8 @@ export function Matrix(p: {
                       { of: !!p.group && Object.entries(p.group).every(([k, x]) => of[k] === x) },
                     ]}
                     aria-label={`Cut ${p.videos.indexOf(v) + 1}, ${STANDS[v.standing]}`}
-                    title={`${Object.values(of).map(spoken).join(", ") || "The video"}: ${STANDS[v.standing]}`}
+                    data-tip={Object.values(of).map(spoken).join(", ") || "The video"}
+                    data-pic={p.still(v)}
                     aria-current={v.id === p.current ? "true" : undefined}
                     onClick={() => p.onVideo(v.id)}
                     onDblClick={() => p.onAlone()}

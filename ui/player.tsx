@@ -31,7 +31,10 @@ export function Player(p: {
     [shape, setShape] = createSignal<number>(),
     [playing, setPlaying] = createSignal(false),
     [quiet, setQuiet] = createSignal(false),
-    [gone, setGone] = createSignal(false);
+    [gone, setGone] = createSignal(false),
+    /** where on the timeline is being pointed at */
+    [peek, setPeek] = createSignal<number>();
+  let glance!: HTMLVideoElement;
   const seek = (s: number) => {
       video.currentTime = Math.max(0, Math.min((video.duration || 1) - 0.01, s));
       p.onNow(video.currentTime);
@@ -116,7 +119,33 @@ export function Player(p: {
       </div>
       <div class="controls">
         <time>{clock(p.now)}</time>
-        <span class="track">
+        <span
+          class="track"
+          onPointerMove={(e) => {
+            if (e.pointerType !== "mouse" || !length()) return;
+            const r = e.currentTarget.getBoundingClientRect(),
+              s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length();
+            setPeek(s);
+            // a frame at a time: the next is asked for once this one's there
+            if (glance && !glance.seeking) glance.currentTime = s;
+          }}
+          onPointerLeave={() => setPeek()}
+        >
+          <Show when={peek() !== undefined && !p.part}>
+            <span class="glance" style={{ left: share(peek()!), "--wide": wide() }}>
+              <video
+                ref={glance}
+                src={p.src}
+                muted
+                preload="auto"
+                onSeeked={() =>
+                  Math.abs(glance.currentTime - (peek() ?? 0)) > 0.2 &&
+                  (glance.currentTime = peek()!)
+                }
+              />
+              {clock(peek()!)}
+            </span>
+          </Show>
           <i class="line">
             <i style={{ width: share(p.now) }} />
           </i>

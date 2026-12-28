@@ -19,7 +19,19 @@ import {
 import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
-import { act, Button, clock, Find, Icon, IconButton, Row, Sheet, tell, yes } from "./parts.tsx";
+import {
+  None,
+  act,
+  Button,
+  clock,
+  Find,
+  Icon,
+  IconButton,
+  Row,
+  Sheet,
+  tell,
+  yes,
+} from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 type Item = {
@@ -223,11 +235,11 @@ export function Files(p: { space: Space }) {
             each={shown()}
             keyed={(i) => i.id}
             fallback={
-              <p class="none">
+              <None>
                 {q().trim()
                   ? `Nothing found for “${q().trim()}”.`
                   : "Nothing here yet. Drop files in to add them."}
-              </p>
+              </None>
             }
           >
             {(i) => (

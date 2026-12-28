@@ -204,7 +204,12 @@ export function Tips() {
     if (!of || e.type === "pointerdown") return tip.matches(":popover-open") && tip.hidePopover();
     const r = of.getBoundingClientRect(),
       beside = !!of.closest("nav.rail");
-    tip.textContent = of.getAttribute("data-tip");
+    const pic = of.getAttribute("data-pic");
+    tip.replaceChildren(
+      ...(pic ? [Object.assign(new Image(), { src: pic, alt: "" })] : []),
+      of.getAttribute("data-tip")!,
+    );
+    tip.classList.toggle("seeing", !!pic);
     tip.showPopover();
     const w = tip.offsetWidth,
       h = tip.offsetHeight,
@@ -269,6 +274,14 @@ export const Face = (p: { who: string }) => (
       <img src={person(p.who).photo} alt="" />
     </Show>
   </span>
+);
+
+/** Nothing's here: why, and what would change that. */
+export const None = (p: { children: JSX.Element }) => (
+  <div class="none">
+    <Cat of="nobody" />
+    <p>{p.children}</p>
+  </div>
 );
 
 export type Tone = "bad" | "soon" | "you" | "good" | "calm";

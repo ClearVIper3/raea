@@ -18,6 +18,7 @@ import {
 import { day, days, many, STANDS, summary } from "./arrange.ts";
 import { go, logo } from "./main.tsx";
 import {
+  None,
   act,
   agentOf,
   Badge,
@@ -247,6 +248,14 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       <section class="stories" aria-label="Projects">
         <Show when={p.one && !narrowed()}>
           <button type="button" class="story new" onClick={() => go(p.spaces[0].name, "~new")}>
+            {/* what was made last looks out from behind it */}
+            <For each={sorted().slice(0, 2)}>
+              {(l) => (
+                <Show when={still(l, face(l))}>
+                  <img src={still(l, face(l))} alt="" />
+                </Show>
+              )}
+            </For>
             <span>
               <Icon name="plus" />
             </span>
@@ -299,7 +308,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           </div>
         </Part>
       </Show>
-      <Show when={shown().length || !narrowed()} fallback={<p class="none">Nothing matches.</p>}>
+      <Show when={shown().length || !narrowed()} fallback={<None>Nothing matches.</None>}>
         <Timeline of={shown()} whose={!p.one} />
       </Show>
       <Show when={old() && kept().length}>
@@ -322,7 +331,7 @@ function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
         <Sift pick={pick()} chips={chips()} onPick={setPick} />
       </header>
       <div>
-        <For each={shown()} keyed={(l) => l.id} fallback={<p class="none">Nothing matches.</p>}>
+        <For each={shown()} keyed={(l) => l.id} fallback={<None>Nothing matches.</None>}>
           {(l) => <Story l={l()} whose={p.whose} />}
         </For>
       </div>

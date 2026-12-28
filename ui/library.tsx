@@ -19,6 +19,7 @@ import {
 import { Findings, Kit, Looking, More, NewIdentity } from "./identity.tsx";
 import { go, logo } from "./main.tsx";
 import {
+  None,
   act,
   Button,
   Find,
@@ -59,7 +60,7 @@ export function Library(p: { kind?: Kind }) {
     <For
       each={known().filter((i) => has(i.title))}
       keyed={(i) => i.name}
-      fallback={<p class="none">Nobody yet. An identity is who the work is for.</p>}
+      fallback={<None>Nobody yet. An identity is who the work is for.</None>}
     >
       {(i) => (
         <button type="button" onClick={() => go("~library", "identities", i().name)}>
@@ -75,7 +76,7 @@ export function Library(p: { kind?: Kind }) {
     <For
       each={here().skills.filter((s) => has(`${s.title} ${s.text}`))}
       keyed={(s) => s.name}
-      fallback={<p class="none">Nothing yet. A skill is something every agent here should know.</p>}
+      fallback={<None>Nothing yet. A skill is something every agent here should know.</None>}
     >
       {(s) => (
         <button type="button" onClick={() => setSkill(s())}>

@@ -23,6 +23,7 @@ import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
 import { suggest } from "./new.tsx";
 import {
+  None,
   act,
   Button,
   Chip,
@@ -225,10 +226,10 @@ export function Learning(p: { space: Space }) {
       <Show
         when={every().length}
         fallback={
-          <p class="none page">
+          <None>
             Nothing yet. What’s made here, how it did, and what others run all come together on this
             page.
-          </p>
+          </None>
         }
       >
         <div class={["learning", { open: !!at() }]} style={dragged("close")}>
