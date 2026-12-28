@@ -25,6 +25,7 @@ import {
   found,
   identity,
   job,
+  decide,
   learned,
   named,
   open,
@@ -38,6 +39,7 @@ import {
 } from "./project.ts";
 import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
 import { known, type Learned } from "./learned.ts";
+import { amiss } from "./report.ts";
 import {
   entry,
   type Example,
@@ -748,6 +750,8 @@ const LIST: {
       if (!PIECES.test(file))
         throw new Refused("a picture, .md or .html is handed in; a video is rendered: raea render");
       if (!existsSync(file)) throw new Refused(`there's no ${args[0]} here`);
+      const wrong = file.endsWith(".md") ? amiss(readFileSync(file, "utf8"), learned(p.space)) : [];
+      if (wrong.length) throw new Refused(`${args[0]} can't be shown yet:\n${wrong.join("\n")}`);
       const factors = one();
       return {
         id: await rendered(p, file, p.head(), factors, p.cut(factors), 0, {}),
@@ -887,9 +891,16 @@ const LIST: {
     },
   ],
   learn: [
-    "learn                                  what this space has learned: what others run, how its own did, and what's sure",
+    "learn [add | leave WHAT...]            what this space has learned: what others run, how its own did, and what's sure; or a person's yes or no to what research found: a post, opening=price, or all",
     0,
-    ({ p }) => {
+    ({ p, args: [does, ...what], by }) => {
+      if (does) {
+        if (does !== "add" && does !== "leave")
+          throw new Refused(`learn doesn't know what ${does} is`);
+        if (by.by !== "person")
+          throw new Refused("only a person says what's added: what's found waits for them");
+        decide(p.space, does === "add" ? "yes" : "no", what, by.who);
+      }
       const all = ownResults(p);
       return { ...all, known: known(all) };
     },

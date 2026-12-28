@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { command } from "../../sdk/edit/commands.ts";
-import { goalOf, judge, standing } from "../../sdk/edit/learned.ts";
+import { goalOf, judge, standing, compared } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
 
 const ad = (opening, spend, sales) => ({ name: opening, factors: { opening }, spend, sales });
@@ -56,7 +56,7 @@ test("a space's three layers come together, and an agent is told only what's sur
     );
     open(start(join(at, "space")), join(at, "space")).close();
     put("own.csv", "video,opening\nmay/a.mp4,price\n");
-    const got = await command("learn", [], { person: "sam" }, join(at, "space"));
+    const got = await command("learn", ["add", "all"], { person: "sam" }, join(at, "space"));
     expect(got.meanings.opening.price).toEqual({
       means: "What it costs, first",
       also: "money; cost",
@@ -93,6 +93,67 @@ test("what does well is what does for more than one brand, over each one's own u
     ],
     is = standing({ research, results: [] });
   expect([is.posts, is.brands, is.results]).toEqual([10, 2, 0]);
-  expect(is.good).toEqual([{ name: "opening", value: "question", who: 2, times: 2 }]);
+  expect(is.good).toEqual([{ name: "opening", value: "question", who: 2, posts: 3, times: 2 }]);
   expect(standing({ research: [], results: [] }).good).toEqual([]);
+  // the middle of an even few is the higher of the two
+  expect(compared(research, "opening").map((x) => [x.value, x.times, x.who])).toEqual([
+    ["price", 9, 1],
+    ["question", 2, 2],
+    ["dog", 0.5, 2],
+  ]);
+});
+
+test("what research found waits for a person, who adds it all, picks, or leaves it out", async () => {
+  const at = mkdtempSync(join(tmpdir(), "raea-picks-")),
+    space = join(at, "oak"),
+    put = (file, text) => {
+      mkdirSync(join(space, file, ".."), { recursive: true });
+      writeFileSync(join(space, file), text);
+    },
+    learn = (args, who = { person: "sam" }) => command("learn", args, who, space),
+    has = ({ research, meanings, proposed }) => ({
+      on: research.map((r) => [r.id, r.factors]),
+      values: Object.entries(meanings).flatMap(([k, l]) => Object.keys(l).map((v) => `${k}=${v}`)),
+      waits: proposed.research.map((r) => r.id),
+      new: Object.entries(proposed.meanings).flatMap(([k, l]) =>
+        Object.keys(l).map((v) => `${k}=${v}`),
+      ),
+    });
+  try {
+    put("space.md", "---\nname: Oak\n---\n");
+    put("factors/opening.csv", 'value,means\nprice,Cost\n"joke, told",Funny\ndog,A dog\n');
+    put("factors/voice.csv", "value,means\nnews,Like the news\n");
+    put("research/elm/identity.md", "---\nname: Elm\n---\n");
+    const posts = [1, 2, 3, 4].map((n) => ({ id: `tiktok-${n}`, url: `https://x/${n}`, text: "" }));
+    put("research/elm/found.json", JSON.stringify({ posts }));
+    put(
+      "research.csv",
+      'id,opening,voice\ntiktok-1,price,news\ntiktok-2,"joke, told",\ntiktok-3,dog,\ntiktok-4,dog,news\n',
+    );
+    open(start(space), space).close();
+    expect(has(await learn([]))).toEqual({
+      on: [],
+      values: [],
+      waits: ["tiktok-1", "tiktok-2", "tiktok-3", "tiktok-4"],
+      new: ["opening=price", "opening=joke, told", "opening=dog", "voice=news"],
+    });
+    await expect(learn(["add", "all"], { agent: "raea" })).rejects.toThrow("only a person");
+    await expect(learn(["add", "tiktok-9"])).rejects.toThrow("isn't waiting");
+    // a value that's left out isn't brought back by a post that has it
+    await learn(["leave", "voice=news"]);
+    expect(has(await learn(["add", "tiktok-1", "tiktok-2"]))).toEqual({
+      on: [
+        ["tiktok-1", { opening: "price" }],
+        ["tiktok-2", { opening: "joke, told" }],
+      ],
+      values: ["opening=price", "opening=joke, told"],
+      waits: ["tiktok-3", "tiktok-4"],
+      new: ["opening=dog"],
+    });
+    await learn(["leave", "tiktok-3"]);
+    const all = has(await learn(["add", "all"]));
+    expect([all.on.length, all.waits, all.new]).toEqual([3, [], []]);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
 });

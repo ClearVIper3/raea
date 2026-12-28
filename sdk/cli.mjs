@@ -137,7 +137,12 @@ if (command === "work") {
         await sort(p.space, file, say);
       }
       try {
-        await work(process.cwd(), file, say, undefined, undefined, { most, apps, made });
+        await work(process.cwd(), file, say, undefined, undefined, {
+          most,
+          apps,
+          made,
+          reports: ready.includes("research"),
+        });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
         // somebody says whether it's worth more

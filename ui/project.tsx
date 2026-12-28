@@ -35,6 +35,8 @@ import {
   type View,
   within,
 } from "./arrange.ts";
+import { Adds } from "./adds.tsx";
+import { Report } from "./report.tsx";
 import { Before } from "./before.tsx";
 import { Comment } from "./comment.tsx";
 import { Whose } from "./flow.tsx";
@@ -62,7 +64,6 @@ import {
   tell,
   Thumb,
   Top,
-  Words,
   person,
   yes,
 } from "./parts.tsx";
@@ -844,6 +845,7 @@ export function Project(p: {
                 when={is() === "video"}
                 fallback={
                   <Piece
+                    space={loaded().space}
                     kind={is()}
                     src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
                     wide={size()}
@@ -1194,7 +1196,7 @@ const Due = (p: { due?: string; onDue: (d?: string) => void }) => (
 );
 
 /** What was made, when it isn't a video. */
-function Piece(p: { kind: string; src: string; wide: number }) {
+function Piece(p: { space: Space; kind: string; src: string; wide: number }) {
   const [round, setRound] = createSignal(0),
     text = createMemo(async () => {
       const { src, kind: is } = p;
@@ -1203,9 +1205,12 @@ function Piece(p: { kind: string; src: string; wide: number }) {
   return (
     <div class="piece">
       {p.kind === "report" ? (
-        <article>
-          <Words of={text()} />
-        </article>
+        <>
+          <article>
+            <Report space={p.space} text={text()} />
+          </article>
+          <Adds space={p.space} />
+        </>
       ) : p.kind === "picture" ? (
         <img src={p.src} alt="" />
       ) : (

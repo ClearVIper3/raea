@@ -1,4 +1,5 @@
 // The small things every screen is made of.
+import { type Block, type Line, report } from "../sdk/edit/report.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import "./pip.js";
@@ -356,56 +357,78 @@ export const Face = (p: { who: string }) => (
 );
 
 /** What's written in a page: its headings, its lists and its links. */
-export const Words = (p: { of: string }) => {
+export const Words = (p: {
+  of: string;
+  /** shows a link as what it leads to, when it knows */
+  link?: (to: string, says?: string) => JSX.Element | undefined;
+  /** draws what isn't words */
+  piece?: (b: Block) => JSX.Element;
+}): JSX.Element => {
   const line = (t: string) =>
     // a link to one of the project's own files is only its name here
     t
       .replace(/\[([^\]]+)\]\((?!https?:)[^)\s]+\)/g, "$1")
-      .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/\S+)/)
-      .map((x) => {
+      .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/[^\s)]+)/)
+      .map((x): JSX.Element => {
         const [, says, to] = /^\[(.+)\]\((.+)\)$/.exec(x) ?? [];
         if (to || /^https?:/.test(x))
           return (
-            <a href={to ?? x} target="_blank" rel="noreferrer">
-              {says ?? new URL(x).hostname.replace(/^www\./, "")}
-            </a>
+            p.link?.(to ?? x, says) ?? (
+              <a href={to ?? x} target="_blank" rel="noreferrer">
+                {says ?? (URL.canParse(x) ? new URL(x).hostname.replace(/^www\./, "") : x)}
+              </a>
+            )
           );
-        return /^\*\*|^`/.test(x) ? <b>{x.replace(/^(\*\*|`)|(\*\*|`)$/g, "")}</b> : x;
+        if (x.startsWith("`")) return <b>{x.slice(1, -1)}</b>;
+        // what's bold may have a link in it
+        return /^\*\*./.test(x) ? <b>{line(x.slice(2, -2))}</b> : x;
       });
+  const List = (l: { of: Line[]; numbered?: boolean }): JSX.Element => {
+    const each = () => (
+      <For each={l.of}>
+        {(x) => (
+          <li>
+            {line(x.text)}
+            <Show when={x.items.length}>
+              <List of={x.items} numbered={x.items[0]?.numbered} />
+            </Show>
+          </li>
+        )}
+      </For>
+    );
+    return l.numbered ? <ol>{each()}</ol> : <ul>{each()}</ul>;
+  };
+  const show = (b: Block) => {
+    if (b.is === "head")
+      return b.level === 1 ? (
+        <h1>{line(b.text)}</h1>
+      ) : b.level === 2 ? (
+        <h2>{line(b.text)}</h2>
+      ) : (
+        <h3>{line(b.text)}</h3>
+      );
+    if (b.is === "text") return <p>{line(b.text)}</p>;
+    if (b.is === "quote") return <blockquote>{line(b.text)}</blockquote>;
+    if (b.is === "list") return <List of={b.items} numbered={b.numbered} />;
+    if (b.is === "table")
+      return (
+        <div class="table">
+          <table>
+            <For each={b.rows}>
+              {(r, i) => (
+                <tr>
+                  <For each={r}>{(c) => (i() ? <td>{line(c)}</td> : <th>{line(c)}</th>)}</For>
+                </tr>
+              )}
+            </For>
+          </table>
+        </div>
+      );
+    return p.piece?.(b);
+  };
   return (
     <div class="words">
-      <For each={p.of.split(/\n\s*\n|\n(?=#)|(?<=^#.*)\n/m).filter((b) => b.trim())}>
-        {(b) =>
-          b.startsWith("#") ? (
-            <h3>{b.replace(/^#+ /, "")}</h3>
-          ) : /^[-*] /.test(b) ? (
-            <ul>
-              <For each={b.split(/\n(?=[-*] )/)}>{(l) => <li>{line(l.slice(2))}</li>}</For>
-            </ul>
-          ) : /^\|.*\n\|[\s:|-]+(\n|$)/.test(b) ? (
-            <div class="table">
-              <table>
-                <For
-                  each={b
-                    .trim()
-                    .split("\n")
-                    .filter((_, i) => i !== 1)}
-                >
-                  {(r, i) => (
-                    <tr>
-                      <For each={r.replace(/^\||\|\s*$/g, "").split("|")}>
-                        {(c) => (i() ? <td>{line(c.trim())}</td> : <th>{line(c.trim())}</th>)}
-                      </For>
-                    </tr>
-                  )}
-                </For>
-              </table>
-            </div>
-          ) : (
-            <p>{line(b)}</p>
-          )
-        }
-      </For>
+      <For each={report(p.of)}>{show}</For>
     </div>
   );
 };

@@ -1329,24 +1329,425 @@ button.tone {
   gap: 8px;
   min-width: 0;
   overflow-wrap: anywhere;
-  h3 {
+  :is(h1, h2, h3) {
     margin-top: 8px;
     font-weight: 600;
   }
-  ul {
+  :is(ul, ol) {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding-left: 16px;
+    padding-left: 20px;
     list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  li > :is(ul, ol) {
+    margin-top: 4px;
   }
   li::marker {
     color: var(--soft);
   }
-  a {
+  blockquote {
+    padding-left: 16px;
+    border-left: 2px solid var(--line);
+    color: var(--soft);
+  }
+  a:not(.cited) {
     text-decoration: underline;
     text-decoration-color: var(--soft);
     text-underline-offset: 2px;
+  }
+  /* a post that's spoken of, with its picture beside its words */
+  .cited {
+    border-radius: var(--small);
+    background: var(--fill);
+    box-decoration-break: clone;
+    padding: 2px 6px 2px 4px;
+    color: inherit;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background var(--quick);
+    img {
+      display: inline-block;
+      width: 16px;
+      height: 20px;
+      margin-right: 4px;
+      border-radius: 4px;
+      object-fit: cover;
+      vertical-align: -5px;
+    }
+    &:hover {
+      background: var(--line);
+    }
+  }
+}
+/* somebody's post: its picture, whose it is, and how it did */
+.posts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: 16px 12px;
+}
+.post {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  .face-of {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: var(--mid);
+    background: var(--fill);
+    box-shadow: var(--rise);
+    transition:
+      translate var(--slow),
+      box-shadow var(--slow);
+    > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    > q {
+      display: -webkit-box;
+      padding: 12px;
+      overflow: hidden;
+      color: var(--soft);
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 8;
+    }
+    > b {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      padding: 2px 6px;
+      border-radius: var(--small);
+      background: rgb(0 0 0 / 0.65);
+      color: #fff;
+      font: var(--note);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    > .icon {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 4px;
+      border-radius: var(--round);
+      background: var(--main);
+      color: var(--on-main);
+    }
+  }
+  &:hover .face-of {
+    translate: 0 -2px;
+    box-shadow: var(--float);
+  }
+  &.on .face-of {
+    box-shadow: var(--picked);
+  }
+  figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      b {
+        flex: 1;
+        overflow: hidden;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .logo {
+        --size: 20px;
+      }
+      button {
+        --key-size: 24px;
+        z-index: 1;
+      }
+    }
+    small {
+      color: var(--soft);
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: flex-start;
+      margin: 0;
+    }
+  }
+}
+/* one of them up close */
+dialog.seen[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 24px;
+  :is(iframe, .whole) {
+    width: 100%;
+    height: min(600px, calc(100dvh - 96px));
+    border: 0;
+    border-radius: var(--large);
+    background: var(--fill);
+    object-fit: contain;
+  }
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 40px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 16px;
+    align-items: center;
+  }
+  dt {
+    color: var(--soft);
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+  }
+  @media (width < 640px) {
+    grid-template-columns: minmax(0, 1fr);
+    :is(iframe, .whole) {
+      height: min(420px, 60dvh);
+    }
+  }
+}
+/* how each value of a factor does, from the most */
+.compare .dim {
+  opacity: 0.55;
+}
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  figcaption {
+    display: flex;
+    flex-direction: column;
+    small {
+      color: var(--soft);
+    }
+  }
+  > div {
+    display: grid;
+    grid-template-columns: 128px minmax(40px, 1fr) 40px 112px 80px;
+    gap: 12px;
+    align-items: center;
+    b {
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    small {
+      color: var(--soft);
+    }
+  }
+  .far {
+    height: 8px;
+    border-radius: var(--round);
+    background: var(--fill);
+    i {
+      display: block;
+      height: 100%;
+      min-width: 4px;
+      border-radius: inherit;
+      background: var(--t, var(--ink));
+    }
+  }
+  .few {
+    display: flex;
+    gap: 4px;
+    img {
+      width: 24px;
+      height: 32px;
+      border-radius: 4px;
+      object-fit: cover;
+    }
+  }
+  @media (width < 640px) {
+    > div {
+      grid-template-columns: 96px minmax(24px, 1fr) 40px;
+    }
+    :is(.few, div > small) {
+      display: none;
+    }
+  }
+}
+/* something to make, and what's behind it */
+.idea {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    h3 {
+      flex: 1;
+      margin: 0;
+      font: var(--head);
+    }
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-start;
+    margin: 0;
+    &:empty {
+      display: none;
+    }
+  }
+  .posts {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+}
+/* what research found, waiting for a yes */
+.scroll > .adds {
+  width: auto;
+  margin: 0 var(--edge) 16px;
+}
+.adds {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 12px 12px 16px;
+  border-radius: var(--large);
+  background: var(--raised);
+  box-shadow: var(--rise);
+  > .icon {
+    flex: none;
+    color: var(--soft);
+  }
+  p {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    small {
+      color: var(--soft);
+    }
+  }
+  @media (width < 640px) {
+    flex-wrap: wrap;
+    p {
+      flex-basis: calc(100% - 48px);
+    }
+  }
+}
+dialog.through[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 0;
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  h3 {
+    color: var(--soft);
+    font: var(--note);
+    font-weight: 500;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .values {
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    gap: 12px;
+    align-items: start;
+    > b {
+      display: flex;
+      flex-direction: column;
+      padding-top: 4px;
+      font-weight: 500;
+      small {
+        color: var(--soft);
+      }
+    }
+    > span {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  }
+  .value {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: var(--small);
+    background: color-mix(in oklab, var(--t) 16%, transparent);
+    .icon {
+      width: 14px;
+    }
+    small {
+      opacity: 0.7;
+    }
+    &[aria-pressed="false"] {
+      background: var(--fill);
+      color: var(--soft);
+      text-decoration: line-through;
+    }
+  }
+  > footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -24px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--line);
+    background: var(--raised);
+    p {
+      flex: 1;
+      color: var(--soft);
+    }
+  }
+  @media (width < 640px) {
+    .values {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    > footer {
+      flex-wrap: wrap;
+    }
   }
 }
 /* where a project is on its way */
@@ -1419,11 +1820,31 @@ button.tone {
     box-shadow: var(--rise);
   }
   article {
+    flex: 1;
     width: 100%;
-    max-width: 688px;
-    height: 100%;
-    padding: 24px 16px;
+    min-height: 0;
+    padding: 24px max(16px, calc(50% - 344px)) 48px;
     overflow-y: auto;
+    > .words {
+      gap: 16px;
+      h1 {
+        font: var(--title);
+        white-space: normal;
+      }
+      h2 {
+        margin-top: 24px;
+        font: var(--head);
+      }
+      h3 {
+        margin-top: 8px;
+      }
+      li {
+        line-height: 24px;
+      }
+      p {
+        line-height: 24px;
+      }
+    }
   }
 }
 .question {

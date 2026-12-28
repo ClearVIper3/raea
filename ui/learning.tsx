@@ -22,6 +22,7 @@ import {
   here,
   type Loaded,
   load,
+  kind,
   newest,
   of,
   type Space,
@@ -32,6 +33,7 @@ import { arrange, axes, called, many, same, spoken, tone, type View, within } fr
 import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
+import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
 import {
   None,
@@ -98,7 +100,7 @@ export function Learning(p: { space: Space }) {
         })),
         creative: made.flatMap((from) =>
           from.videos
-            .filter((v) => newest(v))
+            .filter((v) => newest(v) && kind(newest(v)!.file) !== "report")
             .map(
               (video): Made => ({
                 layer: "creative",
@@ -262,6 +264,7 @@ export function Learning(p: { space: Space }) {
           />
         </Show>
       </Head>
+      <Adds space={p.space} />
       <Show
         when={every().length}
         fallback={

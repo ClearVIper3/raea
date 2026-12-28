@@ -15,6 +15,8 @@ Write three things, over the old ones:
 - `research.csv`, under `id` and the factors' names, with a line for each post you sorted. Sort every post that has a picture, by looking at it, and others only when their words are enough. Leave a value empty rather than guess, and leave out a post that isn't a video or an ad for what they sell.
 - `own.csv`, under `video` and the factors' names, with a line for each video made here, as `PROJECT/cut.mp4`. Sort them by the same values as the others, so the two can be laid side by side. What the briefs say already stays theirs: a factor of yours that asks something else has another name.
 
+What you sort waits for a person, who adds it to the space's matrix or leaves it out. `picks.csv` is what they said, and only they write in it: never bring back a value that's `no` there, or a new name for one that's `yes`.
+
 Names are lower case and plain. Put quotes around anything with a comma.
 
 To look at many pictures at once, put them together with `ffmpeg` in `.sheets/` here: a picture anywhere outside this space can't be opened.

@@ -45,6 +45,8 @@ export type Learned = {
   watch: string[];
   meanings: Record<string, Meaning>;
   research: Research[];
+  /** what research found that nobody has said yes or no to: posts, and the factors' values that came with them */
+  proposed: { research: Research[]; meanings: Record<string, Meaning> };
   /** what a video made here is, by its file, as PROJECT/FILE */
   own: Record<string, Factors>;
   results: Result[];
@@ -109,36 +111,41 @@ export function goalOf(text?: string, currency = "USD"): Goal | undefined {
   };
 }
 
-/** What there is to go on, and what does well for more than one of those who are watched: a value whose posts are seen well
- *  over their own account's usual. One brand's luck isn't a pattern. */
-export function standing({ research, results }: Pick<Learned, "research" | "results">) {
+export type Does = { name: string; value: string; who: number; posts: number; times: number };
+/** How each value does for those who are watched, the best first: the middle one of its posts, each over its own account's
+ *  usual. An ad is left out, since how long one ran is another kind of number. */
+export function compared(research: Research[], only?: string): Does[] {
   const by = new Map<string, { name: string; value: string; who: Set<string>; of: number[] }>();
   for (const r of research)
     if (r.score && !r.id.startsWith("ads-"))
       for (const [name, value] of Object.entries(r.factors)) {
+        if (only && name !== only) continue;
         const key = JSON.stringify([name, value]),
           is = by.get(key) ?? { name, value, who: new Set(), of: [] };
         is.who.add(r.who);
         is.of.push(r.score);
         by.set(key, is);
       }
-  return {
-    posts: research.length,
-    brands: new Set(research.map((r) => r.who)).size,
-    results: results.length,
-    good: [...by.values()]
-      .filter((x) => x.who.size > 1 && x.of.length > 2)
-      .map(({ name, value, who, of }) => ({
-        name,
-        value,
-        who: who.size,
-        times: of.sort((a, b) => a - b)[of.length >> 1],
-      }))
-      .filter((x) => x.times >= 1.2)
-      .sort((a, b) => b.times - a.times)
-      .slice(0, 3),
-  };
+  return [...by.values()]
+    .map(({ name, value, who, of }) => ({
+      name,
+      value,
+      who: who.size,
+      posts: of.length,
+      times: of.sort((a, b) => a - b)[of.length >> 1],
+    }))
+    .sort((a, b) => b.times - a.times);
 }
+/** What there is to go on, and what does well for more than one of those who are watched: one brand's luck isn't a
+ *  pattern. */
+export const standing = ({ research, results }: Pick<Learned, "research" | "results">) => ({
+  posts: research.length,
+  brands: new Set(research.map((r) => r.who)).size,
+  results: results.length,
+  good: compared(research)
+    .filter((x) => x.who > 1 && x.posts > 2 && x.times >= 1.2)
+    .slice(0, 3),
+});
 /* How sure it is. Each ad says something of its square, and more when more people answered. A square with little of its own
    leans on its row and its column, and lets go of them as its own ads come in. */
 export type Guess = {

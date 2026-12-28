@@ -256,6 +256,9 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
     [
       `the goal: ${d.goal ?? "none yet: write it in space.md, as goal: cost per purchase 28"}`,
       `${d.research.length} posts and ads of others, ${d.results.length} results of its own`,
+      ...(d.proposed.research.length
+        ? [`${d.proposed.research.length} more were found, and wait for a person to add them`]
+        : []),
       ...(d.ads?.error ? [d.ads.error] : []),
       ...(d.ads?.others.length
         ? [`${d.ads.others.length} ads aren't known to be any video here`]

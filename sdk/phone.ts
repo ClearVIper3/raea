@@ -19,6 +19,8 @@ import { outside } from "./outside.ts";
 
 const SDK = process.env.ANDROID_HOME ?? "/opt/android",
   IMAGE = "system-images;android-36.1;google_apis_playstore;x86_64",
+  /** Google's offer of a games profile, which most games bring up over themselves. Nothing here needs one, so it's turned down. */
+  OFFER = ".gms.games.ui.signinflow",
   STORE = "com.android.vending",
   /** how long it's left on with nobody using it */
   IDLE = 15 * 60e3,
@@ -201,7 +203,14 @@ export function keep(name: string, unix: string) {
     });
     return up;
   };
-  const inFront = async () => front(await sh("dumpsys window | grep mCurrentFocus=W | tail -1")),
+  const focus = () => sh("dumpsys window | grep mCurrentFocus=W | tail -1"),
+    inFront = async () => {
+      const is = await focus();
+      if (!is.includes(OFFER)) return front(is);
+      await sh("input keyevent 4");
+      await nap(1500);
+      return front(await focus());
+    },
     /** whether somebody has signed it in to Google. Who, it doesn't say */
     signed = async () =>
       /type=com\.google\}/.test(await sh("dumpsys account | grep -m3 'Account {'")),

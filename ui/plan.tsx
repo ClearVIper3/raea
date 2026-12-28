@@ -28,7 +28,10 @@ export function Plan(p: { l: Loaded }) {
       changed(p.l.space.name);
       return of(p.l.space.name, "learn");
     }),
-    is = createMemo(() => standing(learned())),
+    is = createMemo(() => {
+      const { research, proposed, results } = learned();
+      return standing({ research: [...research, ...proposed.research], results });
+    }),
     start = () => here().starts.find((s) => s.name === p.l.project.factors.start),
     product = () => productOf(p.l),
     names = () => {

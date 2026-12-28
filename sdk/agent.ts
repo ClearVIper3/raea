@@ -182,6 +182,7 @@ export async function work(
     apps = [],
     may = "change",
     made = 0,
+    reports = false,
   }: {
     /** what it may use, in dollars, of what the folder's had so far */
     most?: number;
@@ -190,6 +191,8 @@ export async function work(
     may?: May;
     /** how often somebody has let it go on generating */
     made?: number;
+    /** what it makes is a report on what others run */
+    reports?: boolean;
   } = {},
 ) {
   const uses = meter(dir, most);
@@ -200,6 +203,7 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && Bun.which(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
+  if (reports) what += `\n${read("report.md")}`;
   const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));
   for (const x of Object.keys(OWN)) if (apps.includes(x)) what += `\n${read(`${x}.md`)}`;
   if (theirs.length)
