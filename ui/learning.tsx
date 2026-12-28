@@ -26,6 +26,8 @@ import { act, Icon, IconButton, Names, Pop, yes } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 const LAYERS = { research: "Research", creative: "Creative", results: "Results" } as const;
+/** How a call looks. */
+const LOOKS = { works: "wins", not: "fails", early: "early" } as const;
 type Layer = keyof typeof LAYERS;
 type Made = { factors: Group; layer: "creative"; video: Video; from: Loaded };
 /* what's been filtered stays as it was left, for each space */
@@ -144,7 +146,7 @@ export function Learning(p: { space: Space }) {
       .sort((a, b) => who(b.where) - who(a.where))
       .slice(0, 2);
   });
-  const Title = () => {
+  const title = () => {
     const g = guess(),
       best =
         g &&
@@ -153,21 +155,12 @@ export function Learning(p: { space: Space }) {
           .filter((x) => x.g.call === "works")
           .sort((a, b) => b.g.sure - a.g.sure)[0];
     if (best)
-      return (
-        <h2>
-          {Object.values(best.c.where).map(spoken).join(" with ")} works best, at{" "}
-          {goal()!.say(best.g.at)} {goal()!.short}
-        </h2>
+      return `${Object.values(best.c.where).map(spoken).join(" with ")} works best, at ${goal()!.say(best.g.at)} ${goal()!.short}`.replace(
+        /^./,
+        (c) => c.toUpperCase(),
       );
-    return (
-      <h2>
-        {all().results.length
-          ? goal()
-            ? "Nothing beats the goal for certain yet"
-            : "Set a goal to see what works"
-          : "No results yet, so nothing here is proven"}
-      </h2>
-    );
+    if (!all().results.length) return "No results yet, so nothing here is proven";
+    return goal() ? "Nothing beats the goal for certain yet" : "Set a goal to see what works";
   };
   const Square = (c: { where: Group; row: number; col: number }) => {
     const g = () => (on("results") ? guess()?.(c.where) : undefined),
@@ -178,7 +171,7 @@ export function Learning(p: { space: Space }) {
           ? [
               goal()!.say(g()!.at),
               { works: "Works", not: "Doesn’t", early: "Not sure yet" }[g()!.call],
-              g()!.call,
+              LOOKS[g()!.call],
             ]
           : made()
             ? [`${made()}`, "made", "made"]
@@ -238,7 +231,7 @@ export function Learning(p: { space: Space }) {
         <div class={["learning", { open: !!at() }]}>
           <section>
             <header>
-              <Title />
+              <h2>{title()}</h2>
               <p>
                 Tried {tried()} of{" "}
                 {many(
@@ -524,7 +517,7 @@ const Bar = (p: { goal: Goal; guess: Guess; most: number }) => {
     return Math.max(-1, Math.min(1, x)) * 50;
   };
   return (
-    <span class={["bar", p.guess.call]} aria-hidden="true">
+    <span class={["bar", LOOKS[p.guess.call]]} aria-hidden="true">
       <i style={{ left: `${50 + Math.min(0, far())}%`, width: `${Math.abs(far())}%` }} />
     </span>
   );

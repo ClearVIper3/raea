@@ -223,11 +223,13 @@ label:is(.main, .solid) input {
   pointer-events: none;
 }
 input,
+select,
 textarea {
   color: inherit;
   font: inherit;
 }
 input:is(:not([type]), [type="date"], [type="email"]),
+select,
 textarea {
   width: 100%;
   min-width: 0;
@@ -293,6 +295,25 @@ textarea {
 .seg .tone {
   margin: 0 2px;
 }
+.talk .back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-left: 62px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  &:hover {
+    background: var(--fill);
+    color: var(--ink);
+  }
+  .icon {
+    width: 14px;
+  }
+}
 .when {
   display: inline-flex;
   flex: none;
@@ -326,6 +347,14 @@ textarea {
   input:not([type]) {
     padding-left: 38px;
   }
+}
+select {
+  appearance: none;
+  padding-right: 36px;
+  background:
+    var(--fill)
+    url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="gray" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>')
+    right 12px center / 16px no-repeat;
 }
 [role="switch"] {
   appearance: none;
@@ -2343,11 +2372,11 @@ footer.columns {
       background: color-mix(in oklab, var(--ink) 16%, var(--page));
       color: var(--ink);
     }
-    &.works {
+    &.wins {
       background: color-mix(in oklab, var(--ok) 26%, var(--page));
       color: var(--ok);
     }
-    &.not {
+    &.fails {
       background: color-mix(in oklab, var(--bad) 18%, var(--page));
       color: var(--bad-ink);
     }
@@ -2497,10 +2526,10 @@ footer.columns {
       border-radius: 3px;
       background: color-mix(in oklab, var(--ink) 35%, var(--page));
     }
-    &.works i {
+    &.wins i {
       background: var(--good);
     }
-    &.not i {
+    &.fails i {
       background: var(--bad);
     }
     &::after {

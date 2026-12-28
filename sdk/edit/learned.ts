@@ -174,9 +174,20 @@ export function known({ results, goal: text }: Learned): string[] {
         all.set(JSON.stringify(at), at);
       }
   }
-  return [...all.values()]
+  const sure = [...all.values()]
     .map((at) => ({ at, g: guess(at) }))
-    .filter(({ g }) => g.call !== "early")
+    .filter(({ g }) => g.call !== "early");
+  return sure
+    .filter(
+      // two together say nothing new when one of them does the same alone
+      ({ at, g }) =>
+        !sure.some(
+          (x) =>
+            x.g.call === g.call &&
+            Object.keys(x.at).length < Object.keys(at).length &&
+            fits(at, x.at),
+        ),
+    )
     .sort((a, b) => Math.abs(b.g.sure - 0.5) - Math.abs(a.g.sure - 0.5) || b.g.ads - a.g.ads)
     .slice(0, 12)
     .map(

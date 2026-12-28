@@ -52,7 +52,7 @@ test("a space's three layers come together, and an agent is told only what's sur
     put("research.csv", "id,opening\ntiktok-1,price\ntiktok-gone,joke\n");
     put(
       "results.csv",
-      `name,opening,spend,sales\n${["a", "b", "c", "d"].map((n) => `${n},price,"$1,200",100`).join("\n")}\ne,joke,50,1\n`,
+      `name,opening,who,spend,sales\n${["a", "b", "c", "d"].map((n) => `${n},price,${n < "c" ? "host" : "nobody"},"$1,200",100`).join("\n")}\ne,joke,host,50,1\n`,
     );
     open(start(join(at, "space")), join(at, "space")).close();
     put("own.csv", "video,opening\nmay/a.mp4,price\n");
@@ -68,7 +68,8 @@ test("a space's three layers come together, and an agent is told only what's sur
       factors: { opening: "price" },
     });
     expect(got.own).toEqual({ "may/a.mp4": { opening: "price" } });
-    expect(got.known).toHaveLength(1);
+    // price with a host works too, but that says nothing price alone doesn't
+    expect(got.known.join()).not.toContain(" with ");
     expect(got.known[0]).toStartWith("opening price works: $12 a purchase, from 4 ads");
     const brief = await command("brief", [], { person: "sam" }, join(at, "space", "may"));
     expect(brief.known).toEqual(got.known);

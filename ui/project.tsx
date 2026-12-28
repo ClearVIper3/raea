@@ -180,6 +180,9 @@ export function Project(p: {
   createEffect(loaded, () => {
     hope({});
   });
+  /** Whether an agent has answered it, and everything said under it since. */
+  const answered = (n: Noted) =>
+    [n, ...notes().filter((x) => x.re === n.id)].every((x) => x.answers.length && !reopen(x));
   const undo = (id: number) => change(p.space.name, "undo", of({ args: [`${id}`] })),
     approve = async (l: Video[]) => {
       const can = l.filter((v) => newest(v));
@@ -770,11 +773,13 @@ export function Project(p: {
                       onOpen={() => show(n())}
                       onMenu={(e) => noteMenu(e, n())}
                     >
-                      <IconButton
-                        icon="reply"
-                        name="Reply"
-                        onClick={() => setReply({ to: n().id })}
-                      />
+                      <Show when={!answered(n())}>
+                        <IconButton
+                          icon="reply"
+                          name="Reply"
+                          onClick={() => setReply({ to: n().id })}
+                        />
+                      </Show>
                       <Show
                         when={n().answers.length}
                         fallback={
@@ -785,16 +790,7 @@ export function Project(p: {
                           />
                         }
                       >
-                        <Show
-                          when={reopen(n())}
-                          fallback={
-                            <IconButton
-                              icon="undo"
-                              name={`Send back to ${agent().name}`}
-                              onClick={() => setReply({ to: n().id, back: true })}
-                            />
-                          }
-                        >
+                        <Show when={reopen(n())}>
                           <IconButton
                             icon="undo"
                             name="Open again"
@@ -817,6 +813,16 @@ export function Project(p: {
                         </div>
                       )}
                     </For>
+                    <Show when={answered(n()) && reply()?.to !== n().id}>
+                      <button
+                        type="button"
+                        class="back"
+                        onClick={() => setReply({ to: n().id, back: true })}
+                      >
+                        <Icon name="undo" />
+                        Send back
+                      </button>
+                    </Show>
                     <Show when={reply()?.to === n().id}>
                       <form
                         class="under field"
