@@ -247,7 +247,7 @@ export async function work(
       ZDOTDIR: here("bin"),
       RAEA_AGENT: name,
       RAEA_PERSON: undefined,
-      RAEA_APPS: apps.length ? out.box : undefined,
+      RAEA_APPS: out.box,
       // what it works with is here already: it asks nothing of others, and has nothing to ask with
       ...Object.fromEntries(["RAEA_DOOR", "RAEA_HAS", ...SECRET].map((k) => [k, undefined])),
     },

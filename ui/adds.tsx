@@ -273,7 +273,7 @@ export function Everything(p: {
       return of()
         .filter((r) => !who() || r.who === who())
         .filter((r) => {
-          const has = [r.text, r.who, r.says, r.id, ...Object.values(r.factors)]
+          const has = [r.text, r.said, r.who, r.says, r.id, ...Object.values(r.factors)]
             .join(" ")
             .toLowerCase();
           return l.every((w) => has.includes(w));

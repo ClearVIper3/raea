@@ -511,11 +511,22 @@ export async function look(
   const handles: Partial<Record<Social, string>> = {},
     pages: Found["pages"] = [];
   const brand = async (site: string) => {
-    const [b, s] = await Promise.all([
-        lookup("its brand", "context.dev", "/brand/retrieve", { queryParams: { domain: site } }),
-        lookup("its style", "context.dev", "/web/styleguide", { queryParams: { domain: site } }),
-      ]),
-      is = b?.brand;
+    // it's most of what looking costs, and it only fills in what the page about them lacks: once a month will do
+    const kept = join(dir, "brand.json"),
+      old = existsSync(kept) && JSON.parse(readFileSync(kept, "utf8")),
+      [b, s] =
+        old && old.site === site && Date.now() - old.at < 30 * DAY
+          ? old.is
+          : await Promise.all(
+              ["/brand/retrieve", "/web/styleguide"].map((of, i) =>
+                lookup(["its brand", "its style"][i], "context.dev", of, {
+                  queryParams: { domain: site },
+                }),
+              ),
+            );
+    if (b && s && b !== old?.is?.[0])
+      writeFileSync(kept, JSON.stringify({ at: Date.now(), site, is: [b, s] }));
+    const is = b?.brand;
     for (const { url } of is?.socials ?? []) {
       try {
         const l = linked(url);

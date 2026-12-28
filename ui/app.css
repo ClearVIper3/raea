@@ -6248,6 +6248,11 @@ dialog {
       --size: 28px;
     }
   }
+  h3 {
+    padding: 12px 12px 4px;
+    color: var(--soft);
+    font: var(--text);
+  }
   p {
     padding: 12px;
     color: var(--soft);

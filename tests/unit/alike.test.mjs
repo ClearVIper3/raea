@@ -175,3 +175,20 @@ test("footage is found by what's said and seen every ten seconds, and nothing is
     rmSync(root, { recursive: true, force: true });
   }
 }, 60000);
+
+test("who says just those words comes first, however they're written, with nothing to look it up by", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "raea-words-")),
+    posts = [
+      { id: "tiktok-1", said: "A duck is a duck." },
+      { id: "tiktok-2", said: "Honestly, it's HALF the price, okay?" },
+      { id: "tiktok-3" },
+    ],
+    was = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  writeFileSync(join(dir, "found.json"), JSON.stringify({ posts }));
+  const of = (what) => like(what, [dir], { check() {}, pay() {} });
+  expect(await of("its half the price")).toEqual(["tiktok-2"]);
+  expect(await of("half")).toEqual([]);
+  if (was !== undefined) process.env.OPENROUTER_API_KEY = was;
+  rmSync(dir, { recursive: true });
+});

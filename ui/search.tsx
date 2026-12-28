@@ -78,6 +78,7 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
             if (!clip?.file) return [];
             const said = clip.words
               .filter((w) => w.from >= +at * RATE && w.from < (+at + 10) * RATE)
+              .slice(0, 10)
               .map((w) => w.text)
               .join(" ");
             return {

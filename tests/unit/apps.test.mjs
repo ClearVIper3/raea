@@ -147,6 +147,9 @@ test("an agent uses its step's apps by asking raea, and takes nothing away", asy
     await expect(use(["sheets", "SHEETS_DELETE_ROW"])).rejects.toThrow("takes something away");
     await expect(use(["googledrive", "x"])).rejects.toThrow("isn't one of this step's apps");
     await expect(use(["sheets", "SHEETS_ADD_ROW", "{"])).rejects.toThrow("is JSON");
+    // whatever its apps are, it can look for what's like some words, and it's told when it asks wrongly
+    const { likened } = await import("../../sdk/relay.ts");
+    await expect(likened(["a dog"], "nowhere")).rejects.toThrow("--on is made or footage");
   } finally {
     delete process.env.RAEA_APPS;
     end();

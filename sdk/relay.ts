@@ -48,6 +48,9 @@ export const OWN: Record<string, (dir: string, args: string[], made?: number) =>
     generate: (dir, [w], made) => generate(dir, JSON.parse(w), made),
     phone: (dir, [what, ...args]) => fromAgent(what, args, (f) => own(dir, f)),
   };
+const ALIKE = "~alike";
+/** The same as `raea alike`, asked by an agent of the raea that started it. */
+export const likened = (args: string[], on?: string) => asks([ALIKE, on ?? "", ...args]);
 /** Answers an agent that works in a folder, until it's told to stop. */
 export function relay(
   dir: string,
@@ -59,11 +62,15 @@ export function relay(
   const box = join(dir, ".apps"),
     seen = new Set<string>();
   rmSync(box, { recursive: true, force: true });
-  if (!apps.length) return { box, end: () => {} };
   mkdirSync(box, { recursive: true });
   const one = async (f: string) => {
     const args: string[] = JSON.parse(readFileSync(join(box, f), "utf8"));
     if (!args[0]) return { apps };
+    // finding what's like some words needs a way out too, and every step may
+    if (args[0] === ALIKE) {
+      const { command } = await import("./edit/commands.ts");
+      return await command("alike", args.slice(2), { on: args[1] || undefined, asked: true }, dir);
+    }
     if (!apps.includes(args[0]))
       throw new Refused(`${args[0]} isn't one of this step's apps: ${apps.join(", ")}`);
     return await (Object.hasOwn(OWN, args[0]) ? mine(args[0], args.slice(1)) : does(args, may));
@@ -100,18 +107,20 @@ const answered = (file: string) =>
         clearInterval(look);
       }, EVERY);
   });
+async function asks(args: string[]) {
+  const box = process.env.RAEA_APPS;
+  if (!box || !existsSync(box)) throw new Refused("there are no apps to use here");
+  const file = join(box, randomUUID());
+  put(`${file}.ask`, args);
+  const said = await answered(`${file}.said`);
+  if (said.error) throw new Refused(said.error);
+  return said.is;
+}
 /** raea app, wherever it's run: by an agent, or by somebody on a computer of their own. */
 export async function use(args: string[], dir = process.cwd()): Promise<string> {
-  const box = process.env.RAEA_APPS;
   let is: unknown;
-  if (box) {
-    if (!existsSync(box)) throw new Refused("there are no apps to use here");
-    const file = join(box, randomUUID());
-    put(`${file}.ask`, args);
-    const said = await answered(`${file}.said`);
-    if (said.error) throw new Refused(said.error);
-    ({ is } = said);
-  } else if (Object.hasOwn(OWN, args[0] ?? "")) is = await OWN[args[0]](dir, args.slice(1));
+  if (process.env.RAEA_APPS) is = await asks(args);
+  else if (Object.hasOwn(OWN, args[0] ?? "")) is = await OWN[args[0]](dir, args.slice(1));
   else
     is = args[0]
       ? await does(args)

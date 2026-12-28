@@ -175,8 +175,25 @@ export function copies(posts: Pick<Shown, "id" | "on">[], seen: Map<string, Floa
   }
   return same;
 }
-/** The posts most like one of them, or like what's said, the nearest first: by how they look and by what's said in them,
- *  whichever puts them higher. */
+/** The posts that say these very words, two of them or more, however they're written. */
+function verbatim(what: string, dirs: string[]): string[] {
+  const bare = (t = "") =>
+      ` ${t
+        .toLowerCase()
+        .replace(/['’]/g, "")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()} `,
+    want = bare(what);
+  if (want.trim().split(" ").length < 2) return [];
+  return dirs.flatMap((d) => {
+    const file = join(d, "found.json");
+    if (!existsSync(file)) return [];
+    const { posts } = JSON.parse(readFileSync(file, "utf8")) as { posts: Shown[] };
+    return posts.filter((p) => bare(p.said).includes(want)).map((p) => p.id);
+  });
+}
+/** The posts most like one of them, or like what's said, the nearest first: those that say just that, then by how they look
+ *  and by what's said in them, whichever puts them higher. */
 export async function like(what: string, dirs: string[], pay: Pay, most = 24): Promise<string[]> {
   const all = new Map(dirs.flatMap((d) => [...vectors(d)])),
     asked = all.has(what)
@@ -216,8 +233,6 @@ export async function like(what: string, dirs: string[], pay: Pay, most = 24): P
       score.set(id, (score.get(id) ?? 0) + 1 / (i + 10));
     });
   }
-  return [...score]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, most)
-    .map(([id]) => id);
+  const like = [...score].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  return [...new Set([...verbatim(what, dirs), ...like])].slice(0, most);
 }

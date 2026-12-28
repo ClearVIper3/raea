@@ -933,6 +933,8 @@ const LIST: {
       if (!args.length) throw new Refused("alike needs a post's id, or a few words");
       const root = dirname(p.space),
         own = Object.hasOwn(OURS, v.on ?? "") && OURS[v.on as keyof typeof OURS];
+      if (process.env.RAEA_APPS && !v.asked)
+        return (await import("../relay.ts")).likened(args, v.on) as Promise<{ posts: string[] }>;
       if (v.on && !own) throw new Refused(`--on is ${Object.keys(OURS).join(" or ")}`);
       return {
         posts: await like(
