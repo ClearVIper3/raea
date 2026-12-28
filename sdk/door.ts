@@ -292,6 +292,9 @@ export function door(
         (origin && origin !== from.origin)
       )
         return json({ error: "this only answers its own page" }, 403);
+      // the way in says how somebody came to it
+      if (from.protocol === "https:" && req.headers.get("x-forwarded-proto") === "http")
+        return leave(`${from.origin}${url.pathname}${url.search}`);
       if (asks && url.pathname === "/sign-in") return signIn(url, req);
       if (asks && url.pathname === "/sign-out")
         return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
