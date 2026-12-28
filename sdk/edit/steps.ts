@@ -88,11 +88,11 @@ export function flow(root: string): Flow {
       }),
     ),
     steps: written(join(root, "workflow"), "steps").map(
-      ({ name, title, text, factors, lists }) => ({
+      ({ name, title, text, factors, lists, by = "raea" }) => ({
         name,
         title,
         text,
-        by: factors.by ?? "raea",
+        by,
         says: factors.says ?? title,
         picture: factors.picture,
         skills: lists.skills ?? [],
@@ -137,6 +137,8 @@ export type Stage = {
   at?: string;
   /** what raea needs to know, and what it was told */
   asks: Asked[];
+  /** the link whoever it's for has, when it was last sent, and whether something newer has been made */
+  shared?: { link: string; when?: string; newer: boolean };
 };
 export function stage(p: Project, log: Edit[] = p.log()): Stage & { steps: Step[] } {
   const { products, steps } = flow(dirname(p.space)),

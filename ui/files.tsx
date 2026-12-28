@@ -20,6 +20,7 @@ import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
 import { None, act, Button, clock, Find, Icon, IconButton, Row, Sheet, yes } from "./parts.tsx";
+import { ByLink } from "./share.tsx";
 import { Head } from "./space.tsx";
 
 type Item = {
@@ -195,10 +196,15 @@ export function Files(p: { space: Space }) {
             <h2>{at()}</h2>
           </Show>
           <Find name="Search files" placeholder="Search by name, or by what’s said" onText={setQ} />
+          <Show when={here().apps}>
+            <ByLink onLink={({ link }) => ask(p.space.name, "add", { args: [link] })} />
+          </Show>
         </div>
         <Show when={sending() || busy(reading())}>
           <p class="line" aria-live="polite">
-            {sending() ? `Sending ${sending()} more` : "Reading what’s said and seen"}
+            {sending()
+              ? `Sending ${sending()} more`
+              : reading()?.said.split("\n\n\n").at(-1) || "Reading what’s said and seen"}
           </p>
         </Show>
         <Show when={reading()?.state === "failed"}>

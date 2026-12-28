@@ -276,6 +276,45 @@ export function videosOf(p: Project): Video[] {
   ].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : 1));
 }
 
+/** Whoever something is made for goes by the name they gave, after this. */
+export const CLIENT = "client:";
+/** The link somebody outside watches a project by, if there is one, and the last thing it shows. */
+export function shared(log: Edit[]) {
+  const on = standing(log),
+    s = log.findLast((e): e is Entry<"share"> => e.op === "share" && on.has(e.id));
+  return s?.token ? { token: s.token, until: s.id } : undefined;
+}
+/** The videos as whoever they're for sees them: only what had been made when they were last sent, and only what they
+ *  decided themselves. */
+export function theirs(p: Project): Video[] {
+  const log = p.log(),
+    on = standing(log),
+    { until } = shared(log) ?? { until: 0 },
+    own = job(p).factors;
+  return videosOf(p).flatMap((v) => {
+    const versions = v.versions.filter((r) => r.id < until && r.there),
+      last = versions.at(-1);
+    if (!last) return [];
+    const mine = log.filter((e) => on.has(e.id) && e.who.startsWith(CLIENT)),
+      yes = mine.findLast((e) => e.op === "approve" && e.on === last.id)?.id,
+      open = mine.some(
+        (e) =>
+          e.op === "note" &&
+          e.id > Math.max(yes ?? 0, last.id) &&
+          fits(e.for, { ...own, ...v.factors }) &&
+          !answers(log, e.id, on).length,
+      );
+    return [
+      {
+        ...v,
+        versions,
+        yes,
+        standing: open ? ("changes" as const) : yes ? ("approved" as const) : ("review" as const),
+      },
+    ];
+  });
+}
+
 export type Example = {
   /** the note's number, and the project it was said in */
   id: number;

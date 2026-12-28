@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 /** How much fits: reading a long 4K clip has taken 4.7 GB, and drawing keeps several cores busy. */
-export const AT_ONCE =
+export const atOnce = () =>
   +(process.env.RAEA_AT_ONCE ?? 0) ||
   Math.max(1, Math.min(Math.floor(totalmem() / 8e9), Math.floor(cpus().length / 4)));
 
@@ -15,7 +15,7 @@ export async function turn(waiting: () => void = () => {}) {
   const dir = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea");
   mkdirSync(dir, { recursive: true });
   for (let told = false; ; ) {
-    for (let n = 1; n <= AT_ONCE; n++) {
+    for (let n = 1; n <= atOnce(); n++) {
       const db = new DatabaseSync(join(dir, `turn-${n}.db`), { timeout: 0 });
       try {
         db.exec("BEGIN EXCLUSIVE");

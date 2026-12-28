@@ -31,6 +31,8 @@ export type Written = {
   /** a person's: what they sign in by, and `admin` if they run the workspace */
   email?: string;
   role?: string;
+  /** whether they're written to when something waits for them */
+  mail?: boolean;
   archived?: boolean;
 };
 export type Workspace = Flow & {
@@ -39,6 +41,8 @@ export type Workspace = Flow & {
   workspaces: { at: string; name: string; logo?: string; here: boolean }[];
   logo?: string;
   person: string;
+  /** whoever something was made for, who has a link to that and nothing else */
+  guest?: boolean;
   /** whether they run the workspace */
   admin: boolean;
   /** what they signed in by, where people do */
@@ -55,6 +59,8 @@ export type Workspace = Flow & {
   spent: Record<string, number>;
   /** whether brands, posts and ads can be looked up */
   lookups: boolean;
+  /** the apps that are connected, where any can be */
+  apps?: string[];
   spaces: Space[];
   identities: Identity[];
   people: Written[];
@@ -89,6 +95,15 @@ export const here = () => held();
 export const hold = (w: () => Workspace) => {
   held = w;
 };
+/** What somebody with a link said they're called, kept by their own browser. */
+export const [called, call] = createSignal(localStorage.getItem("called") ?? "");
+/** What's behind a link to an app, and what else is asked of the ones that are connected. */
+export const apps = <T = unknown>(
+  what: "look" | "connect" | "forget" | "found",
+  body: object = {},
+): Promise<T> =>
+  fetch(`${HOME}api/apps/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
+export type Behind = { name: string; app: string; size: number; files: string[] };
 export const stop = (job: number) =>
   fetch(`${HOME}api/stop/${job}`, { method: "POST" }).then(answer);
 /** Starts signing an agent in, or gives it the code its page showed. */
@@ -103,6 +118,7 @@ export const ask = <K extends keyof All>(
 ): Promise<All[K]> =>
   fetch(`${HOME}api/${encodeURIComponent(space)}/${command}`, {
     method: "POST",
+    headers: { "x-raea-guest": encodeURIComponent(called()) },
     body: JSON.stringify(body),
   }).then(answer);
 /** Does what changes a space, and has it read again at once, before the server says that it changed. */
@@ -268,7 +284,9 @@ export const placed = (l: Pick<Loaded, "stage">) => {
 };
 /** The agent's work on a project: what it's doing, or what it last did. */
 export const workOn = (space: string, project: string) =>
-  here().jobs.find((j) => j.space === space && j.project === project && j.args[0] === "work");
+  here().jobs.find(
+    (j) => j.space === space && j.project === project && ["work", "send"].includes(j.args[0]),
+  );
 export const busy = (j?: Job) => ["waiting", "running"].includes(j?.state ?? "");
 /** The newest of a video there's a file of, and pictures of it. */
 export const newest = (v?: Video) => v?.versions.findLast((r) => r.there);

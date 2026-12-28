@@ -1,0 +1,310 @@
+// A link to one project: what whoever it's for sees, what they can do, and what goes out by itself. Everybody else's
+// servers are one small made-up one.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+
+const root = mkdtempSync(join(tmpdir(), "raea-shared-")),
+  put = (file, text) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+put("oak/workspace.md", "---\nname: Oak\n---\n");
+put("oak/people/ann.md", "---\nname: Ann\nemail: ann@oak.example\nrole: admin\n---\n");
+put(
+  "oak/cedar/space.md",
+  "---\nname: Cedar\nclients: [kim@cedar.example]\nfolder: https://drive.google.com/drive/folders/folder12345\n---\n",
+);
+put("oak/cedar/may/brief.md", "---\nname: May\nproduct: still\nby: ann\n---\nA secret plan.\n");
+put("oak/cedar/other/brief.md", "Nobody's business.\n");
+put(
+  "oak/workflow/products/still.md",
+  "---\nname: Still\npath: [check, link, them, deliver]\n---\n",
+);
+put("oak/workflow/steps/check.md", "---\nname: Check\nby: ann\n---\n");
+put(
+  "oak/workflow/steps/link.md",
+  "---\nname: Send the link\nby: send\nto: [email the client, slack #cedar]\n---\n",
+);
+put("oak/workflow/steps/them.md", "---\nname: With them\nby: client\n---\n");
+put("oak/workflow/steps/deliver.md", "---\nname: Deliver\nby: send\nto: [drive Finished]\n---\n");
+const PIC = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+for (const n of ["one", "two", "three"]) put(`oak/cedar/may/${n}.png`, PIC);
+
+const film = Buffer.alloc(150_000, "footage "),
+  asked = [],
+  others = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const { pathname: at, searchParams: q } = new URL(req.url),
+        body = req.method === "POST" ? await req.json() : {};
+      asked.push({
+        at,
+        body,
+        key: req.headers.get("x-api-key") ?? req.headers.get("authorization"),
+      });
+      if (at === "/mail/emails") return Response.json({ id: "1" });
+      if (at === "/apps/connected_accounts")
+        return Response.json({
+          items: [
+            {
+              id: "ours",
+              user_id: "oak",
+              status: "ACTIVE",
+              created_at: "2",
+              toolkit: { slug: "googledrive" },
+            },
+            {
+              id: "slack",
+              user_id: "oak",
+              status: "ACTIVE",
+              created_at: "1",
+              toolkit: { slug: "slack" },
+            },
+            {
+              id: "elms",
+              user_id: "elm",
+              status: "ACTIVE",
+              created_at: "3",
+              toolkit: { slug: "dropbox" },
+            },
+          ].filter((a) => q.get("user_ids")),
+        });
+      if (at.endsWith("GET_FILE_METADATA"))
+        return Response.json({
+          data: { id: "f", name: "Day two", mimeType: "application/vnd.google-apps.folder" },
+        });
+      if (at.endsWith("FIND_FILE"))
+        return Response.json({
+          data: {
+            files: body.arguments.q.includes("name =")
+              ? []
+              : [
+                  { id: "a", name: "notes.txt", size: "4", mimeType: "text/plain" },
+                  { id: "b", name: "pic.png", size: `${film.length}`, mimeType: "image/png" },
+                ],
+          },
+        });
+      if (at.endsWith("CREATE_FOLDER"))
+        return Response.json({ data: { id: `new ${body.arguments.folder_name}` } });
+      if (at.endsWith("/proxy")) {
+        const [, from, to] = /(\d+)-(\d+)/.exec(body.parameters[0].value);
+        return Response.json({
+          status: 206,
+          binary_data: { url: `${others.url}part?${from}-${to}` },
+        });
+      }
+      if (at === "/part") {
+        const [from, to] = new URL(req.url).search.slice(1).split("-").map(Number);
+        return new Response(film.subarray(from, to + 1));
+      }
+      return Response.json({ data: {} });
+    },
+  });
+Object.assign(process.env, {
+  RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
+  RESEND_API_KEY: "mail-key",
+  COMPOSIO_API_KEY: "apps-key",
+  RAEA_MODELS: process.env.RAEA_MODELS ?? join(process.env.HOME, ".cache/raea/models"),
+});
+const { serve } = await import("../../sdk/serve.ts");
+const { command } = await import("../../sdk/edit/commands.ts");
+const may = join(root, "oak/cedar/may");
+process.chdir(may);
+const s = serve(root, { port: 0, person: "ann" });
+after(() => {
+  s.stop();
+  others.stop(true);
+  process.chdir(tmpdir());
+  for (const k of ["RAEA_OUTSIDE", "RESEND_API_KEY", "COMPOSIO_API_KEY"]) delete process.env[k];
+  rmSync(root, { recursive: true, force: true });
+});
+const ask = async (path, body, who) => {
+    const r = await fetch(new URL(`@oak/${path}`, s.url), {
+      ...(body && { method: "POST", body: JSON.stringify(body) }),
+      headers: who ? { "x-raea-guest": encodeURIComponent(who) } : {},
+    });
+    return {
+      status: r.status,
+      is: r.headers.get("content-type")?.includes("json") ? await r.json() : undefined,
+    };
+  },
+  until = async (what) => {
+    for (let i = 0; i < 200; i++) {
+      const is = await what();
+      if (is) return is;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.fail(`waited too long for ${what}`);
+  };
+let link;
+
+test("a link shows one project as it was sent, and only what's theirs", async () => {
+  await command("made", ["one.png"], {}, may);
+  await command("note", ["0:00", "Kim will hate this"], { person: "ann" }, may);
+  link = (await ask("api/cedar/share", { project: "may" })).is.link.replace(/.*@oak\//, "");
+  await command("made", ["two.png"], {}, may);
+  const all = (await ask(`${link}api`)).is;
+  assert.ok(all.guest && !JSON.stringify(all).includes("secret"), "the brief stays in");
+  const { is: videos } = await ask(`${link}api/cedar/videos`, {});
+  assert.deepEqual(
+    videos[0].versions.map((v) => v.file),
+    ["one.png"],
+    "not what's been made since",
+  );
+  assert.deepEqual(
+    (await ask(`${link}api/cedar/note`, {})).is.notes,
+    [],
+    "nor what's said among those who made it",
+  );
+  for (const [path, status] of [
+    ["files/cedar/may/one.png", 200],
+    ["files/cedar/may/two.png", 404],
+    ["files/cedar/may/brief.md", 404],
+    ["files/cedar/may/..%2Fother%2Fbrief.md", 404],
+    ["files/people/ann.md", 404],
+    ["api/cedar/brief", 404],
+  ])
+    assert.equal(
+      (await ask(`${link}${path}`, path.startsWith("api") ? {} : undefined)).status,
+      status,
+      path,
+    );
+  assert.equal((await ask("for/made-up/api")).status, 404);
+});
+
+test("they comment and take it back by the name they gave, and are never anybody here", async () => {
+  const [video] = (await ask(`${link}api/cedar/videos`, {})).is,
+    on = `r${video.versions[0].id}`,
+    note = (who, text, more = {}) =>
+      ask(`${link}api/cedar/note`, { args: ["0:00", text], on, ...more }, who);
+  assert.equal((await note(undefined, "hello")).status, 400);
+  const { is } = await note("ann", "Bluer", { person: "ann" });
+  const { notes } = await command("note", [], {}, may);
+  assert.equal(notes.find((n) => n.id === is.id).who, "client:ann");
+  const mine = notes.find((n) => n.who === "ann");
+  assert.equal(
+    (await ask(`${link}api/cedar/undo`, { args: [`${mine.id}`] }, "ann")).status,
+    400,
+    "what the real Ann said stays",
+  );
+  assert.equal((await ask(`${link}api/cedar/videos`, {})).is[0].standing, "changes");
+  assert.equal((await ask(`${link}api/cedar/undo`, { args: [`${is.id}`] }, "ann")).status, 200);
+  assert.equal((await ask(`${link}api/cedar/videos`, {})).is[0].standing, "review");
+  assert.equal((await ask(`${link}api/cedar/keep`, { args: ["1-2"] }, "ann")).status, 404);
+  assert.equal((await ask(`${link}api/cedar/step`, {}, "ann")).status, 404);
+  await command("answer", [`${mine.id}`, "ok"], { person: "ann" }, may);
+});
+
+test("a step that sends says why it can't on a computer nobody can reach", async () => {
+  assert.deepEqual(
+    await ask("api/cedar/step", { project: "may" }).then((r) => r.is.error),
+    undefined,
+  );
+  const job = await until(async () =>
+    (await ask("api")).is.jobs.find((j) => j.args[0] === "send" && j.state === "failed"),
+  );
+  assert.match(job.said, /others can't open a link to this computer/);
+  assert.equal(asked.filter((a) => a.at === "/mail/emails").length, 0);
+});
+
+test("what a step names is sent once each, the client's yes moves it on, and the files go to their folder", async () => {
+  const { send } = await import("../../sdk/send.ts");
+  Object.assign(process.env, { RAEA_AT: "https://raea.example/@oak/", RAEA_WORKSPACE: "oak" });
+  await send(may, () => {});
+  const mail = asked.filter((a) => a.at === "/mail/emails");
+  assert.equal(mail.length, 1);
+  assert.deepEqual(
+    [mail[0].body.to, mail[0].body.reply_to, mail[0].key],
+    [["kim@cedar.example"], "ann@oak.example", "Bearer mail-key"],
+  );
+  assert.match(mail[0].body.text, /https:\/\/raea\.example\/@oak\/for\/[\w-]{24}\//);
+  const said = asked.find((a) => a.at.endsWith("SLACK_SEND_MESSAGE")).body;
+  assert.deepEqual(
+    [said.user_id, said.connected_account_id, said.arguments.channel],
+    ["oak", "slack", "#cedar"],
+  );
+  assert.equal((await command("stage", [], {}, may)).at, "them");
+  delete process.env.RAEA_AT;
+  const [video] = (await ask(`${link}api/cedar/videos`, {})).is;
+  assert.equal(
+    video.versions.at(-1).file,
+    "two.png",
+    "the same link shows what was sent this time",
+  );
+  await ask(`${link}api/cedar/approve`, { args: [`r${video.versions.at(-1).id}`] }, "Kim");
+  assert.equal((await command("stage", [], {}, may)).at, "deliver");
+  await until(
+    async () =>
+      (await ask("api")).is.jobs.filter((j) => j.args[0] === "send" && j.state === "failed")
+        .length === 2,
+  );
+  process.env.RAEA_AT = "https://raea.example/@oak/";
+  await send(may, () => {});
+  const up = asked.filter((a) => a.at.endsWith("UPLOAD_FROM_URL"));
+  assert.equal(up.length, 1);
+  assert.equal(up[0].body.arguments.parent_folder_id, "new May");
+  assert.match(
+    up[0].body.arguments.source_url,
+    /^https:\/\/raea\.example\/@oak\/for\/.*\/files\/cedar\/may\/two\.png$/,
+  );
+  assert.equal((await command("stage", [], {}, may)).at, undefined);
+  delete process.env.RAEA_AT;
+});
+
+test("somebody's told once, of all that waits, when it has waited a little", async () => {
+  const { news, tell } = await import("../../sdk/send.ts"),
+    oak = join(root, "oak"),
+    l = news(oak);
+  assert.ok(
+    l.some((n) => n.who === "ann" && /Kim approved it/.test(n.line.says)) || l.length === 0,
+  );
+  const before = asked.filter((a) => a.at === "/mail/emails").length,
+    ago = (m) => new Date(Date.now() - m * 60e3).toISOString(),
+    one = (key, when) => ({
+      key,
+      who: "ann",
+      when,
+      by: ["email"],
+      line: { title: key, says: "<b>", link: "x" },
+    });
+  const went = await tell(
+    oak,
+    [
+      one("a", ago(10)),
+      one("b", ago(20)),
+      one("just now", ago(1)),
+      one("last week", ago(9999)),
+      one("told", ago(10)),
+    ],
+    (k) => k === "told",
+  );
+  assert.deepEqual(went, ["a", "b"]);
+  const mail = asked.filter((a) => a.at === "/mail/emails").slice(before);
+  assert.equal(mail.length, 1);
+  assert.match(mail[0].body.subject, /2 things/);
+  assert.ok(
+    !mail[0].body.html.includes("<b>a</b><p") && !mail[0].body.html.includes("><b></p>"),
+    "what's said is words, not a page",
+  );
+});
+
+test("files come from an app in parts, whole, and only by this workspace's account", async () => {
+  const { bring, look } = await import("../../sdk/apps.ts"),
+    LINK = "https://drive.google.com/drive/folders/abcdefghij123?usp=sharing";
+  const is = await look(LINK);
+  assert.deepEqual([is.name, is.files.map((f) => f.name)], ["Day two", ["pic.png"]]);
+  assert.deepEqual(
+    await bring(join(root, "oak/cedar"), LINK, () => {}),
+    [],
+    "a picture isn't footage",
+  );
+  assert.ok(readFileSync(join(root, "oak/cedar/files/pic.png")).equals(film));
+  await assert.rejects(look("https://www.dropbox.com/home/clips"), /Dropbox isn't connected/);
+  await assert.rejects(look("https://evil.example/x"), /isn't a link raea can open/);
+});

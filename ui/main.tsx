@@ -4,6 +4,8 @@ import { render } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, Match, Show, Switch } from "solid-js";
 import {
   anything,
+  call,
+  called,
   file,
   folder,
   here,
@@ -145,6 +147,58 @@ function App() {
     return workspace();
   });
   hold(work);
+  return (
+    <Show when={here().guest} fallback={<Inside />}>
+      <Guest />
+    </Show>
+  );
+}
+/** One project, for whoever it was made for. */
+function Guest() {
+  const space = () => here().spaces[0],
+    [video, setVideo] = createSignal<string>();
+  document.title = space().projects[0].title;
+  return (
+    <>
+      <main class="guest">
+        <Loading>
+          <Project
+            space={space()}
+            name={space().projects[0].name}
+            video={video()}
+            onVideo={setVideo}
+            onBack={() => {}}
+          />
+        </Loading>
+      </main>
+      <Show when={!called()}>
+        <Ask
+          title="What’s your name?"
+          does="Watch"
+          onClose={() => called() || call("Guest")}
+          onDo={async ({ name }) => {
+            localStorage.setItem("called", name.trim());
+            call(name.trim());
+          }}
+        >
+          <p>So {here().name} knows who’s talking.</p>
+          <input
+            name="name"
+            autofocus
+            required
+            maxlength="40"
+            aria-label="Name"
+            placeholder="Name"
+            autocomplete="name"
+          />
+        </Ask>
+      </Show>
+      <Said />
+      <Tips />
+    </>
+  );
+}
+function Inside() {
   const [making, setMaking] = createSignal<"space" | "search" | "workspace">(),
     space = () => here().spaces.find((s) => s.name === at()[0]),
     project = () => space()?.projects.find((x) => x.name === at()[1])?.name,

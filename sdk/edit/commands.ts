@@ -1,5 +1,6 @@
 // The commands that work on a space: raea add, find, keep, remove and the rest. Each gives back data, which is the same for
 // the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import {
@@ -41,6 +42,7 @@ import {
   note,
   PIECES,
   rendered,
+  shared,
   type Video,
   videosOf,
   where,
@@ -54,6 +56,11 @@ export function moment(t: string) {
   if (!m) throw new Refused(`"${t}" isn't a time like 0:14.5`);
   return Math.round((+(m[1] ?? 0) * 60 + +m[2]) * RATE);
 }
+/** Nobody finds one of these by trying. */
+export const newToken = () => randomBytes(18).toString("base64url");
+/** Where a link leads: this workspace's own address, where it has one. */
+export const linkOf = (token: string) =>
+  `${process.env.RAEA_AT ?? "http://localhost:4100/"}for/${token}/`;
 /** Factors as they're typed: "opening=price,body=short". */
 export const factorsOf = (s?: string): Factors =>
   Object.fromEntries(
@@ -128,6 +135,7 @@ export type Answers = {
   back: Done & { files: string[] };
   note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
   made: { id: number; file: string };
+  share: { link?: string };
   learn: Learned & { known: string[] };
   stage: Stage;
   brief: ReturnType<typeof job> & {
@@ -736,12 +744,36 @@ const LIST: {
       return edit(() => ids.map((on) => ({ op: "approve", on })));
     },
   ],
+  share: [
+    "share [off]                            the link whoever it's for watches, comments and approves by, showing what's made so far",
+    0,
+    async ({ p, args, by, edit }) => {
+      if (by.by !== "person")
+        throw new Refused("only a person sends it to somebody: --person NAME");
+      const token = args[0] === "off" ? "" : (shared(p.log())?.token ?? newToken());
+      if (token && !p.log().some((e) => e.op === "render"))
+        throw new Refused("there's nothing made to show yet");
+      await edit(() => [{ op: "share", token }]);
+      return token ? { link: linkOf(token) } : {};
+    },
+  ],
   stage: [
     "stage                                  where it is on its way, and what's been asked",
     0,
     ({ p }) => {
-      const { steps: _, ...s } = stage(p);
-      return s;
+      const { steps: _, ...s } = stage(p),
+        log = p.log(),
+        is = shared(log);
+      return {
+        ...s,
+        ...(is && {
+          shared: {
+            link: linkOf(is.token),
+            when: log.find((e) => e.id === is.until)?.when,
+            newer: log.some((e) => e.op === "render" && e.id > is.until && standing(log).has(e.id)),
+          },
+        }),
+      };
     },
   ],
   step: [

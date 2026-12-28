@@ -76,8 +76,20 @@ export const Button = (p: {
   </button>
 );
 /** One of a few things that can each be on or off. */
-export const Chip = (p: { on: boolean; children: JSX.Element; onPick: () => void }) => (
-  <button type="button" class="chip" aria-pressed={yes(p.on)} onClick={() => p.onPick()}>
+export const Chip = (p: {
+  on?: boolean;
+  children: JSX.Element;
+  onPick?: () => void;
+  /** what opens under it, by its id */
+  opens?: string;
+}) => (
+  <button
+    type="button"
+    popovertarget={p.opens}
+    class="chip"
+    aria-pressed={p.opens ? undefined : yes(!!p.on)}
+    onClick={() => p.onPick?.()}
+  >
     {p.children}
   </button>
 );
@@ -264,7 +276,9 @@ export const Cat = (p: { of: string; live?: boolean }) => (
   </span>
 );
 /** What someone is called, and their photo if there's one. */
-export const person = (who: string) => {
+export const person = (who: string): { name: string; photo?: string; client?: boolean } => {
+  // whoever it's made for, by the name they gave
+  if (who.startsWith("client:")) return { name: who.slice(7), client: true };
   const w = here().people.find((x) => [x.name, x.title].includes(who));
   return { name: w?.title ?? who, photo: w?.photo && file(w.photo) };
 };

@@ -2,8 +2,10 @@
 // everything that can be left out says what happens then.
 import { createSignal, For, Show } from "solid-js";
 import type { Product, Question } from "../sdk/edit/steps.ts";
-import { ask, folder, here, set, type Space, write } from "./api.ts";
+import { ask, type Behind, folder, here, set, type Space, write } from "./api.ts";
+import { many } from "./arrange.ts";
 import { bring } from "./files.tsx";
+import { ByLink, bytes } from "./share.tsx";
 import { cover, hue } from "./flow.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -113,6 +115,7 @@ function Fill(p: { space: Space; product?: Product }) {
         ? suggested.map(({ name, value }) => ({ name, values: value }))
         : is.differs.map((name) => ({ name, values: "" })),
     ),
+    [linked, setLinked] = createSignal<(Behind & { link: string })[]>([]),
     means = suggested.flatMap((s) => s.means ?? []).join("\n"),
     [making, setMaking] = createSignal(false);
   carried = [];
@@ -141,7 +144,9 @@ function Fill(p: { space: Space; product?: Product }) {
       },
       brief = said[main.name],
       lacks = rest.find(
-        (q) => q.needed && (q.kind === "files" ? !clips().length : !said[q.name]?.trim()),
+        (q) =>
+          q.needed &&
+          (q.kind === "files" ? !clips().length && !linked().length : !said[q.name]?.trim()),
       );
     if (lacks) return tell(`It needs an answer first: ${lacks.name}`, { wrong: true });
     const title =
@@ -170,7 +175,9 @@ function Fill(p: { space: Space; product?: Product }) {
     }
     for (const d of all())
       head.push(`${d.name}: ${d.values.length > 1 ? `[${d.values.join(", ")}]` : d.values[0]}`);
-    if (clips().length) body.push(`Use this: ${clips().join(", ")}.`);
+    head.push(`by: ${here().person}`);
+    const use = [...clips(), ...linked().flatMap((l) => l.files)];
+    if (use.length) body.push(`Use this: ${use.join(", ")}.`);
     setMaking(true);
     const watch = rest.find((q) => q.kind === "accounts"),
       ok = await act(
@@ -184,6 +191,9 @@ function Fill(p: { space: Space; product?: Product }) {
           );
         })(),
       );
+    // it's read, and brought here first, before anything is made of it
+    if (ok && linked().length)
+      await act(ask(p.space.name, "add", { args: linked().map((l) => l.link) }));
     if (ok && here().agent) await act(ask(p.space.name, "work", { project: name }));
     if (ok) go(p.space.name, name);
     else setMaking(false);
@@ -261,6 +271,25 @@ function Fill(p: { space: Space; product?: Product }) {
           }}
         />
       </label>
+      <For each={linked()}>
+        {(l) => (
+          <span class="chip">
+            <Icon name="folder" />
+            {l.name}
+            <small>
+              {many(l.files.length, "file")}, {bytes(l.size)}
+            </small>
+            <IconButton
+              icon="close"
+              name={`Leave out ${l.name}`}
+              onClick={() => setLinked((x) => x.filter((y) => y !== l))}
+            />
+          </span>
+        )}
+      </For>
+      <Show when={here().apps}>
+        <ByLink onLink={(l) => setLinked((x) => [...x.filter((y) => y.link !== l.link), l])} />
+      </Show>
       <Show when={o.q.says}>
         <small>{o.q.says}</small>
       </Show>

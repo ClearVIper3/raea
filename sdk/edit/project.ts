@@ -52,7 +52,7 @@ const KINDS = {
 } as const;
 
 /** What says something and leaves the cut as it is, and what an undo with no number passes over. */
-const PASSED = ["undo", "note", "answer", "render", "approve", "step", "ask"],
+const PASSED = ["undo", "note", "answer", "render", "approve", "step", "ask", "share"],
   QUIET = [...PASSED.slice(1), "say", "use"];
 
 export type By = { by: Who; who: string; why?: string; note?: number };
@@ -152,7 +152,8 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
 }
 
 /** A text file that may begin with names and values between two lines of ---: `type: interview`, `opening: [price, vet]`.
- *  `name` is what it's called, where a folder's name won't do, `due` is a date, and `archived: yes` puts it away. */
+ *  `name` is what it's called, where a folder's name won't do, `due` is a date, `by` is who asked for it, and
+ *  `archived: yes` puts it away. */
 export function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
     head = text.match(/^---\n([\s\S]*?)\n---\n?/),
@@ -164,11 +165,12 @@ export function page(file: string) {
     if (list) lists[m![1]] = list[1].split(",").flatMap((v) => v.trim() || []);
     else if (m) factors[m[1]] = m[2];
   }
-  const { name: title = basename(dirname(file)), archived, due, ...others } = factors;
+  const { name: title = basename(dirname(file)), archived, due, by, ...others } = factors;
   return {
     title,
     archived: archived === "yes",
     due,
+    by,
     text: text.slice(head?.[0].length ?? 0).trim(),
     factors: others,
     lists,
@@ -348,6 +350,8 @@ export const pages = (root: string, folder: "people" | "skills") =>
     /** a person's: what they sign in by, and whether they run the workspace */
     email: factors.email,
     role: factors.role,
+    /** whether they're written to when something waits for them */
+    mail: factors.mail !== "no",
   }));
 export const written = (root: string, folder: string) => {
   const at = path(root, folder);

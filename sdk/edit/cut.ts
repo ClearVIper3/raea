@@ -75,7 +75,9 @@ export type Op =
       /** a note that said the same before */
       like?: number;
     }
-  | { op: "approve"; on: number };
+  | { op: "approve"; on: number }
+  /** a link that whoever it's for watches it by, with what was made up to now; none ends it */
+  | { op: "share"; token: string /** where it was sent, as the step says it */; to?: string };
 export type Files = Record<string, string>;
 /** Lines drawn on a picture, each from point to point, in shares of its width and height. */
 export type Ink = [x: number, y: number][][];
@@ -98,7 +100,7 @@ export const named = (f: Factors) =>
 export const usedAs = (e: { name: string; for?: Factors }) =>
   e.for ? `${e.name} in ${named(e.for)}` : e.name;
 /** What happened, which going back to an earlier cut doesn't change. */
-const HAPPENED = ["step", "ask", "note", "render", "approve"];
+const HAPPENED = ["step", "ask", "note", "render", "approve", "share"];
 export const fits = (want: Factors | undefined, have: Factors) =>
   Object.entries(want ?? {}).every(([k, v]) => have[k] === v);
 export type Pick = Range & {

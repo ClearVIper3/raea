@@ -47,6 +47,7 @@ raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
+raea send                                does a step that only sends something, to where the step says
 raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
 raea workflow TEXT [claude|codex]        in a workspace: changes what it makes, and the steps that goes through, as you say
 raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
@@ -127,6 +128,15 @@ if (command === "work") {
   }
   process.exit(0);
 }
+if (command === "send") {
+  const { send } = await import("./send.ts");
+  try {
+    await send(process.cwd(), (what) => console.log(`${what}\n\n`));
+  } catch (e) {
+    fail(e.message);
+  }
+  process.exit(0);
+}
 if (command === "identity") {
   const { begin, look, cited } = await import("./identity.ts"),
     { study } = await import("./agent.ts");
@@ -194,19 +204,25 @@ if (command === "restore") {
   process.exit(0);
 }
 if (command === "serve") {
-  const { serve } = await import("./serve.ts");
-  console.log(
-    serve(file ?? ".", {
+  const { serve } = await import("./serve.ts"),
+    s = serve(file ?? ".", {
       ...(v.port && { port: +v.port }),
       ...(v.person && { person: v.person }),
       ...(v.socket && { socket: resolve(v.socket) }),
-    }).url,
-  );
+    });
+  console.log(s.url);
+  // whatever it started ends with it
+  for (const how of ["SIGTERM", "SIGINT"])
+    process.once(how, () => {
+      s.stop();
+      process.exit(0);
+    });
   await new Promise(() => {});
 }
 // a scene is somebody's code, so where there's a wall it runs behind one, with its own space and no internet
 if ((command === "render" || (command === "check" && file)) && !process.env.RAEA_WALLED) {
   const { walled } = await import("./wall.ts"),
+    { SECRET } = await import("./outside.ts"),
     { MODELS } = await import("../zoo/models.ts"),
     from = dirname(resolve(file ?? ".")),
     turns = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea"),
@@ -225,8 +241,8 @@ if ((command === "render" || (command === "check" && file)) && !process.env.RAEA
           RAEA_WALLED: "1",
           RAEA_TURNS: turns,
           HOME: "/tmp",
-          GROQ_API_KEY: "",
-          MONID_API_KEY: "",
+          RAEA_DOOR: undefined,
+          ...Object.fromEntries(SECRET.map((k) => [k, undefined])),
         },
       }),
       "close",
@@ -326,7 +342,17 @@ const made = async (scene, run) => {
 
 try {
   if (COMMANDS[command]) {
-    if (command === "add") await mine();
+    if (command === "add") {
+      // a link is to a folder or a file in an app that's connected
+      const { bring, isLink } = await import("./apps.ts"),
+        space = () => dirname(find(process.cwd()) ?? start(process.cwd())),
+        all = [];
+      for (const a of args)
+        all.push(...(isLink(a) ? await bring(space(), a, (s) => console.error(`${s}\n\n`)) : [a]));
+      args.splice(0, args.length, ...all);
+      if (!all.length) process.exit(0);
+      await mine();
+    }
     const answer = async () => {
       if (command !== "check" || !file) return onProject(command, args, v);
       const from = dirname(resolve(file)),

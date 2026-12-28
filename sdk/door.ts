@@ -22,14 +22,14 @@ import { fileURLToPath } from "node:url";
 import { models, MODELS } from "../zoo/models.ts";
 import { page as told, pages } from "./edit/project.ts";
 import { bucket, keeper } from "./keep.ts";
+import { gate, has, KINDS } from "./outside.ts";
 import { walled } from "./wall.ts";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url)),
   DAYS = 30,
   json = (what: unknown, status = 200) => Response.json(what, { status });
 /** What a workspace's own raea is told of the world outside. The door's own keys stay with it. */
-const TOLD =
-  /^(PATH|LANG|TZ|TMPDIR|GROQ_API_KEY|MONID_API_KEY|SDL_AUDIODRIVER|RAEA_(AT_ONCE|VIDEO_DEVICE))$/;
+const TOLD = /^(PATH|LANG|TZ|TMPDIR|SDL_AUDIODRIVER|RAEA_(AT_ONCE|VIDEO_DEVICE))$/;
 type Person = { name: string; admin: boolean /** what they signed in by */; email?: string };
 
 export function door(
@@ -169,6 +169,7 @@ export function door(
 
   // each workspace's own raea, started again if it ever stops
   const running = new Map<string, { child: ChildProcess; at: string }>();
+  const gates = new Map<string, { stop: (now: boolean) => void }>();
   let over = false;
   function begin(name: string) {
     const folder = join(root, name),
@@ -177,6 +178,13 @@ export function door(
       sock = join(at, "raea.sock");
     for (const d of [home, at]) mkdirSync(d, { recursive: true, mode: 0o700 });
     rmSync(sock, { force: true });
+    // what it asks of others goes by here, where the keys are
+    if (!gates.has(name)) {
+      const unix = join(at, "door.sock"),
+        fetch = gate(name);
+      rmSync(unix, { force: true });
+      gates.set(name, Bun.serve({ unix, idleTimeout: 0, maxRequestBodySize: 1e9, fetch } as any));
+    }
     const [first, ...line] = walled([process.execPath, CLI, "serve", folder, "--socket", sock], {
         change: [folder, home, at, turns],
         see: [MODELS],
@@ -191,6 +199,9 @@ export function door(
           RAEA_HOME: join(home, ".raea"),
           RAEA_MODELS: MODELS,
           RAEA_TURNS: turns,
+          RAEA_DOOR: join(at, "door.sock"),
+          RAEA_HAS: KINDS.filter(has).join(),
+          RAEA_AT: `${address ?? server.url.origin}/@${encodeURIComponent(name)}/`,
         } as any,
       });
     running.set(name, { child, at: sock });
@@ -208,13 +219,13 @@ export function door(
       if (!over) for (const n of names()) if (!running.has(n)) begin(n);
     });
 
-  async function pass(name: string, who: Person, req: Request, path: string) {
+  async function pass(name: string, who: Person | undefined, req: Request, path: string) {
     const headers = new Headers(req.headers);
-    for (const h of ["cookie", "host", "origin", "accept-encoding"]) headers.delete(h);
-    headers.set("x-raea-person", encodeURIComponent(who.name));
-    headers.set("x-raea-admin", who.admin ? "yes" : "no");
-    headers.delete("x-raea-email");
-    if (who.email) headers.set("x-raea-email", who.email);
+    for (const h of ["cookie", "host", "origin", "accept-encoding", "x-raea-email"])
+      headers.delete(h);
+    headers.set("x-raea-person", encodeURIComponent(who?.name ?? ""));
+    headers.set("x-raea-admin", who?.admin ? "yes" : "no");
+    if (who?.email) headers.set("x-raea-email", who.email);
     // it may only just have been started
     for (let tries = 0; ; tries++) {
       const w = running.get(name);
@@ -224,7 +235,9 @@ export function door(
       await new Promise((r) => setTimeout(r, 100));
     }
     // what's only in the bucket is had back first: the file somebody asks for, or all that a space's work may need
-    const [what, space = "", ...rest] = decodeURIComponent(path.replace(/\?.*/, "")).split("/");
+    const [what, space = "", ...rest] = decodeURIComponent(
+      path.replace(/\?.*/, "").replace(/^for\/[^/]*\//, ""),
+    ).split("/");
     if (keep && what === "files" && req.method === "GET") {
       const file = [name, space, ...rest].join("/");
       // not for the sake of a small picture of it
@@ -265,7 +278,15 @@ export function door(
       if (asks && url.pathname === "/sign-out")
         return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
       const by = asks ? email(req) : undefined,
-        mine = () => names().filter((n) => within(n, by)),
+        guest = /^\/@([^/]+)\/(for\/.*)$/.exec(url.pathname);
+      // somebody with a link to one project has that and nothing else, whoever they are
+      if (guest) {
+        const n = decodeURIComponent(guest[1]);
+        return names().includes(n)
+          ? pass(n, undefined, req, `${guest[2]}${url.search}`)
+          : json({ error: "there’s nothing here" }, 404);
+      }
+      const mine = () => names().filter((n) => within(n, by)),
         [, at = "", path] = /^\/@([^/]*)\/(.*)$/.exec(url.pathname) ?? [],
         name = decodeURIComponent(at),
         page = path === undefined || path === "";
@@ -327,6 +348,7 @@ export function door(
       keep?.stop();
       server.stop(true);
       for (const { child } of running.values()) child.kill();
+      for (const g of gates.values()) g.stop(true);
       rmSync(run, { recursive: true, force: true });
     },
   };

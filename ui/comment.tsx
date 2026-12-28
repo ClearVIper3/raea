@@ -2,6 +2,7 @@
 // it was said of, the person on its corner, and their words coming out of them.
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
+import { here } from "./api.ts";
 import { Face, person, Thumb } from "./parts.tsx";
 
 export const Comment = (p: {
@@ -31,6 +32,9 @@ export const Comment = (p: {
       </svg>
       <span class="by">
         <b>{person(p.who).name}</b>
+        <Show when={person(p.who).client && !here().guest}>
+          <span class="tone">Client</span>
+        </Show>
         {p.tags}
       </span>
       <Show when={p.onOpen} fallback={<span class="text">{p.text}</span>}>

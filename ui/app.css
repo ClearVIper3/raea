@@ -99,6 +99,9 @@ main {
   background: var(--page);
   box-shadow: var(--rise);
 }
+main.guest {
+  margin-left: 8px;
+}
 h1 {
   overflow: hidden;
   font: var(--title);
@@ -3205,6 +3208,53 @@ footer.columns {
     width: 240px;
     > .main {
       align-self: stretch;
+    }
+  }
+}
+/* sending work out, and bringing footage in */
+.pop.share {
+  width: 336px;
+  &:popover-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+  }
+  > :is(p, small) {
+    color: var(--soft);
+  }
+  > small {
+    font: var(--note);
+  }
+  > fieldset .say {
+    width: 100%;
+  }
+  .link {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--mid);
+    background: var(--fill);
+    box-shadow: var(--sink);
+    font-weight: 500;
+    span {
+      flex: 1;
+      overflow: hidden;
+      color: var(--soft);
+      font-weight: 400;
+      text-align: start;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    &:hover {
+      background: var(--hover);
     }
   }
 }

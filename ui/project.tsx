@@ -6,6 +6,7 @@ import type { Ink } from "../sdk/edit/cut.ts";
 import type { Standing, Video } from "../sdk/edit/review.ts";
 import {
   act as change,
+  called as called_,
   busy,
   download,
   file,
@@ -64,6 +65,7 @@ import {
   yes,
 } from "./parts.tsx";
 import { type Handle, type Part, Player } from "./player.tsx";
+import { Share } from "./share.tsx";
 import { onward } from "./space.tsx";
 import { before as sentBy } from "./tree.ts";
 
@@ -113,6 +115,7 @@ export function Project(p: {
     wide = () => !!group() && !solo(),
     /** what's approved, or sent back, by the buttons */
     picked = () => (wide() ? seen() : [video()]),
+    guest = () => !!here().guest,
     ready = () => picked().filter((v) => newest(v)),
     approved = () => ready().length > 0 && ready().every((v) => v.standing === "approved"),
     sentBack = () => ready().length > 0 && ready().every((v) => v.standing === "changes"),
@@ -268,6 +271,9 @@ export function Project(p: {
       return back ? step(back.name) : act(change(p.space.name, "work", { project: p.name }));
     };
 
+  const Send = () => (
+    <Share space={p.space} project={p.name} title={card().title} is={loaded().stage.shared} />
+  );
   const videoMenu = (e: MouseEvent, l: Video[], g: Group) => {
       const can = l.filter((v) => newest(v)),
         yet = can.filter((v) => v.standing !== "approved").length,
@@ -331,12 +337,12 @@ export function Project(p: {
       );
     },
     noteMenu = (e: MouseEvent, n: Noted) => {
-      const mine = n.who === here().person,
+      const mine = n.who === (guest() ? `client:${called_()}` : here().person),
         done = n.answers.length > 0;
       choices(e, [
         [
-          { name: "Reply", icon: "reply", run: () => setReply({ to: n.id }) },
-          !done && { name: "Mark as done", icon: "check", run: () => finish(n) },
+          !guest() && { name: "Reply", icon: "reply", run: () => setReply({ to: n.id }) },
+          !guest() && !done && { name: "Mark as done", icon: "check", run: () => finish(n) },
           !n.re && { name: "Show in the video", icon: "play", run: () => (setShown(), show(n)) },
         ],
         [
@@ -462,13 +468,13 @@ export function Project(p: {
       style={{ "--wide": size(), ...dragged("video", "talk") }}
     >
       <Top
-        onMenu={(e) => projectMenu(e)}
-        onBack={() => p.onBack()}
+        onMenu={guest() ? undefined : (e) => projectMenu(e)}
+        onBack={guest() ? undefined : () => p.onBack()}
         logo={<Logo src={logo(p.space)} name={p.space.title} />}
         title={
           <Show
             when={naming()}
-            fallback={<h1 onDblClick={() => setNaming(true)}>{card()?.title}</h1>}
+            fallback={<h1 onDblClick={() => !guest() && setNaming(true)}>{card()?.title}</h1>}
           >
             <form
               onSubmit={(e) => {
@@ -490,6 +496,9 @@ export function Project(p: {
         }
         by={
           <>
+            <Show when={guest()}>
+              <small class="from">From {here().name}</small>
+            </Show>
             <Show when={way().length}>
               <Pop
                 class="way"
@@ -541,127 +550,136 @@ export function Project(p: {
             onClick={() => download({ space: at, project: card() }, ready())}
           />
         </Show>
-        <Due
-          due={card()?.due}
-          onDue={(d) => void act(set("due", d, p.space.name, p.name, "brief.md"))}
-        />
-        <Pop
-          class="rounds"
-          button={(id) => (
-            <button
-              type="button"
-              class="quiet"
-              popovertarget={id}
-              aria-label={agent().name}
-              data-tip={agent().name}
-            >
+        <Show when={!guest() && anyMade()}>
+          <Send />
+        </Show>
+        <Show when={!guest()}>
+          <Due
+            due={card()?.due}
+            onDue={(d) => void act(set("due", d, p.space.name, p.name, "brief.md"))}
+          />
+          <Pop
+            class="rounds"
+            button={(id) => (
+              <button
+                type="button"
+                class="quiet"
+                popovertarget={id}
+                aria-label={agent().name}
+                data-tip={agent().name}
+              >
+                <Cat of={`${p.space.name}/${p.name}`} live={working()} />
+                <Show when={job()?.state === "failed"}>
+                  <span class="badge bad">
+                    <Icon name="alert" />
+                  </span>
+                </Show>
+              </button>
+            )}
+          >
+            <header>
               <Cat of={`${p.space.name}/${p.name}`} live={working()} />
-              <Show when={job()?.state === "failed"}>
-                <span class="badge bad">
-                  <Icon name="alert" />
-                </span>
-              </Show>
-            </button>
-          )}
-        >
-          <header>
-            <Cat of={`${p.space.name}/${p.name}`} live={working()} />
-            <b>{agent().name}</b>
-          </header>
-          <Show when={job()?.said || working()}>
-            <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
-              {/* what it says comes with two empty lines between */}
-              {job()!.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
-                (job()!.state === "waiting" ? "Waiting its turn" : "Starting")}
-            </p>
-          </Show>
-          <ol>
-            <For each={entries(loaded().log)}>
-              {(e) => (
-                <For each={e.acts.filter((a) => a.op === "render")}>
-                  {(a) => (
-                    <li>
-                      Made {many(a.videos.length, "video")}
-                      <small>{named(a.at)}</small>
-                    </li>
-                  )}
-                </For>
-              )}
-            </For>
-          </ol>
-        </Pop>
-        <Show
-          when={working()}
-          fallback={
-            <Show
-              when={!waiting().length && place().mine && job()?.state !== "failed"}
-              fallback={
-                <Show
-                  when={
-                    waiting().length ||
-                    job()?.state === "failed" ||
-                    (!place().done &&
-                      !place().asked &&
-                      (!place().step || place().step!.by === "raea"))
-                  }
-                  fallback={
-                    <Show when={!place().asked && place().step}>
-                      {(s) => (
-                        <Button off>
-                          <Whose step={s()} />
-                          Waiting for {person(s().by).name}
-                        </Button>
-                      )}
-                    </Show>
-                  }
-                >
-                  <Button
-                    kind={
-                      waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"
+              <b>{agent().name}</b>
+            </header>
+            <Show when={job()?.said || working()}>
+              <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
+                {/* what it says comes with two empty lines between */}
+                {job()!.said.split("\n\n\n").at(-1)?.replaceAll("**", "") ||
+                  (job()!.state === "waiting" ? "Waiting its turn" : "Starting")}
+              </p>
+            </Show>
+            <ol>
+              <For each={entries(loaded().log)}>
+                {(e) => (
+                  <For each={e.acts.filter((a) => a.op === "render")}>
+                    {(a) => (
+                      <li>
+                        Made {many(a.videos.length, "video")}
+                        <small>{named(a.at)}</small>
+                      </li>
+                    )}
+                  </For>
+                )}
+              </For>
+            </ol>
+          </Pop>
+          <Show
+            when={working()}
+            fallback={
+              <Show
+                when={!waiting().length && place().mine && job()?.state !== "failed"}
+                fallback={
+                  <Show
+                    when={
+                      waiting().length ||
+                      job()?.state === "failed" ||
+                      (!place().done &&
+                        !place().asked &&
+                        (!place().step || place().step!.by === "raea"))
                     }
-                    icon="send"
-                    tip={
-                      waiting().length
-                        ? undefined
-                        : anyMade()
-                          ? "Comment first, then send it"
-                          : undefined
-                    }
-                    onClick={() =>
-                      waiting().length || !anyMade() || job()?.state === "failed"
-                        ? void work()
-                        : speak()
+                    fallback={
+                      <Show when={!place().asked && place().step}>
+                        {(s) => (
+                          <Button off>
+                            <Whose step={s()} />
+                            Waiting for {person(s().by).name}
+                          </Button>
+                        )}
+                      </Show>
                     }
                   >
-                    {job()?.state === "failed"
-                      ? "Try again"
-                      : waiting().length
-                        ? `Send ${many(waiting().length, "comment")}`
-                        : anyMade()
-                          ? "Send"
-                          : "Start"}
-                  </Button>
-                </Show>
-              }
-            >
-              <Button
-                kind="main"
-                icon="check"
-                tip={
-                  videos().some((v) => v.standing === "review")
-                    ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
-                    : undefined
+                    <Button
+                      kind={
+                        waiting().length || !anyMade() || job()?.state === "failed"
+                          ? "main"
+                          : "solid"
+                      }
+                      icon="send"
+                      tip={
+                        waiting().length
+                          ? undefined
+                          : anyMade()
+                            ? "Comment first, then send it"
+                            : undefined
+                      }
+                      onClick={() =>
+                        waiting().length || !anyMade() || job()?.state === "failed"
+                          ? void work()
+                          : speak()
+                      }
+                    >
+                      {job()?.state === "failed"
+                        ? place().step?.by === "send"
+                          ? "Send again"
+                          : "Try again"
+                        : waiting().length
+                          ? `Send ${many(waiting().length, "comment")}`
+                          : anyMade()
+                            ? "Send"
+                            : "Start"}
+                    </Button>
+                  </Show>
                 }
-                onClick={() => void step()}
               >
-                {onward(loaded())}
-              </Button>
-            </Show>
-          }
-        >
-          <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
-            Stop
-          </Button>
+                <Button
+                  kind="main"
+                  icon="check"
+                  tip={
+                    videos().some((v) => v.standing === "review")
+                      ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
+                      : undefined
+                  }
+                  onClick={() => void step()}
+                >
+                  {onward(loaded())}
+                </Button>
+              </Show>
+            }
+          >
+            <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
+              Stop
+            </Button>
+          </Show>
         </Show>
         <IconButton
           icon={panes().talk ? "fold" : "unfold"}
@@ -825,7 +843,7 @@ export function Project(p: {
                     >
                       {(x) => (
                         <Markup
-                          who={here().person}
+                          who={guest() ? `client:${called_()}` : here().person}
                           wide={wide}
                           at={`${clock(x()[0])}${x()[1] - x()[0] > 0.3 ? `–${clock(x()[1])}` : ""}`}
                           onSend={async (text, ink) => {
@@ -931,33 +949,37 @@ export function Project(p: {
                       onOpen={() => show(n())}
                       onMenu={(e) => noteMenu(e, n())}
                     >
-                      <Show when={!answered(n())}>
-                        <IconButton
-                          icon="reply"
-                          name="Reply"
-                          onClick={() => setReply({ to: n().id })}
-                        />
-                      </Show>
-                      <Show
-                        when={n().answers.length}
-                        fallback={
+                      <Show when={!guest()}>
+                        <Show when={!answered(n())}>
                           <IconButton
-                            icon="check"
-                            name="Mark as done"
-                            onClick={() => void finish(n())}
+                            icon="reply"
+                            name="Reply"
+                            onClick={() => setReply({ to: n().id })}
                           />
-                        }
-                      >
-                        <Show when={reopen(n())}>
-                          <IconButton
-                            icon="undo"
-                            name="Open again"
-                            onClick={() => void act(undo(reopen(n())!.id))}
-                          />
+                        </Show>
+                        <Show
+                          when={n().answers.length}
+                          fallback={
+                            <IconButton
+                              icon="check"
+                              name="Mark as done"
+                              onClick={() => void finish(n())}
+                            />
+                          }
+                        >
+                          <Show when={reopen(n())}>
+                            <IconButton
+                              icon="undo"
+                              name="Open again"
+                              onClick={() => void act(undo(reopen(n())!.id))}
+                            />
+                          </Show>
                         </Show>
                       </Show>
                     </Comment>
-                    <Answered n={n()} />
+                    <Show when={!guest()}>
+                      <Answered n={n()} />
+                    </Show>
                     <For each={notes().filter((x) => x.re === n().id)} keyed={(x) => x.id}>
                       {(x) => (
                         <div class="under">
@@ -971,7 +993,7 @@ export function Project(p: {
                         </div>
                       )}
                     </For>
-                    <Show when={answered(n()) && reply()?.to !== n().id}>
+                    <Show when={!guest() && answered(n()) && reply()?.to !== n().id}>
                       <Button
                         kind="ghost"
                         icon="undo"

@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Refused, start } from "./edit/project.ts";
+import { SECRET } from "./outside.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -165,6 +166,8 @@ export async function work(
       ZDOTDIR: here("bin"),
       RAEA_AGENT: name,
       RAEA_PERSON: undefined,
+      // what it works with is here already: it asks nothing of others, and has nothing to ask with
+      ...Object.fromEntries(["RAEA_DOOR", "RAEA_HAS", ...SECRET].map((k) => [k, undefined])),
     },
     stdio: ["pipe", "pipe", "pipe"],
   });

@@ -2,6 +2,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import {
+  apps,
   file,
   folder,
   here,
@@ -181,6 +182,43 @@ function Ai() {
     </Line>
   );
 }
+const APPS = [
+  ["googledrive", "Google Drive", "Footage in, finished videos out"],
+  ["dropbox", "Dropbox", "Footage in, finished videos out"],
+  ["frame_io_v4", "Frame.io", "Footage in, finished videos out"],
+  ["slack", "Slack", "Says when something waits, or is ready"],
+];
+/** The apps this workspace works with, each by an account that's signed in once for everybody. */
+const Apps = () => {
+  const on = (a: string) => here().apps!.includes(a),
+    names = () => APPS.filter(([a]) => on(a)).map(([, name]) => name);
+  return (
+    <Line icon="share" name="Apps" says={names().join(", ") || "None connected"}>
+      <For each={APPS}>
+        {([a, name, says]) => (
+          <Row title={name} says={says}>
+            <Show when={here().admin} fallback={<small>{on(a) ? "Connected" : ""}</small>}>
+              <Button
+                kind={on(a) ? "ghost" : "solid"}
+                onClick={() =>
+                  void act(
+                    on(a)
+                      ? apps("forget", { app: a })
+                      : apps<{ link: string }>("connect", { app: a }).then((r) => {
+                          location.href = r.link;
+                        }),
+                  )
+                }
+              >
+                {on(a) ? "Disconnect" : "Connect"}
+              </Button>
+            </Show>
+          </Row>
+        )}
+      </For>
+    </Line>
+  );
+};
 export function Settings() {
   const total = () => Object.values(here().spent).reduce((a, b) => a + b, 0),
     waiting = () => here().jobs.filter((j) => j.state === "waiting").length;
@@ -233,6 +271,29 @@ export function Settings() {
             says="Your photo and your name"
           >
             <Who who={here().person} />
+            <Show when={here().people.find((x) => x.name === here().person)?.email}>
+              <label class="row">
+                <div>
+                  <b>Email me</b>
+                  <small>When something has waited for you for a few minutes</small>
+                </div>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={here().people.find((x) => x.name === here().person)!.mail}
+                  onChange={(e) =>
+                    void act(
+                      set(
+                        "mail",
+                        e.currentTarget.checked ? undefined : "no",
+                        "people",
+                        `${here().person}.md`,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            </Show>
           </Line>
           <label class="row">
             <span class="round">
@@ -351,6 +412,9 @@ export function Settings() {
             </Show>
           </Line>
           <Ai />
+          <Show when={here().apps}>
+            <Apps />
+          </Show>
           <Line
             icon="money"
             name="Spending"

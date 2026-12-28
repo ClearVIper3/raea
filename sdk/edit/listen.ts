@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ffmpeg, samples } from "../ffmpeg.ts";
+import { has, outside } from "../outside.ts";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { model, session, tensor } from "../../zoo/models.ts";
 
@@ -37,7 +38,7 @@ function* pieces(x: Float32Array, most: number): Generator<[at: number, piece: F
   }
 }
 
-export async function groq(key: string, x: Float32Array): Promise<Raw[]> {
+export async function groq(x: Float32Array): Promise<Raw[]> {
   const dir = mkdtempSync(join(tmpdir(), "raea-heard-")),
     file = join(dir, "piece.flac"),
     out: Raw[] = [];
@@ -57,9 +58,8 @@ export async function groq(key: string, x: Float32Array): Promise<Raw[]> {
         ])
           form.append(k, v);
         form.set("file", new Blob([readFileSync(file)]), "piece.flac");
-        const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        const r = await outside("groq/audio/transcriptions", {
           method: "POST",
-          headers: { authorization: `Bearer ${key}` },
           body: form,
           signal: AbortSignal.timeout(120_000),
         });
@@ -354,9 +354,8 @@ async function sounds(x: Float32Array): Promise<Heard["sounds"]> {
 export async function listen(path: string, told?: Raw[]): Promise<Heard> {
   const out: Heard = { voices: [], sounds: [] };
   try {
-    const x = await samples(path, { rate: HZ }),
-      key = process.env.GROQ_API_KEY;
-    if (!told) out.words = await (key ? groq(key, x) : parakeet(x));
+    const x = await samples(path, { rate: HZ });
+    if (!told) out.words = await (has("groq") ? groq(x) : parakeet(x));
     out.sounds = await sounds(x);
     out.voices = await voices(x, told ?? out.words!);
   } catch (e: any) {

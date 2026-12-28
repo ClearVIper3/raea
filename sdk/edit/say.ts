@@ -53,6 +53,12 @@ export function says(e: Edit, word: (r: Span) => string): string {
       return `approve r${e.on}`;
     case "step":
       return e.to ? `on to ${e.to}` : "done with every step";
+    case "share":
+      return e.to
+        ? `sent it: ${e.to}`
+        : e.token
+          ? "gave out the link, with what's made so far"
+          : "ended the link";
     case "ask":
       return `ask "${e.text}"`;
   }
@@ -235,6 +241,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       : `${d.id}  noted${d.on ? ` on r${d.on}` : " on the cut as it is"}${d.kept ? `, as it looked: notes/${d.id}-before.jpg` : ""}`,
   answer: first,
   approve: first,
+  share: ({ link }) => link ?? "there's no link any more",
   made: (a) => `r${a.id} ${a.file}`,
   step: first,
   ask: (d) => `${first(d)}\n    the work waits for the answer: end here`,

@@ -14,6 +14,7 @@ import { RATE } from "./edit/cut.ts";
 import { open, page, projectsIn, Refused } from "./edit/project.ts";
 import { videosOf } from "./edit/review.ts";
 import { ffmpeg } from "./ffmpeg.ts";
+import { has, outside } from "./outside.ts";
 
 export type Post = {
   /** as it's cited: tiktok-7702572562949131551 */
@@ -104,12 +105,11 @@ export function spent(root: string): Record<string, number> {
 }
 const DONE = ["COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"];
 function lookups(root: string, whose: string, tell: (what: string) => void) {
-  const key = process.env.MONID_API_KEY,
-    limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
+  const limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
   const req = async (path: string, body?: object) => {
-    const r = await fetch(`https://api.monid.ai/v1/${path}`, {
+    const r = await outside(`monid/${path}`, {
       method: body ? "POST" : "GET",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(60e3),
     });
@@ -118,7 +118,7 @@ function lookups(root: string, whose: string, tell: (what: string) => void) {
   };
   /** An answer, or nothing if there isn't one: one source that's down doesn't stop the others. */
   return async (what: string, provider: string, endpoint: string, input: object) => {
-    if (!key) return;
+    if (!has("monid")) return;
     if (Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit)
       throw new Refused(`this month's limit, $${limit}, is spent`);
     try {
