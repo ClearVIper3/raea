@@ -25,6 +25,7 @@ import {
 import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
+import type { Picked } from "../sdk/edit/form.ts";
 import {
   None,
   act,
@@ -41,15 +42,8 @@ import {
 import { ByLink } from "./share.tsx";
 import { Head } from "./space.tsx";
 
-type Item = {
+type Item = Picked & {
   id: string;
-  name: string;
-  /** the folder it's shown in: one of raea's, or one that's kept up with in an app */
-  folder: string;
-  /** what a brief calls it: where it is from a project, or a clip's own name */
-  use: string;
-  /** the project whose brief it is */
-  brief?: string;
   pic?: string;
   src?: string;
   text?: string;
@@ -58,11 +52,11 @@ type Item = {
   /** a clip's words */
   clip?: Said;
 };
-/** Something that's in a space already, for a project to use. */
-export type Picked = Pick<Item, "name" | "use" | "brief" | "folder">;
 const PIC = /\.(png|jpe?g|webp|gif|svg|avif)$/i,
   FILM = /\.(mp4|mov|webm|mkv|m4v)$/i;
 
+/** Only what a project needs to know of it. */
+const picked = ({ name, folder, use, brief }: Item): Picked => ({ name, folder, use, brief });
 /** Puts files in a space, and has raea read the ones with something to see or hear. */
 export async function bring(space: string, files: File[], left: (n: number) => void = () => {}) {
   const clips: string[] = [];
@@ -337,7 +331,8 @@ function Choices(p: Choosing & { onClose: () => void }) {
     same = (a: Picked) => (b: Picked) => a.brief === b.brief && a.use === b.use,
     [picks, setPicks] = createSignal<string[]>(),
     now = () => picks() ?? is().items.flatMap((i) => (p.had.some(same(i)) ? [i.id] : [])),
-    n = () => is().items.filter((i) => now().includes(i.id) && !!i.brief === !!p.briefs).length;
+    chosen = () => is().items.filter((i) => now().includes(i.id) && (!!i.brief || !p.briefs)),
+    n = () => chosen().length;
   return (
     <>
       <Shelf is={is()} at={p.briefs ? "Briefs" : undefined} picks={now()} onPicks={setPicks} />
@@ -350,13 +345,13 @@ function Choices(p: Choosing & { onClose: () => void }) {
             p.onPick([
               // what was only just added isn't here yet, and stays
               ...p.had.filter((h) => !all.some(same(h))),
-              ...all.filter((i) => now().includes(i.id)),
+              ...all.filter((i) => now().includes(i.id)).map(picked),
             ]);
             p.onClose();
           }}
         >
           {n()
-            ? `Use ${many(n(), p.briefs ? "brief" : "file")}`
+            ? `Use ${many(n(), chosen().every((i) => i.brief) ? "brief" : "file")}`
             : p.had.length
               ? "Use none"
               : "Use"}
@@ -372,7 +367,11 @@ export function Files(p: { space: Space }) {
     [sending, setSending] = createSignal(0),
     is = kept(() => p.space),
     use = (ids: string[]) => {
-      carry(is().items.filter((i) => ids.includes(i.id)));
+      carry(
+        is()
+          .items.filter((i) => ids.includes(i.id))
+          .map(picked),
+      );
       go(p.space.name, "~new");
     };
   const reading = () => here().jobs.find((j) => j.space === p.space.name && j.args[0] === "add");

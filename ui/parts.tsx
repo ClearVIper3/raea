@@ -96,6 +96,17 @@ export const Chip = (p: {
     {p.children}
   </button>
 );
+/** Something that goes with what's being made, and can be left out. */
+export const Held = (p: { icon: IconName; name: string; says?: string; onOut: () => void }) => (
+  <span class="chip">
+    <Icon name={p.icon} />
+    <span>{p.name}</span>
+    <Show when={p.says}>
+      <small>{p.says}</small>
+    </Show>
+    <IconButton icon="close" name={`Leave out ${p.name}`} onClick={() => p.onOut()} />
+  </span>
+);
 /** A line to say something in, with what sends it. It empties once what it said was taken. */
 export const Say = (p: {
   name: string;

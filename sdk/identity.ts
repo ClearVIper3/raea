@@ -103,9 +103,26 @@ export function spent(root: string): Record<string, number> {
   }
   return by;
 }
+/** What a workspace pays others with: whether there's any left this month, and what was paid. */
+export function purse(root: string, whose: string) {
+  const limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
+  return {
+    check() {
+      if (Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit)
+        throw new Refused(`This month’s limit, $${limit}, is spent.`);
+    },
+    pay(what: string, usd: number) {
+      if (usd > 0)
+        appendFileSync(
+          join(root, "spent.csv"),
+          `${new Date().toISOString()},${whose},${what},${+usd.toFixed(6)}\n`,
+        );
+    },
+  };
+}
 const DONE = ["COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"];
 function lookups(root: string, whose: string, tell: (what: string) => void) {
-  const limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
+  const money = purse(root, whose);
   const req = async (path: string, body?: object) => {
     const r = await outside(`monid/${path}`, {
       method: body ? "POST" : "GET",
@@ -119,8 +136,7 @@ function lookups(root: string, whose: string, tell: (what: string) => void) {
   /** An answer, or nothing if there isn't one: one source that's down doesn't stop the others. */
   return async (what: string, provider: string, endpoint: string, input: object) => {
     if (!has("monid")) return;
-    if (Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit)
-      throw new Refused(`this month's limit, $${limit}, is spent`);
+    money.check();
     try {
       let r = await req("run", { provider, endpoint, input });
       for (let i = 0; i < 60 && !DONE.includes(r.status); i++) {
@@ -129,11 +145,7 @@ function lookups(root: string, whose: string, tell: (what: string) => void) {
       }
       const { reportedCost: c } = r.billing ?? {},
         usd = c ? (c.unit === "MICRO_DOLLAR" ? c.value / 1e6 : +c.value) : (r.cost?.value ?? 0);
-      if (usd)
-        appendFileSync(
-          join(root, "spent.csv"),
-          `${new Date().toISOString()},${whose},${what},${usd}\n`,
-        );
+      money.pay(what, usd);
       if (r.status !== "COMPLETED") throw new Error(r.status);
       return r.output;
     } catch (e: any) {

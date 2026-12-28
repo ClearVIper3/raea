@@ -269,7 +269,7 @@ function Inside() {
               <Settings />
             </Match>
             <Match when={at()[0] === "~workflow"}>
-              <Workflow />
+              <Workflow fresh={at()[1] === "~new"} />
             </Match>
             <Match when={identity()}>
               <About identity={lastIdentity()} />

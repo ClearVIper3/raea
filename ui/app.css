@@ -111,7 +111,7 @@ h1 {
 }
 h2,
 legend,
-.making .field > span {
+:is(.making, .ideate) .field > span {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1314,7 +1314,7 @@ button.tone {
     min-width: 0;
   }
 }
-.making .chips > small {
+:is(.making, .ideate) .chips > small {
   flex-basis: 100%;
 }
 /* somebody in the workspace, on one line where there's room */
@@ -1331,11 +1331,217 @@ button.tone {
     }
   }
 }
-/* which of the things made here it is */
+/* which of the things made here it is, or something new */
 .choosing .page {
-  max-width: 960px;
-  .cards small {
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  max-width: 1040px;
+  h2 {
+    font: var(--title);
+  }
+}
+.made {
+  --wide: 288px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  /* three of them, or four small ones, are as wide as what's under them */
+  max-width: 896px;
+  &.lots {
+    --wide: 212px;
+  }
+  @media (1024px <= width < 1200px) {
+    --wide: 232px;
+  }
+}
+.offers {
+  --open: 0fr;
+  display: flex;
+  flex-wrap: wrap;
+  align-self: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: calc(var(--across) * (var(--wide) + 16px));
+  /* its place stays as it is while it opens, over what's under it */
+  > div {
+    position: relative;
+    width: var(--wide);
+    height: calc((var(--wide) - 16px) * 0.75 + 92px);
+  }
+  button {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    padding: 8px;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    transition: box-shadow var(--slow);
+  }
+  b {
+    padding: 12px 8px 4px;
+  }
+  b + small {
+    min-height: 32px;
+    padding: 0 8px;
+  }
+  .picture {
+    display: grid;
+    flex: none;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 8px;
+    background: radial-gradient(
+      circle at 50% 120%,
+      color-mix(in oklab, var(--hue) 60%, var(--card)),
+      color-mix(in oklab, var(--hue) 14%, var(--card))
+    );
+    img {
+      width: 100%;
+      height: 100%;
+      object-position: 50% 50%;
+    }
+    .icon {
+      width: 32px;
+      height: 32px;
+    }
+  }
+  .opened {
+    display: grid;
+    grid-template-rows: var(--open);
+    transition: grid-template-rows var(--slow);
+    > span {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      min-height: 0;
+      padding: 0 8px;
+      overflow: hidden;
+      &::before {
+        margin-top: 6px;
+        border-top: 1px solid var(--line);
+        content: "";
+      }
+      &::after {
+        height: 2px;
+        content: "";
+      }
+    }
+    small {
+      flex: none;
+      &:first-child {
+        color: var(--ink);
+      }
+    }
+  }
+  :is(button:hover, button:focus-visible) {
+    --open: 1fr;
+    z-index: 1;
+    box-shadow: var(--float);
+  }
+}
+/* the ways to something that isn't here yet: the first is the one to take */
+.ways {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  button {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 24px;
+    border-radius: var(--large);
+    box-shadow: inset 0 0 0 1px var(--line);
     color: var(--soft);
+    transition: background-color var(--quick);
+    &:hover {
+      background: var(--hover);
+    }
+    &:first-child {
+      background: var(--card);
+      box-shadow: var(--rise);
+      &:hover {
+        background: var(--raised);
+      }
+      b {
+        font: var(--title);
+      }
+    }
+    > span:last-child {
+      text-wrap: pretty;
+    }
+  }
+  b {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ink);
+    font: var(--head);
+  }
+  /* the voice that waits in there, at rest until it's pointed at */
+  .orb {
+    --size: 56px;
+    &::before {
+      transition:
+        opacity var(--slow),
+        scale var(--slow);
+    }
+  }
+  :is(button:hover, button:focus-visible) .orb {
+    --level: 0.5;
+  }
+}
+/* with a finger there's no pointing at one, so each is open already */
+@media (hover: none), (width < 1024px) {
+  .offers {
+    --open: 1fr;
+    align-items: stretch;
+    > div {
+      display: flex;
+      height: auto;
+    }
+    button,
+    :is(button:hover, button:focus-visible) {
+      position: static;
+      width: 100%;
+      box-shadow: var(--rise);
+    }
+  }
+}
+/* where it's narrow they're side by side, to push along, so the ways on under them stay in sight */
+@media (width < 1024px) {
+  .offers {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    align-self: stretch;
+    max-width: none;
+    margin: 0 calc(-1 * var(--edge));
+    padding: 6px var(--edge);
+    overflow-x: auto;
+    scroll-padding: var(--edge);
+    scroll-snap-type: x mandatory;
+    > div {
+      flex: none;
+      scroll-snap-align: center;
+    }
+  }
+  .ways {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    button {
+      padding: 16px;
+    }
+  }
+}
+@media (width < 640px) {
+  .made,
+  .made.lots {
+    --wide: 260px;
   }
 }
 /* what a page holds, down the middle of it */
@@ -3773,6 +3979,223 @@ dialog {
   }
 }
 
+/* ---- an idea, talked through: the brief is the page, and what's said is under it ---- */
+.ideate {
+  /* what's written comes into view by itself */
+  @media (prefers-reduced-motion: no-preference) {
+    scroll-behavior: smooth;
+  }
+  > header:not(.top) {
+    margin-top: auto;
+    padding: 24px var(--edge) 32px;
+    text-align: center;
+    text-wrap: balance;
+    h2 {
+      display: block;
+      margin-bottom: 4px;
+      font: var(--title);
+    }
+    p {
+      color: var(--soft);
+    }
+  }
+  .page {
+    max-width: 688px;
+    gap: 24px;
+    padding-top: 24px;
+    animation: arrive 0.4s var(--ease);
+  }
+  /* it reads as a page until somebody writes on it */
+  article :is(input:not([type]), textarea):not(.pop *) {
+    display: block;
+    width: calc(100% + 24px);
+    min-height: 0;
+    margin-left: -12px;
+    padding: 4px 12px;
+    background: none;
+    box-shadow: none;
+    field-sizing: content;
+    transition: background-color var(--quick);
+    &:hover {
+      background: var(--hover);
+    }
+    &:focus {
+      background: var(--sunk);
+      box-shadow: var(--sink);
+    }
+  }
+  article section input:not([type]) {
+    font: var(--head);
+  }
+  article .title:not([type]) {
+    font: var(--title);
+    letter-spacing: -0.02em;
+  }
+  .page section {
+    animation: arrive 0.5s var(--ease);
+  }
+  .page .ghost {
+    margin-left: -12px;
+  }
+  .chip {
+    max-width: 100%;
+    > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  > .bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 688px;
+    margin: auto auto 0;
+    padding: 24px var(--edge);
+    background: linear-gradient(transparent, var(--page) 24px);
+    > small {
+      text-align: center;
+    }
+  }
+  &:not(.begun) > .bar {
+    max-width: 536px;
+    margin-top: 0;
+    margin-bottom: auto;
+    padding: 0 var(--edge) 64px;
+    gap: 32px;
+    /* the words have their place before there are any, so nothing moves when they come */
+    .last {
+      min-height: 16px;
+      text-align: center;
+    }
+    .talks {
+      flex-direction: column;
+      gap: 32px;
+    }
+    .say {
+      width: 100%;
+    }
+    .orb {
+      --size: 112px;
+      .icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+  }
+  .page .pop {
+    width: 336px;
+    legend {
+      margin-bottom: 8px;
+    }
+  }
+  .row > div > small {
+    @media (width < 640px) {
+      -webkit-line-clamp: 1;
+    }
+  }
+  .say {
+    flex: 1;
+    background: var(--raised);
+    box-shadow: var(--float);
+  }
+}
+.last {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  p {
+    font: var(--head);
+    font-weight: 400;
+    text-wrap: pretty;
+  }
+}
+.talks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* what listens and speaks: a drop of ink that swells with the sound there is, its own or yours */
+.orb {
+  --size: 40px;
+  --level: 0;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--round);
+  color: var(--on-main);
+  transition: scale var(--slow);
+  &:active {
+    scale: 0.95;
+  }
+  /* the air around it, and the drop */
+  &::before,
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+  &::before {
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--ink) 40%, transparent) 40%,
+      transparent 70%
+    );
+    opacity: calc(0.2 + var(--level) * 0.5);
+    scale: calc(1.25 + var(--level) * 0.6);
+  }
+  &::after {
+    background:
+      radial-gradient(circle at 34% 24%, light-dark(rgb(255 255 255 / 0.5), #fff), transparent 46%),
+      radial-gradient(
+        circle at 70% 84%,
+        light-dark(rgb(255 255 255 / 0.22), rgb(0 0 0 / 0.3)),
+        transparent 52%
+      ),
+      var(--main);
+    box-shadow:
+      inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.4)),
+      0 8px 24px -8px var(--shade);
+    scale: calc(1 + var(--level) * 0.12);
+  }
+  .icon {
+    z-index: 1;
+    transition: opacity var(--quick);
+  }
+  &:is(.listening, .speaking, .thinking) .icon {
+    opacity: 0;
+  }
+  &.listening::before {
+    opacity: calc(0.35 + var(--level) * 0.5);
+  }
+  &:is(.opening, .thinking)::after {
+    animation: turning 1.6s linear infinite;
+  }
+  &.speaking::after {
+    animation: turning 6s linear infinite;
+  }
+  &.listening:not(.thinking)::after {
+    animation: breathe 4s ease-in-out infinite;
+  }
+}
+@keyframes turning {
+  to {
+    rotate: 1turn;
+  }
+}
+
 /* ---- narrower: the panels go one under another ---- */
 @media (width < 1400px) {
   /* what has an icon goes by it, so the tabs have room */
@@ -3984,5 +4407,10 @@ dialog {
   * {
     animation: none !important;
     transition: none !important;
+  }
+  /* it still brightens with the sound */
+  .orb::before,
+  .orb::after {
+    scale: 1;
   }
 }

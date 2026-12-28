@@ -109,6 +109,64 @@ export function brief(form: Question[], f: Filled, more: Record<string, string |
     text: `---\n${lines.join("\n")}\n---\n${body.filter(Boolean).join("\n\n")}\n`,
   };
 }
+/** Something that's in a space already, for a project to use. */
+export type Picked = {
+  name: string;
+  /** the folder it's shown in */
+  folder: string;
+  /** what a brief calls it: where it is from a project, or a clip's own name */
+  use: string;
+  /** the project whose brief it is */
+  brief?: string;
+};
+export const chosen = (l: Picked[]) => ({
+  files: l.flatMap((c) => (c.brief ? [] : c.use)),
+  briefs: l.flatMap((c) => c.brief ?? []),
+});
+/** A brief that's still being talked through: its parts, what it'll be, and what the form of that asks. */
+export type Draft = {
+  title: string;
+  parts: { name: string; text: string }[];
+  product?: string;
+  identity?: string;
+  said: Record<string, string>;
+  files: Picked[];
+  /** folders and files in an app, by what they're called there, and how much is in them */
+  links: { name: string; link: string; says?: string }[];
+};
+export const wordsOf = (d: Pick<Draft, "parts">) =>
+  d.parts
+    .flatMap(({ name, text }) =>
+      text.trim() ? [`${name.trim() && `## ${name.trim()}\n`}${text.trim()}`] : [],
+    )
+    .join("\n\n");
+/** It with some of its parts written again, in their places. One with nothing in it is taken out. */
+export function rewritten<T extends Draft>(d: T, to: Partial<Pick<Draft, "title" | "parts">>): T {
+  const same = (a: { name: string }) => (b: { name: string }) =>
+      a.name.trim().toLowerCase() === b.name.trim().toLowerCase(),
+    news = to.parts ?? [];
+  return {
+    ...d,
+    title: to.title || d.title,
+    parts: [
+      ...d.parts.map((x) => news.find(same(x)) ?? x),
+      ...news.filter((x) => !d.parts.some(same(x))),
+    ].filter((x) => x.text.trim()),
+  };
+}
+/** The same as a form that's been filled in: the brief is the answer to its first question. */
+export const filled = (form: Question[], d: Draft): Filled => ({
+  product: d.product,
+  identity: d.identity,
+  name: d.title,
+  said: {
+    ...Object.fromEntries(form.flatMap((q) => (q.usual ? [[q.name, q.usual]] : []))),
+    ...d.said,
+    [form[0].name]: wordsOf(d),
+  },
+  ...chosen(d.files),
+  links: d.links.map((l) => l.link),
+});
 /** A folder's name for what someone called it. */
 export const folder = (name: string) =>
   name

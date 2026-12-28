@@ -9,6 +9,10 @@ const TO = {
   groq: ["GROQ_API_KEY", "https://api.groq.com/openai/v1"],
   /** looks brands, posts and ads up */
   monid: ["MONID_API_KEY", "https://api.monid.ai/v1"],
+  /** the quick model an idea is talked through with */
+  brain: ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"],
+  /** hears and speaks while somebody talks */
+  voice: ["CARTESIA_API_KEY", "https://api.cartesia.ai"],
   mail: ["RESEND_API_KEY", "https://api.resend.com"],
   /** Composio, which holds the sign-ins of every connected account */
   apps: ["COMPOSIO_API_KEY", "https://backend.composio.dev/api/v3.1"],
@@ -222,14 +226,15 @@ export function gate(workspace: string) {
         signal: AbortSignal.timeout(30e3),
       });
     }
-    const headers = new Headers({ authorization: `Bearer ${key}` }),
-      type = req.headers.get("content-type");
-    if (type) headers.set("content-type", type);
+    const headers = new Headers({ authorization: `Bearer ${key}` });
+    for (const h of ["content-type", "cartesia-version"])
+      if (req.headers.has(h)) headers.set(h, req.headers.get(h)!);
     const r = await fetch(`${at(kind)}/${rest.join("/")}${url.search}`, {
       method: req.method,
       headers,
       body: req.method === "GET" ? undefined : await req.arrayBuffer(),
-      signal: AbortSignal.timeout(180e3),
+      // nobody pays for an answer that nobody waits for
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(180e3)]),
     });
     return new Response(r.body, {
       status: r.status,

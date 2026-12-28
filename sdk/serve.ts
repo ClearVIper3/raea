@@ -35,6 +35,7 @@ import { PAGE, page } from "../ui/page.ts";
 import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
+import { ideate, voice } from "./ideate.ts";
 import { begin, spent } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
@@ -430,6 +431,9 @@ function workspace(root: string, socket = false) {
       .map((s) => ({ ...s, wrong: ways.wrong(root, s) ?? wrong.get(s.name) })),
     /** whether brands, posts and ads can be looked up */
     lookups: has("monid"),
+    /** whether an idea can be talked through here, and out loud */
+    ideates: has("brain"),
+    speaks: has("voice"),
     /** whether other apps can be connected, and which are */
     apps: has("apps") ? connected : undefined,
     jobs: jobs(),
@@ -872,6 +876,12 @@ function workspace(root: string, socket = false) {
       if (space === "signin") {
         if (!who.admin) throw new Refused("ask somebody who runs the workspace to sign it in");
         return json(await signing(rest[0], await req.json()));
+      }
+      if (rest[0] === "ideate") {
+        const at = { root, space: basename(spaceAt(space)), who: who.person, connected };
+        return rest[1] === "voice"
+          ? json(await voice(at, await req.json()))
+          : ideate(at, await req.json());
       }
       if (rest[0] === "new") return json(await starting(space, await req.json(), who.person));
       return json(await ask(space, rest[0], await req.json(), who.person));

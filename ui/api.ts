@@ -5,6 +5,7 @@ import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import type { Folder } from "../sdk/apps.ts";
 import type { Video } from "../sdk/edit/review.ts";
+import type { Asked, Ears, Told } from "../sdk/ideate.ts";
 import type { Job } from "../sdk/serve.ts";
 import { type Filled, folder } from "../sdk/edit/form.ts";
 import type { Flow, Stage } from "../sdk/edit/steps.ts";
@@ -68,6 +69,9 @@ export type Workspace = Flow & {
   form?: { title: string; product?: string };
   /** whether brands, posts and ads can be looked up */
   lookups: boolean;
+  /** whether an idea can be talked through here, and out loud */
+  ideates: boolean;
+  speaks: boolean;
   /** the apps that are connected, where any can be */
   apps?: { id: string; name: string; logo: string; who?: string }[];
   spaces: Space[];
@@ -149,6 +153,30 @@ export const begin = async (space: string, f: Filled): Promise<string> => {
   bump(space);
   return project;
 };
+/** Says something to Ideate, and tells what it does about it as it does it. */
+export async function* talk(space: string, body: Asked, signal: AbortSignal): AsyncGenerator<Told> {
+  const r = await fetch(`${HOME}api/${encodeURIComponent(space)}/ideate`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!r.ok) await answer(r);
+  const from = r.body!.pipeThrough(new TextDecoderStream()).getReader();
+  for (let left = ""; ; ) {
+    const { done, value } = await from.read();
+    if (done) return;
+    const l = (left + value).split("\n\n");
+    left = l.pop()!;
+    for (const x of l) yield JSON.parse(x.slice(6));
+  }
+}
+/** A way to the voice that's good for one minute, or, with how long it listened, the count of that. */
+export const ears = (space: string, body: { heard?: number } = {}): Promise<Ears> =>
+  fetch(`${HOME}api/${encodeURIComponent(space)}/ideate/voice`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    keepalive: true,
+  }).then(answer);
 /** Where one of its ways in is, for somebody who isn't here. */
 export const address = (link: string) => `${location.origin}${HOME}for/${link}/`;
 /** Does what changes a space, and has it read again at once, before the server says that it changed. */
