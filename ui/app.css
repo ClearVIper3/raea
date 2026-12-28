@@ -549,6 +549,10 @@ select {
     pointer-events: none;
   }
 }
+.thumb.paper {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .thumb {
   display: grid;
   flex: none;
@@ -3631,6 +3635,49 @@ dialog.seen[open] {
         background: var(--moving);
         animation: travel 1.4s linear infinite;
       }
+    }
+  }
+  /* something to read: a page, with what it's about across the top of it */
+  &.paper {
+    background: var(--raised);
+    color: var(--ink);
+    color-scheme: inherit;
+    &::after {
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+    > .subject {
+      bottom: 52%;
+      height: auto;
+    }
+    .says {
+      inset: 48% 0 0;
+      justify-content: start;
+      padding: 12px;
+      background: var(--raised);
+      box-shadow: 0 -1px 0 var(--line);
+      > span:not(.logo, .bar) {
+        color: var(--soft);
+      }
+      > span:last-child {
+        margin-top: auto;
+      }
+      .logo {
+        position: absolute;
+        top: -16px;
+        right: 12px;
+        margin: 0;
+        box-shadow: 0 0 0 2px var(--raised);
+      }
+      .icon {
+        width: 14px;
+      }
+      .dot {
+        position: static;
+      }
+    }
+    /* once it's been read it steps back */
+    &:not(.unread) .says > b {
+      font-weight: 500;
     }
   }
   &.new,

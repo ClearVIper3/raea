@@ -279,3 +279,31 @@ test("what's shown before the server has heard is what it says then", () => {
   expect(like(like(was, "like"), "unlike").liked).toEqual([]);
   expect(was.liked).toEqual([]);
 });
+
+test("a report is new to each person until they've read it, version by version", async () => {
+  const at = mkdtempSync(join(tmpdir(), "raea-read-"));
+  try {
+    mkdirSync(join(at, "week"));
+    writeFileSync(join(at, "space.md"), "");
+    writeFileSync(join(at, "week/brief.md"), "---\nname: Week\n---\n");
+    const p = open(join(at, "raea.db"), join(at, "week")),
+      made = await p.edit({ by: "agent", who: "raea" }, () => [
+        { op: "render", file: "report.md", for: {} },
+      ]),
+      [{ id }] = p.log().filter((e) => e.op === "render"),
+      before = p.log().length,
+      run = (name, args, by) => command(name, args, by, join(at, "week"));
+    expect(made).toBeDefined();
+    for (const who of ["sam", "sam", "ann"]) await run("read", [`r${id}`], { person: who });
+    expect((await run("stage", [], {})).read).toEqual([
+      { on: id, who: "sam" },
+      { on: id, who: "ann" },
+    ]);
+    // it's nothing that was done to the project
+    expect(p.log().length).toBe(before);
+    await expect(run("read", [`r${id}`], {})).rejects.toThrow("only a person");
+    await expect(run("read", ["r99"], { person: "sam" })).rejects.toThrow("no r99");
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});

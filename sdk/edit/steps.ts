@@ -163,6 +163,8 @@ export type Stage = {
   asks: Asked[];
   /** the link whoever it's for has, when it was last sent, and whether something newer has been made */
   shared?: { link: string; when?: string; newer: boolean };
+  /** who has read which version of its report */
+  read?: { on: number; who: string }[];
 };
 export function stage(p: Project, log: Edit[] = p.log()): Stage & { steps: Step[] } {
   const { products, steps } = flow(dirname(p.space)),

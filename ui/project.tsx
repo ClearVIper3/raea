@@ -23,6 +23,8 @@ import {
   stop,
   workOn,
   counted,
+  toRead,
+  unread,
 } from "./api.ts";
 import {
   axes,
@@ -218,6 +220,20 @@ export function Project(p: {
   createEffect(loaded, () => {
     hope({});
   });
+  // a report that's open has been read
+  createEffect(
+    () => {
+      const id = reads() && unread(loaded()) && toRead(loaded())?.id;
+      return id && id === version()?.id ? id : 0;
+    },
+    (on) => {
+      if (on)
+        void change(p.space.name, "read", of({ args: [`r${on}`] }), {
+          of: "stage",
+          is: (was) => ({ ...was, read: [...(was.read ?? []), { on, who: here().person }] }),
+        }).catch(() => {});
+    },
+  );
   /** Whether an agent has answered it, and everything said under it since. */
   const answered = (n: Noted) =>
     [n, ...notes().filter((x) => x.re === n.id)].every((x) => x.answers.length && !reopen(x));

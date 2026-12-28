@@ -462,6 +462,17 @@ export const counted = (videos: Video[], n = videos.length) => {
 /** The video a project goes by: the first still to look at, or else its first. */
 export const face = (l: Loaded) =>
   l.videos.find((v) => v.standing === "review" && newest(v)) ?? l.videos.find((v) => newest(v));
+/** What a project made to be read, instead of watched. More than reports may be, one day: this is where that's said. */
+export const toRead = (l: Loaded) => {
+  const made = newest(face(l));
+  return made && kind(made.file) === "report" ? made : undefined;
+};
+/** Whether it's still new to whoever is here: each version is, to everybody, until they've opened it. */
+export const unread = (l: Loaded) => {
+  const made = toRead(l),
+    { person, guest } = here();
+  return !!made && !guest && !l.stage.read?.some((r) => r.on === made.id && r.who === person);
+};
 /** Has the browser keep a file. */
 export const download = (l: { space: Space; project: Page }, videos: Video[]) => {
   for (const v of videos) {

@@ -386,6 +386,16 @@ function write(file: string, names: string, rows: string[][]) {
   const quoted = (s: string) => `"${s.replaceAll('"', '""')}"`;
   appendFileSync(file, rows.map((r) => `${r.map(quoted).join(",")}\n`).join(""));
 }
+/** Who has read which version of a project's report, kept in the space's read.csv. It isn't in the project's own log: it's
+ *  nothing that was done to it, and no agent has to know. */
+export const readers = (space: string, project: string) =>
+  table(path(space, "read.csv"))
+    .filter((r) => r.project === project)
+    .map((r) => ({ on: +r.on, who: r.who }));
+export function readBy(space: string, project: string, on: number, who: string) {
+  if (!readers(space, project).some((r) => r.on === on && r.who === who))
+    write(path(space, "read.csv"), "project,on,who", [[project, `${on}`, who]]);
+}
 /** Puts what research found on the matrix, leaves it out, or puts back what was left out: posts by their ids, values as
  *  opening=price, a whole factor by its name to leave out or put back, or `all` that's still waiting. A post brings the values it's sorted by, unless somebody left those out.
  *  It's kept in picks.csv, a line for each, and the last one counts. */

@@ -1,9 +1,9 @@
 // What a project is about, drawn from what's known of it: its question, whoever is looked at, and their posts once there
 // are any. It stands in for the project until there's something made to show.
 import { createSignal, For, Show } from "solid-js";
-import { face, file, type Loaded, still, type Space } from "./api.ts";
+import { face, file, type Loaded, still, type Space, toRead } from "./api.ts";
 import { hue, productOf } from "./flow.tsx";
-import { Logo, Thumb } from "./parts.tsx";
+import { Icon, Logo, Thumb } from "./parts.tsx";
 
 /* what a question is after, by its own words, and what's lit in each post for it */
 const AFTER: [is: string, by: RegExp][] = [
@@ -141,8 +141,10 @@ export const Look = (p: { l: Loaded }) => (
   <Show
     when={still(p.l, face(p.l))}
     fallback={
-      <span class="thumb">
-        <Subject l={p.l} small />
+      <span class={["thumb", { paper: !!toRead(p.l) }]}>
+        <Show when={toRead(p.l)} fallback={<Subject l={p.l} small />}>
+          <Icon name="file" />
+        </Show>
       </span>
     }
   >

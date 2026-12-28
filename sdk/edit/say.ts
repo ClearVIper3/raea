@@ -245,6 +245,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
   made: (a) => `r${a.id} ${a.file}`,
   step: first,
   ask: (d) => `${first(d)}\n    the work waits for the answer: end here`,
+  read: () => "read",
   stage: (s) =>
     [
       s.product

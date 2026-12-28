@@ -26,6 +26,8 @@ import {
   identity,
   job,
   decide,
+  readBy,
+  readers,
   star,
   finds,
   learned,
@@ -151,6 +153,7 @@ export type Answers = {
   learn: Learned & { known: string[] };
   ads: { choices: Account[] };
   alike: { posts: string[] };
+  read: Pick<Stage, "read">;
   stage: Stage;
   brief: ReturnType<typeof job> & {
     /** the workflow it goes through, what it's asked for, and what's done now */
@@ -776,6 +779,17 @@ const LIST: {
       return edit(() => ids.map((on) => ({ op: "approve", on })));
     },
   ],
+  read: [
+    "read rN                                a person has read a report, so it's no longer new to them",
+    1,
+    async ({ p, args: [on], by }) => {
+      if (by.by !== "person") throw new Refused("only a person reads it: --person NAME");
+      const id = number(on.replace(/^r/, ""));
+      if (!entry(p.log(), "render", id)) throw new Refused(`there's no r${id}`);
+      readBy(p.space, basename(p.dir), id, by.who);
+      return { read: readers(p.space, basename(p.dir)) };
+    },
+  ],
   share: [
     "share [off]                            the link whoever it's for watches, comments and approves by, showing what's made so far",
     0,
@@ -798,6 +812,7 @@ const LIST: {
         is = shared(log);
       return {
         ...s,
+        read: readers(p.space, basename(p.dir)),
         ...(is && {
           shared: {
             link: linkOf(is.token),

@@ -18,6 +18,8 @@ import {
   stop,
   workOn,
   counted,
+  toRead,
+  unread,
 } from "./api.ts";
 import { day, days, many, STANDS, summary } from "./arrange.ts";
 import { Look, Subject } from "./subject.tsx";
@@ -102,7 +104,7 @@ export function signOf(l: Loaded): Sign | undefined {
 }
 type Need = {
   l: Loaded;
-  kind: "fix" | "ask" | "review" | "change" | "start" | "on";
+  kind: "fix" | "ask" | "read" | "review" | "change" | "start" | "on";
   says: string;
   does: string;
 };
@@ -114,6 +116,9 @@ export const onward = (l: { stage: Loaded["stage"] }) => {
   if (next.by === "client") return "Send to them";
   return ["raea", "send"].includes(next.by) ? next.title : `Hand to ${person(next.by).name}`;
 };
+/** How many days a report is news to whoever doesn't have to do anything with it. */
+const NEWS = 14,
+  made = (l: Loaded) => l.log.find((e) => e.id === toRead(l)?.id)?.when;
 /** What a project needs of a person now. */
 export function needs(l: Loaded): Need[] {
   const out: Need[] = [],
@@ -129,9 +134,20 @@ export function needs(l: Loaded): Need[] {
     const more = l.stage.asks.filter((a) => !a.answer).length - 1;
     add("ask", `${asked.text.replace(/[*`]/g, "")}${more ? ` And ${more} more.` : ""}`, "Answer");
   }
+  // a report is for everybody, whoever's turn it is, while it's news
+  const report = unread(l) && toRead(l);
+  if (report && (mine || days(Date.parse(made(l) ?? "")) > -NEWS)) {
+    add("read", mine && ready.length ? "It waits for your say" : "For you to read", "Read");
+    return out;
+  }
   // it's somebody else's turn, or nobody's any more
   if (done || (step && step.by !== "raea" && !mine)) return out;
-  if (ready.length) add("review", `${counted(ready)} to check`, "Review");
+  if (ready.length)
+    add(
+      "review",
+      toRead(l) ? "Read, and waits for your say" : `${counted(ready)} to check`,
+      toRead(l) ? "Decide" : "Review",
+    );
   if (busy(job) || job?.state === "failed") return out;
   if (asked) return out;
   if (open) add("change", `${many(open, "comment")} nobody has answered`, "Make the changes");
@@ -154,6 +170,10 @@ function chipsFor(all: Loaded[]): Chip[][] {
       ...new Set(all.flatMap((l) => l.log.filter((e) => e.by === "person").map((e) => e.who))),
     ];
   return [
+    some([
+      { id: "k:read", name: "Reports", hit: (l) => !!toRead(l) },
+      { id: "k:unread", name: "Unread", hit: unread },
+    ]),
     some([
       ...(["review", "changes", "changing", "approved"] as const).map((s) => ({
         id: `s:${s}`,
@@ -495,7 +515,10 @@ function Story(p: { l: Loaded; whose: boolean }) {
   return (
     <button
       type="button"
-      class={["story", { starting: !pic() && busy(job()) }]}
+      class={[
+        "story",
+        { starting: !pic() && busy(job()), paper: !!toRead(p.l), unread: unread(p.l) },
+      ]}
       onClick={() => open(p.l)}
       onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
       onPointerLeave={() => setOver(false)}
@@ -542,6 +565,14 @@ function Story(p: { l: Loaded; whose: boolean }) {
         <Show when={p.whose}>
           <Logo src={logo(p.l.space)} name={p.l.space.title} />
         </Show>
+        <Show when={toRead(p.l)}>
+          <span class="is">
+            <Icon name="file" /> Report
+            <Show when={unread(p.l)}>
+              <i class="dot" role="img" aria-label="You haven’t read it" />
+            </Show>
+          </span>
+        </Show>
         <b>{p.l.project.title}</b>
         <span>
           <Tag tone={p.l.project.archived ? "calm" : sign()?.tone}>
@@ -551,7 +582,13 @@ function Story(p: { l: Loaded; whose: boolean }) {
           </Tag>
         </span>
         {/* done first, so green grows from the left */}
-        <Show when={p.l.videos.some((v) => v.versions.length) && is().standing !== "approved"}>
+        <Show
+          when={
+            !toRead(p.l) &&
+            p.l.videos.some((v) => v.versions.length) &&
+            is().standing !== "approved"
+          }
+        >
           <span class="bar">
             <For each={["approved", "changes", "review", "changing"]}>
               {(s) => (
@@ -569,6 +606,7 @@ function Story(p: { l: Loaded; whose: boolean }) {
 const work = (l: Loaded) => void act(ask(l.space.name, "work", { project: l.project.name }));
 const SIGNS: Record<Need["kind"], Sign> = {
   fix: { icon: "alert", tone: "bad", says: "Couldn’t finish" },
+  read: { icon: "file", tone: "you", says: "New report" },
   review: { icon: "eye", tone: "you", says: "Ready for you" },
   change: { icon: "comments", tone: "soon", says: "To change" },
   start: { icon: "plus", tone: "calm", says: "Not started" },
@@ -620,7 +658,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
   return (
     <Row
       opens={`Open ${p.n.l.project.title}`}
-      onOpen={() => open(p.n.l, p.n.kind === "review" ? first() : undefined)}
+      onOpen={() => open(p.n.l, ["read", "review"].includes(p.n.kind) ? first() : undefined)}
       lead={<Look l={p.n.l} />}
       title={
         <>
@@ -644,7 +682,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
     >
       <Button
         onClick={() =>
-          p.n.kind === "review"
+          p.n.kind === "review" || p.n.kind === "read"
             ? open(p.n.l, first())
             : p.n.kind === "ask"
               ? open(p.n.l)
