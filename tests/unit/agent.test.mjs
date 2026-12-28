@@ -13,6 +13,9 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     `raea answer 3 "a (b); c"`,
     "raea cut 2>&1 | tail -5",
     ["/bin/zsh", "-lc", "raea brief"],
+    "/bin/zsh -lc 'raea check scene.tsx'",
+    "/bin/bash -lc 'raea render s.tsx o.mp4 2>&1 | tail -5'",
+    `/bin/bash -lc "raea answer 3 'it is made'"`,
   ])
     assert.ok(run(c), `${c}`);
   for (const c of [
@@ -31,6 +34,13 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     `raea "'$(rm x)'"`,
     `raea "'"; rm x; raea "'"`,
     `raea "a\\"; rm x"`,
+    "/bin/zsh -lc 'rm x'",
+    "/bin/zsh -lc 'raea cut; rm x'",
+    "/bin/zsh -lc 'raea cut' ; rm x",
+    "/bin/zsh -lc 'raea cut' 'x'; rm 'x'",
+    `/bin/zsh -lc "raea $(rm x)"`,
+    `/bin/zsh -lc "raea cut\\"; rm x"`,
+    "/tmp/zsh -lc 'raea cut'",
   ])
     assert.ok(!run(c), `${c}`);
 });

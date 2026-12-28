@@ -95,6 +95,13 @@ async function bridge(name: string) {
   return join(dir, "node_modules/@agentclientprotocol", short, "dist/index.js");
 }
 
+/** The line in `/bin/zsh -lc 'raea check'`, when it's exactly that: a shell, one line for it in quotes, and nothing more. */
+function inShell(line: string): string {
+  const [, one, two] =
+    /^(?:\/usr)?\/bin\/(?:ba|z)?sh -l?c (?:'([^']*)'|"((?:[^"$`\\]|\\["$`\\])*)")$/.exec(line) ??
+    [];
+  return one ?? two?.replace(/\\(.)/g, "$1") ?? line;
+}
 /** Whether it may do something it asks to. */
 export function allowed(call: any, dir: string, held = false): boolean {
   const input = call?.rawInput ?? {},
@@ -107,7 +114,7 @@ export function allowed(call: any, dir: string, held = false): boolean {
         ? /^-\w*c$/.test(line.at(-2))
           ? line.at(-1)
           : line.join(" ")
-        : line,
+        : inShell(`${line}`),
       // read from the left, so a quote inside another kind of quote hides nothing
       plain = /^(?:[^'"<>`$&\\]|&&|'[^']*'|"[^"$`\\]*")*$/.test(`${said}`.replace(/ 2>&1/g, ""));
     return (
