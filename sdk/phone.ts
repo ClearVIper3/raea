@@ -283,9 +283,17 @@ export function keep(name: string, unix: string) {
         }
       }
       app = id;
-      await sh(`monkey -p ${id} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
-      await nap(5000);
-      const is = await inFront();
+      let is: string | undefined;
+      // a big one is slow to come up, slower still just after the phone has started, which can swallow the first go
+      for (let i = 0; is !== id && i < 40; i++) {
+        if (i % 20 === 0)
+          await sh(`monkey -p ${id} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+        await nap(1000);
+        is = await inFront();
+      }
+      // and it's still in front once it has had a moment to send somebody elsewhere
+      await nap(4000);
+      is = await inFront();
       if (is !== id)
         throw new Error(
           `${is === STORE ? "Google Play" : "something else"} came up instead of it: somebody should look at the phone, in Settings`,
