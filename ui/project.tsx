@@ -18,6 +18,7 @@ import {
   RATE,
   type Space,
   set,
+  steady,
   still,
   stop,
   workOn,
@@ -35,6 +36,7 @@ import {
   type View,
   within,
 } from "./arrange.ts";
+import type { Review } from "./adds.tsx";
 import { Report } from "./report.tsx";
 import { Before } from "./before.tsx";
 import { Comment } from "./comment.tsx";
@@ -86,7 +88,10 @@ export function Project(p: {
   const card = () => p.space.projects.find((x) => x.name === p.name)!,
     of = <T extends object>(what: T) => ({ project: p.name, ...what }),
     at = { ...p.space, projects: [] as never[] },
-    loaded = createMemo(async () => (await load([{ ...p.space, projects: [card()] }]))[0]),
+    loaded = steady(
+      async () => (await load([{ ...p.space, projects: [card()] }]))[0],
+      () => p.space.name,
+    ),
     /** where videos stand once what was just decided is written down */
     [hoped, hope] = createSignal<Record<string, Standing>>({}),
     videos = createMemo(() =>
@@ -155,6 +160,8 @@ export function Project(p: {
     listed = () => (every() ? said() : here1()),
     /** a video, a picture, something to play, or a report */
     is = () => kind(version()?.file ?? ""),
+    /** a report has what's decided about it beside it */
+    reads = () => is() === "report" && !guest() && !grid(),
     withTime = () => is() === "video" && (clocked() ?? (!wide() && now() > 0.3));
   const job = () => workOn(p.space.name, p.name),
     working = () => busy(job()),
@@ -851,6 +858,17 @@ export function Project(p: {
                 fallback={
                   <Piece
                     space={loaded().space}
+                    project={p.name}
+                    review={
+                      reads()
+                        ? {
+                            approved: approved(),
+                            back: sentBack(),
+                            onApprove: () => approve(picked()),
+                            onBack: () => speak(),
+                          }
+                        : undefined
+                    }
                     kind={is()}
                     src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
                     wide={size()}
@@ -1082,7 +1100,7 @@ export function Project(p: {
           </section>
         </Show>
       </div>
-      <Show when={version()}>
+      <Show when={version() && (!reads() || talk())}>
         <footer class="columns" aria-label="Review">
           <Show when={grid()}>
             <div class="sheet">
@@ -1096,16 +1114,23 @@ export function Project(p: {
             <Show when={!grid() && group()}>
               <About />
             </Show>
-            <Button icon="undo" on={sentBack()} onClick={() => speak()}>
-              Needs changes
-            </Button>
-            <Button icon="check" class="yes" on={approved()} onClick={() => void approve(picked())}>
-              {approved()
-                ? "Approved"
-                : ready().length > 1
-                  ? `Approve ${ready().length}`
-                  : "Approve"}
-            </Button>
+            <Show when={!reads()}>
+              <Button icon="undo" on={sentBack()} onClick={() => speak()}>
+                Needs changes
+              </Button>
+              <Button
+                icon="check"
+                class="yes"
+                on={approved()}
+                onClick={() => void approve(picked())}
+              >
+                {approved()
+                  ? "Approved"
+                  : ready().length > 1
+                    ? `Approve ${ready().length}`
+                    : "Approve"}
+              </Button>
+            </Show>
           </div>
           <Show when={talk()}>
             <Say
@@ -1201,7 +1226,14 @@ const Due = (p: { due?: string; onDue: (d?: string) => void }) => (
 );
 
 /** What was made, when it isn't a video. */
-function Piece(p: { space: Space; kind: string; src: string; wide: number }) {
+function Piece(p: {
+  space: Space;
+  project: string;
+  review?: Review;
+  kind: string;
+  src: string;
+  wide: number;
+}) {
   const [round, setRound] = createSignal(0),
     text = createMemo(async () => {
       const { src, kind: is } = p;
@@ -1211,7 +1243,7 @@ function Piece(p: { space: Space; kind: string; src: string; wide: number }) {
     <div class="piece">
       {p.kind === "report" ? (
         <article>
-          <Report space={p.space} text={text()} />
+          <Report space={p.space} project={p.project} review={p.review} text={text()} />
         </article>
       ) : p.kind === "picture" ? (
         <img src={p.src} alt="" />

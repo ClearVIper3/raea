@@ -1,6 +1,6 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
-import { COUNTS, type Heard, type Learned, type Research } from "./learned.ts";
+import { COUNTS, type Heard, type Learned, type Liked, type Research } from "./learned.ts";
 import {
   appendFileSync,
   existsSync,
@@ -36,6 +36,7 @@ export { named };
 import { type Ran, runAutomation, type View } from "./automate.ts";
 import type { Seen } from "./look.ts";
 import { hashOf, quiet, readFile, Refused } from "./read.ts";
+import { ideas } from "./report.ts";
 
 const VERSION = 4,
   ID = 0x72616561;
@@ -301,7 +302,7 @@ export function learned(space: string): Learned {
   const has = (row: Record<string, string>, not: readonly string[]) =>
       Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),
     given = path(space, "factors"),
-    left: Record<string, string[]> = {};
+    left: Learned["left"] = { research: [], meanings: {} };
   const picks = new Map(table(path(space, "picks.csv")).map((r) => [r.what, r.is])),
     meanings: Learned["meanings"] = {},
     proposed: Learned["proposed"] = { research: [], meanings: {} },
@@ -312,21 +313,33 @@ export function learned(space: string): Learned {
     for (const r of table(path(given, f))) {
       const [v] = Object.values(r),
         is = picks.get(`${k}=${v}`),
-        to = is === "yes" ? meanings : is ? undefined : proposed.meanings;
-      if (to) (to[k] ??= {})[v] = { means: r.means || undefined, also: r.also || undefined };
-      else (left[k] ??= []).push(v);
+        to = (is === "yes" ? { meanings } : is ? left : proposed).meanings;
+      (to[k] ??= {})[v] = { means: r.means || undefined, also: r.also || undefined };
     }
   }
   for (const r of table(path(space, "research.csv"))) {
     const post = posts.get(r.id),
       is = picks.get(r.id);
-    if (!post || !post.from.includes("/research/") || (is && is !== "yes")) continue;
+    if (!post || !post.from.includes("/research/")) continue;
     posts.delete(r.id);
     // a value somebody left out isn't one here, whichever post it's on
     const its = Object.fromEntries(
-      Object.entries(has(r, ["id"])).filter(([k, v]) => !left[k]?.includes(v)),
+      Object.entries(has(r, ["id"])).filter(([k, v]) => !left.meanings[k]?.[v]),
     );
-    (is ? research : proposed.research).push({ ...post, factors: its });
+    (is === "yes" ? research : (is ? left : proposed).research).push({ ...post, factors: its });
+  }
+  const liked = new Map<string, Liked>();
+  for (const r of table(path(space, "ideas.csv"))) {
+    const key = `${r.project}/${r.title}`,
+      who = (liked.get(key)?.who ?? []).filter((w) => w !== r.who);
+    liked.set(key, {
+      project: r.project,
+      title: r.title,
+      text: r.text,
+      factors: JSON.parse(r.factors),
+      of: r.of.split(" ").filter(Boolean),
+      who: r.is === "yes" ? [...who, r.who] : who,
+    });
   }
   return {
     goal: factors.goal,
@@ -334,6 +347,10 @@ export function learned(space: string): Learned {
     meanings,
     research,
     proposed,
+    left,
+    liked: [...liked.values()]
+      .filter((x) => x.who.length)
+      .sort((a, b) => b.who.length - a.who.length),
     heard: heard.sort((a, b) => b.likes - a.likes),
     loose: [...posts.values()].map((p) => ({ ...p, factors: {} })),
     own: Object.fromEntries(table(path(space, "own.csv")).map((r) => [r.video, has(r, ["video"])])),
@@ -346,36 +363,56 @@ export function learned(space: string): Learned {
   };
 }
 
-/** Puts what research found on the matrix, or leaves it out for good: posts by their ids, values as opening=price, or `all`
- *  that's still waiting. A post brings the values it's sorted by, unless somebody left those out first. It's kept in
- *  picks.csv, a line for each, and the last one counts. */
-export function decide(space: string, is: "yes" | "no", what: string[], who: string) {
-  const { proposed } = learned(space),
-    values = Object.entries(proposed.meanings).flatMap(([k, l]) =>
-      Object.keys(l).map((v) => `${k}=${v}`),
-    ),
-    all = what.includes("all"),
-    posts = proposed.research.filter((r) => all || what.includes(r.id)),
-    unknown = what.filter(
-      (w) => w !== "all" && !values.includes(w) && !posts.some((r) => r.id === w),
+/** Adds a line to one of a space's own tables, which starts with the names in it. */
+function write(file: string, names: string, rows: string[][]) {
+  if (!existsSync(file)) writeFileSync(file, `${names}\n`);
+  const quoted = (s: string) => `"${s.replaceAll('"', '""')}"`;
+  appendFileSync(file, rows.map((r) => `${r.map(quoted).join(",")}\n`).join(""));
+}
+/** Puts what research found on the matrix, leaves it out, or puts back what was left out: posts by their ids, values as
+ *  opening=price, or `all` that's still waiting. A post brings the values it's sorted by, unless somebody left those out.
+ *  It's kept in picks.csv, a line for each, and the last one counts. */
+export function decide(space: string, does: "add" | "leave" | "back", what: string[], who: string) {
+  const { proposed, research, meanings, left } = learned(space),
+    values = (l: Learned["meanings"]) =>
+      Object.entries(l).flatMap(([k, vs]) => Object.keys(vs).map((v) => `${k}=${v}`)),
+    waits = [...values(proposed.meanings), ...proposed.research.map((r) => r.id)],
+    may = {
+      add: waits,
+      leave: [...waits, ...values(meanings), ...research.map((r) => r.id)],
+      back: [...values(left.meanings), ...left.research.map((r) => r.id)],
+    }[does],
+    unknown = what.find((w) => w !== "all" && !may.includes(w));
+  if (unknown) throw new Refused(`${unknown} isn't waiting for an answer`);
+  const said = new Set(what.includes("all") ? (does === "back" ? may : waits) : what);
+  if (does === "add")
+    for (const r of proposed.research)
+      if (said.has(r.id))
+        for (const [k, v] of Object.entries(r.factors))
+          if (waits.includes(`${k}=${v}`)) said.add(`${k}=${v}`);
+  // what was on it once goes back on it, and what never was waits again
+  const file = path(space, "picks.csv"),
+    was = new Set(table(file).flatMap((r) => (r.is === "yes" ? r.what : []))),
+    is = (w: string) => (does === "add" || (does === "back" && was.has(w)) ? "yes" : "");
+  if (said.size)
+    write(
+      file,
+      "what,is,who",
+      [...said].map((w) => [w, does === "leave" ? "no" : is(w), who]),
     );
-  if (unknown.length) throw new Refused(`${unknown[0]} isn't waiting for an answer`);
-  const said = new Set([
-      ...values.filter((v) => all || what.includes(v)),
-      ...posts.map((r) => r.id),
-      ...(is === "yes"
-        ? posts.flatMap((r) =>
-            Object.entries(r.factors)
-              .map(([k, v]) => `${k}=${v}`)
-              .filter((v) => values.includes(v)),
-          )
-        : []),
-    ]),
-    file = path(space, "picks.csv"),
-    quoted = (s: string) => `"${s.replaceAll('"', '""')}"`;
-  if (!said.size) return;
-  if (!existsSync(file)) writeFileSync(file, "what,is,who\n");
-  appendFileSync(file, [...said].map((w) => `${quoted(w)},${is},${quoted(who)}\n`).join(""));
+}
+/** Stars an idea in a project's report, or takes that back. It's kept as it was, since a report is written over. */
+export function star(space: string, [project, title]: string[], on: boolean, who: string) {
+  const was = learned(space).liked.find((x) => x.project === project && x.title === title),
+    file = path(space, basename(project ?? ""), "report.md"),
+    all = existsSync(file) ? ideas(readFileSync(file, "utf8")) : [],
+    idea = all.find((x) => x.title === title),
+    { text, factors, of } = idea ? { ...idea, factors: idea.where } : (was ?? {});
+  if (text === undefined || !factors || !of)
+    throw new Refused(`there's no idea “${title}” in ${project}'s report`);
+  write(path(space, "ideas.csv"), "project,title,text,factors,of,who,is", [
+    [project, title, text, JSON.stringify(factors), of.join(" "), who, on ? "yes" : "no"],
+  ]);
 }
 
 // A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.

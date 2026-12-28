@@ -1,11 +1,12 @@
-// All that research found, to look through and pick from: what's added goes on the space's matrix, and what isn't is cleared
-// away in time. The values it's sorted by come along, and any of them can be left out.
+// All that research found, to look through. All of it is for the space's matrix unless somebody leaves some out, and it's
+// there once a person has said so.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Research } from "../sdk/edit/learned.ts";
+import type { Meaning } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
 import { axes, many, spoken, tone } from "./arrange.ts";
-import { act, Button, Chip, Icon, Seg, Sheet, yes } from "./parts.tsx";
-import { decide, everyone, type Found, found, Post, Viewer, waiting } from "./posts.tsx";
+import { act, Button, Chip, Icon, Seg, Sheet, Tag, yes } from "./parts.tsx";
+import { decide, everyone, type Found, found, Post, Viewer } from "./posts.tsx";
 
 /** What's waiting, where a space's matrix is. */
 export function Adds(p: { space: Space }) {
@@ -35,11 +36,14 @@ export function Adds(p: { space: Space }) {
       </div>
       <Show when={open()}>
         <Sheet name="What research found" class="archive" onClose={() => setOpen(false)}>
-          <Everything
-            space={p.space}
-            known={known()}
-            onOpen={(of, one) => setAt({ of, at: one })}
-          />
+          <div class="with-keep">
+            <Everything
+              space={p.space}
+              known={known()}
+              onOpen={(of, one) => setAt({ of, at: one })}
+            />
+            <Keep space={p.space} known={known()} />
+          </div>
           <Show when={at()}>
             <Viewer
               space={p.space}
@@ -56,26 +60,145 @@ export function Adds(p: { space: Space }) {
     </Show>
   );
 }
+/** What comes along, beside what it was found in: every factor and its values, any of which can be left out. */
+export type Review = {
+  approved: boolean;
+  back: boolean;
+  onApprove: () => Promise<unknown> | void;
+  onBack: () => void;
+};
+export function Keep(p: {
+  space: Space;
+  known: Found;
+  /** the report it's beside, which adding all of it approves */
+  review?: Review;
+}) {
+  const had = new Map<string, number>(),
+    waits = () => p.known.proposed.research.length,
+    all = createMemo(() => [...everyone(p.known), ...p.known.left.research]),
+    is = createMemo(() => {
+      const out = new Map<string, { v: string; means?: string; left: boolean; new: boolean }[]>(),
+        put = (from: Record<string, Meaning>, left: boolean, fresh: boolean) => {
+          for (const [k, l] of Object.entries(from))
+            for (const [v, { means }] of Object.entries(l))
+              out.set(k, [...(out.get(k) ?? []), { v, means, left, new: fresh }]);
+        };
+      put(p.known.meanings, false, false);
+      put(p.known.proposed.meanings, false, true);
+      put(p.known.left.meanings, true, false);
+      // what's just been left out stays where it was, so it can be put back with the same tap
+      const uses = (k: string, v: string) => {
+        const n = all().filter((r) => r.factors[k] === v).length;
+        if (n) had.set(`${k}=${v}`, n);
+        return n || had.get(`${k}=${v}`) || 0;
+      };
+      return [...out].map(([name, l]) => ({
+        name,
+        new: !p.known.meanings[name] && !!p.known.proposed.meanings[name],
+        values: l
+          .map((x) => ({ ...x, n: uses(name, x.v) }))
+          .sort((a, b) => b.n - a.n || a.v.localeCompare(b.v)),
+      }));
+    }),
+    any = () => waits() || Object.keys(p.known.proposed.meanings).length;
+  return (
+    <aside class="keep" aria-label="Research data">
+      <header>
+        <h2>{any() ? "Add to research" : "In your research"}</h2>
+        <p>Tap anything that shouldn’t be in it.</p>
+      </header>
+      <div>
+        <For each={is()} keyed={(f) => f.name}>
+          {(f) => (
+            <section class={tone(axes(all()), f().name)}>
+              <h3>
+                <i />
+                {spoken(f().name)}
+                <Show when={f().new && Object.keys(p.known.meanings).length}>
+                  <Tag tone="soon">New</Tag>
+                </Show>
+              </h3>
+              <span>
+                <For each={f().values} keyed={(x) => x.v}>
+                  {(x) => (
+                    <button
+                      type="button"
+                      aria-pressed={yes(!x().left)}
+                      data-tip={x().left ? "Left out. Tap to put it back" : x().means}
+                      onClick={() =>
+                        void act(
+                          decide(p.space, x().left ? "back" : "leave", [`${f().name}=${x().v}`]),
+                        )
+                      }
+                    >
+                      {spoken(x().v)}
+                      <Show when={x().n}>
+                        <small>{x().n}</small>
+                      </Show>
+                    </button>
+                  )}
+                </For>
+              </span>
+            </section>
+          )}
+        </For>
+      </div>
+      <footer>
+        <p>
+          {many(p.known.research.length + waits(), "post")}
+          <Show when={p.known.left.research.length}>, {p.known.left.research.length} left out</Show>
+        </p>
+        <Show
+          when={any()}
+          fallback={
+            <Show when={p.review}>
+              {(r) => (
+                <Button icon="check" class="yes" on={r().approved} onClick={() => r().onApprove()}>
+                  {r().approved ? "Approved" : "Approve"}
+                </Button>
+              )}
+            </Show>
+          }
+        >
+          <Button
+            kind="main"
+            onClick={async () => {
+              const ok = await act(decide(p.space, "add", ["all"]), "Added to research");
+              if (ok && p.review && !p.review.approved) await p.review.onApprove();
+            }}
+          >
+            Add to research
+          </Button>
+        </Show>
+        <Show when={p.review}>
+          {(r) => (
+            <Button icon="undo" on={r().back} onClick={() => r().onBack()}>
+              Needs changes
+            </Button>
+          )}
+        </Show>
+      </footer>
+    </aside>
+  );
+}
 export function Everything(p: {
   space: Space;
   known: Found;
   ref?: (e: HTMLElement) => void;
   onOpen: (of: Research[], at: Research) => void;
 }) {
-  const waits = () => p.known.proposed.research,
-    all = createMemo(() => everyone(p.known)),
-    [picked, setPicked] = createSignal<string[]>([]),
-    [out, setOut] = createSignal<string[]>([]),
+  const all = createMemo(() => everyone(p.known)),
+    out = () => p.known.left.research,
     [who, setWho] = createSignal<string>(),
     [words, setWords] = createSignal(""),
-    [which, setWhich] = createSignal<"all" | "waits" | "on">("all"),
+    [which, setWhich] = createSignal<"in" | "out">("in"),
+    of = () => (which() === "out" && out().length ? out() : all()),
     brands = () => [...new Set(all().map((r) => r.who))],
     /** every word that's typed is somewhere in it: what it says, whose it is, or what it's sorted as */
     seen = createMemo(() => {
       const l = words().toLowerCase().split(/\s+/).filter(Boolean);
-      return all()
+      return of()
         .filter((r) => !who() || r.who === who())
-        .filter((r) => which() === "all" || (which() === "waits") === waiting(p.known, r))
         .filter((r) => {
           const has = [r.text, r.who, r.says, r.id, ...Object.values(r.factors)]
             .join(" ")
@@ -83,30 +206,19 @@ export function Everything(p: {
           return l.every((w) => has.includes(w));
         })
         .sort((a, b) => +!!b.picture - +!!a.picture || (b.score ?? 0) - (a.score ?? 0));
-    }),
-    turn = (l: string[], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]),
-    uses = (k: string, v: string) => waits().filter((r) => r.factors[k] === v).length,
-    add = async (rest: boolean) => {
-      // a value that's left out goes first, or the posts would bring it
-      if (out().length) await decide(p.space, "leave", out());
-      await decide(p.space, "add", picked().length ? picked() : ["all"]);
-      if (rest) await decide(p.space, "leave", ["all"]);
-      setPicked([]);
-      setOut([]);
-    };
+    });
   return (
     <section class="everything" ref={p.ref}>
       <header>
         <h2>Everything it found</h2>
-        <Show when={waits().length && waits().length < all().length}>
+        <Show when={out().length}>
           <Seg
             name="Which"
             at={which()}
             onPick={setWhich}
             of={[
-              { is: "all", says: "All" },
-              { is: "waits", says: "To add", n: waits().length },
-              { is: "on", says: "On the matrix", n: p.known.research.length },
+              { is: "in", says: "In", n: all().length },
+              { is: "out", says: "Left out", n: out().length },
             ]}
           />
         </Show>
@@ -123,60 +235,16 @@ export function Everything(p: {
       </label>
       <div class="chips">
         <Chip on={!who()} onPick={() => setWho()}>
-          Everyone <small>{all().length}</small>
+          Everyone <small>{of().length}</small>
         </Chip>
         <For each={brands()}>
           {(b) => (
             <Chip on={who() === b} onPick={() => setWho(b)}>
-              {b} <small>{all().filter((r) => r.who === b).length}</small>
+              {b} <small>{of().filter((r) => r.who === b).length}</small>
             </Chip>
           )}
         </For>
       </div>
-      <Show when={Object.keys(p.known.proposed.meanings).length}>
-        <details class="fresh">
-          <summary>
-            <Icon name="chevron" />
-            <b>New to the matrix</b>
-            <small>
-              {many(
-                Object.values(p.known.proposed.meanings).flatMap((l) => Object.keys(l)).length -
-                  out().length,
-                "value",
-              )}{" "}
-              will come along
-            </small>
-          </summary>
-          <For each={Object.entries(p.known.proposed.meanings)}>
-            {([k, l]) => (
-              <div class={["values", tone(axes(all()), k)]}>
-                <b>
-                  {spoken(k)}
-                  <Show when={!p.known.meanings[k]}>
-                    <small>New factor</small>
-                  </Show>
-                </b>
-                <span>
-                  <For each={Object.entries(l)}>
-                    {([v, { means }]) => (
-                      <button
-                        type="button"
-                        class="value"
-                        aria-pressed={yes(!out().includes(`${k}=${v}`))}
-                        data-tip={means}
-                        onClick={() => setOut((o) => turn(o, `${k}=${v}`))}
-                      >
-                        <Icon name={out().includes(`${k}=${v}`) ? "minus" : "check"} />
-                        {spoken(v)} <Show when={uses(k, v)}>{(n) => <small>{n()}</small>}</Show>
-                      </button>
-                    )}
-                  </For>
-                </span>
-              </div>
-            )}
-          </For>
-        </details>
-      </Show>
       <div class="posts">
         <For each={seen()} keyed={(r) => r.id} fallback={<p>Nothing like that was found.</p>}>
           {(r) => (
@@ -186,28 +254,16 @@ export function Everything(p: {
               all={all()}
               sorted
               onOpen={() => p.onOpen(seen(), r())}
-              on={picked().includes(r().id)}
-              onPick={waiting(p.known, r()) ? () => setPicked((l) => turn(l, r().id)) : undefined}
+              out={which() === "out"}
+              onKeep={
+                here().guest
+                  ? undefined
+                  : (on) => void act(decide(p.space, on ? "back" : "leave", [r().id]))
+              }
             />
           )}
         </For>
       </div>
-      <Show when={waits().length}>
-        <footer>
-          <Show
-            when={picked().length}
-            fallback={<p>Tap + on the ones that matter, or add them all</p>}
-          >
-            <p />
-            <Button onClick={() => void act(add(true), "Added")}>
-              Add {picked().length}, drop the rest
-            </Button>
-          </Show>
-          <Button kind="main" onClick={() => void act(add(false), "Added")}>
-            Add {picked().length || `all ${waits().length}`}
-          </Button>
-        </footer>
-      </Show>
     </section>
   );
 }

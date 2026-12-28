@@ -1,43 +1,42 @@
 // The posts research found: each one's picture, whose it is and how it did, a group of them to go through, and one up close.
 // Their videos are kept here, so nothing leads out of the page to be seen.
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
-import { act as change, changed, file, here, of, type Space } from "./api.ts";
+import { act as change, changed, file, here, of, type Space, steady } from "./api.ts";
 import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
-import {
-  act,
-  Button,
-  Icon,
-  type IconName,
-  IconButton,
-  Logo,
-  Names,
-  Sheet,
-  Tag,
-  yes,
-} from "./parts.tsx";
+import { act, Button, Icon, type IconName, IconButton, Logo, Names, Sheet, Tag } from "./parts.tsx";
 import { Whom } from "./subject.tsx";
 
-export type Found = Pick<Learned, "research" | "proposed" | "loose" | "heard" | "meanings">;
+export type Found = Pick<
+  Learned,
+  "research" | "proposed" | "left" | "liked" | "loose" | "heard" | "meanings"
+>;
 const NONE: Found = {
   research: [],
   proposed: { research: [], meanings: {} },
+  left: { research: [], meanings: {} },
+  liked: [],
   loose: [],
   heard: [],
   meanings: {},
 };
 /** What's known of a space's research, which somebody outside isn't told. */
 export const found = (space: Space) =>
-  createMemo(async (): Promise<Found> => {
-    changed(space.name);
-    return here().guest ? NONE : of(space.name, "learn").catch(() => NONE);
-  });
+  steady(
+    async (): Promise<Found> => {
+      changed(space.name);
+      return here().guest ? NONE : of(space.name, "learn").catch(() => NONE);
+    },
+    () => space.name,
+  );
 export const everyone = (f: Found) => [...f.proposed.research, ...f.research];
-export const waiting = (f: Found, r: Research) => f.proposed.research.some((x) => x.id === r.id);
-export const decide = (space: Space, does: "add" | "leave", what: string[]) =>
-  change(space.name, "learn", { args: [does, ...what] });
+export const decide = (
+  space: Space,
+  does: "add" | "leave" | "back" | "like" | "unlike",
+  what: string[],
+) => change(space.name, "learn", { args: [does, ...what] });
 
 export const place = (r: Research) => r.id.split("-")[0];
 export const beside = (r: Research, f: string) => file(r.from, f);
@@ -91,9 +90,9 @@ export const Stat = (p: { of: Research[]; by: string; onOpen?: () => void }) => 
   </Show>
 );
 /** What people said, in their own words. */
-export const Said = (p: { of: Heard[]; mood?: string; under?: (h: Heard) => JSX.Element }) => (
+export const Said = (p: { of: Heard[]; under?: (h: Heard) => JSX.Element }) => (
   <Show when={p.of.length}>
-    <div class={["said", p.mood]}>
+    <div class="said">
       <For each={p.of}>
         {(h) => (
           <div>
@@ -119,14 +118,14 @@ export function Post(p: {
   onOpen: () => void;
   /** what it's sorted as is said too */
   sorted?: boolean;
-  /** it can be picked, and whether it is */
-  on?: boolean;
-  onPick?: () => void;
+  /** it was left out of the research */
+  out?: boolean;
+  onKeep?: (on: boolean) => void;
 }) {
   const [over, setOver] = createSignal(false);
   return (
     <figure
-      class={["post", { on: !!p.on }]}
+      class="post"
       onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
       onPointerLeave={() => setOver(false)}
     >
@@ -147,15 +146,15 @@ export function Post(p: {
         aria-label={`Open ${p.of.who}: ${p.of.text.slice(0, 80)}`}
         onClick={() => p.onOpen()}
       />
-      <Show when={p.onPick}>
+      <Show when={p.onKeep}>
         <button
           type="button"
           class="tick"
-          aria-pressed={yes(!!p.on)}
-          aria-label={`Pick ${p.of.who}: ${p.of.text.slice(0, 80)}`}
-          onClick={() => p.onPick!()}
+          aria-label={`${p.out ? "Put back" : "Leave out"} ${p.of.who}: ${p.of.text.slice(0, 80)}`}
+          data-tip={p.out ? "Put it back" : "Leave it out"}
+          onClick={() => p.onKeep!(!!p.out)}
         >
-          <Icon name={p.on ? "check" : "plus"} />
+          <Icon name={p.out ? "plus" : "minus"} />
         </button>
       </Show>
       <figcaption>
@@ -163,7 +162,7 @@ export function Post(p: {
           <Who space={p.space} of={p.of} />
           <b>{p.of.who}</b>
         </span>
-        <small class={fared([p.of]) ?? fared([p.of], "days")}>
+        <small class={fared([p.of])}>
           <Show when={FARED[fared([p.of]) ?? ""]}>{(name) => <Icon name={name()} />}</Show>
           {p.of.says}
         </small>
@@ -220,6 +219,7 @@ export function Viewer(p: {
   onClose: () => void;
 }) {
   const i = () => p.of.findIndex((r) => r.id === p.at.id),
+    talk = () => p.known.heard.filter((h) => h.on === p.at.id),
     turn = (by: number) => p.of[i() + by] && p.onAt(p.of[i() + by]),
     keys = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") turn(-1);
@@ -228,7 +228,11 @@ export function Viewer(p: {
   addEventListener("keydown", keys);
   onCleanup(() => removeEventListener("keydown", keys));
   return (
-    <Sheet name={p.at.who} class="wide seen" onClose={p.onClose}>
+    <Sheet
+      name={p.at.who}
+      class={`wide seen${talk().length ? " heard-too" : ""}`}
+      onClose={p.onClose}
+    >
       <div class="reel">
         <Show when={p.at.id} keyed>
           <Shown space={p.space} of={p.at} />
@@ -257,7 +261,6 @@ export function Viewer(p: {
           </For>
         </dl>
         <p>{p.at.text}</p>
-        <Said of={p.known.heard.filter((h) => h.on === p.at.id).slice(0, 8)} />
         <footer>
           <Show when={p.of.length > 1}>
             <IconButton icon="prev" name="Previous" off={i() < 1} onClick={() => turn(-1)} />
@@ -274,23 +277,36 @@ export function Viewer(p: {
           <p />
           <Show when={!here().guest}>
             <Show
-              when={waiting(p.known, p.at)}
+              when={p.known.left.research.some((r) => r.id === p.at.id)}
               fallback={
-                <Show when={p.known.research.some((r) => r.id === p.at.id)}>
-                  <Tag tone="good">On the matrix</Tag>
+                <Show when={everyone(p.known).some((r) => r.id === p.at.id)}>
+                  <Button onClick={() => void act(decide(p.space, "leave", [p.at.id]), "Left out")}>
+                    Leave out
+                  </Button>
                 </Show>
               }
             >
-              <Button
-                kind="main"
-                onClick={() => void act(decide(p.space, "add", [p.at.id]), "Added")}
-              >
-                Add to the matrix
+              <Tag>Left out</Tag>
+              <Button onClick={() => void act(decide(p.space, "back", [p.at.id]), "Put back")}>
+                Put back
               </Button>
             </Show>
           </Show>
         </footer>
       </div>
+      <Show when={talk().length}>
+        <section class="heard" aria-label="Comments">
+          <h3>
+            Comments{" "}
+            <small>
+              {talk().length < (p.at.comments ?? 0)
+                ? `${talk().length} of ${p.at.comments}`
+                : talk().length}
+            </small>
+          </h3>
+          <Said of={talk()} />
+        </section>
+      </Show>
     </Sheet>
   );
 }

@@ -5,19 +5,17 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
 import { type Block, finder, heardOn, type Inline } from "../sdk/edit/report.ts";
 import { Chart, Large } from "./evidence.tsx";
-import { Everything } from "./adds.tsx";
+import { Everything, Keep, type Review } from "./adds.tsx";
 import { here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
-import { go } from "./main.tsx";
-import { suggest } from "./new.tsx";
-import { Button, Icon, Words } from "./parts.tsx";
-import { everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
+import { act, Icon, Names, person, Words, yes } from "./parts.tsx";
+import { decide, everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
 
-export function Report(p: { space: Space; text: string }) {
+export function Report(p: { space: Space; project: string; text: string; review?: Review }) {
   let rest!: HTMLElement;
   const known = found(p.space),
     all = createMemo(() => everyone(known())),
-    find = createMemo(() => finder([...known().loose, ...all()])),
+    find = createMemo(() => finder([...known().loose, ...known().left.research, ...all()])),
     [open, setOpen] = createSignal<{ of: Research[]; at: Research }>(),
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
     fits = (r: Research, where: Record<string, string>) =>
@@ -91,7 +89,6 @@ export function Report(p: { space: Space; text: string }) {
             <h3>{b.title}</h3>
           </Show>
           <Said
-            mood={b.mood}
             of={heardOn(
               known().heard,
               on.map((r) => r.id),
@@ -112,24 +109,22 @@ export function Report(p: { space: Space; text: string }) {
         <section class="idea">
           <header>
             <h3>{b.title}</h3>
-            <Show when={!here().guest}>
-              <Button
-                onClick={() => {
-                  suggest(
-                    Object.entries(b.where).map(([name, value]) => ({
-                      name,
-                      value,
-                      means: `${b.title}. ${b.text}`,
-                    })),
-                  );
-                  go(p.space.name, "~new");
-                }}
-              >
-                Make this
-              </Button>
+            <Show when={!here().guest && named(b.of).some((r) => r.from.includes("/research/"))}>
+              <Star
+                who={
+                  known().liked.find((x) => x.project === p.project && x.title === b.title)?.who ??
+                  []
+                }
+                onStar={(on) =>
+                  void act(decide(p.space, on ? "like" : "unlike", [p.project, b.title]))
+                }
+              />
             </Show>
           </header>
           <Text of={b.text} />
+          <span class="mix">
+            <Names of={called(b.where, axes(all()))} all={axes(all())} />
+          </span>
           <Show when={named(b.of).length}>
             <Posts of={named(b.of)} />
           </Show>
@@ -195,14 +190,17 @@ export function Report(p: { space: Space; text: string }) {
             <Icon name="search" />
             <span>
               Look through all {all().length}
-              <Show when={known().proposed.research.length}>
-                <small>{known().proposed.research.length} to add</small>
+              <Show when={known().research.length && known().proposed.research.length}>
+                <small>{known().proposed.research.length} new</small>
               </Show>
             </span>
             <Icon name="chevron" />
           </button>
         </Show>
       </div>
+      <Show when={!here().guest}>
+        <Keep space={p.space} known={known()} review={p.review} />
+      </Show>
       <Show when={all().length}>
         <Everything ref={(e) => (rest = e)} space={p.space} known={known()} onOpen={show} />
       </Show>
@@ -220,6 +218,25 @@ export function Report(p: { space: Space; text: string }) {
     </>
   );
 }
+/** How many here like an idea, and whether you're one of them. */
+export const Star = (p: { who: string[]; onStar: (on: boolean) => void }) => {
+  const mine = () => p.who.includes(here().person);
+  return (
+    <button
+      type="button"
+      class="star"
+      aria-pressed={yes(mine())}
+      aria-label={mine() ? "Take your star back" : "Star this idea"}
+      data-tip={p.who.map((w) => person(w).name).join(", ") || "Star it to come back to it"}
+      onClick={() => p.onStar(!mine())}
+    >
+      <Icon name="star" />
+      <Show when={p.who.length} fallback="Star">
+        {p.who.length}
+      </Show>
+    </button>
+  );
+};
 /** What each value of a factor does against each account's own usual, which is the line it starts from. */
 function Compare(p: {
   space: Space;

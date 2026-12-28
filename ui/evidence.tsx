@@ -119,7 +119,7 @@ function Usual(p: {
                   {(r) => (
                     <button
                       type="button"
-                      class={["spot", fared([r])]}
+                      class="spot"
                       style={{ left: `${at(r.times!)}%` }}
                       aria-label={`${times(r.times!)} its usual: ${r.text.slice(0, 60)}`}
                       data-tip={`${times(r.times!)} · ${r.text.slice(0, 60)}`}
@@ -182,10 +182,7 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
             </Show>
             <span>{r.who}</span>
             <span class="far">
-              <i
-                class={[fared([r], "days"), { over: !!r.until }]}
-                style={{ width: `${(days(r)! / most()) * 100}%` }}
-              />
+              <i class={{ over: !!r.until }} style={{ width: `${(days(r)! / most()) * 100}%` }} />
             </span>
             <b>{many(days(r)!, "day")}</b>
           </button>

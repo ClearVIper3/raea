@@ -1,6 +1,6 @@
 // What the page asks of raea serve: the same commands anyone types, and the files. What it shows is read again whenever a
 // space changes, whoever changed it.
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import type { Folder } from "../sdk/apps.ts";
@@ -109,6 +109,33 @@ export const workspace = async (): Promise<Workspace> => {
   );
   return { ...is, workspaces };
 };
+/** What's read from the server. When it's read again, what there was stays until the new is here, so nothing goes blank
+ *  meanwhile. What it's `of` is another thing altogether, such as another space, and is waited for. */
+export function steady<T>(read: () => Promise<T>, of: () => string = () => ""): () => T {
+  let last: { of: string; is: T } | undefined,
+    turn = 0;
+  const [now, setNow] = createSignal<{ of: string; is: T }>(),
+    run = createMemo(() => {
+      const its = of(),
+        mine = ++turn,
+        reading = read().then((is) => {
+          if (mine !== turn) return { of: its, is };
+          const again = last?.of === its;
+          last = { of: its, is };
+          if (again) setNow(last);
+          return last;
+        });
+      if (last?.of !== its) return reading;
+      // what there is stays when it can't be read just now
+      reading.catch(() => {});
+      return last;
+    });
+  return () => {
+    const first = run(),
+      again = now();
+    return (again?.of === first.of ? again : first).is;
+  };
+}
 let held: () => Workspace;
 /** The workspace as it is now. The page's first part reads it, and everything else asks for it here. */
 export const here = () => held();

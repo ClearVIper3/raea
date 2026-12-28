@@ -259,6 +259,9 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       ...(d.proposed.research.length
         ? [`${d.proposed.research.length} more were found, and wait for a person to add them`]
         : []),
+      ...d.liked.map(
+        (x) => `${x.who.length} starred the idea “${x.title}” (${named(x.factors)}): ${x.text}`,
+      ),
       ...(d.ads?.error ? [d.ads.error] : []),
       ...(d.ads?.others.length
         ? [`${d.ads.others.length} ads aren't known to be any video here`]

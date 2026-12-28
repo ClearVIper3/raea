@@ -52,6 +52,15 @@ export type Research = {
 export type Heard = { on: string; text: string; likes: number };
 /** A factor as it's told apart: what each value means, so two people would sort a video the same way. */
 export type Meaning = Record<string, { means?: string; also?: string }>;
+/** An idea from a report, as it was when it was starred, and who did. */
+export type Liked = {
+  project: string;
+  title: string;
+  text: string;
+  factors: Factors;
+  of: string[];
+  who: string[];
+};
 export type Learned = {
   goal?: string;
   /** who's watched, as links */
@@ -60,6 +69,10 @@ export type Learned = {
   research: Research[];
   /** what research found that nobody has said yes or no to: posts, and the factors' values that came with them */
   proposed: { research: Research[]; meanings: Record<string, Meaning> };
+  /** what somebody left out of it, which can be put back */
+  left: { research: Research[]; meanings: Record<string, Meaning> };
+  /** the ideas in its reports that somebody starred, the most starred first */
+  liked: Liked[];
   /** what was looked up and never sorted, and what the space's own identity posted: to be shown, not learned from */
   loose: Research[];
   /** what people said under any of them, the most liked first */

@@ -26,6 +26,7 @@ import {
   identity,
   job,
   decide,
+  star,
   learned,
   named,
   open,
@@ -891,15 +892,16 @@ const LIST: {
     },
   ],
   learn: [
-    "learn [add | leave WHAT...]            what this space has learned: what others run, how its own did, and what's sure; or a person's yes or no to what research found: a post, opening=price, or all",
+    "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, or all; learn like PROJECT IDEA stars one of a report's",
     0,
     ({ p, args: [does, ...what], by }) => {
       if (does) {
-        if (does !== "add" && does !== "leave")
-          throw new Refused(`learn doesn't know what ${does} is`);
         if (by.by !== "person")
           throw new Refused("only a person says what's added: what's found waits for them");
-        decide(p.space, does === "add" ? "yes" : "no", what, by.who);
+        if (does === "like" || does === "unlike") star(p.space, what, does === "like", by.who);
+        else if (does === "add" || does === "leave" || does === "back")
+          decide(p.space, does, what, by.who);
+        else throw new Refused(`learn doesn't know what ${does} is`);
       }
       const all = ownResults(p);
       return { ...all, known: known(all) };

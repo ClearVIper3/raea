@@ -92,7 +92,14 @@ export const within = (factors: Record<string, string>, group: Record<string, st
 export const same = (a: Record<string, string> | undefined, b: Record<string, string>) =>
   !!a && Object.keys(a).length === Object.keys(b).length && within(a, b);
 /** Which colour a factor has. */
-export const tone = (all: Axis[], name: string) => `t${all.findIndex((a) => a.name === name) % 6}`;
+export const tone = (all: Axis[], name: string) =>
+  // by its name's place, so a colour stays whatever order the posts are in
+  `t${
+    all
+      .map((a) => a.name)
+      .sort()
+      .indexOf(name) % 6
+  }`;
 /** The values that tell a video, or what a comment is about, from the others. */
 export const called = (factors: Record<string, string>, all: Axis[]) =>
   all

@@ -13,6 +13,7 @@ import {
   newest,
   placed,
   type Space,
+  steady,
   still,
   stop,
   workOn,
@@ -255,7 +256,10 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
 
 const RANK = { unmade: 0, review: 1, changes: 1, changing: 2, approved: 4 };
 export function Projects(p: { spaces: Space[]; one?: boolean }) {
-  const all = createMemo(() => load(p.spaces)),
+  const all = steady(
+      () => load(p.spaces),
+      () => p.spaces.map((s) => s.name).join("/"),
+    ),
     [pick, setPick] = createSignal<Pick>({ q: "", on: [] }),
     [old, setOld] = createSignal(false),
     chips = createMemo(() => chipsFor(all())),
@@ -656,7 +660,10 @@ const Turn = (p: { n: Need; whose: boolean }) => {
 };
 /** Whether anything in a space waits for you. */
 export function Waits(p: { space: Space }) {
-  const all = createMemo(() => load([p.space]));
+  const all = steady(
+    () => load([p.space]),
+    () => p.space.name,
+  );
   return (
     <Loading>
       <Show when={all().some((l) => needs(l).length)}>

@@ -18,7 +18,7 @@ export type Block =
   /** where posts stand against each account's usual, or how long ads have been up */
   | { is: "chart"; by: string; title: string; of: string[] }
   /** what people said: the ones it starts to quote, or the most liked */
-  | { is: "comments"; title: string; of: string[]; picked: string[]; most: number; mood: string }
+  | { is: "comments"; title: string; of: string[]; picked: string[]; most: number }
   /** one post, large, with anything beside it */
   | { is: "beside"; of: string[]; flip: boolean; in: Block[] }
   | { is: "columns"; in: Block[][] }
@@ -70,7 +70,7 @@ function piece(name: string, given: string, text: string): Block {
   if (name === "More") return { is: "more", title, in: report(text) };
   if (name === "Comments") {
     const picked = text.split("\n").flatMap((l) => l.replace(/^[-*>\s]+/, "").trim() || []);
-    return { is: "comments", title, of, picked, most: +(most ?? 0) || 6, mood };
+    return { is: "comments", title, of, picked, most: +(most ?? 0) || 6 };
   }
   return { is: "wrong", text: `<${name}>` };
 }
@@ -157,6 +157,21 @@ export function report(text: string): Block[] {
   return out;
 }
 
+/** The ideas in a report, wherever in it they are. */
+export const ideas = (text: string) => {
+  const inside = (l: Block[]): Extract<Block, { is: "idea" }>[] =>
+    l.flatMap((b) =>
+      b.is === "idea"
+        ? b
+        : b.is === "columns"
+          ? inside(b.in.flat())
+          : b.is === "beside" || b.is === "more"
+            ? inside(b.in)
+            : [],
+    );
+  return inside(report(text));
+};
+
 /** A post's address as it's told apart: however it was copied, it's the same post. */
 const plain = (url: string) => {
   const to = url
@@ -226,8 +241,8 @@ export function heardOn(heard: Heard[], ids: string[], picked: string[], most: n
 }
 /** What a report couldn't be shown with, to whoever wrote it. */
 export function amiss(text: string, known: Learned): string[] {
-  const { research, proposed, loose, heard, meanings } = known,
-    find = finder([...loose, ...research, ...proposed.research]),
+  const { research, proposed, left, loose, heard, meanings } = known,
+    find = finder([...loose, ...left.research, ...research, ...proposed.research]),
     values = new Map<string, Set<string>>();
   for (const { factors } of [...research, ...proposed.research])
     for (const [k, v] of Object.entries(factors))
@@ -283,7 +298,6 @@ export function amiss(text: string, known: Learned): string[] {
           got = heardOn(heard, ids, b.picked, b.most);
         return [
           ...lacks(b.of.length, '<Comments> needs of="URL URL"'),
-          ...lacks(["", "good", "bad"].includes(b.mood), '<Comments> mood="good" or mood="bad"'),
           ...none(b.of),
           ...lacks(got.length, `<Comments>: none were read under ${b.of.join(" ")}`),
           ...b.picked.filter((_, i) => !got[i]).map((q) => `nobody said “${q}” there`),
@@ -303,6 +317,10 @@ export function amiss(text: string, known: Learned): string[] {
           ...none(b.of),
           ...kinds(b.where),
           ...lacks(b.title, "<Idea> needs a title"),
+          ...lacks(
+            b.of.some((x) => find(x)?.from.includes("/research/")),
+            `<Idea title="${b.title}"> comes from what others do: name a post of theirs in of=""`,
+          ),
           ...lacks(
             b.text.length <= SHORT,
             `<Idea title="${b.title}"> says too much: one or two plain sentences, ${SHORT} letters`,

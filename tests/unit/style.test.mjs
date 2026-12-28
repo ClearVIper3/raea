@@ -16,9 +16,9 @@ const ui = new URL("../../ui/", import.meta.url),
       .map(([, , value]) => value.replace(" !important", ""));
 const strays = (l, ok) => [...new Set(l.filter((v) => !ok(v)))];
 
-test("four kinds of words, and three weights", () => {
+test("five kinds of words, and three weights", () => {
   assert.deepEqual(
-    strays(given("font"), (v) => /^(inherit|var\(--(title|head|text|note)\))$/.test(v)),
+    strays(given("font"), (v) => /^(inherit|var\(--(title|head|text|note|figure)\))$/.test(v)),
     [],
   );
   assert.deepEqual(

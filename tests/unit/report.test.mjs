@@ -75,7 +75,12 @@ Open on a dog.
 test("a post is found however its address was copied, and what isn't there is said", () => {
   const posts = [
       { id: "instagram-1", url: "https://www.instagram.com/p/Ab1/", factors: { opening: "joke" } },
-      { id: "ads-7", url: "https://www.facebook.com/ads/library/?id=7", factors: {} },
+      {
+        id: "ads-7",
+        url: "https://www.facebook.com/ads/library/?id=7",
+        factors: {},
+        from: "oak/research/elm",
+      },
     ],
     find = finder(posts);
   expect(find("https://instagram.com/p/Ab1?igsh=x")?.id).toBe("instagram-1");
@@ -89,6 +94,7 @@ test("a post is found however its address was copied, and what isn't there is sa
   const known = {
     research: [posts[0]],
     proposed: { research: [posts[1]], meanings: {} },
+    left: { research: [], meanings: {} },
     loose: [],
     heard: [],
     meanings: {},
@@ -107,7 +113,7 @@ test("a post is found however its address was copied, and what isn't there is sa
       '<Posts of="https://a.example/x" />\n<Compare by="mood" />\n<Idea opening="sad">\n</Idea>\n<Chart />',
       known,
     ),
-  ).toHaveLength(5);
+  ).toHaveLength(6);
 });
 
 test("numbers and what people said come from what was looked up, and pieces hold others", () => {
@@ -118,6 +124,7 @@ test("numbers and what people said come from what was looked up, and pieces hold
     known = {
       research: [a, b, ad],
       proposed: { research: [], meanings: { opening: { joke: {} } } },
+      left: { research: [], meanings: {} },
       loose: [],
       meanings: {},
       heard: [

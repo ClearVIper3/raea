@@ -1,10 +1,11 @@
 /* One system, and tests/unit/style.test.mjs holds it to it:
-   words   --title names a page, --head a part of it, --text is everything else, --note is about something else on the line
+   words   --title names a page, --head a part of it, --text is everything else, --note is about something else on the line,
+           --figure a number that's a card of its own
    weight  400 to read, 500 to press or to pick out, 600 only in a title or a head
    space   2 4 8 12 16 24 32 48
    corners --small on what's tiny, --mid on what's pressed, --large on what holds things, --round on people and dots
    depth   the frame, the page on it, cards on the page (--rise), keys (--rise), wells (--sink), what floats (--float)
-   colour  only for how something stands, and for telling one factor, or one kind of number, from another */
+   colour  only for how something stands, and for telling one factor from another; a number is ink, and only its small picture is coloured */
 @font-face {
   font-family: Geist;
   src: url(geist.woff2) format("woff2");
@@ -17,6 +18,7 @@
   --head: 600 15px / 20px var(--face);
   --text: 400 14px / 20px var(--face);
   --note: 400 12px / 16px var(--face);
+  --figure: 600 28px / 32px var(--face);
 
   --small: 6px;
   --mid: 10px;
@@ -1443,9 +1445,6 @@ button.tone {
     translate: 0 -2px;
     box-shadow: var(--float);
   }
-  &.on .face-of {
-    box-shadow: var(--picked);
-  }
   .tick {
     position: absolute;
     top: 8px;
@@ -1458,14 +1457,22 @@ button.tone {
     border-radius: var(--round);
     background: rgb(0 0 0 / 0.55);
     color: #fff;
-    transition: scale var(--quick);
+    opacity: 0;
+    transition:
+      scale var(--quick),
+      opacity var(--quick);
     &:hover {
       scale: 1.1;
     }
-    &[aria-pressed="true"] {
-      background: var(--main);
-      color: var(--on-main);
+    &:focus-visible {
+      opacity: 1;
     }
+    @media (hover: none) {
+      opacity: 1;
+    }
+  }
+  &:hover .tick {
+    opacity: 1;
   }
   figcaption {
     display: flex;
@@ -1490,10 +1497,10 @@ button.tone {
     }
     small {
       color: var(--soft);
-      &.good {
+      &.good .icon {
         color: var(--good-ink);
       }
-      &.bad {
+      &.bad .icon {
         color: var(--bad-ink);
       }
       .icon {
@@ -1516,6 +1523,36 @@ dialog.seen[open] {
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   gap: 24px;
+  /* the video says how tall it is, and what people said goes by beside it */
+  &.heard-too {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr) minmax(0, 300px);
+    width: min(1120px, calc(100vw - 32px));
+  }
+  .heard {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    /* as tall as what's beside it, and no taller for having more in it */
+    height: 0;
+    min-width: 0;
+    min-height: 100%;
+    padding-left: 24px;
+    border-left: 1px solid var(--line);
+    h3 {
+      padding: 8px 40px 0 0;
+      font: var(--head);
+      small {
+        color: var(--soft);
+      }
+    }
+    .said {
+      flex: 1;
+      min-height: 0;
+      columns: auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
   .reel {
     display: grid;
     place-items: center;
@@ -1595,6 +1632,23 @@ dialog.seen[open] {
     }
   }
 }
+@media (width < 1000px) {
+  dialog.seen.heard-too[open] {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    .heard {
+      grid-column: 1 / -1;
+      height: 320px;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+    }
+  }
+}
+@media (width < 640px) {
+  dialog.seen.heard-too[open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* how each value of a factor does, from the most */
 .compare .dim {
   opacity: 0.55;
@@ -1667,9 +1721,9 @@ dialog.seen[open] {
   height: 22px;
   padding: 0 8px 0 6px;
   border-radius: var(--round);
-  background: color-mix(in oklab, var(--c) 11%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 18%, transparent);
-  color: color-mix(in oklab, var(--c) 78%, var(--ink));
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: inherit;
   white-space: nowrap;
   vertical-align: -5px;
   transition: background var(--quick);
@@ -1680,6 +1734,9 @@ dialog.seen[open] {
   b {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
+  }
+  span {
+    color: var(--soft);
   }
   &:is(.likes, .reacted) {
     --c: var(--likes);
@@ -1697,7 +1754,10 @@ dialog.seen[open] {
     --c: var(--bad-ink);
   }
   &:hover:enabled {
-    background: color-mix(in oklab, var(--c) 20%, transparent);
+    background: var(--fill);
+  }
+  &:disabled {
+    opacity: 1;
   }
 }
 .numbers {
@@ -1728,28 +1788,38 @@ dialog.seen[open] {
     margin: 0;
   }
 }
-/* numbers with nothing around them are the point */
+/* numbers with nothing around them are the point: a card each, across the whole line */
 .stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px 32px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 12px;
   padding: 8px 0;
   .stat {
     display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 6px;
     height: auto;
-    padding: 0;
-    background: none;
-    box-shadow: none;
+    padding: 16px;
+    border-radius: var(--large);
+    background: var(--raised);
+    box-shadow: var(--rise);
     text-align: left;
-    .icon {
-      display: none;
-    }
+    transition:
+      translate var(--slow),
+      box-shadow var(--slow);
     b {
-      font: var(--title);
-      color: var(--c);
+      grid-column: 1 / -1;
+      order: -1;
+      font: var(--figure);
+      letter-spacing: -0.02em;
     }
-    span {
-      color: var(--soft);
+    .icon {
+      width: 14px;
+    }
+    &:hover:enabled {
+      background: var(--raised);
+      translate: 0 -2px;
+      box-shadow: var(--float);
     }
   }
 }
@@ -1767,12 +1837,6 @@ dialog.seen[open] {
     border-radius: var(--large) var(--large) var(--large) 4px;
     background: var(--fill);
     break-inside: avoid;
-  }
-  &.good > div {
-    background: light-dark(#e8f6ec, #1a2e21);
-  }
-  &.bad > div {
-    background: light-dark(#fdeceb, #361f20);
   }
   small {
     display: flex;
@@ -1909,7 +1973,7 @@ dialog.seen[open] {
     }
   }
 }
-/* where posts stand, and how long ads have been up: green did well over what's usual, red well under */
+/* where posts stand, and how long ads have been up. Only a named post's number says whether that's good */
 .chart {
   display: flex;
   flex-direction: column;
@@ -1981,12 +2045,6 @@ dialog.seen[open] {
     box-shadow: 0 0 0 2px var(--card);
     opacity: 0.6;
     translate: -50%;
-    &.good {
-      background: var(--good);
-    }
-    &.bad {
-      background: var(--bad);
-    }
     &:hover {
       z-index: 3;
       background: var(--ink);
@@ -2076,9 +2134,6 @@ dialog.seen[open] {
         height: 100%;
         border-radius: 4px;
         background: var(--ink);
-        &.good {
-          background: var(--good);
-        }
         &.over {
           opacity: 0.4;
         }
@@ -2118,6 +2173,74 @@ dialog.seen[open] {
       flex: 1;
       margin: 0;
       font: var(--head);
+    }
+  }
+}
+.mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.star {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: var(--round);
+  background: var(--key);
+  box-shadow: var(--rise);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  .icon {
+    width: 16px;
+    color: var(--soft);
+    transition: scale var(--slow);
+  }
+  &:hover .icon {
+    scale: 1.15;
+  }
+  &[aria-pressed="true"] .icon {
+    fill: var(--soon);
+    color: var(--soon);
+  }
+}
+/* the ideas somebody wanted to come back to */
+.liked {
+  flex: none;
+  margin: 4px var(--edge) 24px;
+  h2 {
+    margin-bottom: 12px;
+    font: var(--head);
+  }
+  > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+    gap: 12px;
+  }
+  article {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--large);
+    background: var(--raised);
+    box-shadow: var(--rise);
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h3 {
+      flex: 1;
+      font: var(--text);
+      font-weight: 500;
+    }
+    p {
+      flex: 1;
+      color: var(--soft);
     }
   }
 }
@@ -2267,96 +2390,126 @@ dialog.seen[open] {
     flex-wrap: wrap;
     gap: 8px;
   }
-  .fresh {
-    border-radius: var(--mid);
-    box-shadow: inset 0 0 0 1px var(--line);
-    summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 12px 16px;
-      cursor: pointer;
-      list-style: none;
-      small {
-        color: var(--soft);
-      }
-      .icon {
-        width: 16px;
-        rotate: -90deg;
-        transition: rotate var(--quick);
-      }
-    }
-    &[open] .icon {
-      rotate: 0deg;
-    }
-  }
-  .values {
-    display: grid;
-    grid-template-columns: 112px 1fr;
-    gap: 12px;
-    align-items: start;
-    padding: 0 16px 16px;
-    > b {
-      display: flex;
-      flex-direction: column;
-      padding-top: 4px;
-      font-weight: 500;
-      small {
-        color: var(--soft);
-      }
-    }
-    > span {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-  }
-  .value {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 28px;
-    padding: 0 8px;
-    border-radius: var(--small);
-    background: color-mix(in oklab, var(--t) 16%, transparent);
-    .icon {
-      width: 14px;
-      rotate: 0deg;
-    }
-    small {
-      opacity: 0.7;
-    }
-    &[aria-pressed="false"] {
-      background: var(--fill);
-      color: var(--soft);
-      text-decoration: line-through;
-    }
-  }
   .post {
     content-visibility: auto;
     contain-intrinsic-size: auto 280px;
     overflow-clip-margin: 24px;
   }
-  > footer {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 12px 12px 16px;
-    border-radius: var(--large);
-    background: var(--raised);
-    box-shadow: var(--float);
+}
+/* what comes along, beside what it was found in */
+.keep {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--large);
+  background: var(--raised);
+  box-shadow: var(--rise);
+  > header {
+    display: block;
+    padding: 16px 16px 12px;
+    h2 {
+      font: var(--head);
+    }
     p {
-      flex: 1;
       color: var(--soft);
     }
   }
-  @media (width < 640px) {
-    .values {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+  > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    padding: 4px 16px 16px;
+    overflow-y: auto;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    > span {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--soft);
+    font: var(--note);
+    font-weight: 500;
+  }
+  h3 i {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--round);
+    background: var(--t, var(--soft));
+  }
+  /* a value is ink on paper: its factor has the colour, once */
+  section button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: var(--small);
+    background: var(--key);
+    box-shadow: var(--rise);
+    font: var(--note);
+    font-weight: 500;
+    text-align: left;
+    small {
+      color: var(--soft);
+      font-variant-numeric: tabular-nums;
+    }
+    &:hover {
+      background: var(--fill);
+    }
+    &[aria-pressed="false"] {
+      background: none;
+      box-shadow: inset 0 0 0 1px var(--line);
+      color: var(--soft);
+      text-decoration: line-through;
+    }
+  }
+  footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--line);
+    p {
+      color: var(--soft);
+    }
+    button {
+      justify-content: center;
+      width: 100%;
+    }
+  }
+}
+.with-keep {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 32px;
+  align-items: start;
+  .keep {
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 144px);
+  }
+  /* the sheet's close stands above the column */
+  dialog & .keep {
+    margin-top: 32px;
+  }
+  @media (width < 900px) {
+    grid-template-columns: minmax(0, 1fr);
+    .keep {
+      position: static;
+      order: -1;
+      max-height: none;
     }
   }
 }
@@ -2406,6 +2559,9 @@ dialog.seen[open] {
 }
 /* what was made, when it isn't a video */
 .piece {
+  &:has(.keep) {
+    container-type: size;
+  }
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2435,6 +2591,39 @@ dialog.seen[open] {
     min-height: 0;
     padding: 24px max(16px, calc(50% - 368px)) 16px;
     overflow-y: auto;
+    /* what's kept of it stays beside it, where there's room */
+    &:has(.keep) {
+      display: grid;
+      grid-template-columns: minmax(0, 736px) 280px;
+      grid-template-rows: auto 1fr;
+      column-gap: 48px;
+      align-items: start;
+      justify-content: center;
+      padding: 24px var(--edge) 16px;
+      > .keep {
+        position: sticky;
+        top: 0;
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        max-height: calc(100cqh - 40px);
+      }
+      > :not(.keep) {
+        grid-column: 1;
+        min-width: 0;
+      }
+      @media (width < 1120px) {
+        display: block;
+        > * {
+          max-width: 736px;
+          margin-inline: auto;
+        }
+        > .keep {
+          position: static;
+          max-height: none;
+          margin-top: 32px;
+        }
+      }
+    }
     > .everything {
       margin-top: 48px;
       padding-top: 24px;
@@ -5815,13 +6004,13 @@ dialog {
 .archive {
   width: min(1200px, calc(100vw - 48px));
   height: calc(100dvh - 48px);
-  header {
+  header:not(.keep *) {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-bottom: 16px;
   }
-  > div {
+  > div:not(.with-keep) {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;

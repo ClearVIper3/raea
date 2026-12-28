@@ -168,6 +168,41 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await learn(["leave", "tiktok-3"]);
     const all = has(await learn(["add", "all"]));
     expect([all.on.length, all.waits, all.new]).toEqual([3, [], []]);
+    // what's there already can be left out too, and anything left out put back
+    await learn(["leave", "tiktok-1", "opening=dog"]);
+    const less = await learn([]);
+    expect(has(less).on.map(([id]) => id)).toEqual(["tiktok-2", "tiktok-4"]);
+    expect(less.left.research.map((r) => r.id)).toEqual(["tiktok-1", "tiktok-3"]);
+    expect(Object.keys(less.left.meanings)).toEqual(["opening", "voice"]);
+    await expect(learn(["back", "tiktok-2"])).rejects.toThrow("isn't waiting");
+    await learn(["back", "tiktok-1", "tiktok-3"]);
+    const again = has(await learn([]));
+    expect([again.on.map(([id]) => id), again.waits]).toEqual([
+      ["tiktok-1", "tiktok-2", "tiktok-4"],
+      ["tiktok-3"],
+    ]);
+    // an idea is starred as it's written, and is still there when the report isn't
+    const like = (does, who) => learn([does, "week", "A dog, voting"], { person: who });
+    put(
+      "week/report.md",
+      '# Week\n\n<Idea title="A dog, voting" opening="dog" of="https://x/4">\nOne dog, "two" bowls.\n</Idea>\n',
+    );
+    await like("like", "sam");
+    await like("like", "ann");
+    await like("like", "ann");
+    rmSync(join(space, "week/report.md"));
+    await like("unlike", "sam");
+    expect((await learn([])).liked).toEqual([
+      {
+        project: "week",
+        title: "A dog, voting",
+        text: 'One dog, "two" bowls.',
+        factors: { opening: "dog" },
+        of: ["https://x/4"],
+        who: ["ann"],
+      },
+    ]);
+    await expect(learn(["like", "week", "A cat"])).rejects.toThrow("no idea");
   } finally {
     rmSync(at, { recursive: true, force: true });
   }

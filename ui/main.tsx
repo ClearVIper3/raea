@@ -8,6 +8,7 @@ import {
   call,
   called,
   file,
+  steady,
   here,
   hold,
   newWorkspace,
@@ -152,7 +153,7 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
 /** What's on its way out still asks what it was about, once more, after the address has changed. */
 const last = <T,>(is: () => T | undefined) => createMemo<T | undefined>((was) => is() ?? was);
 function App() {
-  const work = createMemo(async () => {
+  const work = steady(() => {
     anything();
     return workspace();
   });

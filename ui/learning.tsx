@@ -18,7 +18,6 @@ import {
   ask,
   busy,
   changed,
-  file,
   here,
   type Loaded,
   load,
@@ -27,6 +26,7 @@ import {
   of,
   type Space,
   set,
+  steady,
   still,
 } from "./api.ts";
 import { arrange, axes, called, many, same, spoken, tone, type View, within } from "./arrange.ts";
@@ -35,6 +35,8 @@ import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
+import { decide, everyone, pic, Viewer } from "./posts.tsx";
+import { Star } from "./report.tsx";
 import {
   None,
   act,
@@ -63,62 +65,65 @@ type Made = { factors: Group; layer: "creative"; video: Video; from: Loaded };
 const [views, setViews] = createSignal<Record<string, View>>({});
 
 export function Learning(p: { space: Space }) {
-  const all = createMemo(async () => {
-      const { space } = p;
-      changed(space.name);
-      const [known, brief, made] = await Promise.all([
-        of(space.name, "learn"),
-        of(space.name, "brief"),
-        load([space]),
-      ]);
-      // another name for a value is that value
-      const also = new Map(
-          Object.entries(known.meanings).flatMap(([k, values]) =>
-            Object.entries(values).flatMap(([v, { also }]) =>
-              (also ?? "").split(";").map((a) => [`${k}=${a.trim().toLowerCase()}`, v] as const),
+  const all = steady(
+      async () => {
+        const { space } = p;
+        changed(space.name);
+        const [known, brief, made] = await Promise.all([
+          of(space.name, "learn"),
+          of(space.name, "brief"),
+          load([space]),
+        ]);
+        // another name for a value is that value
+        const also = new Map(
+            Object.entries(known.meanings).flatMap(([k, values]) =>
+              Object.entries(values).flatMap(([v, { also }]) =>
+                (also ?? "").split(";").map((a) => [`${k}=${a.trim().toLowerCase()}`, v] as const),
+              ),
             ),
           ),
-        ),
-        plain = (at: Group): Group =>
-          Object.fromEntries(
-            Object.entries(at)
-              .filter(([k]) => k !== "size" && k !== "identity")
-              .map(([k, v]) => [k, also.get(`${k}=${v.toLowerCase()}`) ?? v]),
-          );
-      return {
-        ...known,
-        asked: brief.examples.map((e) => ({ ...e, factors: plain(e.for) })),
-        research: known.research.map((r) => ({
-          ...r,
-          layer: "research" as const,
-          factors: plain(r.factors),
-        })),
-        results: known.results.map((r) => ({
-          ...r,
-          layer: "results" as const,
-          factors: plain(r.factors),
-        })),
-        creative: made.flatMap((from) =>
-          from.videos
-            .filter((v) => newest(v) && kind(newest(v)!.file) !== "report")
-            .map(
-              (video): Made => ({
-                layer: "creative",
-                video,
-                from,
-                factors: plain({
-                  ...video.versions.reduce(
-                    (a, v) => ({ ...a, ...known.own[`${from.project.name}/${v.file}`] }),
-                    {},
-                  ),
-                  ...from.project.factors,
-                  ...video.factors,
+          plain = (at: Group): Group =>
+            Object.fromEntries(
+              Object.entries(at)
+                .filter(([k]) => k !== "size" && k !== "identity")
+                .map(([k, v]) => [k, also.get(`${k}=${v.toLowerCase()}`) ?? v]),
+            );
+        return {
+          ...known,
+          asked: brief.examples.map((e) => ({ ...e, factors: plain(e.for) })),
+          research: known.research.map((r) => ({
+            ...r,
+            layer: "research" as const,
+            factors: plain(r.factors),
+          })),
+          results: known.results.map((r) => ({
+            ...r,
+            layer: "results" as const,
+            factors: plain(r.factors),
+          })),
+          creative: made.flatMap((from) =>
+            from.videos
+              .filter((v) => newest(v) && kind(newest(v)!.file) !== "report")
+              .map(
+                (video): Made => ({
+                  layer: "creative",
+                  video,
+                  from,
+                  factors: plain({
+                    ...video.versions.reduce(
+                      (a, v) => ({ ...a, ...known.own[`${from.project.name}/${v.file}`] }),
+                      {},
+                    ),
+                    ...from.project.factors,
+                    ...video.factors,
+                  }),
                 }),
-              }),
-            ),
-        ),
-      };
-    }),
+              ),
+          ),
+        };
+      },
+      () => p.space.name,
+    ),
     [off, setOff] = createSignal<Layer[]>([]),
     [at, setAt] = createSignal<Group>();
   const on = (l: Layer) => !off().includes(l),
@@ -243,6 +248,7 @@ export function Learning(p: { space: Space }) {
       </button>
     );
   };
+  const sorts = createMemo(() => axes(everyone(all())));
   return (
     <div class="scroll">
       <Head space={p.space} tab="~learning">
@@ -265,6 +271,49 @@ export function Learning(p: { space: Space }) {
         </Show>
       </Head>
       <Adds space={p.space} />
+      <Show when={!here().guest && all().liked.length}>
+        <section class="liked" aria-label="Starred ideas">
+          <h2>Starred ideas</h2>
+          <div>
+            <For each={all().liked} keyed={(x) => `${x.project}/${x.title}`}>
+              {(x) => (
+                <article>
+                  <header>
+                    <h3>{x().title}</h3>
+                    <Star
+                      who={x().who}
+                      onStar={(on) =>
+                        void act(decide(p.space, on ? "like" : "unlike", [x().project, x().title]))
+                      }
+                    />
+                  </header>
+                  <p>{x().text}</p>
+                  <span class="mix">
+                    <Names of={called(x().factors, sorts())} all={sorts()} />
+                  </span>
+                  <footer>
+                    <Button onClick={() => go(p.space.name, x().project)}>See the report</Button>
+                    <Button
+                      onClick={() => {
+                        suggest(
+                          Object.entries(x().factors).map(([name, value]) => ({
+                            name,
+                            value,
+                            means: `${x().title}. ${x().text}`,
+                          })),
+                        );
+                        go(p.space.name, "~new");
+                      }}
+                    >
+                      New project
+                    </Button>
+                  </footer>
+                </article>
+              )}
+            </For>
+          </div>
+        </section>
+      </Show>
       <Show
         when={every().length}
         fallback={
@@ -329,7 +378,8 @@ export function Learning(p: { space: Space }) {
 
   /** One square, a row, or everything, up close: the strongest first. */
   function Close(c: { where: Group }) {
-    const g = () => guess()?.(c.where),
+    const [shown, setShown] = createSignal<Research>(),
+      g = () => guess()?.(c.where),
       made = () => has("creative", c.where) as Made[],
       others = () =>
         (has("research", c.where) as Research[])
@@ -503,12 +553,13 @@ export function Learning(p: { space: Space }) {
               <For each={others()}>
                 {(r) => (
                   <figure>
-                    <a href={r.url} target="_blank" rel="noreferrer">
-                      <img
-                        src={file(p.space.name, "research", r.from, r.picture!)}
-                        alt={r.text.slice(0, 120)}
-                      />
-                    </a>
+                    <button
+                      type="button"
+                      aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
+                      onClick={() => setShown(r)}
+                    >
+                      <img src={pic(r)} alt="" />
+                    </button>
                     <figcaption>
                       <b>{r.who}</b>
                       {r.says}
@@ -518,6 +569,17 @@ export function Learning(p: { space: Space }) {
               </For>
             </div>
           </Part>
+        </Show>
+        <Show when={shown()}>
+          <Viewer
+            space={p.space}
+            of={others()}
+            at={shown()!}
+            all={all().research}
+            known={all()}
+            onAt={setShown}
+            onClose={() => setShown()}
+          />
         </Show>
         <Show when={names().length}>
           <Button
