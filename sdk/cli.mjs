@@ -250,6 +250,7 @@ if ((command === "render" || (command === "check" && file)) && !process.env.RAEA
         env: {
           ...process.env,
           RAEA_WALLED: "1",
+          RAEA_MODELS: MODELS,
           RAEA_TURNS: turns,
           HOME: "/tmp",
           RAEA_DOOR: undefined,

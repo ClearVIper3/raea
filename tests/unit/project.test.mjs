@@ -9,6 +9,7 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  readdirSync,
   rmSync,
   writeFileSync,
   writeSync,
@@ -1168,8 +1169,11 @@ test("shots end on a song's beats, and no word is cut for it", async () => {
     `import { beats, film, useFrame } from "raea"; import tune from "./song.wav"; const song = await beats(tune);
 export default film({ width: 160, height: 96, frames: 60, view: () => { const f = useFrame(); return <><music src={tune} start={song.start} /><div style={{ position: "absolute", inset: 0, background: song.at.some((b) => Math.round(b * 30) === f()) ? "#ffffff" : "#000000" }} /></>; } });`,
   );
+  // as the first to hear it, where the models can only be read
+  for (const f of readdirSync(dir)) if (f.startsWith(".beats-")) rmSync(join(dir, f));
   const got = raea(dir, "render", "b.tsx", "b.mp4");
   assert.equal(got.code, 0, got.out);
+  assert(readdirSync(dir).some((f) => f.startsWith(".beats-")));
   const light = execFileSync("ffmpeg", [
     "-v",
     "error",

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { samples } from "../ffmpeg.ts";
 import { fft } from "./listen.ts";
-import { model, session, tensor } from "../../zoo/models.ts";
+import { session, tensor } from "../../zoo/models.ts";
 import { hashOf, Refused } from "./read.ts";
 
 /** In seconds. `start` is the song's first full bar, for <music start>; the beats, and the ones bars begin on, are from there. */
@@ -60,10 +60,8 @@ function peaks(p: Float32Array): number[] {
 }
 export async function beatsOf(file: string): Promise<Beats> {
   if (!existsSync(file)) throw new Refused(`there's no song ${file}`);
-  const kept = join(
-    dirname(await model("beats.onnx")),
-    `beats-${(await hashOf(file)).slice(0, 24)}.json`,
-  );
+  // beside the song: raea can't write where the models are when it's a server's
+  const kept = join(dirname(file), `.beats-${(await hashOf(file)).slice(0, 24)}.json`);
   if (existsSync(kept)) return JSON.parse(readFileSync(kept, "utf8"));
   const sound = await samples(file, { rate: HZ }).catch(() => {
     throw new Refused(`${file} has no sound FFmpeg can read`);
