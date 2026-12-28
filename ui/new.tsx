@@ -1,8 +1,9 @@
 // A new project: which of the things that are made here, and that one's own form. What to make is the big question, and
 // everything that can be left out says what happens then.
 import { createSignal, For, Show } from "solid-js";
-import type { Product, Question } from "../sdk/edit/steps.ts";
-import { ask, type Behind, folder, here, set, type Space, write } from "./api.ts";
+import type { Product } from "../sdk/edit/steps.ts";
+import { ANYTHING, lacks, type Question, SIZES } from "../sdk/edit/form.ts";
+import { begin, type Behind, here, type Space } from "./api.ts";
 import { many } from "./arrange.ts";
 import { bring } from "./files.tsx";
 import { ByLink, bytes } from "./share.tsx";
@@ -23,32 +24,14 @@ export const suggest = (l: typeof suggested) => {
   suggested = l;
 };
 /** What's asked where a workspace hasn't said what it makes. */
-const ANYTHING: Omit<Product, "name"> = {
+const ANY: Omit<Product, "name"> = {
   title: "New project",
   text: "",
   group: "",
   makes: "",
   path: [],
   differs: ["opening"],
-  form: [
-    {
-      name: "What should raea make?",
-      kind: "long",
-      of: [],
-      needed: true,
-      says: "Who it’s for, what it should say, and how it should feel",
-    },
-    { name: "Footage", kind: "files", of: [], needed: false },
-    { name: "Size", kind: "one", of: ["9:16", "4:5", "1:1", "16:9"], needed: false },
-    { name: "Due", kind: "date", of: [], needed: false },
-  ],
-};
-/** A shape, as the size it's made in. */
-const SIZES: Record<string, string> = {
-  "9:16": "1080x1920",
-  "4:5": "1080x1350",
-  "1:1": "1080x1080",
-  "16:9": "1920x1080",
+  form: ANYTHING,
 };
 const offered = () => inOrder(here().products.filter((x) => !x.archived));
 
@@ -103,9 +86,10 @@ function Choose(p: { space: Space }) {
     </div>
   );
 }
-function Fill(p: { space: Space; product?: Product }) {
-  const is = p.product ?? ANYTHING,
-    [main, ...rest] = is.form.length ? is.form : ANYTHING.form,
+/** A product's form. Somebody outside has it by a link: they give links to files, and see nothing that's here. */
+export function Fill(p: { space: Space; product?: Product; title?: string; onDone?: () => void }) {
+  const is = p.product ?? ANY,
+    [main, ...rest] = is.form.length ? is.form : ANYTHING,
     [clips, setClips] = createSignal(carried),
     [given, setGiven] = createSignal<Record<string, string>>(
       Object.fromEntries(is.form.flatMap((q) => (q.usual ? [[q.name, q.usual]] : []))),
@@ -131,86 +115,31 @@ function Fill(p: { space: Space; product?: Product }) {
           name = d.name.trim();
         return name && values.length ? [{ name, values }] : [];
       }),
-    count = () => all().reduce((n, d) => n * d.values.length, 1),
-    /** what a question's answer is called on the matrix, where it can be one */
-    factor = (q: Question) => q.name.toLowerCase().replace(/[^\w -]/g, "");
+    count = () => all().reduce((n, d) => n * d.values.length, 1);
   const start = async (e: SubmitEvent) => {
     e.preventDefault();
-    const said = {
-        ...given(),
-        ...(Object.fromEntries(
-          [...new FormData(e.currentTarget as HTMLFormElement)].map(([k, v]) => [k, `${v}`.trim()]),
-        ) as Record<string, string>),
+    const {
+        "~name": name,
+        "~identity": identity,
+        ...typed
+      } = Object.fromEntries(
+        [...new FormData(e.currentTarget as HTMLFormElement)].map(([k, v]) => [k, `${v}`.trim()]),
+      ) as Record<string, string>,
+      wants = {
+        product: p.product?.name,
+        name,
+        identity,
+        said: { ...given(), ...typed },
+        differs: Object.fromEntries(all().map((d) => [d.name, d.values])),
+        files: clips(),
+        links: linked().map((l) => l.link),
       },
-      brief = said[main.name],
-      lacks = rest.find(
-        (q) =>
-          q.needed &&
-          (q.kind === "files" ? !clips().length && !linked().length : !said[q.name]?.trim()),
-      );
-    if (lacks) return tell(`It needs an answer first: ${lacks.name}`, { wrong: true });
-    const title =
-      said["~name"] ||
-      brief
-        .split(/\s+/)
-        .slice(0, 4)
-        .join(" ")
-        .replace(/[.,:]+$/, "");
-    let name = folder(title) || "project";
-    const taken = (n: string) => p.space.projects.some((x) => x.name === n);
-    if (said["~name"] && taken(name))
-      return tell("There’s a project by that name already.", { wrong: true });
-    for (let i = 2, first = name; taken(name); i++) name = `${first}-${i}`;
-    const head = [`name: ${title}`],
-      body = [brief];
-    if (p.product) head.push(`product: ${p.product.name}`);
-    if (said["~identity"]) head.push(`identity: ${said["~identity"]}`);
-    for (const q of rest) {
-      const a = said[q.name];
-      if (!a || q.kind === "files") continue;
-      if (q.kind === "date" && /^due/i.test(q.name)) head.push(`due: ${a}`);
-      else if (SIZES[a]) head.push(`size: ${SIZES[a]}`);
-      else if (q.kind === "one") head.push(`${factor(q)}: ${a}`);
-      else body.push(`${q.name.replace(/[?:]$/, "")}: ${a}`);
-    }
-    for (const d of all())
-      head.push(`${d.name}: ${d.values.length > 1 ? `[${d.values.join(", ")}]` : d.values[0]}`);
-    head.push(`by: ${here().person}`);
-    const use = [...clips(), ...linked().flatMap((l) => l.files)];
-    if (use.length) body.push(`Use this: ${use.join(", ")}.`);
+      missing = lacks([main, ...rest], wants);
+    if (missing) return tell(`It needs an answer first: ${missing.name}`, { wrong: true });
     setMaking(true);
-    const watch = rest.find((q) => q.kind === "accounts"),
-      ok = await act(
-        (async () => {
-          if (watch && said[watch.name]) await look(said[watch.name]);
-          await write(
-            `---\n${head.join("\n")}\n---\n${body.join("\n\n")}\n`,
-            p.space.name,
-            name,
-            "brief.md",
-          );
-        })(),
-      );
-    // it's read, and brought here first, before anything is made of it
-    if (ok && linked().length)
-      await act(ask(p.space.name, "add", { args: linked().map((l) => l.link) }));
-    if (ok && here().agent) await act(ask(p.space.name, "work", { project: name }));
-    if (ok) go(p.space.name, name);
+    const made = begin(p.space.name, wants);
+    if (await act(made)) p.onDone ? p.onDone() : go(p.space.name, await made);
     else setMaking(false);
-  };
-  /** The space watches them from now on, so what's found about them is there for the next one too. */
-  const look = async (text: string) => {
-    const links = text
-        .split(/[\s,]+/)
-        .filter((s) => s.includes("."))
-        .map((s) => (/^https?:/.test(s) ? s : `https://${s}`)),
-      had = p.space.lists.watch ?? [];
-    await set(
-      "watch",
-      `[${[...new Set([...had, ...links])].join(", ")}]`,
-      p.space.name,
-      "space.md",
-    );
   };
   const One = (o: { q: Question }) => (
     <fieldset class="chips">
@@ -303,17 +232,21 @@ function Fill(p: { space: Space; product?: Product }) {
       onDrop={async (e) => {
         e.preventDefault();
         const l = [...(e.dataTransfer?.files ?? [])];
-        if (l.length && (await act(bring(p.space.name, l))))
+        if (l.length && !p.onDone && (await act(bring(p.space.name, l))))
           setClips((x) => [...x, ...l.map((f) => f.name)]);
       }}
     >
       <Top
-        title={is.title}
+        title={p.title ?? is.title}
         logo={<Logo src={logo(p.space)} name={p.space.title} />}
-        onBack={() => (offered().length ? go(p.space.name, "~new") : go(p.space.name))}
+        onBack={
+          p.onDone
+            ? undefined
+            : () => (offered().length ? go(p.space.name, "~new") : go(p.space.name))
+        }
       >
         <Button kind="main" submit off={making()}>
-          {count() > 1 ? `Make ${count()} videos` : "Start"}
+          {p.onDone ? "Send" : count() > 1 ? `Make ${count()} videos` : "Start"}
         </Button>
       </Top>
       <div class="page">
@@ -332,17 +265,17 @@ function Fill(p: { space: Space; product?: Product }) {
           {(q) =>
             q.kind === "one" ? (
               <One q={q} />
-            ) : q.kind === "files" ? (
+            ) : q.kind === "files" && !p.onDone ? (
               <Footage q={q} />
             ) : (
               <Field name={q.name}>
                 {q.kind === "date" ? (
                   <input name={q.name} type="date" />
-                ) : q.kind === "short" ? (
+                ) : q.kind === "short" || q.kind === "files" ? (
                   <input
                     name={q.name}
                     autocomplete="off"
-                    placeholder={q.says}
+                    placeholder={q.kind === "files" ? "A link to the folder" : q.says}
                     required={q.needed}
                   />
                 ) : (
@@ -356,7 +289,7 @@ function Fill(p: { space: Space; product?: Product }) {
           <input
             name="~name"
             autocomplete="off"
-            placeholder="From the first words, if left empty"
+            placeholder={p.onDone ? "What to call it" : "From the first words, if left empty"}
           />
         </Field>
         <Show when={known().length > 1 && !p.space.factors.identity}>

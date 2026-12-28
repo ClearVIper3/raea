@@ -1,7 +1,8 @@
 // The workspace's workflow, drawn: what can be asked for, and the way each goes to being done. Press a part to read it, and
 // change it by hand or by saying what should be different.
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { Product, Question, Step } from "../sdk/edit/steps.ts";
+import type { Product, Step } from "../sdk/edit/steps.ts";
+import type { Question } from "../sdk/edit/form.ts";
 import {
   ask,
   busy,
@@ -38,6 +39,7 @@ import {
   Top,
   Words,
 } from "./parts.tsx";
+import { Starts } from "./starts.tsx";
 import { small, type Spot, tree } from "./tree.ts";
 
 /** What a product's line can be. It says which product, and nothing else. */
@@ -85,7 +87,7 @@ const KINDS: Record<Question["kind"], [string, IconName]> = {
   date: ["A day", "calendar"],
   accounts: ["Accounts to look at", "eye"],
 };
-const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined),
+export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined),
   line = (q: Question) => {
     const about = [
       q.kind === "one" ? q.of.join(" | ") : q.kind,
@@ -239,7 +241,7 @@ export function Workflow() {
                     </Show>
                   </span>
                 </Show>
-                <b>{s().product?.title ?? s().step?.title ?? "Someone asks"}</b>
+                <b>{s().product?.title ?? s().step?.title ?? "Work comes in"}</b>
                 <Show when={small(s().step) && on(s()).length}>
                   <i class="count">{on(s()).length}</i>
                 </Show>
@@ -280,11 +282,7 @@ export function Workflow() {
               )}
             </Show>
             <Show when={!s().id}>
-              <h2>Someone asks</h2>
-              <p>
-                With the form in a space, under New project. If something’s missing, raea asks
-                whoever sent it, in its own words, and waits.
-              </p>
+              <Starts />
             </Show>
           </aside>
         )}
@@ -477,6 +475,9 @@ function Read(p: { of: Product }) {
           </For>
         </div>
       </Part>
+      <Show when={p.of.budget}>
+        <p>raea asks before agents use more than ${p.of.budget} on one.</p>
+      </Show>
       <Show when={p.of.text}>
         <Part title="What raea keeps to">
           <Words of={p.of.text} />
@@ -579,6 +580,14 @@ function Change(p: {
       </Field>
       <Field name="What it is">
         <input value={p.of.makes} onChange={(e) => put("makes", e.currentTarget.value)} />
+      </Field>
+      <Field name="Agents may use, on each project">
+        <input
+          inputmode="decimal"
+          placeholder="No limit"
+          value={p.of.budget ? `$${p.of.budget}` : ""}
+          onChange={(e) => put("budget", e.currentTarget.value.replace(/[^\d.]/g, ""))}
+        />
       </Field>
       <div class="two">
         <Field name="Group">

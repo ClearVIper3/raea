@@ -74,7 +74,7 @@ export async function send(dir: string, say: (what: string) => void) {
     if (at?.by !== "send") throw new Refused("it isn't at a step that sends something");
     const by = { by: "agent" as const, who: "raea" },
       its = page(join(p.space, "space.md")),
-      { title } = page(join(p.dir, "brief.md")),
+      { title, factors: brief } = page(join(p.dir, "brief.md")),
       after = s.steps.slice(s.steps.indexOf(at) + 1).some((x) => x.by === "client"),
       videos = videosOf(p).filter((v) => v.versions.at(-1)?.there),
       yes = videos.filter((v) => v.yes),
@@ -110,6 +110,8 @@ export async function send(dir: string, say: (what: string) => void) {
           in: whom.startsWith("https:") || !whom ? [title] : [whom, title],
         };
       }
+      // a task it was started from is moved on; one that wasn't has none to move
+      if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
     });
     if (!reached())
@@ -152,7 +154,15 @@ export async function send(dir: string, say: (what: string) => void) {
         );
       else if (place.how === "slack")
         await slack(place.all[0], `**${title}**\n${line.says}\n${link}`);
-      else
+      else if (place.how === "clickup") {
+        for (const status of place.all)
+          await app("run/CLICKUP_UPDATE_TASK", {
+            app: "clickup",
+            args: { task_id: brief.task, status },
+          }).catch((e) => {
+            throw new Refused(`ClickUp didn't take "${status}": ${e.message}`);
+          });
+      } else
         for (const v of given) {
           const f = v.versions.at(-1)!.file;
           say(`Putting ${basename(f)} in their folder`);

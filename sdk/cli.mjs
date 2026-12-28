@@ -101,7 +101,8 @@ if (!command || command === "help") {
   process.exit(0);
 }
 if (command === "work") {
-  const { work } = await import("./agent.ts");
+  const { work } = await import("./agent.ts"),
+    { budget, Spent } = await import("./budget.ts");
   try {
     const { carry, now, stage } = await import("./edit/steps.ts"),
       say = (what) => console.log(`${what}\n\n`);
@@ -109,7 +110,8 @@ if (command === "work") {
     for (let on = true; on; ) {
       const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
         p = its(),
-        ready = now(stage(p))?.ready ?? [];
+        ready = now(stage(p))?.ready ?? [],
+        most = budget(p);
       p.close();
       if (ready.includes("research")) {
         const { research } = await import("./identity.ts"),
@@ -117,13 +119,22 @@ if (command === "work") {
         await research(p.space, say);
         await sort(p.space, file, say);
       }
-      await work(process.cwd(), file, say);
+      try {
+        await work(process.cwd(), file, say, undefined, undefined, most);
+      } catch (e) {
+        if (!(e instanceof Spent && e.ask)) throw e;
+        // somebody says whether it's worth more
+        const p = its();
+        await p.edit({ by: "agent", who: "raea" }, () => [{ op: "ask", text: e.message }]);
+        p.close();
+        break;
+      }
       const after = its();
       on = await carry(after);
       after.close();
     }
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
+    if (!(e instanceof Refused || e.name === "Spent")) throw e;
     fail(e.message);
   }
   process.exit(0);
@@ -156,7 +167,7 @@ if (command === "identity") {
       cited(dir);
     }
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
+    if (!(e instanceof Refused || e.name === "Spent")) throw e;
     fail(e.message);
   }
   process.exit(0);
@@ -175,7 +186,7 @@ if (command === "workflow") {
     const wrong = faults(dirname(dir));
     if (wrong.length) await reshape(dir, wrong.join("\n"), out, say);
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
+    if (!(e instanceof Refused || e.name === "Spent")) throw e;
     fail(e.message);
   }
   process.exit(0);
@@ -189,7 +200,7 @@ if (command === "research") {
     await research(process.cwd(), say);
     await sort(process.cwd(), file, say);
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
+    if (!(e instanceof Refused || e.name === "Spent")) throw e;
     fail(e.message);
   }
   process.exit(0);

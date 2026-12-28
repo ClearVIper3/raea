@@ -208,6 +208,18 @@ export const Row = (p: {
     {p.children}
   </div>
 );
+/** An address to give somebody: pressing it copies it. */
+export const Address = (p: { of: string }) => (
+  <button
+    type="button"
+    class="link"
+    onClick={() => void act(navigator.clipboard.writeText(p.of), "Copied")}
+  >
+    <span>{p.of.replace(/^https?:\/\//, "")}</span>
+    <Icon name="copy" />
+    Copy
+  </button>
+);
 /** The name of whatever is under the pointer, if it's only an icon. One for the whole page. */
 export function Tips() {
   let tip!: HTMLSpanElement;

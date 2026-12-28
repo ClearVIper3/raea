@@ -20,14 +20,16 @@ import { Workflow } from "./flow.tsx";
 import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
 import { About, Library } from "./library.tsx";
-import { New } from "./new.tsx";
+import { Fill, New } from "./new.tsx";
 import {
   Ask,
+  Button,
   choices,
   Icon,
   IconButton,
   type IconName,
   Logo,
+  None,
   Picture,
   Said,
   Tips,
@@ -148,9 +150,41 @@ function App() {
   });
   hold(work);
   return (
-    <Show when={here().guest} fallback={<Inside />}>
-      <Guest />
-    </Show>
+    <Switch fallback={<Inside />}>
+      <Match when={here().form}>{(f) => <Asked title={f().title} />}</Match>
+      <Match when={here().guest}>
+        <Guest />
+      </Match>
+    </Switch>
+  );
+}
+/** A form, for somebody who has the link to it. */
+function Asked(p: { title: string }) {
+  const [sent, setSent] = createSignal(false);
+  document.title = p.title;
+  return (
+    <>
+      <main class="guest">
+        <Show
+          when={!sent()}
+          fallback={
+            <None>
+              Sent. {here().name} has it, and will be in touch if anything’s missing.{" "}
+              <Button onClick={() => setSent(false)}>Send another</Button>
+            </None>
+          }
+        >
+          <Fill
+            space={here().spaces[0]}
+            product={here().products[0]}
+            title={p.title}
+            onDone={() => setSent(true)}
+          />
+        </Show>
+      </main>
+      <Said />
+      <Tips />
+    </>
   );
 }
 /** One project, for whoever it was made for. */

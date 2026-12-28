@@ -345,7 +345,7 @@ textarea {
   color: inherit;
   font: inherit;
 }
-input:is(:not([type]), [type="date"], [type="email"]),
+input:is(:not([type]), [type="date"], [type="time"], [type="email"]),
 select,
 textarea {
   width: 100%;
@@ -967,12 +967,17 @@ button.tone {
     > .cover + h2 {
       padding: 0;
     }
-    > p,
     > .named {
+      flex: none;
+    }
+    > p,
+    > div.named {
       color: var(--soft);
     }
     > button {
+      flex: none;
       align-self: start;
+      max-width: 100%;
     }
     .part {
       padding: 8px 0 0;
@@ -3234,28 +3239,28 @@ footer.columns {
   > fieldset .say {
     width: 100%;
   }
-  .link {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    min-height: 40px;
-    padding: 0 12px;
-    border-radius: var(--mid);
-    background: var(--fill);
-    box-shadow: var(--sink);
-    font-weight: 500;
-    span {
-      flex: 1;
-      overflow: hidden;
-      color: var(--soft);
-      font-weight: 400;
-      text-align: start;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    &:hover {
-      background: var(--hover);
-    }
+}
+.link {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--mid);
+  background: var(--fill);
+  box-shadow: var(--sink);
+  font-weight: 500;
+  span {
+    flex: 1;
+    overflow: hidden;
+    color: var(--soft);
+    font-weight: 400;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &:hover {
+    background: var(--hover);
   }
 }
 .watching {

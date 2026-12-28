@@ -9,6 +9,8 @@ import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
+import { cost } from "../zoo/prices.ts";
+import { meter } from "./budget.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -150,7 +152,11 @@ export async function work(
   what = `${read("work.md")}\n# raea\n${read("SKILL.md").replace(/^---[^]*?---\n/, "")}`,
   /** all it may write in */
   space = dirname(start(dir)),
+  /** what it may use, in dollars, of what the folder's had so far */
+  most?: number,
 ) {
+  const uses = meter(dir, most);
+  uses.check();
   name ??= agents()[0];
   if (!name)
     throw new Refused(`there's no agent here: install ${Object.keys(AGENTS).join(" or ")}`);
@@ -181,7 +187,9 @@ export async function work(
   let n = 0,
     said = "",
     wrong = "",
-    refused = "";
+    refused = "",
+    model = "",
+    over: unknown;
   const request = (method: string, params: object) => {
     send({ id: ++n, method, params });
     return new Promise<any>((yes, no) => waiting.set(n, { yes, no }));
@@ -196,6 +204,13 @@ export async function work(
       const { sessionUpdate: kind, content } = m.params.update;
       if (kind === "agent_message_chunk") said += content.text ?? "";
       else if (kind === "tool_call") flush();
+      else if (kind === "token_usage" && !over)
+        try {
+          uses.add(cost(m.params.update.model ?? model, m.params.update.usage));
+        } catch (e) {
+          over = e;
+          child.kill();
+        }
     } else if (m.method === "session/request_permission") {
       const { toolCall } = m.params,
         yes = allowed(toolCall, dir, a.held),
@@ -226,15 +241,20 @@ export async function work(
   });
   child.stderr.on("data", (d) => (wrong = `${wrong}${d}`.slice(-2000)));
   child.on("close", () => {
-    for (const w of waiting.values()) w.no(new Refused(`${name} stopped: ${wrong.trim()}`));
+    for (const w of waiting.values())
+      w.no((over as Error) ?? new Refused(`${name} stopped: ${wrong.trim()}`));
   });
   try {
-    await request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const { sessionId, modes } = await request("session/new", {
+    await request("initialize", {
+      protocolVersion: 1,
+      clientCapabilities: { session: { tokenUsage: {} } },
+    });
+    const { sessionId, modes, models } = await request("session/new", {
       cwd: dir,
       mcpServers: [],
       ...(a.meta && { _meta: a.meta(space) }),
     });
+    model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
     if (!modes?.availableModes.some((m: any) => m.id === a.asks))
       throw new Refused(`${name} can't be made to ask before it does something`);
@@ -246,6 +266,8 @@ export async function work(
         sessionId,
         prompt: [{ type: "text", text: next }],
       }));
+      // one that's stopped may still answer, as if somebody had asked it to
+      if (over) throw over;
       flush();
       // Codex takes a refusal as an end to everything, so it's told to go on without
       next =
@@ -253,6 +275,7 @@ export async function work(
     }
     if (stopReason !== "end_turn") throw new Refused(`${name} stopped early: ${stopReason}`);
   } finally {
+    uses.end();
     child.kill();
   }
 }

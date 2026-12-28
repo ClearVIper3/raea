@@ -3,7 +3,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { act as change, apps, type Behind, here, set, type Space } from "./api.ts";
 import { many, named } from "./arrange.ts";
-import { act, Button, Chip, Icon, IconButton, Pop, Say, tell } from "./parts.tsx";
+import { act, Address, Button, Chip, Icon, IconButton, Pop, Say, tell } from "./parts.tsx";
 import type { Stage } from "../sdk/edit/steps.ts";
 
 export const bytes = (n: number) =>
@@ -12,7 +12,6 @@ export const bytes = (n: number) =>
 export function Share(p: { space: Space; project: string; title: string; is?: Stage["shared"] }) {
   const does = (off = false) =>
       change(p.space.name, "share", { project: p.project, args: off ? ["off"] : [] }),
-    copy = () => act(navigator.clipboard.writeText(p.is!.link), "Copied"),
     who = () => p.space.lists.clients ?? [],
     write = (l: string[]) =>
       act(set("clients", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md")),
@@ -54,11 +53,7 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
       >
         {(is) => (
           <>
-            <button type="button" class="link" onClick={() => void copy()}>
-              <span>{is().link.replace(/^https?:\/\//, "")}</span>
-              <Icon name="copy" />
-              Copy
-            </button>
+            <Address of={is().link} />
             <Show
               when={is().newer}
               fallback={

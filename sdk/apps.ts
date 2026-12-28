@@ -19,6 +19,7 @@ export const APPS: Record<string, string> = {
   dropbox: "Dropbox",
   frame_io_v4: "Frame.io",
   slack: "Slack",
+  clickup: "ClickUp",
 };
 /** One file in an app, and where a part of it can be had. */
 type There = {
@@ -260,6 +261,8 @@ const placeOf = (link: string) => {
     if (m) return { p, m };
   }
 };
+/** Whether what a link leads to is somewhere raea can have files from. */
+export const reaches = (link: string) => !!placeOf(link);
 /** Whether something is a link to files in an app, and not a file here. */
 export const isLink = (s: string) => /^https:\/\//.test(s);
 const plainly = (app: string, e: any) =>

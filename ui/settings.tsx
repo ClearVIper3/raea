@@ -1,5 +1,6 @@
 // You first, then the workspace: each line says how things stand, and opens where it is to be changed.
 import type { JSX } from "@solidjs/web";
+import { go } from "./main.tsx";
 import { createSignal, For, Show } from "solid-js";
 import {
   apps,
@@ -418,11 +419,11 @@ export function Settings() {
           <Line
             icon="money"
             name="Spending"
-            says={`${dollars(total())} this month${here().limit ? `. Stops at $${here().limit}.` : ", with no limit"}`}
+            says={`Lookups ${dollars(total())}, agents ${dollars(here().used.month)} this month`}
           >
             <label class="row">
-              Stop everything each month at
-              <span>
+              Stop lookups each month at
+              <span class="money">
                 $
                 <input
                   inputmode="numeric"
@@ -436,16 +437,58 @@ export function Settings() {
                 />
               </span>
             </label>
+            <label class="row">
+              Stop agents each month at
+              <span class="money">
+                $
+                <input
+                  inputmode="numeric"
+                  placeholder="No limit"
+                  value={here().used.most ?? ""}
+                  onChange={(e) =>
+                    void act(
+                      set("agents", e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"),
+                    )
+                  }
+                />
+              </span>
+            </label>
+            <For
+              each={Object.entries(here().used.by)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5)}
+            >
+              {([at, usd]) => {
+                const [space, project] = at.split("/"),
+                  is = here()
+                    .spaces.find((s) => s.name === space)
+                    ?.projects.find((x) => x.name === project);
+                return (
+                  <Row
+                    title={is?.title ?? at}
+                    opens={`Open ${is?.title}`}
+                    onOpen={is && (() => go(space, project))}
+                  >
+                    <small>{dollars(usd)}</small>
+                  </Row>
+                );
+              }}
+            </For>
             <For each={Object.entries(here().spent).sort((a, b) => b[1] - a[1])}>
               {([who, usd]) => (
-                <Row title={here().identities.find((i) => i.name === who)?.title ?? who}>
+                <Row
+                  title={
+                    [...here().identities, ...here().spaces].find((i) => i.name === who)?.title ??
+                    who
+                  }
+                >
                   <small>{dollars(usd)}</small>
                 </Row>
               )}
             </For>
             <p>
               {here().lookups
-                ? "Looking up brands, posts and ads costs a few cents each time. Claude and Codex are on their own subscriptions."
+                ? "Looking up brands, posts and ads costs a few cents each time. Claude and Codex are on your subscriptions: theirs is what the same work would cost without one."
                 : "Nothing here costs anything yet. With a Monid key, raea can also look up brands, posts and ads."}
             </p>
           </Line>

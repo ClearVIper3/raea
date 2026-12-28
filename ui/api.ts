@@ -5,7 +5,9 @@ import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import type { Video } from "../sdk/edit/review.ts";
 import type { Job } from "../sdk/serve.ts";
+import { type Filled, folder } from "../sdk/edit/form.ts";
 import type { Flow, Stage } from "../sdk/edit/steps.ts";
+import type { Start } from "../sdk/starts.ts";
 import { arrange } from "./arrange.ts";
 
 export type Page = {
@@ -57,6 +59,12 @@ export type Workspace = Flow & {
   /** dollars a month, and what's been spent of them by what it was for */
   limit?: number;
   spent: Record<string, number>;
+  /** what agents have used at their makers' prices: this month, the most they may, and on each project */
+  used: { month: number; most?: number; by: Record<string, number> };
+  /** how work comes in when nobody here asks for it, and what's wrong with one */
+  starts: (Start & { wrong?: string })[];
+  /** the form somebody has a link to, and nothing else */
+  form?: { title: string; product?: string };
   /** whether brands, posts and ads can be looked up */
   lookups: boolean;
   /** the apps that are connected, where any can be */
@@ -121,6 +129,17 @@ export const ask = <K extends keyof All>(
     headers: { "x-raea-guest": encodeURIComponent(called()) },
     body: JSON.stringify(body),
   }).then(answer);
+/** Asks for something to be made, and says which project it is. */
+export const begin = async (space: string, f: Filled): Promise<string> => {
+  const { project } = await fetch(`${HOME}api/${encodeURIComponent(space)}/new`, {
+    method: "POST",
+    body: JSON.stringify(f),
+  }).then(answer);
+  bump(space);
+  return project;
+};
+/** Where one of its ways in is, for somebody who isn't here. */
+export const address = (link: string) => `${location.origin}${HOME}for/${link}/`;
 /** Does what changes a space, and has it read again at once, before the server says that it changed. */
 export const act = async <K extends keyof All>(
   space: string,
@@ -183,13 +202,7 @@ async function split(...parts: string[]) {
     rest: text.slice(head?.[0].length ?? 0),
   };
 }
-/** A folder's name for what someone called it. */
-export const folder = (name: string) =>
-  name
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "");
+export { folder };
 
 const [changes, change] = createSignal<Record<string, number>>({});
 /** Read inside whatever shows a space, this has it read again when the space changes. */

@@ -3,19 +3,10 @@
 // name the same step share it, and nobody draws the whole or writes a condition. Where a project is follows from its log.
 import { dirname, join } from "node:path";
 import { type Edit, standing } from "./cut.ts";
+import type { Question } from "./form.ts";
 import { answers, job, type Project, Refused, written } from "./project.ts";
 import { videosOf } from "./review.ts";
 
-export type Question = {
-  name: string;
-  /** some words, a line, one of a few, files, a day, or accounts for the space to watch */
-  kind: "long" | "short" | "one" | "files" | "date" | "accounts";
-  of: string[];
-  needed: boolean;
-  /** what it is when nobody says */
-  usual?: string;
-  says?: string;
-};
 export type Product = {
   name: string;
   title: string;
@@ -29,6 +20,8 @@ export type Product = {
   form: Question[];
   /** what its videos may differ in, if one project can be several */
   differs: string[];
+  /** what agents may use on each, in dollars, before raea asks */
+  budget?: number;
   /** it isn't offered any more */
   archived?: boolean;
 };
@@ -85,6 +78,7 @@ export function flow(root: string): Flow {
         path: lists.path ?? [],
         form: (text.match(FORM)?.[1] ?? "").split("\n").flatMap(question),
         differs: lists.differs ?? [],
+        budget: +factors.budget || undefined,
       }),
     ),
     steps: written(join(root, "workflow"), "steps").map(
