@@ -20,7 +20,6 @@ import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
 import { NewSpace } from "./identity.tsx";
 import { About, Library, mark } from "./library.tsx";
-import { Market } from "./market.tsx";
 import { Fill, New } from "./new.tsx";
 import {
   Ask,
@@ -262,11 +261,8 @@ function Inside() {
       <main>
         <Loading>
           <Switch fallback={<Projects spaces={here().spaces} />}>
-            <Match when={at()[0] === "~settings" && at()[1] === "apps" && here().apps}>
-              <Market />
-            </Match>
             <Match when={at()[0] === "~settings"}>
-              <Settings />
+              <Settings at={at()[1]} of={at()[2]} />
             </Match>
             <Match when={at()[0] === "~workflow"}>
               <Workflow fresh={at()[1] === "~new"} />

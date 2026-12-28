@@ -1,519 +1,341 @@
-// You first, then the workspace: each line says how things stand, and opens where it is to be changed.
+// The workspace as a whole: what it's called, and a tile for each thing it runs on, which shows how that stands and opens
+// where it's changed.
 import type { JSX } from "@solidjs/web";
-import { go } from "./main.tsx";
-import { Phone } from "./phone.tsx";
-import { createSignal, For, Show } from "solid-js";
-import {
-  file,
-  folder,
-  here,
-  leave,
-  set,
-  setUnsigned,
-  signIn,
-  unsigned,
-  write,
-  type Written,
-} from "./api.ts";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { Ai, agent, signedIn, works } from "./ai.tsx";
+import { file, here, picture, set, whose, write } from "./api.ts";
+import { many } from "./arrange.ts";
+import { mark } from "./library.tsx";
+import { go, logo } from "./main.tsx";
+import { Market } from "./market.tsx";
 import {
   act,
   AppLogo,
-  Button,
-  Chip,
-  choices,
   Face,
+  Glow,
   Icon,
-  type IconName,
   Logo,
+  None,
+  Part,
   person,
   Picture,
   Row,
-  Say,
-  tell,
   Top,
 } from "./parts.tsx";
+import { everyone, People, Person, you } from "./people.tsx";
+import { Screen } from "./phone.tsx";
 
-/* what the page looks like is kept in the browser: as the computer has it, until it's chosen here */
-const root = document.documentElement;
-const wear = (look: string | null) => {
-  root.style.colorScheme = `only ${look ?? "light dark"}`;
-};
-wear(localStorage.getItem("look"));
-const BIG = (s: string) => s[0].toUpperCase() + s.slice(1);
-
-const Line = (p: {
-  icon?: IconName;
-  face?: JSX.Element;
-  name: string;
-  says: string;
-  children: JSX.Element;
-}) => (
-  <details name="settings">
-    <summary class="row">
-      <Show when={p.icon} fallback={p.face}>
-        <span class="round">
-          <Icon name={p.icon!} />
-        </span>
-      </Show>
-      <div>
-        <b>{p.name}</b>
-        <small>{p.says}</small>
-      </div>
-      <Icon name="chevron" />
-    </summary>
-    <div>{p.children}</div>
-  </details>
-);
-/** Someone's photo and name, which everything they say here goes by. */
-const Who = (p: { who: string }) => {
-  const at = () => [
-    "people",
-    `${here().people.find((x) => [x.name, x.title].includes(p.who))?.name ?? folder(p.who)}.md`,
-  ];
+export function Settings(p: { at?: string; of?: string }) {
   return (
-    <div class="named">
-      <Picture
-        name="Change photo"
-        class="round"
-        src={person(p.who).photo}
-        onPick={(f) =>
-          void act(
-            (async () => {
-              const [, page] = at(),
-                name = page.replace(/\.md$/, /\.\w+$/.exec(f.name)?.[0] ?? ".jpg");
-              await write(f, "people", name);
-              await set("photo", name, ...at());
-            })(),
-          )
-        }
-      >
-        <Icon name="user" />
-      </Picture>
-      <input
-        aria-label="Name"
-        value={person(p.who).name}
-        onChange={(e) =>
-          e.currentTarget.value.trim() && void act(set("name", e.currentTarget.value, ...at()))
-        }
-      />
-    </div>
-  );
-};
-const dollars = (n: number) => `$${n.toFixed(n && n < 1 ? 2 : 0)}`;
-/** Which agents there are to work with, each on the sign-in everyone here shares. */
-function Ai() {
-  const [open, setOpen] = createSignal<{ agent: string; link: string; code?: string }>(),
-    signed = () => Object.keys(here().accounts),
-    begin = (agent: string) =>
-      act(
-        (async () => {
-          setUnsigned();
-          setOpen({ agent, ...(await signIn(agent)) });
-        })(),
-      );
-  return (
-    <Line
-      icon="start"
-      name="AI"
-      says={
-        signed().length
-          ? `Works with ${BIG(signed().includes(here().agent) ? here().agent : signed()[0])}`
-          : "Not signed in, so nothing can start"
-      }
-    >
-      <For
-        each={here().agents}
-        fallback={<p>There’s no agent on this computer: install Claude Code or Codex.</p>}
-      >
-        {(a) => (
-          <div class="row agent">
-            <div>
-              <b>{BIG(a)}</b>
-              <small>
-                {a in here().accounts ? here().accounts[a] || "Signed in" : "Not signed in"}
-              </small>
-            </div>
-            <Show
-              when={a in here().accounts}
-              fallback={<Button onClick={() => void begin(a)}>Sign in</Button>}
-            >
-              <Show when={signed().length > 1}>
-                <Chip
-                  on={a === here().agent}
-                  onPick={() => void act(set("agent", a, "workspace.md"))}
-                >
-                  {a === here().agent ? "In use" : "Use"}
-                </Chip>
-              </Show>
-            </Show>
-            <Show when={!(a in here().accounts) && open()?.agent === a && open()}>
-              {(o) => (
-                <div class="signin">
-                  <a class="solid" href={o().link} target="_blank" rel="noreferrer">
-                    Open {BIG(a)}’s page
-                    <Icon name="arrow" />
-                  </a>
-                  <Show
-                    when={o().code}
-                    fallback={
-                      <Say
-                        name="The code it shows"
-                        placeholder="Then paste the code it shows"
-                        does="Sign in"
-                        icon="check"
-                        onSay={(code) => void act(signIn(a, code), "Signing in")}
-                      />
-                    }
-                  >
-                    <p>
-                      Then type <code>{o().code}</code> there.
-                    </p>
-                  </Show>
-                </div>
-              )}
-            </Show>
-            <Show when={unsigned()?.signin === a && !(a in here().accounts) && unsigned()}>
-              {(u) => <p role="alert">{u().wrong}</p>}
-            </Show>
-          </div>
-        )}
-      </For>
-      <Show when={signed().length}>
-        <p>Everyone in the workspace works with the same sign-in.</p>
-      </Show>
-    </Line>
+    <Switch fallback={<Home />}>
+      <Match when={p.at === "ai"}>
+        <Ai />
+      </Match>
+      <Match when={p.at === "apps" && here().apps}>
+        <Market />
+      </Match>
+      <Match when={p.at === "people" && p.of} keyed>
+        {(name) => <Person name={name} />}
+      </Match>
+      <Match when={p.at === "people"}>
+        <People />
+      </Match>
+      <Match when={p.at === "spending"}>
+        <Spending />
+      </Match>
+    </Switch>
   );
 }
-export function Settings() {
-  const total = () => Object.values(here().spent).reduce((a, b) => a + b, 0),
-    waiting = () => here().jobs.filter((j) => j.state === "waiting").length;
-  const [dark, setDark] = createSignal(
-    (localStorage.getItem("look") ?? "") === "dark" ||
-      (!localStorage.getItem("look") && matchMedia("(prefers-color-scheme: dark)").matches),
+
+/** What's behind it, shown as it stands, over its name and a word on it. */
+const Tile = (p: {
+  name: string;
+  says: string;
+  wide?: boolean;
+  art?: string;
+  onOpen: () => void;
+  children: JSX.Element;
+}) => (
+  <button type="button" class={["tile", { wide: !!p.wide }]} onClick={() => p.onOpen()}>
+    <span class={["art", p.art ?? ""]} aria-hidden="true">
+      {p.children}
+    </span>
+    <b>
+      {p.name}
+      <Icon name="next" />
+    </b>
+    <small>{p.says}</small>
+  </button>
+);
+/** The best known of the apps there are, for as long as nothing is connected. */
+const KNOWN =
+  "googledrive slack metaads notion gmail clickup dropbox airtable tiktok shopify youtube asana discord figma hubspot googlesheets".split(
+    " ",
   );
-  const others = () =>
-    here().people.filter((x) => !x.archived && ![x.name, x.title].includes(here().person));
-  /** What somebody may do here, and whether they may at all. */
-  const more = (e: MouseEvent, x: Written) => {
-    const at = ["people", `${x.name}.md`],
-      runs = x.role === "admin",
-      away = (is: boolean) => set("archived", is ? "yes" : undefined, ...at);
-    choices(
-      e,
-      [
-        [
-          {
-            name: runs ? "Only let them work" : "Let them run it",
-            icon: runs ? "user" : "settings",
-            run: () => void act(set("role", runs ? undefined : "admin", ...at)),
-          },
-        ],
-        [
-          {
-            name: "Take them out",
-            icon: "close",
-            danger: true,
-            run: () =>
-              void act(away(true), `${x.title} was taken out`, () => void act(away(false))),
-          },
-        ],
-      ],
-      x.email,
-    );
-  };
+function Home() {
+  const [phone, setPhone] = createSignal(false),
+    names = () => everyone().map((x) => x.title),
+    logos = () => [...new Set([...here().apps!.map((a) => a.id), ...KNOWN])].slice(0, 16);
   return (
     <div class="scroll">
-      <Top title="Settings">
-        <Show when={here().email}>
-          <Button onClick={() => void leave()}>Sign out</Button>
-        </Show>
-      </Top>
-      <div class="page settings">
-        <div class="rows">
-          <Line
-            face={<Face who={here().person} />}
-            name={person(here().person).name}
-            says="Your photo and your name"
-          >
-            <Who who={here().person} />
-            <Show when={here().people.find((x) => x.name === here().person)?.email}>
-              <label class="row">
-                <div>
-                  <b>Email me</b>
-                  <small>When something has waited for you for a few minutes</small>
-                </div>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={here().people.find((x) => x.name === here().person)!.mail}
-                  onChange={(e) =>
-                    void act(
-                      set(
-                        "mail",
-                        e.currentTarget.checked ? undefined : "no",
-                        "people",
-                        `${here().person}.md`,
-                      ),
-                    )
-                  }
-                />
-              </label>
-            </Show>
-          </Line>
-          <label class="row">
-            <span class="round">
-              <Icon name={dark() ? "moon" : "sun"} />
-            </span>
-            <div>
-              <b>Dark mode</b>
-            </div>
+      <Top title="Settings" />
+      <div class="page tiled">
+        <header class="whole">
+          <Picture
+            name="Change the logo"
+            src={here().logo && file(here().logo!)}
+            onPick={(f) =>
+              void act(
+                (async () => {
+                  const name = `logo${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
+                  await write(f, name);
+                  await set("logo", name, "workspace.md");
+                })(),
+              )
+            }
+          />
+          <div>
             <input
-              type="checkbox"
-              role="switch"
-              checked={dark()}
-              onChange={(e) => {
-                const look = e.currentTarget.checked ? "dark" : "light";
-                setDark(look === "dark");
-                localStorage.setItem("look", look);
-                wear(look);
-              }}
+              class="name"
+              aria-label="Workspace name"
+              value={here().name}
+              readonly={!here().admin}
+              onChange={(e) =>
+                e.currentTarget.value.trim() &&
+                void act(set("name", e.currentTarget.value, "workspace.md"))
+              }
             />
-          </label>
-        </div>
-        <h2>
-          <Logo src={here().logo && file(here().logo!)} name={here().name} />
-          {here().name}
-        </h2>
-        <div class="rows">
-          <Line icon="layers" name="Workspace" says={here().name}>
-            <div class="named">
-              <Picture
-                name="Change the logo"
-                src={here().logo && file(here().logo!)}
-                onPick={(f) =>
-                  void act(
-                    (async () => {
-                      const name = `logo${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
-                      await write(f, name);
-                      await set("logo", name, "workspace.md");
-                    })(),
-                  )
-                }
-              />
-              <input
-                aria-label="Workspace name"
-                value={here().name}
-                onChange={(e) =>
-                  e.currentTarget.value.trim() &&
-                  void act(set("name", e.currentTarget.value, "workspace.md"))
-                }
-              />
-            </div>
-          </Line>
-          <Line
-            icon="user"
-            name="People"
-            says={[here().person, ...others().map((x) => x.name)]
-              .map((w) => person(w).name)
-              .join(", ")}
+            <small>
+              {many(here().spaces.filter((s) => !s.archived).length, "space")},{" "}
+              {names().length === 1 ? "one person" : `${names().length} people`}
+            </small>
+          </div>
+        </header>
+        <div class="tiles">
+          <Tile
+            wide
+            name="AI"
+            says={
+              works()
+                ? `${agent(works()!).name} does the work`
+                : "Not signed in, so nothing can start"
+            }
+            onOpen={() => go("~settings", "ai")}
           >
-            <For each={others()} keyed={(x) => x.name}>
-              {(x) => (
-                <Show
-                  when={here().admin}
-                  fallback={
-                    <Row title={x().title} says={x().email} lead={<Face who={x().name} />} />
-                  }
-                >
-                  <div class="row member">
-                    <Who who={x().name} />
-                    <input
-                      aria-label={`${x().title}’s email`}
-                      type="email"
-                      placeholder="Email, to sign in with"
-                      value={x().email ?? ""}
-                      onChange={(e) =>
-                        void act(
-                          set(
-                            "email",
-                            e.currentTarget.value.trim().toLowerCase() || undefined,
-                            "people",
-                            `${x().name}.md`,
-                          ),
-                        )
-                      }
-                    />
-                    <button type="button" class="versions" onClick={(e) => more(e, x())}>
-                      {x().role === "admin" ? "Runs it" : x().email ? "Can work" : "Can’t sign in"}
-                      <Icon name="chevron" />
-                    </button>
-                  </div>
-                </Show>
+            <For each={here().agents}>
+              {(a) => (
+                <span class={["plate", { off: !signedIn(a) }]}>
+                  <Glow src={picture(agent(a).logo)} />
+                  <AppLogo of={agent(a).logo} />
+                </span>
               )}
             </For>
-            <Show when={here().admin}>
-              <Say
-                name="Add someone by their email"
-                placeholder="name@company.com"
-                does="Add"
-                icon="plus"
-                onSay={(said) => {
-                  const email = said.trim().toLowerCase(),
-                    name = email
-                      .replace(/@.*/, "")
-                      .replace(/[._-]+/g, " ")
-                      .replace(/\b\p{L}/gu, (c) => c.toUpperCase());
-                  if (!/^\S+@\S+\.\S+$/.test(email))
-                    return tell("That isn’t an email.", { wrong: true });
-                  let page = folder(name);
-                  while (here().people.some((x) => x.name === page && x.email !== email))
-                    page += "-2";
-                  return act(
-                    write(`---\nname: ${name}\nemail: ${email}\n---\n`, "people", `${page}.md`),
-                    `${name} can sign in with that email now`,
-                  );
-                }}
-              />
-            </Show>
-          </Line>
-          <Ai />
-          <Show when={here().admin && here().own.some((x) => x.id === "phone")}>
-            <Phone />
-          </Show>
+          </Tile>
+          <Tile
+            name="People"
+            says={names().join(", ")}
+            art="crowd"
+            onOpen={() => go("~settings", "people")}
+          >
+            <For each={everyone().slice(0, 5)}>{(x) => <Face who={x.name} />}</For>
+          </Tile>
           <Show when={here().apps}>
             {(on) => (
-              <Row
-                lead={
-                  <span class="round">
-                    <Icon name="plug" />
-                  </span>
-                }
-                title="Apps"
+              <Tile
+                wide
+                name="Apps"
                 says={
                   on()
                     .map((a) => a.name)
-                    .join(", ") || "Drive, Slack, Meta Ads, Notion and everything else you use"
+                    .join(", ") || "Drive, Slack, Meta Ads and everything else you use"
                 }
-                opens="Open apps"
+                art="logos"
                 onOpen={() => go("~settings", "apps")}
               >
-                <span class="logos">
-                  <For each={on().slice(0, 5)}>{(a) => <AppLogo of={a.id} />}</For>
-                </span>
-                <Icon name="next" />
-              </Row>
+                <For each={logos()}>{(a) => <AppLogo of={a} />}</For>
+              </Tile>
             )}
           </Show>
-          <Line
-            icon="money"
-            name="Spending"
-            says={`${here().generated ? `Generated ${dollars(here().generated)}, lookups` : "Lookups"} and Ideate ${dollars(total() - here().generated)}, agents ${dollars(here().used.month)} this month`}
-          >
-            <label class="row">
-              Stop generating, lookups and Ideate each month at
-              <span class="money">
-                $
-                <input
-                  inputmode="numeric"
-                  placeholder="No limit"
-                  value={here().limit ?? ""}
-                  onChange={(e) =>
-                    void act(
-                      set("limit", e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"),
-                    )
-                  }
-                />
-              </span>
-            </label>
-            <label class="row">
-              Stop agents each month at
-              <span class="money">
-                $
-                <input
-                  inputmode="numeric"
-                  placeholder="No limit"
-                  value={here().used.most ?? ""}
-                  onChange={(e) =>
-                    void act(
-                      set("agents", e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"),
-                    )
-                  }
-                />
-              </span>
-            </label>
-            <For
-              each={Object.entries(here().used.by)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 5)}
+          <Show when={here().admin && here().own.some((x) => x.id === "phone")}>
+            <Tile
+              name="Phone"
+              says="An Android phone, for filming apps"
+              art="handset"
+              onOpen={() => setPhone(true)}
             >
-              {([at, usd]) => {
-                const [space, project] = at.split("/"),
-                  is = here()
-                    .spaces.find((s) => s.name === space)
-                    ?.projects.find((x) => x.name === project);
-                return (
-                  <Row
-                    title={is?.title ?? at}
-                    opens={`Open ${is?.title}`}
-                    onOpen={is && (() => go(space, project))}
-                  >
-                    <small>{dollars(usd)}</small>
-                  </Row>
-                );
-              }}
-            </For>
-            <For each={Object.entries(here().spent).sort((a, b) => b[1] - a[1])}>
-              {([who, usd]) => (
-                <Row
-                  title={
-                    [...here().identities, ...here().spaces].find((i) => i.name === who)?.title ??
-                    who
-                  }
-                >
-                  <small>{dollars(usd)}</small>
-                </Row>
-              )}
-            </For>
-            <Show when={here().own.some((x) => x.id === "generate")}>
-              <p>
-                Pictures, film, voices and music that models make are paid for by raea and added up
-                here, for the invoice. One can’t cost more than $5, and raea asks before a project
-                goes past $15.
-              </p>
-            </Show>
-            <p>
-              {here().lookups || here().ideates
-                ? "Looking up brands, posts and ads costs a few cents each time, and so does talking an idea through. Claude and Codex are on your subscriptions: theirs is what the same work would cost without one."
-                : "Nothing here costs anything yet. With a Monid key, raea can also look up brands, posts and ads."}
-            </p>
-          </Line>
-          <Line
-            icon={here().paused ? "pause" : "play"}
-            name="Work"
-            says={here().paused ? "Paused. Nothing new starts." : "Running"}
+              <span>
+                <For each={["youtube", "gmail", "googledrive", "googlephotos"]}>
+                  {(a) => <AppLogo of={a} />}
+                </For>
+              </span>
+            </Tile>
+          </Show>
+          <Tile
+            wide
+            name="Spending"
+            says={here().limit ? `Stops at ${dollars(here().limit!)} a month` : "This month"}
+            art="sum"
+            onOpen={() => go("~settings", "spending")}
           >
-            <label class="row">
-              <div>
-                <b>Start new work</b>
-              </div>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={!here().paused}
-                onChange={(e) =>
-                  void act(
-                    set("paused", e.currentTarget.checked ? undefined : "yes", "workspace.md"),
-                  )
-                }
-              />
-            </label>
-            <Show when={waiting()}>
-              <p>
-                {waiting() === 1 ? "One thing is" : `${waiting()} things are`} waiting to start.
-              </p>
-            </Show>
-          </Line>
+            <span>{dollars(total())}</span>
+            <Meter />
+          </Tile>
+          <Tile
+            name="You"
+            says={person(here().person).name}
+            onOpen={() => go("~settings", "people", you().name)}
+          >
+            <Show when={person(here().person).photo}>{(src) => <Glow src={src()} />}</Show>
+            <Face who={here().person} />
+          </Tile>
         </div>
+      </div>
+      <Show when={phone()}>
+        <Screen onClose={() => setPhone(false)} />
+      </Show>
+    </div>
+  );
+}
+
+const dollars = (n: number) => `$${n.toFixed(n % 1 && n < 100 ? 2 : 0)}`;
+const total = () => Object.values(here().spent).reduce((a, b) => a + b, 0);
+/** How much of the month's money is gone: what was made, and what was looked up. Whole when there's no limit. */
+const Meter = () => {
+  const of = () => here().limit || total() || 1,
+    wide = (n: number) => ({ width: `${Math.min(100, (n / of()) * 100)}%` });
+  return (
+    <span class="meter">
+      <Show when={here().generated}>
+        <i style={wide(here().generated)} />
+      </Show>
+      <Show when={total() > here().generated}>
+        <i class="looked" style={wide(total() - here().generated)} />
+      </Show>
+    </span>
+  );
+};
+const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
+  <label class="row">
+    <div>
+      <b>{p.name}</b>
+      <small>{p.says}</small>
+    </div>
+    <span class="money">
+      $
+      <input
+        inputmode="numeric"
+        placeholder="No limit"
+        readonly={!here().admin}
+        value={p.is ?? ""}
+        onChange={(e) =>
+          void act(set(p.key, e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"))
+        }
+      />
+    </span>
+  </label>
+);
+function Spending() {
+  const most = (of: Record<string, number>) => Object.entries(of).sort((a, b) => b[1] - a[1]),
+    /** What each came to. A space and the brand it's for are one, and it's the space that opens. */
+    went = () => {
+      const sum: Record<string, number> = {};
+      for (const [who, usd] of Object.entries(here().spent)) {
+        const its = here().spaces.find((s) => whose(s)[0] === who)?.name ?? who;
+        sum[its] = (sum[its] ?? 0) + usd;
+      }
+      return sum;
+    },
+    /** a list of who or what it went on, each beside the most of them */
+    List = (l: {
+      of: Record<string, number>;
+      is: (at: string) => { title: string; logo?: string; onOpen?: () => void };
+    }) => (
+      <div class="rows">
+        <For each={most(l.of)} fallback={<None>Nothing yet this month.</None>}>
+          {([at, usd]) => {
+            const is = l.is(at);
+            return (
+              <Row
+                lead={<Logo src={is.logo} name={is.title} />}
+                title={is.title}
+                opens={`Open ${is.title}`}
+                onOpen={is.onOpen}
+              >
+                <span class="meter">
+                  <i style={{ width: `${(usd / most(l.of)[0][1]) * 100}%` }} />
+                </span>
+                <small>{dollars(usd)}</small>
+              </Row>
+            );
+          }}
+        </For>
+      </div>
+    );
+  return (
+    <div class="scroll">
+      <Top title="Spending" onBack={() => go("~settings")} />
+      <div class="page settings">
+        <header class="banner sum">
+          <span>{dollars(total())}</span>
+          <Meter />
+          <ul>
+            <Show when={here().own.some((x) => x.id === "generate")}>
+              <li>Generated {dollars(here().generated)}</li>
+            </Show>
+            <li>Lookups and Ideate {dollars(total() - here().generated)}</li>
+          </ul>
+        </header>
+        <div class="rows">
+          <Limit
+            name="Stop spending at"
+            says="Each month, for generating, lookups and Ideate"
+            is={here().limit}
+            key="limit"
+          />
+          <Limit
+            name="Stop agents at"
+            says="Each month, at what the work would cost without your subscription"
+            is={here().used.most}
+            key="agents"
+          />
+        </div>
+        <Part title="What it went on">
+          <List
+            of={went()}
+            is={(who) => {
+              const space = here().spaces.find((s) => s.name === who),
+                brand = here().identities.find((i) => i.name === who),
+                is = brand ?? space;
+              return {
+                title: is?.title ?? who,
+                logo: brand ? mark(brand) : space && logo(space),
+                onOpen: space && (() => go(space.name)),
+              };
+            }}
+          />
+        </Part>
+        <Part title={`Agents, ${dollars(here().used.month)} of your subscription`}>
+          <List
+            of={here().used.by}
+            is={(at) => {
+              const [name, project] = at.split("/"),
+                space = here().spaces.find((s) => s.name === name),
+                is = space?.projects.find((x) => x.name === project);
+              return {
+                title: is?.title ?? (at === "workflow" ? "Workflow" : at),
+                logo: space && logo(space),
+                onOpen: is && (() => go(name, project)),
+              };
+            }}
+          />
+        </Part>
+        <Show when={here().own.some((x) => x.id === "generate")}>
+          <p>
+            Pictures, film, voices and music that models make are paid for by raea and added up
+            here, for the invoice. One can’t cost more than $5, and raea asks before a project goes
+            past $15.
+          </p>
+        </Show>
       </div>
     </div>
   );

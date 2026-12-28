@@ -46,7 +46,7 @@ import type { App } from "./market.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
 import { type News, news, tell as write } from "./send.ts";
-import { signedIn, signIn, signInCode, stopSignIns } from "./signin.ts";
+import { signedIn, signIn, signInCode, signOut, stopSignIns } from "./signin.ts";
 import { atOnce } from "./turns.ts";
 
 /** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
@@ -392,7 +392,11 @@ function workspace(root: string, socket = false) {
       tell({ changed: "workspace.md" });
     };
   for (const a of agents()) void look(a);
-  async function signing(agent: string, { code }: { code?: string }) {
+  async function signing(agent: string, { code, out }: { code?: string; out?: boolean }) {
+    if (out) {
+      await signOut(agent);
+      return look(agent);
+    }
     if (code) return signInCode(agent, code.trim());
     return signIn(agent, (wrong) => {
       if (wrong) tell({ signin: agent, wrong });

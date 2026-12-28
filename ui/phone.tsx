@@ -2,7 +2,7 @@
 // only a person should answer. While it's open, agents leave it alone.
 import { createSignal, onCleanup, Show } from "solid-js";
 import { phone, SCREEN } from "./api.ts";
-import { act, Icon, IconButton, Row, Say, Sheet } from "./parts.tsx";
+import { act, IconButton, Say, Sheet } from "./parts.tsx";
 
 const [WIDE, TALL] = [1080, 1920],
   /** how far a press goes before it's a swipe */
@@ -10,30 +10,7 @@ const [WIDE, TALL] = [1080, 1920],
   /** how long between one look and the next */
   EVERY = 350;
 type Is = { on: boolean; starting?: boolean; signed?: boolean };
-export function Phone() {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <>
-      <Row
-        lead={
-          <span class="round">
-            <Icon name="phone" />
-          </span>
-        }
-        title="Phone"
-        says="An Android phone of your own, for filming apps from Google Play"
-        opens="Open the phone"
-        onOpen={() => setOpen(true)}
-      >
-        <Icon name="next" />
-      </Row>
-      <Show when={open()}>
-        <Screen onClose={() => setOpen(false)} />
-      </Show>
-    </>
-  );
-}
-function Screen(p: { onClose: () => void }) {
+export function Screen(p: { onClose: () => void }) {
   const [src, setSrc] = createSignal<string>(),
     [is, setIs] = createSignal<Is>(),
     [wrong, setWrong] = createSignal<string>();

@@ -145,6 +145,10 @@ export const signIn = (agent: string, code?: string): Promise<{ link: string; co
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ code }) }).then(
     answer,
   );
+export const signOut = (agent: string) =>
+  fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
+    answer,
+  );
 export const ask = <K extends keyof All>(
   space: string,
   command: K,

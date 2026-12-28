@@ -6,13 +6,21 @@ import { Refused } from "./edit/project.ts";
 
 const HOW: Record<
   string,
-  { asks: string[]; link: RegExp; code?: RegExp; status: string[]; who: (said: string) => string }
+  {
+    asks: string[];
+    link: RegExp;
+    code?: RegExp;
+    status: string[];
+    who: (said: string) => string;
+    out: string[];
+  }
 > = {
   claude: {
     asks: ["claude", "auth", "login"],
     link: /https:\/\/claude\.(?:ai|com)\/[^\s\x07\x1b]*oauth\/authorize\?[^\s\x07\x1b]+/,
     status: ["claude", "auth", "status"],
     who: (said) => JSON.parse(said).email ?? "",
+    out: ["claude", "auth", "logout"],
   },
   codex: {
     asks: ["codex", "login", "--device-auth"],
@@ -20,6 +28,7 @@ const HOW: Record<
     code: /\b[A-Z0-9]{4}-[A-Z0-9]{4,8}\b/,
     status: ["codex", "login", "status"],
     who: () => "",
+    out: ["codex", "logout"],
   },
 };
 /** Who an agent is signed in as, "" if it doesn't say, or nothing if it isn't signed in. */
@@ -35,6 +44,12 @@ export async function signedIn(agent: string): Promise<string | undefined> {
   }
 }
 
+/** Signs an agent out, for everyone here. */
+export async function signOut(agent: string) {
+  if (!Object.hasOwn(HOW, agent)) throw new Refused(`there's no signing out of ${agent}`);
+  const p = Bun.spawn(HOW[agent].out, { stdout: "ignore", stderr: "ignore", timeout: 20e3 });
+  if (await p.exited) throw new Refused(`${agent} didn't sign out`);
+}
 export type SignIn = { link: string; code?: string };
 const open = new Map<string, { say: (code: string) => void; stop: () => void }>();
 /** Starts signing an agent in. `ended` is called when it's over, with what went wrong if it did. */

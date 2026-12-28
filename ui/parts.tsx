@@ -274,6 +274,9 @@ export const Logo = (p: { src?: string; name: string; class?: string }) => (
   </span>
 );
 
+/** The light a picture throws on what's behind it, in its own colours. */
+export const Glow = (p: { src: string }) => <img class="glow" src={p.src} alt="" />;
+
 /** What raea has of its own has raea's icons. */
 const OURS: Record<string, keyof typeof ICONS> = { generate: "sparkle", phone: "phone" };
 /** An app's own logo, or a plug where nobody has a picture of it. */

@@ -1437,20 +1437,6 @@ button.tone {
 :is(.making, .ideate) .chips > small {
   flex-basis: 100%;
 }
-/* somebody in the workspace, on one line where there's room */
-.settings .row.member {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding-bottom: 12px;
-  @media (width < 768px) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    .named {
-      grid-column: 1 / -1;
-    }
-  }
-}
 /* which of the things made here it is, or something new */
 .choosing .page {
   flex: 1 0 auto;
@@ -1717,7 +1703,7 @@ button.tone {
   gap: 16px;
   min-height: var(--row-size);
   transition: background-color var(--quick);
-  > div:not(.named, .signin) {
+  > div {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -3523,50 +3509,460 @@ footer.columns {
 }
 
 /* ---- settings, and what's filled in ---- */
-.settings {
-  max-width: 688px;
-  gap: 12px;
-  > h2 {
-    margin-top: 24px;
+/* the light a picture throws on what's behind it */
+.glow {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  object-fit: cover;
+  opacity: 0.42;
+  filter: blur(32px) saturate(1.6);
+  pointer-events: none;
+}
+.tiled {
+  max-width: 1040px;
+  gap: 24px;
+  > .part {
+    margin-top: 8px;
   }
-  .row {
-    min-height: 64px;
+  .say {
+    max-width: 400px;
   }
-  .logos {
+}
+/* the workspace itself */
+.whole {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  .pick {
+    --size: 64px;
+  }
+  > div {
     display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .name {
+    max-width: 400px;
+    margin-left: -8px;
+    padding: 0 8px;
+    background: none;
+    box-shadow: none;
+    font: var(--title);
+    letter-spacing: -0.02em;
+    &:not(:read-only):hover {
+      background: var(--hover);
+    }
+    &:focus {
+      background: var(--sunk);
+      box-shadow: var(--sink);
+    }
+  }
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.tile {
+  display: grid;
+  flex: 1 1 300px;
+  gap: 2px;
+  padding: 8px 8px 16px;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  text-align: left;
+  transition:
+    translate var(--slow),
+    box-shadow var(--slow);
+  &.wide {
+    flex: 1.5 1 440px;
+  }
+  .art {
+    position: relative;
+    gap: 16px;
+    height: 176px;
+    margin-bottom: 12px;
+    border-radius: var(--mid);
+  }
+  > b {
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font: var(--head);
+    .icon {
+      margin-left: auto;
+      color: var(--soft);
+      transition: translate var(--slow);
+    }
+  }
+  > small {
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &:hover {
+    translate: 0 -2px;
+    box-shadow: var(--float);
+    > b .icon {
+      translate: 4px 0;
+    }
+  }
+  .art > .face {
+    --size: 88px;
+    z-index: 1;
+    box-shadow: 0 0 0 4px var(--card);
+  }
+}
+/* an agent's own plate: lit when it's signed in, and dark until then */
+.plate {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  border-radius: var(--large);
+  background: var(--raised);
+  box-shadow: var(--rise);
+  transition: translate var(--slow);
+  .logo {
+    --size: 56px;
+    background: none;
+    &::after {
+      box-shadow: none;
+    }
+  }
+  &.off {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    .glow {
+      display: none;
+    }
     .logo {
-      --size: 24px;
-      margin-left: -6px;
-      box-shadow: 0 0 0 2px var(--card);
+      opacity: 0.4;
+      filter: grayscale(1);
     }
   }
-  .rows .round,
-  summary .face {
-    --size: 36px;
+  .tile:hover &:not(.off) {
+    translate: 0 -4px;
   }
-  summary {
+}
+/* everyone, close together, and a little apart when they're looked at */
+.art.crowd {
+  gap: 0;
+  > .face {
+    --size: 72px;
+    background: var(--fill);
+    transition: margin var(--slow);
+    + .face {
+      margin-left: -16px;
+    }
+  }
+  .tile:hover & > .face + .face {
+    margin-left: -8px;
+  }
+}
+.art.logos {
+  display: grid;
+  grid-template-columns: repeat(8, 48px);
+  align-content: center;
+  gap: 16px;
+  background: none;
+  box-shadow: none;
+  mask: linear-gradient(90deg, transparent, #000 24% 76%, transparent);
+  .logo {
+    --size: 48px;
+    background: var(--raised);
+    transition: translate var(--slow);
+  }
+  .tile:hover & .logo {
+    translate: -8px 0;
+    &:nth-child(n + 9) {
+      translate: 8px 0;
+    }
+  }
+}
+/* the top of a phone, with what's on it */
+.art.handset {
+  align-items: start;
+  > span {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    place-content: start center;
+    gap: 16px;
+    width: 152px;
+    height: 296px;
+    margin-top: 24px;
+    padding-top: 32px;
+    border-radius: var(--large);
+    background: linear-gradient(160deg, #7c6cf0, #e0719a 55%, #f4b06a);
+    box-shadow:
+      inset 0 0 0 4px #111,
+      var(--float);
+    transition: translate var(--slow);
+  }
+  .logo {
+    --size: 40px;
+    background: #fff;
+  }
+  .tile:hover & > span {
+    translate: 0 -8px;
+  }
+}
+.meter {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--round);
+  background: var(--fill);
+  i {
+    min-width: 2px;
+    border-radius: 3px;
+    background: var(--ink);
+    &.looked {
+      background: var(--soft);
+    }
+  }
+  .row > & {
+    flex: none;
+    width: 112px;
+    height: 4px;
+    + small {
+      min-width: 48px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}
+.sum {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 32px;
+  gap: 16px;
+  > span:first-child {
+    color: var(--ink);
+    font: var(--title);
+    font-variant-numeric: tabular-nums;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    padding: 0;
+    color: var(--soft);
     list-style: none;
-    > .icon {
-      transition: rotate var(--slow);
-    }
   }
-  details[open] summary > .icon {
-    rotate: 180deg;
+  li::before {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 3px;
+    background: var(--ink);
+    content: "";
   }
-  details > div {
+  li:last-child:not(:first-child)::before {
+    background: var(--soft);
+  }
+}
+.agents,
+.people {
+  display: grid;
+  gap: 16px;
+}
+.agents {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  article {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 4px 16px 16px 68px;
+    gap: 16px;
+    padding: 8px 8px 16px;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    > :not(header) {
+      margin: 0 8px;
+    }
     > p {
       color: var(--soft);
     }
-    > .row {
-      flex-wrap: wrap;
-      min-height: 40px;
-      padding: 0;
-      background: none;
+  }
+  header {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 184px;
+    overflow: hidden;
+    border-radius: var(--mid);
+    background: var(--sunk);
+    box-shadow: var(--sink);
+    .logo {
+      --size: 88px;
+      background: var(--raised);
+      box-shadow: var(--float);
+      transition: scale var(--slow);
     }
+    .glow {
+      opacity: 0;
+      transition: opacity 0.8s var(--ease);
+    }
+  }
+  .on .glow {
+    opacity: 0.42;
+  }
+  article:hover header .logo {
+    scale: 1.04;
+  }
+  .says {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    > div {
+      display: grid;
+      flex: 1;
+      gap: 2px;
+      min-width: 0;
+    }
+    b {
+      font: var(--head);
+    }
+  }
+  ol {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    counter-increment: step;
+    &::before {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--round);
+      background: var(--fill);
+      font: var(--note);
+      content: counter(step);
+    }
+    .say {
+      flex: 1;
+      max-width: none;
+    }
+  }
+  code {
+    font: var(--title);
+    letter-spacing: 0.06em;
+    user-select: all;
+  }
+}
+.people {
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  > * {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 2px;
+    min-height: 248px;
+    padding: 32px 16px 24px;
+    overflow: hidden;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    text-align: center;
+    transition:
+      translate var(--slow),
+      box-shadow var(--slow);
+    &:not(.add):hover {
+      translate: 0 -2px;
+      box-shadow: var(--float);
+    }
+    > :not(.glow) {
+      z-index: 1;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  .glow {
+    inset: -40% -20% auto;
+    height: 80%;
+  }
+  .face {
+    --size: 96px;
+    margin-bottom: 12px;
+    box-shadow: 0 0 0 4px var(--card);
+  }
+  b {
+    font: var(--head);
+  }
+  p {
+    margin-top: 8px;
+    color: var(--soft);
+  }
+  .add {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    .say {
+      margin-top: 12px;
+      overflow: visible;
+    }
+    .icon {
+      width: 24px;
+      height: 24px;
+    }
+    .face {
+      box-shadow: none;
+    }
+  }
+}
+.banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  &:not(.sum) {
+    flex-direction: column;
+    gap: 12px;
+    padding: 32px 24px 24px;
+  }
+  .pick {
+    --size: 112px;
+    box-shadow: 0 0 0 4px var(--card);
+  }
+  small {
+    position: relative;
+  }
+}
+.settings {
+  max-width: 688px;
+  gap: 24px;
+  .row {
+    min-height: 64px;
+  }
+  > p {
+    color: var(--soft);
+  }
+  > .ghost,
+  .seg {
+    align-self: start;
   }
   .money {
     display: flex;
@@ -3574,22 +3970,6 @@ footer.columns {
     gap: 8px;
     input {
       width: 104px;
-    }
-  }
-  .signin {
-    display: flex;
-    flex: 1 0 100%;
-    flex-direction: column;
-    align-items: start;
-    gap: 12px;
-    .say {
-      width: 100%;
-    }
-    code {
-      color: var(--ink);
-      font: var(--title);
-      letter-spacing: 0.06em;
-      user-select: all;
     }
   }
 }
@@ -4488,9 +4868,6 @@ dialog {
     .pick {
       --size: 64px;
     }
-  }
-  .settings details > div {
-    padding-left: 16px;
   }
   .flow {
     > .closer {
