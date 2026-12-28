@@ -119,8 +119,20 @@ try {
   const late = setTimeout(() => stop(`it was still going after ${LIMIT / 1000} seconds`), LIMIT);
   const eating = setInterval(
     () =>
-      execFile("ps", ["-o", "rss=", "-p", `${child.pid}`], (_, kb) => {
-        if (+kb > MOST) stop("it used too much memory");
+      execFile("ps", ["-A", "-o", "pid=,ppid=,rss="], (_, all) => {
+        // behind a wall it's the wall's child, or that one's
+        const mine = new Set([child.pid]);
+        let kb = 0;
+        for (const [pid, of, size] of `${all}`
+          .trim()
+          .split("\n")
+          .map((l) => l.trim().split(/\s+/).map(Number))
+          .sort((a, b) => a[0] - b[0]))
+          if (mine.has(pid) || mine.has(of)) {
+            mine.add(pid);
+            kb += size;
+          }
+        if (kb > MOST) stop("it used too much memory");
       }),
     100,
   );
