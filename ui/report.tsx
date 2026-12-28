@@ -77,7 +77,9 @@ export function Report(p: { space: Space; project: string; text: string; review?
       );
     }
     if (b.is === "pattern") {
-      const its = fitting(b.where);
+      // with its factor turned off, those it names are still what it's about
+      const fit = fitting(b.where),
+        its = fit.length ? fit : named(b.of);
       return (
         <Kinds
           is="pattern"
