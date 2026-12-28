@@ -72,7 +72,7 @@ export async function readFile(
   };
   const [{ hash, level, told, heard }, looked] = await Promise.all([
     sound(),
-    video && shots ? lookThrough(path, width, height, length) : { shots: [], seen: NOTHING },
+    video && shots ? lookThrough(path, video, length) : { shots: [], seen: NOTHING },
   ]);
   return {
     hash,
@@ -181,4 +181,37 @@ export function transcript(
     }
   }
   return { words: words.filter((w) => w.to > w.from && w.to <= length), fixed };
+}
+/** Where there's nothing to hear between two moments: no louder than half way from the room to the talk in it. A click is
+ *  nothing, but the end of a word isn't. */
+export function quiet(level: Int8Array, from: number, to: number): [number, number][] {
+  const a = Math.ceil(from / 240),
+    b = Math.floor(to / 240),
+    [room, talk] = roomOf(level),
+    loud = (i: number) => level[i] > Math.max((room + talk) / 2, talk - 18),
+    out: [number, number][] = [];
+  for (let i = a, start = a; i <= b; i++) {
+    if (i < b && !loud(i)) continue;
+    let end = i;
+    while (end < b && loud(end)) end++;
+    const click = end - i < CLICK && i > a && end < b;
+    if (click) {
+      i = end;
+      continue;
+    }
+    if (i > start) out.push([Math.max(from, start * 240), Math.min(to, i * 240)]);
+    i = start = end;
+  }
+  return out;
+}
+const CLICK = 16,
+  rooms = new WeakMap<Int8Array, [room: number, talk: number]>();
+/** How loud a file is where nobody talks, and where someone does. */
+function roomOf(level: Int8Array) {
+  if (!rooms.has(level)) {
+    const l = level.filter((v) => v > -99).sort(),
+      at = (share: number) => l[Math.floor(l.length * share)] ?? -99;
+    rooms.set(level, [at(0.1), at(0.8)]);
+  }
+  return rooms.get(level)!;
 }

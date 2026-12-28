@@ -51,6 +51,7 @@ export default film({
 - For each note: make the edit with `--note N`, or change the scene and `raea answer N "what you did"`. If someone has said it before, add `--like` with the name `raea brief` gives that one.
 - Before you send it: `raea check scene.tsx`, look at frames (`raea render scene.tsx a.png --at 0:14`), then render. Each video gets a number, `r12`, and `raea back r12` brings back its cut and scene.
 - What isn't a video is handed in: `raea made report.md`, `raea made still.png` (`raea render scene.tsx still.png --at 0:00` draws one), or `raea made game.html`. Something to play is one page with everything in it, and it fetches nothing: write `index.html` with its scripts beside it, and `bun build index.html --compile --target=browser --outdir out` makes them one file.
+- Once you've picked what's said, tidy it: `raea use fillers`, `repeats`, `retakes`, then `pauses`. An ad is cut tighter than a talk: `raea use pauses --set longest=0.2 --set leave=0.08`. A laugh or a bark in a pause stays.
 - To cut to music: `raea use beats --set song=song.mp3`, and in the scene `beats(song)` has the same beats to move things by.
 - For footage that's dull, or doesn't match: `<Cut shader>` with `grade()`, shot by shot. It leaves captions and graphics alone.
 - For something you'd check or cut twice, write a small automation: `raea help use` shows how.

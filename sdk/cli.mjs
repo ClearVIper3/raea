@@ -93,7 +93,7 @@ if (!command || command === "help") {
     on === "scene"
       ? show("help/scene.tsx")
       : on === "use" || on === "automations"
-        ? `raea ${COMMANDS.use}\n\nOne of your own is automations/NAME.ts in the project. What it can use, and raea's own:\n\n${show("automation.d.ts", "automations/pauses.ts", "automations/fillers.ts", "automations/repeats.ts", "automations/beats.ts")}`
+        ? `raea ${COMMANDS.use}\n\nOne of your own is automations/NAME.ts in the project. What it can use, and raea's own:\n\n${show("automation.d.ts", "automations/pauses.ts", "automations/fillers.ts", "automations/repeats.ts", "automations/retakes.ts", "automations/beats.ts")}`
         : COMMANDS[on]
           ? `raea ${COMMANDS[on]}`
           : HELP,

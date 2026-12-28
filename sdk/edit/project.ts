@@ -28,7 +28,7 @@ import {
 export { named };
 import { type Ran, runAutomation, type View } from "./automate.ts";
 import type { Seen } from "./look.ts";
-import { hashOf, readFile, Refused } from "./read.ts";
+import { hashOf, quiet, readFile, Refused } from "./read.ts";
 
 const VERSION = 4,
   ID = 0x72616561;
@@ -832,7 +832,12 @@ export class Project {
         continue;
       }
       const emptied = cut.picks
-        .filter((p) => !p.gone && cut.parts.some((q) => q.pick === p.id))
+        .filter(
+          (p) =>
+            !p.gone &&
+            cut.parts.some((q) => q.pick === p.id) &&
+            !got.rows.some((r) => r?.shot === p.id),
+        )
         .find((p) => {
           const trial = resolve(
             this.sources(),
@@ -889,7 +894,28 @@ export class Project {
       if (!n || n.from <= w.to) return;
       const between = cut.parts.filter((p) => p.start < n.from && p.start + p.to - p.from > w.to);
       if (between.every((p) => talks.has(p.pick)))
-        gaps.push({ from: w.to / RATE, to: n.from / RATE, after: w.id, before: n.id });
+        gaps.push({
+          from: w.to / RATE,
+          to: n.from / RATE,
+          after: w.id,
+          before: n.id,
+          quiet: between
+            .flatMap((p) => {
+              const s = this.sources().get(p.source)!,
+                a = p.from + Math.max(0, w.to - p.start),
+                b = Math.min(p.to, p.from + n.from - p.start);
+              return quiet(s.level, a, b).map(([x, y]) => [
+                (x - p.from + p.start) / RATE,
+                (y - p.from + p.start) / RATE,
+              ]);
+            })
+            // what's quiet on both sides of a cut is one quiet
+            .reduce<{ from: number; to: number }[]>((l, [from, to]) => {
+              if (l.length && from - l.at(-1)!.to < 0.001) l.at(-1)!.to = to;
+              else l.push({ from, to });
+              return l;
+            }, []),
+        });
     });
     const shots = cut.picks.flatMap((k) => {
       const parts = cut.parts.filter((p) => p.pick === k.id),
@@ -974,6 +1000,18 @@ export class Project {
         return { op: "remove", ...without(s, i, i), ...why };
       });
     if (Number.isFinite(row?.remark) && typeof row.what === "string") return [];
+    if (Number.isFinite(row?.shot)) {
+      const parts = cut.parts.filter((p) => p.pick === row.shot);
+      if (!parts.length) no(`it asked to remove shot ${row.shot}, which isn't in the cut`);
+      return parts.map(({ source, from, to, pick }) => ({
+        op: "remove",
+        source,
+        from,
+        to,
+        pick,
+        ...why,
+      }));
+    }
     if (row?.gap && Number.isFinite(row.gap.from) && Number.isFinite(row.gap.to)) {
       const leave = Number.isFinite(row.leave) && row.leave >= 0 ? row.leave : 0,
         a = Math.round((row.gap.from + leave / 2) * RATE),

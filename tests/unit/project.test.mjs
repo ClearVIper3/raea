@@ -450,6 +450,97 @@ test("automations do what they say, and only once", async () => {
   p.close();
 });
 
+test("what's heard in a pause stays in it", async () => {
+  const { p, db } = await fresh();
+  // nobody wrote the "um" down, but it can be heard
+  p.db.exec("DELETE FROM fact WHERE kind = 'word' AND text = 'um'");
+  p.close();
+  const q = open(db);
+  await q.edit(me, () => all);
+  const [, a, b] = SAID.find(([t]) => t === "um");
+  await q.edit(agent, () => use("pauses", { longest: 0.1, leave: 0 }));
+  assert.ok(q.cut().length < 8 * RATE, "the quiet went");
+  const { spans } = await import("../../sdk/edit/cut.ts"),
+    kept = spans(q.cut().parts, { source: 1, from: a * RATE, to: b * RATE });
+  assert.ok(kept.reduce((n, [x, y]) => n + y - x, 0) > (b - a - 0.03) * RATE, "the sound didn't");
+  q.close();
+});
+test("of a line said again, the last go stays", async () => {
+  const { runAutomation } = await import("../../sdk/edit/automate.ts"),
+    say = (...lines) => {
+      let at = 0,
+        id = 0;
+      const words = lines.flatMap(([text, voice = "A", source = 1], n) => {
+        at += 1;
+        return text.split(" ").map((t) => ({
+          id: ++id,
+          text: t,
+          voice,
+          source,
+          pick: n + 1,
+          from: at,
+          to: (at += 0.2),
+        }));
+      });
+      return {
+        words,
+        gaps: [],
+        shots: [],
+        people: [],
+        things: [],
+        writing: [],
+        places: [],
+        sounds: [],
+      };
+    };
+  const left = async (...lines) => {
+    const view = say(...lines),
+      { rows, error } = await runAutomation(root, { name: "retakes", options: {} }, view),
+      gone = new Set(
+        rows.flatMap((r) =>
+          r.shot ? view.words.filter((w) => w.pick === r.shot).map((w) => w.id) : r.words,
+        ),
+      );
+    assert.equal(error, undefined);
+    return view.words
+      .filter((w) => !gone.has(w.id))
+      .map((w) => w.text)
+      .join(" ");
+  };
+  // nearly the same, with a word to the crew in between, and from one file to the next
+  assert.equal(
+    await left(
+      ["Did you know you can get a vet on call today?"],
+      ["Sorry, once more."],
+      ["Did you know you can get a vet on video today?"],
+      ["Did you know that you can get a vet on video today?", "A", 2],
+      ["It costs less than lunch."],
+    ),
+    "Did you know that you can get a vet on video today? It costs less than lunch.",
+  );
+  const kept = [
+    [["How much was your last bill?"], ["How much was my last bill?", "B"]],
+    [["No waiting rooms."], ["No running to the shop."]],
+    [["You can get a vet today."], ["You can get a"]],
+    [["Very good."], ["Very good."]],
+  ];
+  for (const lines of kept) assert.equal(await left(...lines), lines.map(([t]) => t).join(" "));
+  // a take that's replaced goes whole, and comes back whole
+  const { p } = await fresh(),
+    take = () => p.ranges("1-5").map(({ words: _, ...r }) => ({ op: "keep", ...r }));
+  await p.edit(me, take);
+  const one = p.cut();
+  await p.edit(me, take);
+  const two = p.cut().length;
+  await p.edit(agent, () => use("retakes"));
+  assert.equal(p.cut().length, one.length);
+  assert.equal(new Set(p.cut().parts.map((q) => q.pick)).size, 1);
+  assert.equal(await again(p, "retakes"), 0);
+  await p.edit(agent, (_, log) => p.undoing(log, "retakes"));
+  assert.equal(p.cut().length, two);
+  p.close();
+});
+
 const BAD = {
   throws: ["throw new Error('oh no')", /oh no/],
   loops: ["for (;;);", /still going/],

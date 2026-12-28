@@ -8,8 +8,15 @@ export type Word = {
   from: number;
   to: number;
 };
-/** The pause between two words, by their numbers. */
-export type Gap = { from: number; to: number; after: number; before: number };
+/** The pause between two words, by their numbers. `quiet` is what there's nothing to hear in: a laugh, a bark or a word nobody
+ *  wrote down is between two of them. */
+export type Gap = {
+  from: number;
+  to: number;
+  after: number;
+  before: number;
+  quiet: { from: number; to: number }[];
+};
 /** Each shot of the cut, by the number of its pick. */
 export type Shot = { pick: number; source: number; from: number; to: number };
 /** What was seen in the footage, by eye and not exactly. A box is its middle and its size, as shares of the footage's own
@@ -42,9 +49,10 @@ export function automation(
     options: any,
   ) => (Removal | Remark)[] | Promise<(Removal | Remark)[]>,
 ): unknown;
-/** Words, or a pause or any stretch with no words in it, less the seconds it should `leave`. */
+/** Words, or a pause or any stretch with no words in it, less the seconds it should `leave`. Or a whole shot, which is the only
+ *  way to take out all of one. */
 export function remove(
-  what: Word | Word[] | { from: number; to: number },
+  what: Word | Word[] | Shot | { from: number; to: number },
   options?: { leave?: number; why?: string },
 ): Removal;
 /** Something `raea check` should say about a moment: a word, a pause, a shot, a second, or anything seen. It changes nothing. */

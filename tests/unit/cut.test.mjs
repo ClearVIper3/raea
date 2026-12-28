@@ -518,3 +518,88 @@ test("a shot is about the nearest person, not whoever passes behind", async () =
     "of two as near, the one facing the camera",
   );
 });
+/** Two people through a talk: whoever's voice is heard moves their mouth more. */
+const TALK = async () => {
+  const { EVERY } = await import("../../sdk/edit/look.ts"),
+    // who talks, second by second
+    said = [..."AAAAABBBBBAAAAAB"],
+    voices = said.map((who, i) => ({ who, from: i * RATE, to: (i + 1) * RATE }));
+  const person = (id, voice, x, h) =>
+    said.flatMap((who, i) =>
+      [0, 1].map((k) => ({
+        at: (2 * i + k) * EVERY,
+        id,
+        joints: {},
+        talks: (who === voice ? 1.1 : 0.7) + (k ? 0.05 : -0.05),
+        face: { x: x + 0.004 * k, y: 0.3, w: 0.08, h },
+      })),
+    );
+  return {
+    voices,
+    // the guest is nearer, so by nearness alone every shot would be theirs
+    people: [...person(1, "A", 0.3, 0.15), ...person(2, "B", 0.7, 0.18)],
+  };
+};
+test("the frame is on whoever is talking, and turns when someone else does", async () => {
+  const { subject, turns } = await import("../../sdk/edit/look.ts"),
+    { people, voices } = await TALK(),
+    s = (n) => n * RATE,
+    on = (l) => l.map((t) => [t.from / RATE, t.to / RATE, t.who && +t.who.x.toFixed(1)]);
+  assert.equal(subject(people, 0, s(4), voices).id, 1);
+  assert.equal(subject(people, s(6), s(9), voices).id, 2);
+  assert.equal(subject(people, 0, s(4)).id, 2, "with no voices it's whoever is nearest");
+  const [talk] = turns([{ source: 1, from: s(2), to: s(13) }], () => ({ people, voices }));
+  assert.deepEqual(on(talk), [
+    [2, 5, 0.3],
+    [5, 10, 0.7],
+    [10, 13, 0.3],
+  ]);
+  // a word from the other one isn't a turn
+  const brief = turns([{ source: 1, from: s(11), to: s(15.5) }], () => ({ people, voices }));
+  assert.deepEqual(on(brief[0]), [[11, 15.5, 0.3]]);
+});
+test("a small cut in a shot doesn't move the picture", async () => {
+  const { turns } = await import("../../sdk/edit/look.ts"),
+    { people, voices } = await TALK(),
+    s = (n) => Math.round(n * RATE),
+    at = (parts) =>
+      turns(
+        parts.map(([from, to]) => ({ source: 1, from: s(from), to: s(to) })),
+        () => ({ people, voices }),
+      ).map((l) => l[0].who.x);
+  const [a, b, c] = at([
+    [0, 1.3],
+    [1.6, 1.9],
+    [2.2, 4.5],
+  ]);
+  assert.ok(a === b && b === c, "held alike through both");
+  // the other one's half second in between doesn't pull it over and back
+  const short = at([
+    [2, 4.8],
+    [5.1, 5.6],
+  ]);
+  assert.equal(short[0], short[1]);
+  // someone who has moved is framed where they are now
+  for (const p of people) if (p.id === 1 && p.at >= 2 * RATE) p.face.x = 0.5;
+  const [then, now] = at([
+    [0, 1.3],
+    [2.6, 4.5],
+  ]);
+  assert.ok(now - then > 0.15);
+});
+test("only what's quiet in a pause is quiet", async () => {
+  const { quiet } = await import("../../sdk/edit/read.ts"),
+    level = new Int8Array(2000).fill(-50),
+    put = (from, to, db) => level.fill(db, from * 200, to * 200);
+  put(0, 4, -12); // talk
+  put(4, 4.2, -20); // its last sound
+  put(5, 5.8, -18); // a laugh
+  put(6.5, 6.53, -10); // a click
+  put(8, 10, -12);
+  const got = quiet(level, 4 * RATE, 8 * RATE).map((q) => q.map((n) => +(n / RATE).toFixed(2)));
+  assert.deepEqual(got, [
+    [4.2, 5],
+    [5.8, 8],
+  ]);
+  assert.deepEqual(quiet(level, 5.1 * RATE, 5.6 * RATE), []);
+});

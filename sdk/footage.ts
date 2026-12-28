@@ -1,7 +1,7 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
 import type { ChildProcess } from "node:child_process";
-import { DEVICE, ffmpegPipe, probe, type Probed } from "./ffmpeg.ts";
+import { chip, ffmpegPipe, offChip, probe, type Probed } from "./ffmpeg.ts";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
@@ -159,32 +159,13 @@ function open(
   // shows other colours
   const space = i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709"),
     // the chip hands colours on as they're written, so it has only those that need nothing done
-    chip =
-      DEVICE &&
-      !i.turned &&
-      i.range !== "pc" &&
-      space === "bt709" &&
-      /^yuv420p/.test(i.format) &&
-      /^(h264|hevc)$/.test(i.codec),
+    onChip = space === "bt709" ? chip(i) : undefined,
     says = i.format.startsWith("yuv") ? `setparams=colorspace=${space},` : "",
     crop = `${says}crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
-  const scale = chip
-    ? `${crop},scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12`
+  const scale = onChip
+    ? `${crop},${offChip(w, h)}`
     : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
-  const hw = chip
-    ? [
-        "-init_hw_device",
-        `vaapi=va:${DEVICE}`,
-        "-hwaccel",
-        "vaapi",
-        "-hwaccel_device",
-        "va",
-        "-hwaccel_output_format",
-        "vaapi",
-      ]
-    : process.platform === "darwin"
-      ? ["-hwaccel", "videotoolbox"]
-      : [];
+  const hw = onChip ?? (process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : []);
   const early = Math.ceil(world.fps / 4) / world.fps;
   const child = ffmpegPipe(
     [

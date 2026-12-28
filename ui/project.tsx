@@ -628,6 +628,11 @@ export function Project(p: {
                       </Show>
                     }
                   >
+                    <Show when={job()?.state === "failed" && place().step?.by === "send"}>
+                      <Button icon="check" onClick={() => void step()}>
+                        Mark as sent
+                      </Button>
+                    </Show>
                     <Button
                       kind={
                         waiting().length || !anyMade() || job()?.state === "failed"

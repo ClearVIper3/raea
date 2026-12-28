@@ -1,7 +1,7 @@
 // Looks through a video once and keeps what it saw as facts: where its shots change, everyone in it with their joints twice
 // a second, and what it shows and says a few times a shot. A cut is framed on them, and automations and checks can ask for
 // them. Nothing here is exact enough to read a caption by: words come from the transcript.
-import { ffmpegPipe } from "../ffmpeg.ts";
+import { chip, ffmpegPipe, offChip, type Probed } from "../ffmpeg.ts";
 import { once } from "node:events";
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
@@ -36,7 +36,14 @@ export const JOINTS = [
 ] as const;
 export type Joints = Partial<Record<(typeof JOINTS)[number], [x: number, y: number]>>;
 /** Someone at a moment. The same `id` is the same person through a shot, not from one shot to the next. */
-export type Person = Box & { at: number; id: number; face?: Box; joints: Joints };
+export type Person = Box & {
+  at: number;
+  id: number;
+  face?: Box;
+  joints: Joints;
+  /** how much their mouth moves in the half second from here, against the rest of their face */
+  talks?: number;
+};
 /** Something seen from one moment to another: a thing by its name, or writing by about what it says. */
 export type Thing = Box & { from: number; to: number; name: string; like?: string };
 /** What was read from a file by eye and by ear. */
@@ -52,8 +59,10 @@ export const EVERY = RATE / 2,
 const N = 416,
   SIZE = N * N * 3,
   SURE = 0.4,
+  NEAR = 0.09, // how tall a face is, at least, for a shot to be about it
   STRETCH = 4 * RATE,
   APART = 4,
+  FINE = 6, // pictures from one look to the next, for mouths
   STILL = 0.6;
 let loaded: Promise<any> | undefined;
 const load = () => (loaded ??= session("rtmo-t.onnx"));
@@ -155,7 +164,7 @@ export function between(a: Body[], b: Body[], part: number): Body[] | undefined 
         }),
       ),
     })),
-    ...(part < 0.5 ? a : b).filter((p) => p.h <= 0.4),
+    ...(part < 0.5 ? a : b).filter((p) => p.h <= 0.4).map((p) => ({ ...p })),
   ];
 }
 /** The same person from look to look is whoever is most nearly where they were. */
@@ -184,6 +193,42 @@ export function follow<T extends Box & { at: number }>(
     was = [...was.filter((p) => !used.has(p.id)), ...here];
   }
   return out;
+}
+
+/** How much a mouth moves through the pictures from one look to the next, against the forehead above it: a face that's only
+ *  turning or being filmed by hand moves alike in both. */
+function talking(a: Box, b: Box, frames: Buffer[], wide: number, high: number) {
+  let mouth = 0,
+    brow = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const part = i / frames.length,
+      at = (k: keyof Box) => a[k] + (b[k] - a[k]) * part;
+    const patch = (l: number, t: number, r: number, d: number) => {
+      const on = (n: number, most: number) => Math.round(Math.min(Math.max(n, 0), 1) * most),
+        x0 = on(at("x") + l * at("w"), wide),
+        x1 = on(at("x") + r * at("w"), wide),
+        y0 = on(at("y") + t * at("h"), high),
+        y1 = on(at("y") + d * at("h"), high);
+      let least = Infinity;
+      for (let dx = -2; dx <= 2; dx++)
+        for (let dy = -2; dy <= 2; dy++) {
+          let sum = 0,
+            n = 0;
+          for (let y = Math.max(y0, -dy); y < Math.min(y1, N - dy); y++)
+            for (let x = Math.max(x0, -dx); x < Math.min(x1, N - dx); x++) {
+              sum += Math.abs(frames[i][y * N + x] - frames[i - 1][(y + dy) * N + x + dx]);
+              n++;
+            }
+          if (n) least = Math.min(least, sum / n);
+        }
+      return least;
+    };
+    mouth += patch(-0.3, 0.12, 0.3, 0.5);
+    brow += patch(-0.35, -0.45, 0.35, -0.05);
+  }
+  const n = frames.length - 1,
+    much = Math.log(mouth / n + 1) - Math.log(brow / n + 1) / 2;
+  return Number.isFinite(much) ? { talks: round(much) } : {};
 }
 
 /** What's in the middle picture of each stretch it's given, looked at beside everything else until it's told that was all. */
@@ -263,11 +308,16 @@ function found(stretches: [number, number][], got: any[]) {
 
 export async function lookThrough(
   path: string,
-  width: number,
-  height: number,
+  video: NonNullable<Probed["video"]>,
   length: number,
 ): Promise<{ shots: number[]; seen: Seen }> {
-  const k = N / Math.max(width, height),
+  const { width, height } = video,
+    k = N / Math.max(width, height),
+    onChip = chip(video),
+    even = (n: number) => Math.round((n * k) / 2) * 2,
+    small = onChip
+      ? offChip(even(width), even(height))
+      : `scale=${N}:${N}:force_original_aspect_ratio=decrease`,
     bodies: Body[][] = [],
     ready = load().then(
       () => undefined,
@@ -277,11 +327,11 @@ export async function lookThrough(
     [
       "-hide_banner",
       "-nostats",
-      ...(process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : []),
+      ...(onChip ?? (process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : [])),
       "-i",
       path,
       "-filter_complex",
-      `[0:v]scale=${N}:${N}:force_original_aspect_ratio=decrease,split[a][b];[a]scale=160:-2,select='gt(scene,0.35)',showinfo,nullsink;[b]fps=${RATE / EVERY}:start_time=0:round=up,pad=${N}:${N}:0:0:0x727272,format=gbrp[o]`,
+      `[0:v]${small},split[a][b];[a]scale=160:-2,select='gt(scene,0.35)',showinfo,nullsink;[b]fps=${(RATE / EVERY) * FINE}:start_time=0:round=up,pad=${N}:${N}:0:0:0x727272,format=gbrp[o]`,
       "-map",
       "[o]",
       "-fps_mode",
@@ -327,9 +377,10 @@ export async function lookThrough(
   const ended = once(child, "close"),
     blind = await ready,
     mirage = blind === undefined ? things(path, width, height) : undefined;
+  // of the pictures it's given, one in six is a look
   // it looks every two seconds, and in between only where someone has moved, come or gone
   const see = async (i: number) =>
-    (bodies[i] ??= await peopleIn(held[i - done], width * k, height * k));
+    (bodies[i] ??= await peopleIn(held[(i - done) * FINE], width * k, height * k));
   const fill = async (a: number, b: number): Promise<void> => {
     const p = await see(a),
       q = await see(b),
@@ -344,7 +395,15 @@ export async function lookThrough(
   const upTo = async (last: number) => {
     if (last > done) await fill(done, last);
     else if (last === done && held.length) await see(last);
-    held = held.slice(last - done);
+    for (let i = done; i < last; i++) {
+      const frames = held.slice((i - done) * FINE, (i - done + 1) * FINE + 1);
+      for (const p of bodies[i]) {
+        const then = bodies[i + 1].find((q) => q.face && over(p, q) > 0.2);
+        if (p.face && p.face.h > NEAR && then)
+          Object.assign(p, talking(p.face, then.face!, frames, width * k, height * k));
+      }
+    }
+    held = held.slice((last - done) * FINE);
     done = last;
   };
   for await (const c of child.stdout!) {
@@ -355,15 +414,15 @@ export async function lookThrough(
     let all = Buffer.concat(rest);
     for (; all.length >= SIZE; all = all.subarray(SIZE)) {
       held.push(all.subarray(0, SIZE));
-      if (n++ === done + APART) {
-        await upTo(n - 1);
-        upToNow(Math.min(length - 1, (n - 4) * EVERY));
+      if (n++ === (done + APART) * FINE) {
+        await upTo(done + APART);
+        upToNow(Math.min(length - 1, (done - 3) * EVERY));
       }
     }
     rest = [all];
     have = all.length;
   }
-  if (n) await upTo(n - 1);
+  if (n) await upTo(Math.floor((n - 1) / FINE));
   await ended;
   const looks = bodies.flatMap((l, i) => l.map((p) => ({ at: i * EVERY, ...p }))),
     shots = shotsIn();
@@ -377,6 +436,7 @@ export async function lookThrough(
 }
 
 export type Spot = Box & {
+  /** whose face it is */ id?: number;
   /** where it is from moment to moment */ path: (Box & { at: number })[];
 };
 /** Where something mostly is, and its way there. */
@@ -393,17 +453,117 @@ export const spot = (things: Thing[], name: string, from: number, to: number) =>
       .filter((t) => t.name.toLowerCase() === name.toLowerCase() && t.from < to && t.to > from)
       .map(({ x, y, w, h, ...t }) => ({ x, y, w, h, at: (t.from + t.to) / 2 })),
   );
-/** Who a stretch is about: whoever is nearest and most turned to the camera through it, by their face. No one, if none is
- *  near enough to be the subject. */
-export function subject(people: Person[], from: number, to: number): Spot | undefined {
-  const near = people.filter((p) => p.face && p.face.h > 0.09 && p.at > from - EVERY && p.at < to),
-    sum = new Map<number, number>();
+/** Whose voice a stretch is in: whoever has most of it. */
+function voiceIn(voices: Heard["voices"], from: number, to: number) {
+  const sum = new Map<string, number>();
+  for (const v of voices) {
+    const long = Math.min(v.to, to) - Math.max(v.from, from);
+    if (long > 0) sum.set(v.who, (sum.get(v.who) ?? 0) + long);
+  }
+  return [...sum].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+/** How sure it is that a voice is someone's: how much more their mouth moves under it than under the others, counted in how
+ *  much that varies anyway. */
+function voiced(looks: Person[], voice: string, voices: Heard["voices"]) {
+  const under: number[] = [],
+    not: number[] = [];
+  for (const p of looks) {
+    const v = voices.find((v) => v.from <= p.at && v.to > p.at);
+    if (v && p.talks !== undefined) (v.who === voice ? under : not).push(p.talks);
+  }
+  if (under.length < 3 || not.length < 3) return 0;
+  const mean = (l: number[]) => l.reduce((a, x) => a + x, 0) / l.length,
+    vary = (l: number[], m = mean(l)) =>
+      l.reduce((a, x) => a + (x - m) ** 2, 0) / (l.length - 1) / l.length;
+  return (mean(under) - mean(not)) / Math.sqrt(vary(under) + vary(not) + 1e-6);
+}
+/** Who a stretch is about: whoever's mouth moves with its voice, through the whole file. Where that can't be told, whoever is
+ *  nearest and most turned to the camera. No one, if none is near enough to be the subject. */
+export function subject(
+  people: Person[],
+  from: number,
+  to: number,
+  voices: Heard["voices"] = [],
+): Spot | undefined {
+  const near = people.filter((p) => p.face && p.face.h > NEAR && p.at > from - EVERY && p.at < to),
+    sum = new Map<number, number>(),
+    voice = voiceIn(voices, from, to);
   // eyes seen from the side are close together
   const turned = ({ face, joints: { leftEye: l, rightEye: r } }: Person) =>
     l && r ? Math.min(1, (2.9 * Math.abs(l[0] - r[0])) / face!.w) : 0;
   for (const p of near) sum.set(p.id, (sum.get(p.id) ?? 0) + p.face!.h * (0.2 + turned(p)));
-  const who = [...sum].sort((a, b) => b[1] - a[1])[0]?.[0];
-  return who === undefined
-    ? undefined
-    : mostly(near.filter((p) => p.id === who).map((p) => ({ at: p.at, ...p.face! })));
+  let who = [...sum].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (voice && sum.size > 1) {
+    const large = Math.max(...near.map((p) => p.face!.h)),
+      [first, second] = [...sum.keys()]
+        .filter((id) => near.some((p) => p.id === id && p.face!.h > 0.6 * large))
+        .map((id) => ({
+          id,
+          sure: voiced(
+            people.filter((p) => p.id === id),
+            voice,
+            voices,
+          ),
+        }))
+        .sort((a, b) => b.sure - a.sure);
+    if (second && first.sure - second.sure > 1.5) who = first.id;
+  }
+  if (who === undefined) return;
+  const is = mostly(near.filter((p) => p.id === who).map((p) => ({ at: p.at, ...p.face! })));
+  return is && { ...is, id: who };
+}
+
+export type Turn = { from: number; to: number; who?: Spot };
+type Stretch = { source: number; from: number; to: number };
+const BRIEF = 0.8 * RATE,
+  GONE = 2 * RATE,
+  MOVED = 0.05;
+/** Who each stretch of footage is on, from moment to moment: it changes when someone else talks, not for a word or two. Where
+ *  one stretch goes on from another a moment later, they're held alike, so a small cut doesn't move the picture. */
+export function turns(
+  stretches: Stretch[],
+  seen: (source: number) => { people: Person[]; voices?: Heard["voices"] },
+): Turn[][] {
+  type Hold = Stretch & { id?: number; path: Spot["path"] };
+  let last: Hold | undefined;
+  const out = stretches.map(({ source, from, to }) => {
+    const { people, voices = [] } = seen(source),
+      cuts: Stretch[] = [{ source, from, to }];
+    let was: string | undefined;
+    for (const v of voices.filter((v) => v.to > from && v.from < to)) {
+      if (was && v.who !== was && v.from > from) {
+        const l = cuts.at(-1)!;
+        // whoever said too little to turn to gives way to the next
+        if (v.from - l.from < BRIEF && cuts.length > 1) cuts.pop();
+        if (v.from - cuts.at(-1)!.from >= BRIEF && to - v.from >= BRIEF) {
+          cuts.at(-1)!.to = v.from;
+          cuts.push({ source, from: v.from, to });
+        } else cuts.at(-1)!.to = to;
+      }
+      was = v.who;
+    }
+    return cuts.map((c) => {
+      const who = subject(people, c.from, c.to, voices),
+        goes = last && last.source === source && c.from >= last.to && c.from - last.to < GONE,
+        l = last ? mostly(last.path) : undefined;
+      const still = (s: Box) => Math.abs(s.x - l!.x) < MOVED && Math.abs(s.y - l!.y) < MOVED;
+      // too short to turn to someone else in, if the one it was on is still there
+      const here =
+        goes && l && who && who.id !== last!.id && c.to - c.from < BRIEF
+          ? mostly(
+              people
+                .filter((p) => p.id === last!.id && p.face && p.at > c.from - EVERY && p.at < c.to)
+                .map((p) => ({ at: p.at, ...p.face! })),
+            )
+          : who?.id === last?.id
+            ? who
+            : undefined;
+      if (goes && l && here && still(here)) {
+        last!.path.push(...here.path);
+        last!.to = c.to;
+      } else last = { ...c, id: who?.id, path: [...(who?.path ?? [])] };
+      return { ...c, hold: last! };
+    });
+  });
+  return out.map((l) => l.map(({ from, to, hold }) => ({ from, to, who: mostly(hold.path) })));
 }

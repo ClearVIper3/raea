@@ -56,6 +56,27 @@ export type Probed = {
     space?: string;
   };
 };
+/** How a chip's video part reads a file, if it can: one held as it was filmed, in the kinds it knows. Its frames stay with it
+ *  until `toChip` has made them small, so only what's wanted is copied out. */
+export const chip = (v: NonNullable<Probed["video"]>) =>
+  DEVICE &&
+  !v.turned &&
+  v.range !== "pc" &&
+  /^yuv420p/.test(v.format) &&
+  /^(h264|hevc)$/.test(v.codec)
+    ? [
+        "-init_hw_device",
+        `vaapi=va:${DEVICE}`,
+        "-hwaccel",
+        "vaapi",
+        "-hwaccel_device",
+        "va",
+        "-hwaccel_output_format",
+        "vaapi",
+      ]
+    : undefined;
+export const offChip = (w: number, h: number) =>
+  `scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12`;
 export async function probe(file: string): Promise<Probed> {
   const { stdout } = await promisify(execFile)("ffprobe", [
       "-v",

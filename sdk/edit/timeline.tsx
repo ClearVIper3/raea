@@ -5,7 +5,7 @@ import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
 import type { Shader, Values } from "../shader";
 import { type Cut as Worked, type Factors, RATE, sourceAt, spans } from "./cut";
-import { type Box, type Person, type Spot, spot, subject, type Thing } from "./look";
+import { type Box, type Person, type Spot, spot, type Thing, turns } from "./look";
 
 export type Loaded = {
   cut: Worked;
@@ -18,6 +18,7 @@ export type Loaded = {
       height: number;
       people: Person[];
       things: Thing[];
+      voices?: { from: number; to: number; who: string }[];
     }
   >;
   factors: Factors /** what a string like "212-240" names */;
@@ -93,6 +94,7 @@ export function Cut(props: {
   const pictures = cut.pictures
     .map((p) => ({ ...p, first: frame(p.start), frames: frame(end(p)) - frame(p.start) }))
     .filter((p) => p.frames > 0 && files.get(p.source)!.width);
+  const talks = turns(pictures, (id) => files.get(id)!);
   // where one part carries straight on from another there's no cut to hear
   const heard = cut.parts.reduce<
     { source: number; from: number; to: number; start: number; pick: number }[]
@@ -134,13 +136,14 @@ export function Cut(props: {
               Number(props.style?.width ?? world.W),
               Number(props.style?.height ?? world.H),
             ],
-            who = subject(file.people, p.from, p.to);
+            talk = talks[i()];
           const time = () => inside + ((at() - p.first) * RATE) / world.fps,
             asked = (): Now => ({ pick: p.pick, source: p.source, seconds: time() / RATE, jump });
           const held = (): Placed => {
             const now = time(),
               { on, follow, ...rest } =
                 (typeof props.frame === "function" ? props.frame(asked()) : props.frame) ?? {},
+              who = (talk.find((t) => now < t.to) ?? talk.at(-1))?.who,
               spotted = on ? (spot(file.things, on, p.from, p.to) ?? who) : who;
             return {
               ...about(follow ? along(spotted, now) : spotted, [file.width, file.height], size),

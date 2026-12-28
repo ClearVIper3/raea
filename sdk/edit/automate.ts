@@ -11,7 +11,13 @@ import { type Beats, beatsOf } from "./beats.ts";
 import type { Person, Seen, Thing } from "./look.ts";
 import { walled } from "../wall.ts";
 
-export type Gap = { from: number; to: number; after: number; before: number };
+export type Gap = {
+  from: number;
+  to: number;
+  after: number;
+  before: number;
+  quiet: { from: number; to: number }[];
+};
 type On = { pick: number; source: number };
 export type View = {
   people: (Omit<Person, "at"> & On & { from: number })[];
@@ -35,7 +41,7 @@ export type View = {
 export type Ran = { name: string; code: string; error?: string };
 const HELPERS = `export const automation = (run) => run;
 export const remark = (at, what) => ({ remark: typeof at === "number" ? at : at.from, what });
-export const remove = (what, { leave = 0, why } = {}) => what && "to" in what && !("text" in what) ? { gap: { from: what.from, to: what.to }, leave, why } : { words: [what].flat().map((w) => w.id), why };`;
+export const remove = (what, { leave = 0, why } = {}) => what?.pick && !("name" in what) && !("id" in what) ? { shot: what.pick, why } : what && "to" in what && !("text" in what) ? { gap: { from: what.from, to: what.to }, leave, why } : { words: [what].flat().map((w) => w.id), why };`;
 const LIMIT = 5000,
   MOST = 1e6,
   own = fileURLToPath(new URL("../automations/", import.meta.url));
