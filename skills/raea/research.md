@@ -17,4 +17,6 @@ Write three things, over the old ones:
 
 Names are lower case and plain. Put quotes around anything with a comma.
 
+To look at many pictures at once, put them together with `ffmpeg` in `.sheets/` here: a picture anywhere outside this space can't be opened.
+
 Before each step say what you're doing, in a few plain words: they see it while they wait.

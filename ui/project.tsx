@@ -21,6 +21,7 @@ import {
   still,
   stop,
   workOn,
+  counted,
 } from "./api.ts";
 import {
   axes,
@@ -621,7 +622,13 @@ export function Project(p: {
                   <For each={e.acts.filter((a) => a.op === "render")}>
                     {(a) => (
                       <li>
-                        Made {many(a.videos.length, "video")}
+                        Made{" "}
+                        {counted(
+                          loaded().videos.filter((v) =>
+                            a.videos.includes(JSON.stringify(v.factors)),
+                          ),
+                          a.videos.length,
+                        )}
                         <small>{named(a.at)}</small>
                       </li>
                     )}

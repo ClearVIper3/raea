@@ -1,5 +1,8 @@
 // What an agent may do when it asks. Whether a real one is held to it is for tests/evals: it costs a real run.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { allowed } from "../../sdk/agent.ts";
 
@@ -62,4 +65,37 @@ test("files are the project's own", () => {
   assert.ok(at("/p/a.tsx"));
   for (const f of ["/q/a", "/p/../q", "/pp/a"]) assert.ok(!at(f), f);
   assert.ok(!allowed({}, "/p"), "what can't be told is refused");
+});
+
+test("it may look at its whole space, and write only in its own folder", () => {
+  const top = mkdtempSync(join(tmpdir(), "raea-looks-")),
+    space = join(top, "oak"),
+    dir = join(space, "may");
+  mkdirSync(join(space, "research"), { recursive: true });
+  mkdirSync(dir);
+  writeFileSync(join(space, "research", "a.jpg"), "");
+  writeFileSync(join(top, "secret"), "");
+  symlinkSync(join(top, "secret"), join(dir, "link.jpg"));
+  symlinkSync(top, join(space, "up"));
+  const ask = (kind, file_path, more = {}) =>
+    allowed(
+      { kind, locations: [{ path: file_path }], rawInput: { file_path, ...more } },
+      dir,
+      true,
+      space,
+    );
+  assert.ok(ask("read", join(space, "research", "a.jpg")));
+  assert.ok(ask("read", join(space, "research", "a.jpg"), { limit: 5 }));
+  assert.ok(ask("edit", join(dir, "new", "cut.tsx"), { content: "" }));
+  for (const [kind, path, more] of [
+    ["edit", join(space, "research", "a.jpg")],
+    ["read", join(space, "research", "a.jpg"), { content: "x" }],
+    ["read", join(top, "secret")],
+    ["read", join(space, "..", "secret")],
+    ["read", join(dir, "link.jpg")],
+    ["read", join(space, "up", "secret")],
+    ["edit", join(dir, "link.jpg"), { content: "" }],
+  ])
+    assert.ok(!ask(kind, path, more), `${kind} ${path}`);
+  rmSync(top, { recursive: true });
 });

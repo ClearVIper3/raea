@@ -1,7 +1,7 @@
 // What happened, newest first, by day. Each entry reads from left to right: the project's picture, its name, then what was
 // done in it. Only a comment has a bubble.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { file, type Loaded } from "./api.ts";
+import { counted, file, type Loaded } from "./api.ts";
 import { Look } from "./subject.tsx";
 import { type Act, axes, called, type Entry, entries, hour, many, named } from "./arrange.ts";
 import { Comment } from "./comment.tsx";
@@ -64,7 +64,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
               <p>
                 <Cat of={p.l.id} />
                 <span>
-                  {agentOf(p.l.id).name} {did(a)}
+                  {agentOf(p.l.id).name} {did(p.l, a)}
                 </span>
                 <time>{hour(a.at)}</time>
               </p>
@@ -78,7 +78,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
             <p>
               <Face who={a.who} />
               <span>
-                {person(a.who).name} {did(a)}
+                {person(a.who).name} {did(p.l, a)}
               </span>
               <time>{hour(a.at)}</time>
             </p>
@@ -88,11 +88,13 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
     </article>
   );
 }
-const did = (a: Act) =>
+const its = (l: Loaded, a: Act) =>
+  l.videos.filter((v) => a.videos.includes(JSON.stringify(v.factors)));
+const did = (l: Loaded, a: Act) =>
   a.op === "render"
-    ? `made ${many(a.videos.length, "video")}`
+    ? `made ${counted(its(l, a), a.videos.length)}`
     : a.op === "approve"
-      ? `approved ${many(a.ids.length, "video")}`
+      ? `approved ${counted(its(l, a), a.ids.length)}`
       : `answered ${many(a.ids.length, "comment")}`;
 /** The newest comment somebody made then, as it is everywhere, and how many more there were. */
 function Newest(p: { l: Loaded; a: Act }) {

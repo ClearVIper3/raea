@@ -3,9 +3,9 @@
 // raea, and the project's own files. That keeps an honest agent in its place; what holds one that isn't is the container
 // it's in, since a scene is code.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
@@ -102,11 +102,23 @@ function inShell(line: string): string {
     [];
   return one ?? two?.replace(/\\(.)/g, "$1") ?? line;
 }
-/** Whether it may do something it asks to. */
-export function allowed(call: any, dir: string, held = false): boolean {
+/** Where a path really is, by what's there of it: a link leads to what it's a link to. */
+const real = (path: string): string =>
+  existsSync(path)
+    ? realpathSync(path)
+    : dirname(path) === path
+      ? path
+      : join(real(dirname(path)), basename(path));
+/** Whether it may do something it asks to. It writes in its own folder, and may look at all there is in `space`. */
+export function allowed(call: any, dir: string, held = false, space = dir): boolean {
   const input = call?.rawInput ?? {},
     line = input.command,
-    inside = (f: unknown) => `${resolve(dir, `${f}`)}${sep}`.startsWith(dir + sep);
+    looks =
+      call?.kind === "read" &&
+      !call.content?.some((c: any) => c.type === "diff") &&
+      Object.keys(input).every((k) => ["file_path", "offset", "limit", "pages"].includes(k)),
+    of = real(looks ? space : dir),
+    inside = (f: unknown) => `${real(resolve(dir, `${f}`))}${sep}`.startsWith(of + sep);
   if (line !== undefined) {
     if (held && !/render|check/.test(`${line}`.replace(/['"\\\s]/g, ""))) return true;
     // Codex hands over the shell it would use, with the line for it
@@ -256,7 +268,7 @@ export async function work(
         }
     } else if (m.method === "session/request_permission") {
       const { toolCall } = m.params,
-        yes = allowed(toolCall, dir, a.held),
+        yes = allowed(toolCall, dir, a.held, space),
         kind = yes ? "allow_once" : "reject_once",
         option = m.params.options.find((o: any) => o.kind === kind);
       if (!yes) refused = `${toolCall.rawInput?.command ?? toolCall.title}`;
@@ -321,5 +333,7 @@ export async function work(
     uses.end();
     child.kill();
     out.end();
+    // what it made only to look at
+    rmSync(join(dir, ".sheets"), { recursive: true, force: true });
   }
 }

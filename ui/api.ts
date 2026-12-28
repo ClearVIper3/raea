@@ -10,7 +10,7 @@ import type { Job } from "../sdk/serve.ts";
 import { type Filled, folder } from "../sdk/edit/form.ts";
 import type { Flow, Stage } from "../sdk/edit/steps.ts";
 import type { Start } from "../sdk/starts.ts";
-import { arrange } from "./arrange.ts";
+import { arrange, many } from "./arrange.ts";
 
 export type Page = {
   /** its folder */
@@ -376,6 +376,11 @@ export const kind = (f: string) =>
       : /\.(png|jpe?g|webp)$/i.test(f)
         ? "picture"
         : "video";
+/** So many of what was made, by what it is: 5 videos, 1 report, or 3 files when they differ. */
+export const counted = (videos: Video[], n = videos.length) => {
+  const [is, ...more] = new Set(videos.map((v) => kind(v.versions.at(-1)?.file ?? "")));
+  return many(n, more.length ? "file" : (is ?? "video"));
+};
 /** The video a project goes by: the first still to look at, or else its first. */
 export const face = (l: Loaded) =>
   l.videos.find((v) => v.standing === "review" && newest(v)) ?? l.videos.find((v) => newest(v));

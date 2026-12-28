@@ -16,6 +16,7 @@ import {
   still,
   stop,
   workOn,
+  counted,
 } from "./api.ts";
 import { day, days, many, STANDS, summary } from "./arrange.ts";
 import { Look, Subject } from "./subject.tsx";
@@ -119,7 +120,7 @@ export function needs(l: Loaded): Need[] {
   if (l.project.archived) return out;
   const job = jobOf(l),
     { step, done, mine, asked } = placed(l),
-    ready = l.videos.filter((v) => v.standing === "review").length,
+    ready = l.videos.filter((v) => v.standing === "review"),
     open = l.notes.filter((n) => !n.answers.length).length;
   if (job?.state === "failed")
     add("fix", job.said.split("\n").filter(Boolean).at(-1) ?? "It couldn’t finish.", "Try again");
@@ -129,11 +130,11 @@ export function needs(l: Loaded): Need[] {
   }
   // it's somebody else's turn, or nobody's any more
   if (done || (step && step.by !== "raea" && !mine)) return out;
-  if (ready) add("review", `${many(ready, "video")} to check`, "Review");
+  if (ready.length) add("review", `${counted(ready)} to check`, "Review");
   if (busy(job) || job?.state === "failed") return out;
   if (asked) return out;
   if (open) add("change", `${many(open, "comment")} nobody has answered`, "Make the changes");
-  else if (mine && !ready) add("on", step!.says, onward(l));
+  else if (mine && !ready.length) add("on", step!.says, onward(l));
   if (!mine && !l.videos.some((v) => v.versions.length))
     add("start", "Nothing has been made yet", "Start");
   return out;
@@ -386,13 +387,13 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
               </For>
               <For each={others()} keyed={(l) => l.id}>
                 {(l) => {
-                  const n = () => l().videos.filter((v) => v.standing === "review").length;
+                  const n = () => l().videos.filter((v) => v.standing === "review");
                   return (
                     <On
                       l={l()}
                       whose={!p.one}
                       who={person(placed(l()).step!.by).name}
-                      does={n() ? `will review ${many(n(), "video")}` : "will decide what’s next"}
+                      does={n().length ? `will review ${counted(n())}` : "will decide what’s next"}
                     >
                       <Face who={placed(l()).step!.by} />
                     </On>
