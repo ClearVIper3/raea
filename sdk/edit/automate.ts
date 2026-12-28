@@ -4,11 +4,12 @@ import { build } from "esbuild";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Beats, beatsOf } from "./beats.ts";
 import type { Person, Seen, Thing } from "./look.ts";
+import { walled } from "../wall.ts";
 
 export type Gap = { from: number; to: number; after: number; before: number };
 type On = { pick: number; source: number };
@@ -76,6 +77,12 @@ export async function runAutomation(
                 namespace: "raea",
               }));
               b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({ contents: HELPERS }));
+              // what it's made of is its space's, or raea's own
+              b.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
+                [dirname(dir), own].some((d) => realpathSync(path).startsWith(realpathSync(d)))
+                  ? undefined
+                  : { errors: [{ text: `${path} is outside its space` }] },
+              );
             },
           },
         ],
@@ -93,9 +100,10 @@ try {
   const run = (await import("data:text/javascript;base64," + text)).default; if (typeof run !== "function") throw new Error("it has no default export made with automation()");
   const rows = await run(view, options); if (!Array.isArray(rows)) throw new Error("it didn't return a list"); answer({ rows });
 } catch (e) { answer({ error: e?.message ?? String(e) }); }`;
-  const child = spawn(process.execPath, ["--input-type=module", "-e", main], {
-    stdio: ["pipe", "ignore", "ignore", "pipe"],
-  });
+  const [run, ...line] = walled([process.execPath, "--input-type=module", "-e", main], {
+      change: [],
+    }),
+    child = spawn(run, line, { stdio: ["pipe", "ignore", "ignore", "pipe"] });
   let said = "",
     error = "it stopped without an answer";
   const stop = (why: string) => {

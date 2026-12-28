@@ -28,6 +28,9 @@ export type Written = {
   title: string;
   text: string;
   photo?: string;
+  /** a person's: what they sign in by, and `admin` if they run the workspace */
+  email?: string;
+  role?: string;
   archived?: boolean;
 };
 export type Workspace = Flow & {
@@ -36,6 +39,10 @@ export type Workspace = Flow & {
   workspaces: { at: string; name: string; logo?: string; here: boolean }[];
   logo?: string;
   person: string;
+  /** whether they run the workspace */
+  admin: boolean;
+  /** what they signed in by, where people do */
+  email?: string;
   /** who does the work, of the agents there are */
   agent: string;
   agents: string[];
@@ -63,11 +70,19 @@ export const RATE = 48000;
 /** Where this workspace is: / by itself, or /@name/ beside others. */
 const HOME = location.pathname;
 const answer = async (r: Response) => {
+  // their time here is up, or somebody took them out
+  if (r.status === 401) location.reload();
   const is = await r.json();
   if (!r.ok) throw new Error(is.error);
   return is;
 };
-export const workspace = (): Promise<Workspace> => fetch(`${HOME}api`).then(answer);
+export const workspace = async (): Promise<Workspace> => {
+  // the door knows which others there are, where there is one
+  const [is, workspaces] = await Promise.all(
+    ["api", "api/workspaces"].map((f) => fetch(`${HOME}${f}`).then(answer)),
+  );
+  return { ...is, workspaces };
+};
 let held: () => Workspace;
 /** The workspace as it is now. The page's first part reads it, and everything else asks for it here. */
 export const here = () => held();
@@ -105,10 +120,20 @@ export const file = (...parts: string[]) =>
     .flatMap((p) => p.split("/"))
     .map(encodeURIComponent)
     .join("/")}`;
-export const write = (body: BodyInit, ...parts: string[]) =>
-  fetch(file(...parts), { method: "PUT", body })
-    .then(answer)
-    .then((is) => (bump(parts[0]), is));
+/** The most that's sent at once: what's between here and the server may take no more. */
+const PART = 48e6;
+export async function write(body: string | Blob, ...parts: string[]) {
+  const put = (body: string | Blob, headers = {}) =>
+    fetch(file(...parts), { method: "PUT", body, headers }).then(answer);
+  let is: { file: string };
+  if (typeof body === "string" || body.size <= PART) is = await put(body);
+  else
+    for (let at = 0; at < body.size; at += PART)
+      is = await put(body.slice(at, at + PART), { "x-raea-part": `${at}/${body.size}` });
+  bump(parts[0]);
+  return is!;
+}
+export const leave = () => fetch("/sign-out", { method: "POST" }).then(() => location.reload());
 /** Makes another workspace beside this one, and goes there. */
 export const newWorkspace = async (name: string) => {
   location.href = (

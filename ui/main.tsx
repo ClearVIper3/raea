@@ -85,7 +85,7 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
                 },
               })),
               [
-                here().workspaces[0].at !== "/" && {
+                here().workspaces.length > 0 && {
                   name: "New workspace",
                   icon: "plus",
                   run: p.onWorkspace,

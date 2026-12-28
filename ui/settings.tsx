@@ -1,20 +1,32 @@
 // You first, then the workspace: each line says how things stand, and opens where it is to be changed.
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
-import { file, folder, here, set, setUnsigned, signIn, unsigned, write } from "./api.ts";
+import {
+  file,
+  folder,
+  here,
+  leave,
+  set,
+  setUnsigned,
+  signIn,
+  unsigned,
+  write,
+  type Written,
+} from "./api.ts";
 import {
   act,
   Button,
   Chip,
+  choices,
   Face,
   Icon,
-  IconButton,
   type IconName,
   Logo,
   person,
   Picture,
   Row,
   Say,
+  tell,
   Top,
 } from "./parts.tsx";
 
@@ -178,9 +190,41 @@ export function Settings() {
   );
   const others = () =>
     here().people.filter((x) => !x.archived && ![x.name, x.title].includes(here().person));
+  /** What somebody may do here, and whether they may at all. */
+  const more = (e: MouseEvent, x: Written) => {
+    const at = ["people", `${x.name}.md`],
+      runs = x.role === "admin",
+      away = (is: boolean) => set("archived", is ? "yes" : undefined, ...at);
+    choices(
+      e,
+      [
+        [
+          {
+            name: runs ? "Only let them work" : "Let them run it",
+            icon: runs ? "user" : "settings",
+            run: () => void act(set("role", runs ? undefined : "admin", ...at)),
+          },
+        ],
+        [
+          {
+            name: "Take them out",
+            icon: "close",
+            danger: true,
+            run: () =>
+              void act(away(true), `${x.title} was taken out`, () => void act(away(false))),
+          },
+        ],
+      ],
+      x.email,
+    );
+  };
   return (
     <div class="scroll">
-      <Top title="Settings" />
+      <Top title="Settings">
+        <Show when={here().email}>
+          <Button onClick={() => void leave()}>Sign out</Button>
+        </Show>
+      </Top>
       <div class="page settings">
         <div class="rows">
           <Line
@@ -249,27 +293,62 @@ export function Settings() {
           >
             <For each={others()} keyed={(x) => x.name}>
               {(x) => (
-                <div class="row">
-                  <Who who={x().name} />
-                  <IconButton
-                    icon="close"
-                    name={`Remove ${x().title}`}
-                    onClick={() => {
-                      const { name, title } = x(),
-                        away = (is: boolean) =>
-                          set("archived", is ? "yes" : undefined, "people", `${name}.md`);
-                      void act(away(true), `${title} was removed`, () => void act(away(false)));
-                    }}
-                  />
-                </div>
+                <Show
+                  when={here().admin}
+                  fallback={
+                    <Row title={x().title} says={x().email} lead={<Face who={x().name} />} />
+                  }
+                >
+                  <div class="row member">
+                    <Who who={x().name} />
+                    <input
+                      aria-label={`${x().title}’s email`}
+                      type="email"
+                      placeholder="Email, to sign in with"
+                      value={x().email ?? ""}
+                      onChange={(e) =>
+                        void act(
+                          set(
+                            "email",
+                            e.currentTarget.value.trim().toLowerCase() || undefined,
+                            "people",
+                            `${x().name}.md`,
+                          ),
+                        )
+                      }
+                    />
+                    <button type="button" class="versions" onClick={(e) => more(e, x())}>
+                      {x().role === "admin" ? "Runs it" : x().email ? "Can work" : "Can’t sign in"}
+                      <Icon name="chevron" />
+                    </button>
+                  </div>
+                </Show>
               )}
             </For>
-            <Say
-              name="Add someone by name"
-              does="Add"
-              icon="plus"
-              onSay={(name) => act(set("name", name, "people", `${folder(name)}.md`))}
-            />
+            <Show when={here().admin}>
+              <Say
+                name="Add someone by their email"
+                placeholder="name@company.com"
+                does="Add"
+                icon="plus"
+                onSay={(said) => {
+                  const email = said.trim().toLowerCase(),
+                    name = email
+                      .replace(/@.*/, "")
+                      .replace(/[._-]+/g, " ")
+                      .replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+                  if (!/^\S+@\S+\.\S+$/.test(email))
+                    return tell("That isn’t an email.", { wrong: true });
+                  let page = folder(name);
+                  while (here().people.some((x) => x.name === page && x.email !== email))
+                    page += "-2";
+                  return act(
+                    write(`---\nname: ${name}\nemail: ${email}\n---\n`, "people", `${page}.md`),
+                    `${name} can sign in with that email now`,
+                  );
+                }}
+              />
+            </Show>
           </Line>
           <Ai />
           <Line

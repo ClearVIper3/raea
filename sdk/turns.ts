@@ -1,5 +1,5 @@
 // Heavy work waits its turn, over the whole computer: whoever starts it, only so many read or render at once. A turn is
-// held by a process, so one that dies gives it back.
+// held by a lock on a file, which the system lets go of when whoever holds it ends, however it ends.
 import { mkdirSync } from "node:fs";
 import { cpus, homedir, totalmem } from "node:os";
 import { join } from "node:path";
@@ -9,31 +9,26 @@ import { DatabaseSync } from "node:sqlite";
 export const AT_ONCE =
   +(process.env.RAEA_AT_ONCE ?? 0) ||
   Math.max(1, Math.min(Math.floor(totalmem() / 8e9), Math.floor(cpus().length / 4)));
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch (e: any) {
-    return e.code === "EPERM";
-  }
-};
 
 /** Comes back when it's this process's turn, which it then has until it ends. */
-export async function turn(waiting: (ahead: number) => void = () => {}) {
-  const dir = process.env.RAEA_HOME ?? join(homedir(), ".raea");
+export async function turn(waiting: () => void = () => {}) {
+  const dir = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea");
   mkdirSync(dir, { recursive: true });
-  const db = new DatabaseSync(join(dir, "turns.db"), { timeout: 10000 });
-  db.exec("CREATE TABLE IF NOT EXISTS turn (id INTEGER PRIMARY KEY AUTOINCREMENT, pid INTEGER)");
-  const me = Number(
-    db.prepare("INSERT INTO turn (pid) VALUES (?)").run(process.pid).lastInsertRowid,
-  );
-  for (let was = 0; ; ) {
-    const before = db.prepare("SELECT id, pid FROM turn WHERE id < ?").all(me) as any[],
-      gone = before.filter((t) => t.pid === process.pid || !alive(t.pid));
-    for (const t of gone) db.prepare("DELETE FROM turn WHERE id = ?").run(t.id);
-    const ahead = before.length - gone.length - AT_ONCE + 1;
-    if (ahead <= 0) break;
-    if (ahead !== was) waiting((was = ahead));
-    await new Promise((r) => setTimeout(r, 250));
+  for (let told = false; ; ) {
+    for (let n = 1; n <= AT_ONCE; n++) {
+      const db = new DatabaseSync(join(dir, `turn-${n}.db`), { timeout: 0 });
+      try {
+        db.exec("BEGIN EXCLUSIVE");
+        held.push(db);
+        return;
+      } catch {
+        db.close();
+      }
+    }
+    if (!told) waiting();
+    told = true;
+    await new Promise((r) => setTimeout(r, 150 + Math.random() * 200));
   }
-  db.close();
 }
+/** Open for as long as this process is. */
+const held: DatabaseSync[] = [];

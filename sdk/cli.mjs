@@ -3,8 +3,8 @@ import { build } from "esbuild";
 import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -39,6 +39,7 @@ const OPTIONS = {
   all: { type: "boolean" },
   json: { type: "boolean" },
   port: { type: "string" },
+  socket: { type: "string" },
 };
 const HELP = `raea render SCENE.tsx OUT.mp4            a film to a video
 raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's values with each of the others', in each of the film's sizes
@@ -49,6 +50,7 @@ raea work [claude|codex]                 has an agent do what the project needs:
 raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
 raea workflow TEXT [claude|codex]        in a workspace: changes what it makes, and the steps that goes through, as you say
 raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
+raea restore FOLDER [WORKSPACE] [--at T] what was kept in the bucket, as it was then
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
 On the project this folder is in, in its space (raea.db):
@@ -182,19 +184,61 @@ if (command === "research") {
   }
   process.exit(0);
 }
+if (command === "restore") {
+  const { bucket, restore } = await import("./keep.ts"),
+    from = bucket();
+  if (!file || !from)
+    fail("raea restore FOLDER [WORKSPACE] [--at 2027-01-09T10:00Z], with S3_BUCKET and its keys");
+  const n = await restore(resolve(file), from, { only: out, ...(v.at && { at: new Date(v.at) }) });
+  console.log(`${n} files are back`);
+  process.exit(0);
+}
 if (command === "serve") {
   const { serve } = await import("./serve.ts");
   console.log(
-    serve(file ?? ".", { ...(v.port && { port: +v.port }), ...(v.person && { person: v.person }) })
-      .url,
+    serve(file ?? ".", {
+      ...(v.port && { port: +v.port }),
+      ...(v.person && { person: v.person }),
+      ...(v.socket && { socket: resolve(v.socket) }),
+    }).url,
   );
   await new Promise(() => {});
+}
+// a scene is somebody's code, so where there's a wall it runs behind one, with its own space and no internet
+if ((command === "render" || (command === "check" && file)) && !process.env.RAEA_WALLED) {
+  const { walled } = await import("./wall.ts"),
+    { MODELS } = await import("../zoo/models.ts"),
+    from = dirname(resolve(file ?? ".")),
+    turns = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea"),
+    change = [dirname(find(from) ?? start(from)), turns],
+    line = walled(process.argv, {
+      change,
+      see: [MODELS, join(dirname(change[0]), "identities")],
+    });
+  if (line.length > process.argv.length) {
+    mkdirSync(turns, { recursive: true });
+    const [status, how] = await once(
+      spawn(line[0], line.slice(1), {
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          RAEA_WALLED: "1",
+          RAEA_TURNS: turns,
+          HOME: "/tmp",
+          GROQ_API_KEY: "",
+          MONID_API_KEY: "",
+        },
+      }),
+      "close",
+    );
+    process.exit(status ?? (how ? 1 : 0));
+  }
 }
 if (!["render", "play"].includes(command) && !COMMANDS[command])
   fail(`there's no command ${command}\n\n${HELP}`);
 
 /** Reading and rendering wait their turn on this computer. */
-const mine = () => turn((n) => console.error(`waiting for ${n} before this`));
+const mine = () => turn(() => console.error("waiting for a turn"));
 const sdk = dirname(fileURLToPath(import.meta.url)),
   three = (name) => join(sdk, "../node_modules/three/build", name),
   dir = mkdtempSync(join(tmpdir(), "raea-")),

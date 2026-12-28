@@ -1,0 +1,333 @@
+// The door to several workspaces: who's there, which of them they may go into, and as what. Behind it each workspace is a
+// raea serve of its own, held by a wall to its own folder, so nothing that runs in one can get at another.
+//
+// Somebody may go in if there's a page for them in the workspace's people folder with the email they signed in by, and
+// they run it if that page says `role: admin`. So asking someone in is adding their page, and putting it away is the end
+// of it, on their very next click. WorkOS only says whose email it is.
+import { type ChildProcess, spawn } from "node:child_process";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { models, MODELS } from "../zoo/models.ts";
+import { page as told, pages } from "./edit/project.ts";
+import { bucket, keeper } from "./keep.ts";
+import { walled } from "./wall.ts";
+
+const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url)),
+  DAYS = 30,
+  json = (what: unknown, status = 200) => Response.json(what, { status });
+/** What a workspace's own raea is told of the world outside. The door's own keys stay with it. */
+const TOLD =
+  /^(PATH|LANG|TZ|TMPDIR|GROQ_API_KEY|MONID_API_KEY|SDL_AUDIODRIVER|RAEA_(AT_ONCE|VIDEO_DEVICE))$/;
+type Person = { name: string; admin: boolean /** what they signed in by */; email?: string };
+
+export function door(
+  root: string,
+  { port = 4100, person, socket }: { port?: number; person: string; socket?: string },
+) {
+  root = realpathSync(root);
+  const {
+      WORKOS_API_KEY: secret,
+      WORKOS_CLIENT_ID: client,
+      WORKOS_API: workos = "https://api.workos.com",
+      RAEA_URL: address,
+    } = process.env,
+    // on a computer of your own there's nobody to ask
+    asks = !!(secret && client),
+    staff = (process.env.RAEA_STAFF ?? "")
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter(Boolean);
+  if (address && !asks)
+    throw new Error("at an address others can reach, it needs WORKOS_API_KEY and WORKOS_CLIENT_ID");
+  const names = () =>
+      readdirSync(root)
+        .filter((d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")))
+        .sort(),
+    own = join(root, ".door"),
+    run = mkdtempSync(join(tmpdir(), "raea-door-")),
+    turns = join(own, "turns");
+  mkdirSync(turns, { recursive: true, mode: 0o700 });
+
+  // who somebody is, kept by their own browser, with a seal only this can put on it
+  const file = join(own, "key");
+  if (!existsSync(file)) writeFileSync(file, randomBytes(32), { mode: 0o600 });
+  const key = readFileSync(file),
+    sign = (s: string) => createHmac("sha256", key).update(s).digest("base64url"),
+    seal = (what: object, seconds: number) => {
+      const s = Buffer.from(
+        JSON.stringify({ ...what, until: Date.now() + seconds * 1000 }),
+      ).toString("base64url");
+      return `${s}.${sign(s)}`;
+    },
+    opened = (sealed = ""): any => {
+      const [s, mark = ""] = sealed.split("."),
+        [a, b] = [Buffer.from(mark), Buffer.from(sign(s))];
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return;
+      const is = JSON.parse(`${Buffer.from(s, "base64url")}`);
+      return is.until > Date.now() ? is : undefined;
+    },
+    kept = (req: Request, name: string) =>
+      req.headers
+        .get("cookie")
+        ?.split(/; */)
+        .find((c) => c.startsWith(`${name}=`))
+        ?.slice(name.length + 1),
+    cookie = (name: string, value: string, seconds: number) =>
+      `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${address?.startsWith("https:") ? "; Secure" : ""}`,
+    leave = (to: string, ...cookies: string[]) => {
+      const headers = new Headers({ location: to });
+      for (const c of cookies) headers.append("set-cookie", c);
+      return new Response(null, { status: 302, headers });
+    };
+  const email = (req: Request): string | undefined => opened(kept(req, "raea"))?.email,
+    /** Who somebody is in a workspace, if they may go in. */
+    within = (name: string, by?: string): Person | undefined => {
+      if (!asks) return { name: person, admin: true };
+      if (!by) return;
+      const them = pages(join(root, name), "people").find(
+        (p) => p.email?.toLowerCase() === by && !p.archived,
+      );
+      if (staff.includes(by))
+        return {
+          name: them?.name ?? by.replace(/@.*/, "").replace(/\W+/g, "-"),
+          admin: true,
+          email: by,
+        };
+      return them && { name: them.name, admin: them.role === "admin", email: by };
+    };
+
+  /** To WorkOS, and back with whose email it is. */
+  async function signIn(url: URL, req: Request) {
+    const back = `${address ?? url.origin}/sign-in`,
+      code = url.searchParams.get("code"),
+      way = opened(kept(req, "raea-way"));
+    if (!code) {
+      const mark = randomBytes(16).toString("hex"),
+        to = url.searchParams.get("to") ?? "/",
+        q = new URLSearchParams({
+          client_id: client!,
+          redirect_uri: back,
+          response_type: "code",
+          provider: "authkit",
+          state: mark,
+        });
+      return leave(
+        `${workos}/user_management/authorize?${q}`,
+        // only ever back to a page of its own
+        cookie("raea-way", seal({ mark, to: /^\/@[\w%.-]+\/$/.test(to) ? to : "/" }, 900), 900),
+      );
+    }
+    if (!way || way.mark !== url.searchParams.get("state")) return leave("/sign-in");
+    const ask = async (body: object) => {
+      const r = await fetch(`${workos}/user_management/authenticate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_id: client, client_secret: secret, ...body }),
+        signal: AbortSignal.timeout(20e3),
+      });
+      return (await r.json()) as any;
+    };
+    let is = await ask({ grant_type: "authorization_code", code });
+    // somebody in several organizations there has to be in one of them, and which makes no difference here
+    if (is.code === "organization_selection_required")
+      is = await ask({
+        grant_type: "urn:workos:oauth:grant-type:organization-selection",
+        pending_authentication_token: is.pending_authentication_token,
+        organization_id: is.organizations[0].id,
+      });
+    if (!is.user?.email || is.user.email_verified === false) {
+      console.error(`nobody was signed in: ${is.code ?? is.error ?? "no email"}`);
+      return plain("That didn’t sign you in", "Try again", "/sign-in", 403);
+    }
+    return leave(
+      way.to,
+      cookie("raea", seal({ email: is.user.email.toLowerCase() }, DAYS * 86400), DAYS * 86400),
+      cookie("raea-way", "", 0),
+    );
+  }
+  const plain = (says: string, does: string, to: string, status: number) =>
+    new Response(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>raea</title><style>:root{color-scheme:light dark}body{display:grid;gap:16px;place-content:center;justify-items:center;min-height:90vh;font:15px system-ui;text-align:center}a{color:inherit}</style><b>${says.replace(/[<&]/g, "")}</b><a href="${to}">${does}</a>`,
+      { status, headers: { "content-type": "text/html; charset=utf-8" } },
+    );
+
+  const there = bucket(),
+    keep = there && keeper(root, there);
+  void keep?.go();
+
+  // each workspace's own raea, started again if it ever stops
+  const running = new Map<string, { child: ChildProcess; at: string }>();
+  let over = false;
+  function begin(name: string) {
+    const folder = join(root, name),
+      home = join(root, ".homes", name),
+      at = join(run, name),
+      sock = join(at, "raea.sock");
+    for (const d of [home, at]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    rmSync(sock, { force: true });
+    const [first, ...line] = walled([process.execPath, CLI, "serve", folder, "--socket", sock], {
+        change: [folder, home, at, turns],
+        see: [MODELS],
+        net: true,
+      }),
+      child = spawn(first, line, {
+        stdio: ["ignore", "inherit", "inherit"],
+        env: {
+          ...Object.fromEntries(Object.entries(process.env).filter(([k]) => TOLD.test(k))),
+          // on your own computer an agent is signed in already
+          HOME: asks ? home : process.env.HOME,
+          RAEA_HOME: join(home, ".raea"),
+          RAEA_MODELS: MODELS,
+          RAEA_TURNS: turns,
+        } as any,
+      });
+    running.set(name, { child, at: sock });
+    child.on("exit", () => {
+      if (over) return;
+      console.error(`${name} stopped, and is started again`);
+      setTimeout(() => !over && existsSync(folder) && begin(name), 1000);
+    });
+  }
+  // what every one of them reads and none can change
+  const ready = asks ? models(process.env.GROQ_API_KEY ? /^parakeet/ : undefined) : undefined;
+  void Promise.resolve(ready)
+    .catch((e) => console.error(`some models aren't here: ${e.message}`))
+    .then(() => {
+      if (!over) for (const n of names()) if (!running.has(n)) begin(n);
+    });
+
+  async function pass(name: string, who: Person, req: Request, path: string) {
+    const headers = new Headers(req.headers);
+    for (const h of ["cookie", "host", "origin", "accept-encoding"]) headers.delete(h);
+    headers.set("x-raea-person", encodeURIComponent(who.name));
+    headers.set("x-raea-admin", who.admin ? "yes" : "no");
+    headers.delete("x-raea-email");
+    if (who.email) headers.set("x-raea-email", who.email);
+    // it may only just have been started
+    for (let tries = 0; ; tries++) {
+      const w = running.get(name);
+      if (w && existsSync(w.at)) break;
+      if (tries > 200)
+        return json({ error: "this workspace isn’t up: try again in a minute" }, 503);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    // what's only in the bucket is had back first: the file somebody asks for, or all that a space's work may need
+    const [what, space = "", ...rest] = decodeURIComponent(path.replace(/\?.*/, "")).split("/");
+    if (keep && what === "files" && req.method === "GET") {
+      const file = [name, space, ...rest].join("/");
+      // not for the sake of a small picture of it
+      if (/[?&]still=/.test(path) && keep.away(file)) return json({ error: "it’s put away" }, 404);
+      await keep.back(file);
+    }
+    if (keep && what === "api" && /^(add|render|check|work|step|answer)$/.test(rest[0] ?? ""))
+      await keep.back(`${name}/${space}`);
+    const r = await fetch(`http://raea/${path}`, {
+      unix: running.get(name)!.at,
+      method: req.method,
+      headers,
+      body: req.body,
+      signal: req.signal,
+      redirect: "manual",
+    } as RequestInit);
+    return new Response(r.body, { status: r.status, headers: r.headers });
+  }
+
+  const listen = socket ? { unix: socket } : { port, hostname: "127.0.0.1" };
+  const server = Bun.serve({
+    ...(listen as { port: number }),
+    idleTimeout: 0,
+    maxRequestBodySize: 64e9,
+    async fetch(req) {
+      const url = new URL(req.url),
+        origin = req.headers.get("origin"),
+        from = address ? new URL(address) : url;
+      // another site open in the same browser can't reach in, by its own name or by one it points here
+      if (
+        (address
+          ? req.headers.get("host") !== from.host
+          : !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) ||
+        (origin && origin !== from.origin)
+      )
+        return json({ error: "this only answers its own page" }, 403);
+      if (asks && url.pathname === "/sign-in") return signIn(url, req);
+      if (asks && url.pathname === "/sign-out")
+        return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
+      const by = asks ? email(req) : undefined,
+        mine = () => names().filter((n) => within(n, by)),
+        [, at = "", path] = /^\/@([^/]*)\/(.*)$/.exec(url.pathname) ?? [],
+        name = decodeURIComponent(at),
+        page = path === undefined || path === "";
+      if (asks && !by)
+        return page
+          ? leave(`/sign-in?to=${encodeURIComponent(url.pathname)}`)
+          : json({ error: "sign in first" }, 401);
+      const who = names().includes(name) ? within(name, by) : undefined;
+      if (!who) {
+        const [first] = mine();
+        if (!page) return json({ error: "there’s no such workspace" }, 404);
+        return first
+          ? leave(`/@${encodeURIComponent(first)}/`)
+          : plain(
+              `${by ?? "You"} can’t go into any workspace yet. Ask whoever runs yours to add you.`,
+              "Sign in as somebody else",
+              "/sign-in",
+              403,
+            );
+      }
+      if (path === "api/workspaces")
+        return json(
+          mine().map((n) => {
+            const { title, factors } = told(join(root, n, "workspace.md")),
+              at = `/@${encodeURIComponent(n)}/`;
+            return {
+              at,
+              name: title,
+              logo: factors.logo && `${at}files/${factors.logo}`,
+              here: n === name,
+            };
+          }),
+        );
+      if (req.method === "POST" && path === "api/workspace") {
+        if (asks && !staff.includes(by!))
+          return json({ error: "ask raea for another workspace" }, 403);
+        const { name = "" } = (await req.json()) as { name?: string },
+          folder = name
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, "-")
+            .replace(/^-|-$/g, "");
+        if (!folder || existsSync(join(root, folder)))
+          return json({ error: folder ? `there's a ${folder} already` : "it needs a name" }, 400);
+        mkdirSync(join(root, folder));
+        writeFileSync(
+          join(root, folder, "workspace.md"),
+          `---\nname: ${name.replace(/\s+/g, " ").trim()}\n---\n`,
+        );
+        begin(folder);
+        return json({ at: `/@${encodeURIComponent(folder)}/` });
+      }
+      return pass(name, who, req, `${path}${url.search}`);
+    },
+  });
+  return {
+    url: socket ?? `${server.url}`,
+    stop() {
+      over = true;
+      keep?.stop();
+      server.stop(true);
+      for (const { child } of running.values()) child.kill();
+      rmSync(run, { recursive: true, force: true });
+    },
+  };
+}

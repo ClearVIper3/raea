@@ -1,12 +1,25 @@
 // raea serve: a workspace over HTTP, the same in the cloud and on a computer of your own. A workspace is a folder of
-// spaces, or there may be a folder of workspaces, each at an address of its own: /@acme/. And what's asked of a space is a raea command, so there's nothing here that the command line doesn't have.
+// spaces, and what's asked of a space is a raea command, so there's nothing here that the command line doesn't have. A
+// folder of workspaces has a door (door.ts), which says who's asking.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, watch } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  watch,
+} from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
 import { agents } from "./agent.ts";
+import { door } from "./door.ts";
 import {
   identities,
   open,
@@ -55,6 +68,8 @@ function still(file: string, at: number) {
   if (stills.size > 2000) stills.delete(stills.keys().next().value!);
   return made;
 }
+/** What a program said, without what the graphics driver has to say each time. */
+const plain = (said: string) => said.replace(/^Warning: maxDynamic.*\n?/gm, "").trim();
 const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export type Job = {
@@ -67,7 +82,9 @@ export type Job = {
   said: string;
 };
 
-function workspace(root: string, person: string, all: () => object[]) {
+/** Whoever is asking, and whether they run the workspace. */
+type Who = { person: string; admin: boolean; email?: string };
+function workspace(root: string) {
   const db = new DatabaseSync(join(root, "jobs.db"), { timeout: 10000 });
   db.exec(
     `CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY, space TEXT NOT NULL, project TEXT NOT NULL, who TEXT NOT NULL, args TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', said TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0) STRICT;
@@ -132,14 +149,14 @@ function workspace(root: string, person: string, all: () => object[]) {
       let said = "";
       const hear = (d: Buffer) => {
         said = `${said}${d}`.slice(-4000);
-        mark(j.id, "running", said.trim());
+        mark(j.id, "running", plain(said));
       };
       child.stdout!.on("data", hear);
       child.stderr!.on("data", hear);
       child.on("close", (code) => {
         if (!running.delete(j.id)) return; // the server itself is stopping
         if (jobs().find((x) => x.id === j.id)?.state === "running")
-          mark(j.id, code ? "failed" : "done", said.trim());
+          mark(j.id, code ? "failed" : "done", plain(said));
         next();
       });
     }
@@ -158,7 +175,7 @@ function workspace(root: string, person: string, all: () => object[]) {
   }
 
   /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
-  async function ask(space: string, name: string, body: any) {
+  async function ask(space: string, name: string, body: any, person: string): Promise<any> {
     // the two folders of a workspace that aren't spaces, and what's asked of each
     const about = { identities: IDENTITY, workflow: WORKFLOW }[space],
       agent = about ?? (name === RESEARCH ? RESEARCH : WORK),
@@ -211,7 +228,7 @@ function workspace(root: string, person: string, all: () => object[]) {
           new Response(child.stdout).text(),
           new Response(child.stderr).text(),
         ]);
-      return found ? JSON.parse(found) : [{ level: "broken", what: wrong.trim() }];
+      return found ? JSON.parse(found) : [{ level: "broken", what: plain(wrong) }];
     }
     if (!existsSync(join(root, space, "raea.db"))) open(start(from), from).close();
     const done = await command(name as any, args, { ...options, person }, from);
@@ -224,7 +241,7 @@ function workspace(root: string, person: string, all: () => object[]) {
             ? now(at)?.by === "raea"
             : at.asks.some((a) => `${a.id}` === `${args[0]}`) && at.asks.every((a) => a.answer);
       p.close();
-      if (mine) await ask(space, WORK, { project });
+      if (mine) await ask(space, WORK, { project }, person);
     }
     return done;
   }
@@ -259,10 +276,9 @@ function workspace(root: string, person: string, all: () => object[]) {
   /** A file by where it is in the workspace, for the page to ask for. */
   const at = (f?: string | string[]) =>
     typeof f === "string" && f.startsWith(root + sep) ? relative(root, f) : undefined;
-  const everything = () => ({
+  const everything = (who: Who) => ({
     ...settings(),
-    workspaces: all(),
-    person,
+    ...who,
     spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
     identities: identities(root).map((i) => ({ ...i, logo: at(i.logo) })),
     people: pages(root, "people").map((p) => ({ ...p, photo: p.photo && `people/${p.photo}` })),
@@ -288,14 +304,45 @@ function workspace(root: string, person: string, all: () => object[]) {
       );
     });
 
-  async function answer(req: Request, url: URL, [what, space, ...rest]: string[]) {
+  /** What only somebody who runs the workspace may write: who's in it and what it may spend. Their own page is
+   *  anyone's, but for what lets them in. */
+  const theirs = async (who: Who, at: string, req: Request) => {
+    const [folder, name] = relative(root, at).split(sep),
+      own = folder === "people" && name?.replace(/\.\w+$/, "") === who.person;
+    if (who.admin || (name && folder !== "people")) return req;
+    if (own && !name.endsWith(".md")) return req;
+    const text = await req.text(),
+      lets = (t: string) => t.match(/^(email|role|archived):.*$/gm)?.join() ?? "";
+    if (!own || lets(text) !== lets(existsSync(at) ? readFileSync(at, "utf8") : ""))
+      throw new Refused("ask somebody who runs the workspace to change that");
+    return text;
+  };
+  async function answer(req: Request, url: URL, [what, space, ...rest]: string[], who: Who) {
     try {
       if (what === "files") {
         const at = inside(space, ...rest);
         if (/^(raea|jobs)\.db/.test(basename(at))) throw new Refused("ask for that by a command");
+        if (
+          relative(root, at)
+            .split(sep)
+            .some((f) => f.startsWith("."))
+        )
+          throw new Refused("that isn't anybody's to see");
         if (req.method === "PUT") {
+          const body = await theirs(who, at, req);
           mkdirSync(dirname(at), { recursive: true });
-          await Bun.write(at, req);
+          // a big one comes in parts, one after another, and is what it is when the last is here
+          const [from, size] = (req.headers.get("x-raea-part") ?? "").split("/").map(Number),
+            part = join(dirname(at), `.${basename(at)}.part`);
+          if (!size) await Bun.write(at, body as Request);
+          else {
+            if (from) {
+              if (!existsSync(part) || statSync(part).size !== from)
+                throw new Refused("a part of it went missing: send it again");
+            } else rmSync(part, { force: true });
+            appendFileSync(part, new Uint8Array(await req.arrayBuffer()));
+            if (statSync(part).size >= size) renameSync(part, at);
+          }
           return json({ file: relative(root, at) });
         }
         if (url.searchParams.has("still") && existsSync(at))
@@ -312,7 +359,8 @@ function workspace(root: string, person: string, all: () => object[]) {
       }
       if (req.method === "GET" && PAGE.includes(what)) return page(what);
       if (what !== "api") return json({ error: "there's nothing here" }, 404);
-      if (!space) return json(everything());
+      if (!space) return json(everything(who));
+      if (space === "workspaces") return json([]);
       if (space === "events") {
         let mine: (what: string) => void;
         return new Response(
@@ -331,8 +379,11 @@ function workspace(root: string, person: string, all: () => object[]) {
       }
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
       if (space === "stop") return json(stop(+rest[0]));
-      if (space === "signin") return json(await signing(rest[0], await req.json()));
-      return json(await ask(space, rest[0], await req.json()));
+      if (space === "signin") {
+        if (!who.admin) throw new Refused("ask somebody who runs the workspace to sign it in");
+        return json(await signing(rest[0], await req.json()));
+      }
+      return json(await ask(space, rest[0], await req.json(), who.person));
     } catch (e: any) {
       if (e instanceof Refused || e instanceof SyntaxError) return json({ error: e.message }, 400);
       console.error(e);
@@ -351,75 +402,47 @@ function workspace(root: string, person: string, all: () => object[]) {
     },
   };
 }
-export function serve(root: string, { port = 4100, person = process.env.USER ?? "you" } = {}) {
+export function serve(
+  root: string,
+  {
+    port = 4100,
+    person = process.env.USER ?? "you",
+    socket,
+  }: { port?: number; person?: string; socket?: string } = {},
+) {
   root = realpathSync(root);
-  const open = new Map<string, ReturnType<typeof workspace>>(),
-    is = (d: string) => existsSync(join(root, d, "workspace.md")),
-    // the folder is one workspace, unless there are workspaces in it
-    names = () =>
-      readdirSync(root)
-        .filter((d) => !d.startsWith(".") && is(d))
-        .sort(),
-    several = names().length > 0,
-    get = (name: string) => {
-      if (several && !names().includes(name)) return;
-      const had = open.get(name);
-      if (had) return had;
-      const all = () =>
-          (several ? names() : [""]).map((d) => {
-            const { title, factors } = told(join(root, d, "workspace.md")),
-              at = d ? `/@${encodeURIComponent(d)}/` : "/";
-            return {
-              at,
-              name: title,
-              logo: factors.logo && `${at}files/${factors.logo}`,
-              here: d === name,
-            };
-          }),
-        w = workspace(join(root, name), person, all);
-      open.set(name, w);
-      return w;
-    };
-  // each does the work it still has, whether or not anyone's looking
-  for (const name of several ? names() : [""]) get(name);
+  // the folder is one workspace, unless there are workspaces in it
+  const several = readdirSync(root).some(
+    (d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")),
+  );
+  if (several || process.env.RAEA_URL) return door(root, { port, person, socket });
+  const w = workspace(root),
+    listen = socket ? { unix: socket } : { port, hostname: "127.0.0.1" };
   const server = Bun.serve({
-    port,
-    hostname: "127.0.0.1",
+    ...(listen as { port: number }),
     idleTimeout: 0,
     maxRequestBodySize: 64e9,
     async fetch(req) {
       const url = new URL(req.url),
         path = url.pathname.split("/").slice(1).map(decodeURIComponent),
         origin = req.headers.get("origin");
+      // only the door has the socket, and it says who's there
+      if (socket)
+        return w.answer(req, url, path, {
+          person: decodeURIComponent(req.headers.get("x-raea-person") ?? ""),
+          admin: req.headers.get("x-raea-admin") === "yes",
+          email: req.headers.get("x-raea-email") ?? undefined,
+        });
       // another site open in the same browser can't reach in, by its own name or by one it points here
       if (!/^(localhost|127\.0\.0\.1)$/.test(url.hostname) || (origin && origin !== url.origin))
         return json({ error: "this only answers its own page" }, 403);
-      if (!several) return get("")!.answer(req, url, path);
-      const [at, ...rest] = path,
-        w = at.startsWith("@") && rest.length ? get(at.slice(1)) : undefined;
-      if (!w) return Response.redirect(`/@${encodeURIComponent(names()[0])}/`, 302);
-      if (req.method === "POST" && rest.join("/") === "api/workspace") {
-        const { name = "" } = (await req.json()) as { name?: string },
-          folder = name
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}]+/gu, "-")
-            .replace(/^-|-$/g, "");
-        if (!folder || existsSync(join(root, folder)))
-          return json({ error: folder ? `there's a ${folder} already` : "it needs a name" }, 400);
-        mkdirSync(join(root, folder));
-        await Bun.write(
-          join(root, folder, "workspace.md"),
-          `---\nname: ${name.replace(/\s+/g, " ").trim()}\n---\n`,
-        );
-        return json({ at: `/@${encodeURIComponent(folder)}/` });
-      }
-      return w.answer(req, url, rest);
+      return w.answer(req, url, path, { person, admin: true });
     },
   });
   return {
-    url: `${server.url}`,
+    url: socket ?? `${server.url}`,
     stop() {
-      for (const w of open.values()) w.stop();
+      w.stop();
       server.stop(true);
     },
   };

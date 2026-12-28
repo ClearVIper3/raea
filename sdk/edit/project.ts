@@ -345,6 +345,9 @@ export const pages = (root: string, folder: "people" | "skills") =>
     text,
     photo: factors.photo,
     archived,
+    /** a person's: what they sign in by, and whether they run the workspace */
+    email: factors.email,
+    role: factors.role,
   }));
 export const written = (root: string, folder: string) => {
   const at = path(root, folder);

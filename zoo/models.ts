@@ -69,9 +69,16 @@ const FILES = {
   ],
 } as const;
 
+/** Where they're kept. */
+export const MODELS = process.env.RAEA_MODELS ?? join(homedir(), ".cache/raea/models");
+/** Has all of them here, but for some. */
+export async function models(not?: RegExp) {
+  for (const name of Object.keys(FILES) as (keyof typeof FILES)[])
+    if (!not?.test(name)) await model(name);
+}
 /** Where a model is, fetched if it isn't here yet. */
 export async function model(name: keyof typeof FILES): Promise<string> {
-  const dir = process.env.RAEA_MODELS ?? join(homedir(), ".cache/raea/models"),
+  const dir = MODELS,
     [url, hash] = FILES[name],
     file = join(dir, `${hash.slice(0, 12)}-${name}`);
   if (existsSync(file)) return file;

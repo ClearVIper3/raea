@@ -1279,6 +1279,20 @@ button.tone {
 .making .chips > small {
   flex-basis: 100%;
 }
+/* somebody in the workspace, on one line where there's room */
+.settings .row.member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 12px;
+  @media (width < 768px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    .named {
+      grid-column: 1 / -1;
+    }
+  }
+}
 /* which of the things made here it is */
 .choosing .page {
   max-width: 960px;
