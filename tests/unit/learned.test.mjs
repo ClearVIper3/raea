@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { learned } from "../../sdk/edit/project.ts";
 import { command } from "../../sdk/edit/commands.ts";
 import { goalOf, judge, standing, compared } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
@@ -120,16 +121,30 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
       ),
     });
   try {
-    put("space.md", "---\nname: Oak\n---\n");
+    put("space.md", "---\nname: Oak\nidentity: oak\n---\n");
+    put("../identities/oak/identity.md", "---\nname: Oak\n---\n");
+    put(
+      "../identities/oak/found.json",
+      JSON.stringify({ posts: [{ id: "tiktok-9", url: "https://x/9", text: "" }] }),
+    );
     put("factors/opening.csv", 'value,means\nprice,Cost\n"joke, told",Funny\ndog,A dog\n');
     put("factors/voice.csv", "value,means\nnews,Like the news\n");
     put("research/elm/identity.md", "---\nname: Elm\n---\n");
-    const posts = [1, 2, 3, 4].map((n) => ({ id: `tiktok-${n}`, url: `https://x/${n}`, text: "" }));
+    const posts = [1, 2, 3, 4, 5].map((n) => ({
+      id: `tiktok-${n}`,
+      url: `https://x/${n}`,
+      text: "",
+    }));
     put("research/elm/found.json", JSON.stringify({ posts }));
     put(
       "research.csv",
-      'id,opening,voice\ntiktok-1,price,news\ntiktok-2,"joke, told",\ntiktok-3,dog,\ntiktok-4,dog,news\n',
+      'id,opening,voice\ntiktok-1,price,news\ntiktok-2,"joke, told",\ntiktok-3,dog,\ntiktok-4,dog,news\ntiktok-9,dog,\n',
     );
+    // its own posts, and those nobody sorted, can be shown but aren't learned from
+    expect(learned(space).loose.map((r) => [r.id, r.who, r.from])).toEqual([
+      ["tiktok-9", "Oak", "identities/oak"],
+      ["tiktok-5", "Elm", "oak/research/elm"],
+    ]);
     open(start(space), space).close();
     expect(has(await learn([]))).toEqual({
       on: [],

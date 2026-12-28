@@ -123,9 +123,11 @@ export function finder<T extends Pick<Research, "id" | "url">>(posts: T[]) {
   const by = new Map(posts.flatMap((p) => [[p.id, p] as const, [plain(p.url), p] as const]));
   return (of: string) => by.get(of) ?? by.get(plain(of));
 }
+/** The most an idea says: enough to picture it. How it's shot is for whoever makes it. */
+const SHORT = 240;
 /** What a report couldn't be shown with, to whoever wrote it. */
-export function amiss(text: string, { research, proposed, meanings }: Learned): string[] {
-  const find = finder([...research, ...proposed.research]),
+export function amiss(text: string, { research, proposed, loose, meanings }: Learned): string[] {
+  const find = finder([...loose, ...research, ...proposed.research]),
     values = new Map<string, Set<string>>();
   for (const { factors } of [...research, ...proposed.research])
     for (const [k, v] of Object.entries(factors))
@@ -143,6 +145,9 @@ export function amiss(text: string, { research, proposed, meanings }: Learned): 
         .filter(([k, v]) => !values.get(k)?.has(v))
         .map(([k, v]) => `${k}="${v}": no such factor and value here`),
       ...(b.is === "idea" && !b.title ? ["<Idea> needs a title"] : []),
+      ...(b.is === "idea" && b.text.length > SHORT
+        ? [`<Idea title="${b.title}"> says too much: one or two plain sentences, ${SHORT} letters`]
+        : []),
       ...(b.is === "posts" && !b.of.length && !Object.keys(b.where).length
         ? ['<Posts> needs of="URL URL", or a factor']
         : []),

@@ -277,21 +277,23 @@ const table = (file: string) => {
 export function learned(space: string): Learned {
   const { factors, lists } = page(path(space, "space.md")),
     from = path(space, "research"),
+    mine = whose({ factors, lists }),
     posts = new Map<string, Omit<Research, "factors">>();
-  for (const dir of folders(from)) {
-    const file = path(from, dir, "found.json");
+  for (const dir of [
+    ...(mine ? [path(space, "..", "identities", mine)] : []),
+    ...folders(from).map((d) => path(from, d)),
+  ]) {
+    const file = path(dir, "found.json");
     if (!existsSync(file)) continue;
-    const who = page(path(from, dir, "identity.md")).title;
-    const kept = new Set(
-      existsSync(path(from, dir, "posts")) ? readdirSync(path(from, dir, "posts")) : [],
-    );
+    const who = page(path(dir, "identity.md")).title,
+      kept = new Set(existsSync(path(dir, "posts")) ? readdirSync(path(dir, "posts")) : []);
     for (const { id, url, text, picture, files, says, score } of JSON.parse(
       readFileSync(file, "utf8"),
     ).posts)
       posts.set(id, {
         id,
         who,
-        from: dir,
+        from: relative(path(space, ".."), dir),
         url,
         text,
         picture,
@@ -322,7 +324,8 @@ export function learned(space: string): Learned {
   for (const r of table(path(space, "research.csv"))) {
     const post = posts.get(r.id),
       is = picks.get(r.id);
-    if (!post || (is && is !== "yes")) continue;
+    if (!post || !post.from.includes("/research/") || (is && is !== "yes")) continue;
+    posts.delete(r.id);
     // a value somebody left out isn't one here, whichever post it's on
     const its = Object.fromEntries(
       Object.entries(has(r, ["id"])).filter(([k, v]) => !left[k]?.includes(v)),
@@ -335,6 +338,7 @@ export function learned(space: string): Learned {
     meanings,
     research,
     proposed,
+    loose: [...posts.values()].map((p) => ({ ...p, factors: {} })),
     own: Object.fromEntries(table(path(space, "own.csv")).map((r) => [r.video, has(r, ["video"])])),
     results: table(path(space, "results.csv")).map((r) => ({
       name: r.name || r.video,

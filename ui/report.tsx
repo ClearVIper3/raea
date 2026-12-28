@@ -8,14 +8,14 @@ import { here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { suggest } from "./new.tsx";
-import { Button, Icon, Names, Words } from "./parts.tsx";
+import { Button, Icon, Words } from "./parts.tsx";
 import { everyone, found, Group, pic, place, Viewer } from "./posts.tsx";
 
 export function Report(p: { space: Space; text: string }) {
   let rest!: HTMLElement;
   const known = found(p.space),
     all = createMemo(() => everyone(known())),
-    find = createMemo(() => finder(all())),
+    find = createMemo(() => finder([...known().loose, ...all()])),
     [open, setOpen] = createSignal<{ of: Research[]; at: Research }>(),
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
     fits = (r: Research, where: Record<string, string>) =>
@@ -70,9 +70,6 @@ export function Report(p: { space: Space; text: string }) {
               </Button>
             </Show>
           </header>
-          <span class="tags">
-            <Names of={called(b.where, axes(all()))} all={axes(all())} />
-          </span>
           <Words of={b.text} link={link} />
           <Show when={named(b.of).length}>
             <Posts of={named(b.of)} />
@@ -88,7 +85,7 @@ export function Report(p: { space: Space; text: string }) {
           type="button"
           class="cited"
           data-tip={[r.who, r.says].filter(Boolean).join(" · ")}
-          data-pic={pic(p.space, r)}
+          data-pic={pic(r)}
           data-tags={JSON.stringify(
             called(r.factors, axes(all())).map((x) => [
               tone(axes(all()), x.name),
@@ -98,7 +95,7 @@ export function Report(p: { space: Space; text: string }) {
           )}
           onClick={() => setOpen({ of: [r], at: r })}
         >
-          <Show when={pic(p.space, r)}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
+          <Show when={pic(r)}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
           {says && !/^\d+$/.test(says) ? says : r.who}
         </button>
       )
@@ -192,7 +189,7 @@ function Compare(p: {
                       data-tip={r.says ?? r.who}
                       onClick={() => p.onOpen(best(x.value), r)}
                     >
-                      <img src={pic(p.space, r)} alt="" loading="lazy" />
+                      <img src={pic(r)} alt="" loading="lazy" />
                     </button>
                   )}
                 </For>

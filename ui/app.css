@@ -1638,14 +1638,12 @@ dialog.seen[open] {
   }
 }
 /* something to make, and what's behind it */
+/* something to make reads on from the page: its name, a line or two, and what it's like */
 .idea {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border-radius: var(--large);
-  background: var(--card);
-  box-shadow: var(--rise);
+  padding: 8px 0 16px;
   header {
     display: flex;
     align-items: center;
@@ -1655,19 +1653,6 @@ dialog.seen[open] {
       margin: 0;
       font: var(--head);
     }
-  }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    justify-content: flex-start;
-    margin: 0;
-    &:empty {
-      display: none;
-    }
-  }
-  .group {
-    --wide: 128px;
   }
 }
 /* what research found, waiting for a yes */
@@ -5762,6 +5747,18 @@ dialog {
     section.watch {
       height: min(72dvh, 100dvh - 330px, 100cqw / var(--wide) + 110px);
       min-height: 360px;
+    }
+    /* a report has the page to itself */
+    &:has(.report):not(.talk) {
+      > .columns:not(footer) {
+        flex: 1;
+        min-height: 0;
+      }
+      section.watch {
+        flex: 1;
+        height: auto;
+        min-height: 0;
+      }
     }
     .talk {
       order: 2;

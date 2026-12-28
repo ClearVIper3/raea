@@ -184,6 +184,7 @@ export function Everything(p: {
               space={p.space}
               of={r()}
               all={all()}
+              sorted
               onOpen={() => p.onOpen(seen(), r())}
               on={picked().includes(r().id)}
               onPick={waiting(p.known, r()) ? () => setPicked((l) => turn(l, r().id)) : undefined}

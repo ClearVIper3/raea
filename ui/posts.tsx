@@ -7,8 +7,13 @@ import { axes, called, spoken, tone } from "./arrange.ts";
 import { act, Button, Icon, IconButton, Logo, Names, Sheet, Tag, yes } from "./parts.tsx";
 import { Whom } from "./subject.tsx";
 
-export type Found = Pick<Learned, "research" | "proposed" | "meanings">;
-const NONE: Found = { research: [], proposed: { research: [], meanings: {} }, meanings: {} };
+export type Found = Pick<Learned, "research" | "proposed" | "loose" | "meanings">;
+const NONE: Found = {
+  research: [],
+  proposed: { research: [], meanings: {} },
+  loose: [],
+  meanings: {},
+};
 /** What's known of a space's research, which somebody outside isn't told. */
 export const found = (space: Space) =>
   createMemo(async (): Promise<Found> => {
@@ -21,8 +26,8 @@ export const decide = (space: Space, does: "add" | "leave", what: string[]) =>
   change(space.name, "learn", { args: [does, ...what] });
 
 export const place = (r: Research) => r.id.split("-")[0];
-const beside = (space: Space, r: Research, f: string) => file(space.name, "research", r.from, f);
-export const pic = (space: Space, r: Research) => r.picture && beside(space, r, r.picture);
+const beside = (r: Research, f: string) => file(r.from, f);
+export const pic = (r: Research) => r.picture && beside(r, r.picture);
 const film = (r: Research) => r.files?.find((f) => f.endsWith(".mp4"));
 /** The player of whoever has it, for one that isn't kept here. */
 function player(r: Research) {
@@ -36,7 +41,7 @@ function player(r: Research) {
 }
 const Who = (p: { space: Space; of: Research }) => (
   <Show
-    when={p.space.watching?.find((w) => w.name === p.of.from)}
+    when={p.space.watching?.find((w) => p.of.from.endsWith(`/research/${w.name}`))}
     fallback={<Logo name={p.of.who} />}
   >
     {(w) => <Whom space={p.space} of={w()} />}
@@ -48,6 +53,8 @@ export function Post(p: {
   of: Research;
   all: Research[];
   onOpen: () => void;
+  /** what it's sorted as is said too */
+  sorted?: boolean;
   /** it can be picked, and whether it is */
   on?: boolean;
   onPick?: () => void;
@@ -60,11 +67,11 @@ export function Post(p: {
       onPointerLeave={() => setOver(false)}
     >
       <span class="face-of">
-        <Show when={pic(p.space, p.of)} fallback={<q>{p.of.text}</q>}>
+        <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
           {(src) => <img src={src()} alt="" loading="lazy" />}
         </Show>
         <Show when={over() && film(p.of)}>
-          {(f) => <video src={beside(p.space, p.of, f())} muted autoplay loop playsinline />}
+          {(f) => <video src={beside(p.of, f())} muted autoplay loop playsinline />}
         </Show>
         <Show when={film(p.of) || (player(p.of) && place(p.of) !== "instagram")}>
           <Icon name="play" />
@@ -93,9 +100,11 @@ export function Post(p: {
           <b>{p.of.who}</b>
         </span>
         <small>{p.of.says}</small>
-        <span class="tags">
-          <Names of={called(p.of.factors, axes(p.all)).slice(0, 2)} all={axes(p.all)} />
-        </span>
+        <Show when={p.sorted}>
+          <span class="tags">
+            <Names of={called(p.of.factors, axes(p.all)).slice(0, 2)} all={axes(p.all)} />
+          </span>
+        </Show>
       </figcaption>
     </figure>
   );
@@ -194,7 +203,14 @@ export function Viewer(p: {
           </Show>
           <p />
           <Show when={!here().guest}>
-            <Show when={waiting(p.known, p.at)} fallback={<Tag tone="good">On the matrix</Tag>}>
+            <Show
+              when={waiting(p.known, p.at)}
+              fallback={
+                <Show when={p.known.research.some((r) => r.id === p.at.id)}>
+                  <Tag tone="good">On the matrix</Tag>
+                </Show>
+              }
+            >
               <Button
                 kind="main"
                 onClick={() => void act(decide(p.space, "add", [p.at.id]), "Added")}
@@ -219,7 +235,7 @@ const Shown = (p: { space: Space; of: Research }) => (
           <Show
             when={player(p.of)}
             fallback={
-              <Show when={pic(p.space, p.of)} fallback={<q>{p.of.text}</q>}>
+              <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
                 {(src) => <img src={src()} alt="" />}
               </Show>
             }
@@ -237,20 +253,11 @@ const Shown = (p: { space: Space; of: Research }) => (
         }
       >
         <div class="slides">
-          <For each={p.of.files}>{(f) => <img src={beside(p.space, p.of, f)} alt="" />}</For>
+          <For each={p.of.files}>{(f) => <img src={beside(p.of, f)} alt="" />}</For>
         </div>
       </Show>
     }
   >
-    {(f) => (
-      <video
-        src={beside(p.space, p.of, f())}
-        poster={pic(p.space, p.of)}
-        controls
-        autoplay
-        loop
-        playsinline
-      />
-    )}
+    {(f) => <video src={beside(p.of, f())} poster={pic(p.of)} controls autoplay loop playsinline />}
   </Show>
 );

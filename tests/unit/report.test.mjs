@@ -83,6 +83,7 @@ test("a post is found however its address was copied, and what isn't there is sa
   const known = {
     research: [posts[0]],
     proposed: { research: [posts[1]], meanings: {} },
+    loose: [],
     meanings: {},
   };
   expect(
@@ -91,6 +92,9 @@ test("a post is found however its address was copied, and what isn't there is sa
       known,
     ),
   ).toEqual([]);
+  expect(amiss(`<Idea title="Long" of="ads-7">\n${"word ".repeat(60)}\n</Idea>`, known)).toEqual([
+    '<Idea title="Long"> says too much: one or two plain sentences, 240 letters',
+  ]);
   expect(
     amiss(
       '<Posts of="https://a.example/x" />\n<Compare by="mood" />\n<Idea opening="sad">\n</Idea>\n<Chart />',

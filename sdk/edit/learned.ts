@@ -29,7 +29,7 @@ export type Research = {
   factors: Factors;
   id: string;
   who: string;
-  /** the folder its picture and its account are in */
+  /** the folder in the workspace that its picture and its account are in */
   from: string;
   url: string;
   text: string;
@@ -49,6 +49,8 @@ export type Learned = {
   research: Research[];
   /** what research found that nobody has said yes or no to: posts, and the factors' values that came with them */
   proposed: { research: Research[]; meanings: Record<string, Meaning> };
+  /** what was looked up and never sorted, and what the space's own identity posted: to be shown, not learned from */
+  loose: Research[];
   /** what a video made here is, by its file, as PROJECT/FILE */
   own: Record<string, Factors>;
   results: Result[];
