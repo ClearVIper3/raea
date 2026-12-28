@@ -14,9 +14,10 @@ import { execFile } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
-import { copies, see, vectors } from "./alike.ts";
+import { copies, learn, see, snap, vectors } from "./alike.ts";
 import { shape } from "./edit/learned.ts";
-import { learned, open, page, projectsIn, Refused } from "./edit/project.ts";
+import { said } from "./edit/listen.ts";
+import { learned, open, page, type Project, projectsIn, Refused } from "./edit/project.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
 import { ffmpeg, probe } from "./ffmpeg.ts";
 import { has, outside } from "./outside.ts";
@@ -45,6 +46,8 @@ export type Post = {
   /** the same, kept here, and when they were */
   files?: string[];
   kept?: number;
+  /** what's said in its video: "" where nobody talks, and nothing where it wasn't listened to */
+  said?: string;
   /** against its account's usual, 1; an ad's is the share of its ended ads that it outlasted */
   score?: number;
   /** its views, or its likes when it has none, over its account's usual */
@@ -348,7 +351,11 @@ export async function weighed(dir: string, posts: Post[], pay: Purse, tell: (s: 
       posts.toSorted((a, b) => ran(b) - ran(a)),
       vectors(dir),
     );
-  return scored(posts.map((p) => ({ ...p, same: same.get(p.id) })));
+  const all = scored(posts.map((p) => ({ ...p, same: same.get(p.id) })));
+  // an ad's copies say the same, so only one of them is listened to
+  await listened(dir, all);
+  await see(dir, all, pay, tell);
+  return all;
 }
 /** The best of them first: posts by how they did, ads by how long they ran, and the same ad only once. */
 export function best(posts: Post[], ads: boolean, n: number) {
@@ -451,6 +458,21 @@ export async function shaped(dir: string, p: Pick<Post, "on" | "files" | "pictur
   if (!of || !existsSync(join(dir, of))) return;
   const { video } = await probe(join(dir, of)).catch(() => ({ video: undefined }));
   return video && shape(video.width, video.height);
+}
+/** Hears what's said in the videos nobody has listened to yet. One that can't be heard is tried again next time. */
+export async function listened(dir: string, posts: Post[]) {
+  if (!has("groq")) return;
+  const left = posts.filter(
+    (p) => p.said === undefined && !p.same && p.files?.some((f) => f.endsWith(".mp4")),
+  );
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let p = left.shift(); p; p = left.shift()) {
+        const film = join(dir, p.files!.find((f) => f.endsWith(".mp4"))!);
+        if (existsSync(film)) p.said = await said(film).catch(() => undefined);
+      }
+    }),
+  );
 }
 /** How long a post's video is kept with nobody having added it to what the space learns from. */
 const WAITS = 30 * DAY;
@@ -669,8 +691,8 @@ export async function look(
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       for (let p = left.shift(); p; p = left.shift()) {
-        const { picture, files, kept, size } = was.get(p.id) ?? {};
-        Object.assign(p, { picture, files, kept, size });
+        const { picture, files, kept, size, said } = was.get(p.id) ?? {};
+        Object.assign(p, { picture, files, kept, size, said });
         if (!kept || (p.sources && !files?.length)) await store(dir, p);
         p.size ??= await shaped(dir, p);
         delete p.sources;
@@ -763,6 +785,61 @@ export async function research(space: string, tell: (what: string) => void) {
       `No posts or ads were found for ${all.length > 1 ? "any of them" : watch[0]}. Links to their own channels work best.`,
     );
   await pictured(space);
+}
+/** How much of the footage is one moment of it, in seconds. */
+const MOMENT = 10;
+/** Where what a space has of its own is known by how it looks and what's said in it: the videos it made, by project and
+ *  file, and every ten seconds of its footage, as s5@120. */
+export const OURS = { made: "research/own", footage: "research/footage" } as const;
+const momentsOf = (p: Project): Parameters<typeof learn>[1] =>
+  p.rows().flatMap((r) => {
+    const file = p.file(r.id),
+      { words } = p.sources().get(r.id)!;
+    if (!existsSync(file)) return [];
+    return Array.from({ length: Math.ceil(r.length / RATE / MOMENT) }, (_, i) => {
+      const t = i * MOMENT,
+        look = async () => [
+          await snap(file, Math.max(0, Math.min(t + MOMENT / 2, r.length / RATE - 0.2))),
+        ];
+      return {
+        id: `s${r.id}@${t}`,
+        ...(r.width && { look }),
+        said: words
+          .filter((w) => w.from >= t * RATE && w.from < (t + MOMENT) * RATE)
+          .map((w) => w.text)
+          .join(" "),
+      };
+    });
+  });
+/** Looks at whatever is new of a space's own, so it's found by what's meant as others' posts are. */
+export async function gather(space: string) {
+  if (!has("brain") || !existsSync(join(space, "raea.db"))) return;
+  const pay = purse(dirname(space), basename(space)),
+    dirs = Object.fromEntries(Object.entries(OURS).map(([k, d]) => [k, join(space, d)])),
+    made: Parameters<typeof learn>[1] = [],
+    footage: Parameters<typeof learn>[1] = [];
+  for (const [i, { name }] of projectsIn(space).projects.entries()) {
+    const p = open(join(space, "raea.db"), join(space, name));
+    // footage is the whole space's, so any of its projects knows all of it
+    if (!i) footage.push(...momentsOf(p));
+    for (const v of videosOf(p)) {
+      const last = v.versions.findLast((x) => x.there);
+      if (!last || PIECES.test(last.file)) continue;
+      const s = last.length / RATE,
+        words = p.cut(v.factors).words.filter((w) => w.heard >= 0.5);
+      made.push({
+        id: `${name}/${last.file}`,
+        look: () =>
+          Promise.all([0.3, s / 3, (s * 2) / 3].map((t) => snap(join(p.dir, last.file), t))),
+        said: words.map((w) => w.text).join(" "),
+      });
+    }
+    p.close();
+  }
+  for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
+  await learn(dirs.made, made, pay);
+  // one at a time: footage is big, and nobody's waiting for this
+  await learn(dirs.footage, footage, pay, undefined, 2);
 }
 /** What was made here is sorted beside what others run, by three moments of each video. A report or a picture has none. */
 export async function pictured(space: string) {

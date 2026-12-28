@@ -1027,6 +1027,16 @@ test("words off the picture, over a face, or wrapped unlike the rest are said", 
   assert.match(says(), /^0 broken, 0 to look at/m);
   scene(40, 3);
   assert.match(says(), /over a face/);
+  // on an upright video, words down where the apps have their buttons are said once, not for every caption
+  const upright = (top) => {
+    writeFileSync(
+      join(dir, "s.tsx"),
+      `import { Captions, Cut, film } from "raea"; export default film({ width: 180, height: 320, view: () => <><Cut /><Captions words={1}>{(l) => <div style={{ position: "absolute", top: ${top}, left: 20, width: 140, textAlign: "center", fontSize: 12 }}>{l.text}</div>}</Captions></> });`,
+    );
+    return says();
+  };
+  assert.equal(upright(260).match(/keep words between 40 and 209 down/g)?.length, 1);
+  assert.doesNotMatch(upright(180), /keep words between/);
   scene(
     120,
     3,

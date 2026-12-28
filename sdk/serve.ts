@@ -36,7 +36,7 @@ import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
-import { begin, spent, tidy, watching } from "./identity.ts";
+import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
@@ -192,11 +192,25 @@ function workspace(root: string, socket = false) {
               when: new Date().toISOString(),
               says: plain(said).split("\n").filter(Boolean).at(-1) ?? "",
             });
-          else if ([WORK, SEND].includes(j.args[0])) settle(j.space, j.project);
+          else {
+            if ([WORK, SEND].includes(j.args[0])) settle(j.space, j.project);
+            if ([WORK, ...HEAVY].includes(j.args[0])) gathers(j.space);
+          }
         }
         next();
       });
     }
+  }
+  /** Has what's new of a space found by what's meant, once however much came at a time. */
+  const gathering = new Map<string, boolean>();
+  async function gathers(space: string) {
+    if (gathering.has(space)) return void gathering.set(space, true);
+    do {
+      gathering.set(space, false);
+      // it's only for finding things: what couldn't be looked at is looked at next time
+      await gather(join(root, space)).catch(() => {});
+    } while (gathering.get(space));
+    gathering.delete(space);
   }
   const halt = (child: ChildProcess) => {
     try {

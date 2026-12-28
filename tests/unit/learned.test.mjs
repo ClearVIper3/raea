@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { learned } from "../../sdk/edit/project.ts";
+import { learned, missed } from "../../sdk/edit/project.ts";
 import { command } from "../../sdk/edit/commands.ts";
 import { chosen, compared, goalOf, judge, sorted, standing } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
@@ -306,4 +306,16 @@ test("a report is new to each person until they've read it, version by version",
   } finally {
     rmSync(at, { recursive: true, force: true });
   }
+});
+
+test("a value that can't be known is told from one that was missed", () => {
+  const space = mkdtempSync(join(tmpdir(), "raea-missed-"));
+  writeFileSync(
+    join(space, "research.csv"),
+    "id,opening,format\na,joke,sketch\nb,?,sketch\nc,,?\n",
+  );
+  const all = missed(space);
+  expect(all).toHaveLength(1);
+  expect(all[0]).toMatch(/^opening is empty for c: /);
+  rmSync(space, { recursive: true });
 });

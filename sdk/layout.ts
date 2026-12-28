@@ -2,6 +2,7 @@
 // unlike the rest, or over a face.
 import { info, shown } from "./footage";
 import { families, lines } from "./paint";
+import { CLEAR } from "./edit/say";
 import { type Loaded } from "./edit/timeline";
 import { type El, type Surface, world } from "./scene";
 
@@ -13,6 +14,7 @@ type Laid = {
   rows: number;
   off?: string;
   face: boolean;
+  under: boolean;
 };
 const meet = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) *
@@ -78,6 +80,15 @@ export function layout(files?: Loaded["files"]) {
         rows: new Set(runs.map((r) => Math.round(r.at[1] / 4))).size,
         off: off?.text.trim(),
         face: over,
+        under:
+          H > W * 1.5 &&
+          runs.some(
+            ({ at: [x, y, w, h] }) =>
+              y < H * CLEAR.top ||
+              y + h > H * CLEAR.bottom ||
+              x < W * CLEAR.side ||
+              x + w > W * (1 - CLEAR.side),
+          ),
       });
     }
   };
@@ -97,6 +108,14 @@ export function layout(files?: Loaded["files"]) {
         at: (at * 48000) / world.fps,
         what: `the film has no font "${name}", so another is drawn: import face from "./its-file.woff2", and give the film fonts: [face]`,
       });
+    // said once: where one caption is, they all are
+    const under = all.filter((l) => l.under && l.off === undefined),
+      { W, H } = world;
+    if (under.length)
+      say(
+        under[0],
+        `"${under[0].text}"${under.length > 1 ? ` and ${under.length - 1} more` : ""} would be under TikTok's, Instagram's or YouTube's own buttons and captions in an ad: keep words between ${Math.ceil(H * CLEAR.top)} and ${Math.floor(H * CLEAR.bottom)} down, and ${Math.ceil(W * CLEAR.side)} from the sides`,
+      );
     for (const l of all) {
       if (l.off !== undefined) say(l, `"${l.off}" runs off the picture`);
       if (l.face) say(l, `"${l.text}" is over a face`);

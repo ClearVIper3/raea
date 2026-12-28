@@ -12,11 +12,10 @@ import { groq } from "../sdk/edit/listen.ts";
 import { find, learned, named, open } from "../sdk/edit/project.ts";
 import { readFile } from "../sdk/edit/read.ts";
 import { amiss } from "../sdk/edit/report.ts";
+import { CLEAR } from "../sdk/edit/say.ts";
 import { samples } from "../sdk/ffmpeg.ts";
 
 const HZ = 16000,
-  /** what TikTok and Reels cover on an upright video, as shares of it: their names at the top, the caption and buttons */
-  SAFE = { top: 0.07, bottom: 0.75, right: 0.88 },
   bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
   share = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0),
   sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
@@ -119,9 +118,9 @@ export async function measure(file: string): Promise<Score & { words: string[] }
         ? share(
             captions.filter(
               (c) =>
-                c.y - c.h / 2 < SAFE.top ||
-                c.y + c.h / 2 > SAFE.bottom ||
-                c.x + c.w / 2 > SAFE.right,
+                c.y - c.h / 2 < CLEAR.top ||
+                c.y + c.h / 2 > CLEAR.bottom ||
+                c.x + c.w / 2 > 1 - CLEAR.side,
             ).length,
             captions.length,
           )

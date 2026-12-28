@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { path, reach } from "../../sdk/edit/align.ts";
-import { loops } from "../../sdk/edit/listen.ts";
+import { holes, loops, pieces } from "../../sdk/edit/listen.ts";
 
 const OF = new Map([..."abcdefghij"].map((c, i) => [c, i + 2])),
   WIDE = OF.size + 2;
@@ -88,4 +88,34 @@ test("going round in circles is told from saying something twice", () => {
   );
   assert.ok(!of("no no no only before only before"));
   assert.ok(!of("blah blah blah that's a great that's a great name"));
+});
+
+test("talk that no words came of is found, and quiet or a cough isn't", () => {
+  const talk = [
+    [0, 4],
+    [10, 14],
+    [20, 20.5],
+  ];
+  // the last word before the hole is said to go on through it
+  assert.deepEqual(holes([word("one", 0.5, 1), word("two", 1.2, 9)], talk, 30), [[2.2, 30]]);
+  assert.deepEqual(
+    holes(
+      [word("one", 0, 1), word("two", 1.5, 3.8), word("three", 9.5, 10), word("four", 14, 15)],
+      talk,
+      30,
+    ),
+    [
+      [2.5, 9.5],
+      [10, 14],
+    ],
+  );
+  assert.deepEqual(holes([], [[20, 20.5]], 30), []);
+});
+
+test("a long sound is always parted, whatever its length, and nothing of it is lost", () => {
+  for (const long of [100001, 100002, 316533]) {
+    const all = [...pieces(new Float32Array(long).fill(0.1), Math.round(long * 0.67))];
+    assert.equal(all.length, 2);
+    assert.equal(all[0][1].length + all[1][1].length, long);
+  }
 });

@@ -42,7 +42,7 @@ import {
   start,
 } from "./project.ts";
 import { like } from "../alike.ts";
-import { purse } from "../identity.ts";
+import { OURS, purse } from "../identity.ts";
 import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
 import { known, type Learned } from "./learned.ts";
 import { amiss } from "./report.ts";
@@ -927,12 +927,20 @@ const LIST: {
     },
   ],
   alike: [
-    "alike POST | WORDS...                  the posts here that look most like one of them, by its id; or like what's said",
+    "alike POST | WORDS... [--on made|footage]  the posts here most like one of them, by its id, or like what's said; or the videos made here, or moments of footage, as s5@120 seconds",
     0,
-    async ({ p, args }) => {
+    async ({ p, args, v }) => {
       if (!args.length) throw new Refused("alike needs a post's id, or a few words");
-      const root = dirname(p.space);
-      return { posts: await like(args.join(" "), finds(p.space), purse(root, basename(p.space))) };
+      const root = dirname(p.space),
+        own = Object.hasOwn(OURS, v.on ?? "") && OURS[v.on as keyof typeof OURS];
+      if (v.on && !own) throw new Refused(`--on is ${Object.keys(OURS).join(" or ")}`);
+      return {
+        posts: await like(
+          args.join(" "),
+          own ? [join(p.space, own)] : finds(p.space),
+          purse(root, basename(p.space)),
+        ),
+      };
     },
   ],
   ads: [

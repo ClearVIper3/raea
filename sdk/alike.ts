@@ -1,5 +1,5 @@
-// What posts look like, as numbers: near for two that are alike, and for words that say what's in them. It finds the
-// copies of an ad, more like a post, and posts by what's meant. Each folder of posts has its own in alike.csv, so no post is
+// What posts look like and what's said in them, as numbers: near for two that are alike, and for words that say what's in
+// them. It finds the copies of an ad, more like a post, and posts by what's meant. Each folder of posts has its own in alike.csv, so no post is
 // paid for twice, and the workspace's index has them all to search. With no index here, they're all compared each time.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -11,7 +11,12 @@ const MODEL = "google/gemini-embedding-2",
   FILE = "alike.csv",
   /** Of 295 real posts, every pair this near was one ad: another size, language or cut of it. */
   COPY = 0.96;
-type Shown = { id: string; on: string; files?: string[]; picture?: string };
+type Shown = { id: string; on: string; files?: string[]; picture?: string; said?: string };
+/** A post has one of these for how it looks and another for what's said in it. They're ranked apart, since words are
+ *  always nearer to words than to a picture. */
+const SAID = "+said",
+  /** how far down each is looked, however few are wanted, so the same post is as high */
+  DEEP = 60;
 type Pay = { check: () => void; pay: (what: string, usd: number) => void };
 
 const unit = (v: number[]) => {
@@ -35,7 +40,7 @@ async function ask(parts: object[], pay: Pay): Promise<number[][]> {
   pay.pay("alike", is.usage?.cost ?? 0);
   return is.data.map((x: any) => unit(x.embedding));
 }
-const snap = (file: string, at = 0) =>
+export const snap = (file: string, at = 0) =>
   ffmpeg([
     ...(at ? ["-ss", `${at}`] : []),
     ...["-i", file, "-frames:v", "1", "-vf", "scale=384:384:force_original_aspect_ratio=decrease"],
@@ -77,7 +82,8 @@ export async function keep(dir: string) {
         id: createHash("sha1").update(`${folder}/${post}`).digest("hex"),
         vector: unit([...v]),
         folder,
-        post,
+        post: post.replace(SAID, ""),
+        kind: post.endsWith(SAID) ? "said" : "seen",
       })),
     });
 }
@@ -91,31 +97,50 @@ export function vectors(dir: string): Map<string, Float32Array> {
     }),
   );
 }
-/** Looks at the posts nobody has looked at yet. One that can't be seen is one that's like no other. */
-export async function see(dir: string, posts: Shown[], pay: Pay, tell: (what: string) => void) {
+const shown = (b: Buffer) => ({
+  type: "image_url",
+  image_url: { url: `data:image/jpeg;base64,${b.toString("base64")}` },
+});
+/** Looks at the posts nobody has looked at yet, and at what's said in them. One that can't be seen is like no other. */
+export const see = (dir: string, posts: Shown[], pay: Pay, tell: (what: string) => void) =>
+  learn(
+    dir,
+    posts.map((p) => ({ id: p.id, look: () => moments(dir, p), said: p.said })),
+    pay,
+    tell,
+  );
+/** The same for anything: pictures of it, and what's said in it. */
+export async function learn(
+  dir: string,
+  all: { id: string; look?: () => Promise<Buffer[]>; said?: string }[],
+  pay: Pay,
+  tell: (what: string) => void = () => {},
+  /** how many at once */
+  many = 8,
+) {
   if (!has("brain")) return;
   const had = vectors(dir),
-    left = posts.filter((p) => !had.has(p.id));
+    left = all.flatMap(({ id, look, said }) => [
+      ...(look && !had.has(id) ? [[id, async () => (await look()).map(shown)] as const] : []),
+      ...(said && !had.has(id + SAID)
+        ? [[id + SAID, async () => [{ type: "text", text: said.slice(0, 4000) }]] as const]
+        : []),
+    ]);
+  if (!left.length) return;
   let not = "";
   await Promise.all(
-    Array.from({ length: 8 }, async () => {
+    Array.from({ length: many }, async () => {
       for (let p = left.shift(); p; p = left.shift())
         try {
-          const all = await moments(dir, p);
+          const all = await p[1]();
           if (!all.length) continue;
-          const got = await ask(
-              all.map((b) => ({
-                type: "image_url",
-                image_url: { url: `data:image/jpeg;base64,${b.toString("base64")}` },
-              })),
-              pay,
-            ),
+          const got = await ask(all, pay),
             sum = unit(got[0].map((_, i) => got.reduce((a, v) => a + v[i], 0))),
             most = Math.max(...sum.map(Math.abs)),
             small = Int8Array.from(sum, (x) => Math.round((x / most) * 127));
           appendFileSync(
             join(dir, FILE),
-            `${p.id},${Buffer.from(small.buffer).toString("base64")}\n`,
+            `${p[0]},${Buffer.from(small.buffer).toString("base64")}\n`,
           );
         } catch (e: any) {
           not = e.message;
@@ -150,26 +175,48 @@ export function copies(posts: Pick<Shown, "id" | "on">[], seen: Map<string, Floa
   }
   return same;
 }
-/** The posts most like one of them, or like what's said, the nearest first. */
+/** The posts most like one of them, or like what's said, the nearest first: by how they look and by what's said in them,
+ *  whichever puts them higher. */
 export async function like(what: string, dirs: string[], pay: Pay, most = 24): Promise<string[]> {
   const all = new Map(dirs.flatMap((d) => [...vectors(d)])),
-    to = all.get(what) ?? (has("brain") && (await ask([{ type: "text", text: what }], pay))[0]);
-  if (!to) return [];
-  if (has("index"))
-    return (
-      await index("query", {
-        rank_by: ["vector", "ANN", unit([...to])],
-        filters: ["folder", "In", dirs.map(called)],
-        limit: most + 1,
-        include_attributes: ["post"],
-      })
-    ).rows
-      .map((r: any) => r.post)
-      .filter((id: string) => id !== what)
-      .slice(0, most);
-  return [...all]
-    .filter(([id]) => id !== what)
-    .map(([id, v]) => [id, near(to, v)] as const)
+    asked = all.has(what)
+      ? undefined
+      : has("brain") && (await ask([{ type: "text", text: what }], pay))[0],
+    ranked = await Promise.all(
+      ["", SAID].map(async (kind) => {
+        const to = all.get(what + kind) ?? asked;
+        if (!to) return [];
+        if (has("index"))
+          return (
+            await index("query", {
+              rank_by: ["vector", "ANN", unit([...to])],
+              filters: [
+                "And",
+                [
+                  ["folder", "In", dirs.map(called)],
+                  ["kind", "Eq", kind ? "said" : "seen"],
+                ],
+              ],
+              limit: DEEP,
+              include_attributes: ["post"],
+            })
+          ).rows.map((r: any) => r.post as string);
+        return [...all]
+          .filter(([id]) => id.endsWith(SAID) === !!kind)
+          .map(([id, v]) => [id.replace(SAID, ""), near(to, v)] as const)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, DEEP)
+          .map(([id]) => id);
+      }),
+    ),
+    // a place in either list counts for more the higher it is, and one that's in both is likelier
+    score = new Map<string, number>();
+  for (const l of ranked) {
+    l.filter((id: string) => id !== what).forEach((id: string, i: number) => {
+      score.set(id, (score.get(id) ?? 0) + 1 / (i + 10));
+    });
+  }
+  return [...score]
     .sort((a, b) => b[1] - a[1])
     .slice(0, most)
     .map(([id]) => id);

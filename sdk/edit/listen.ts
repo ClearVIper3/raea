@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { align } from "./align.ts";
-import { ffmpeg, samples } from "../ffmpeg.ts";
+import { ffmpeg, probe, samples } from "../ffmpeg.ts";
 import { has, outside } from "../outside.ts";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { model, session, tensor } from "../../zoo/models.ts";
@@ -20,13 +20,16 @@ export type Heard = {
 };
 const HZ = 16000;
 
-/** Where to part a long sound: in the quietest tenth of a second of each piece's second half. */
-function* pieces(x: Float32Array, most: number): Generator<[at: number, piece: Float32Array]> {
+/** Where to part a long sound, `most` samples at a time: in the quietest tenth of a second of each piece's second half. */
+export function* pieces(
+  x: Float32Array,
+  most: number,
+): Generator<[at: number, piece: Float32Array]> {
   for (let a = 0; a < x.length; ) {
     let end = x.length,
       low = Infinity;
     if (end - a > most)
-      for (let i = a + most / 2; i < a + most - 1600; i += 800) {
+      for (let i = a + (most >> 1); i < a + most - 1600; i += 800) {
         let e = 0;
         for (let k = i; k < i + 1600; k++) e += x[k] * x[k];
         if (e < low) {
@@ -49,27 +52,56 @@ export function loops(words: string[]) {
     }
   return false;
 }
+/** Where somebody talks for a second or more and no words came of it. `talk` is when there's talk, a moment at a time. */
+export function holes(words: Raw[], talk: [from: number, to: number][], long: number) {
+  const out: [from: number, to: number][] = [],
+    ends = [...words].sort((a, b) => a.from - b.from);
+  let at = 0;
+  for (const w of [...ends, { from: long, to: long }]) {
+    // a word before a hole can be said to last all through it
+    const said = talk.reduce(
+      (sum, [a, b]) => sum + Math.max(0, Math.min(b, w.from) - Math.max(a, at)),
+      0,
+    );
+    if (w.from - at >= 1.5 && said >= 1) out.push([at, w.from]);
+    at = Math.max(at, Math.min(w.to, w.from + 1));
+  }
+  return out;
+}
 /** Whisper hears half a minute at a time, and loses its place in anything longer: it says things twice, out of order and
- *  at times that can't be. So it's given one piece at a time, and hears a piece again when it still goes round in circles. */
+ *  at times that can't be. So it's given one piece at a time. It hears a piece again when it still goes round in circles,
+ *  and in two halves when it left out what somebody said. */
 export async function groq(x: Float32Array): Promise<Raw[]> {
   const dir = mkdtempSync(join(tmpdir(), "raea-heard-")),
     all = [...pieces(x, 28 * HZ)],
-    out: Raw[][] = [];
-  let next = 0;
+    out: Raw[][] = [],
+    talk: [number, number][] = [];
+  let next = 0,
+    n = 0;
+  async function hear(at: number, piece: Float32Array, deep = 0): Promise<Raw[]> {
+    const file = join(dir, `${n++}.flac`),
+      long = piece.length / HZ;
+    await ffmpeg(
+      ["-f", "f32le", "-ar", `${HZ}`, "-ac", "1", "-i", "-", "-sample_fmt", "s16", file],
+      new Uint8Array(piece.buffer),
+    );
+    let got = await whisper(file, true);
+    if (loops(got.map((w) => w.text))) got = await whisper(file, false);
+    const here = talk.map(([a, b]): [number, number] => [a - at, b - at]);
+    if (long > 6 && deep < 2 && holes(got, here, long).length) {
+      const halves = [];
+      for (const [t, half] of pieces(piece, Math.round(piece.length * 0.67)))
+        halves.push(...(await hear(at + t, half, deep + 1)));
+      // some talk is a crowd's, and has no words to be had
+      if (halves.length > got.length && !loops(halves.map((w) => w.text))) return halves;
+    }
+    return got.map((w) => ({ ...w, from: at + w.from, to: at + w.to }));
+  }
   try {
+    for await (const [from, sure] of kinds(x)) if (sure[0] > 0.5) talk.push([from, from + 0.48]);
     await Promise.all(
       Array.from({ length: 6 }, async () => {
-        for (let i = next++; i < all.length; i = next++) {
-          const [at, piece] = all[i],
-            file = join(dir, `${i}.flac`);
-          await ffmpeg(
-            ["-f", "f32le", "-ar", `${HZ}`, "-ac", "1", "-i", "-", "-sample_fmt", "s16", file],
-            new Uint8Array(piece.buffer),
-          );
-          let got = await whisper(file, true);
-          if (loops(got.map((w) => w.text))) got = await whisper(file, false);
-          out[i] = got.map((w) => ({ ...w, from: at + w.from, to: at + w.to }));
-        }
+        for (let i = next++; i < all.length; i = next++) out[i] = await hear(...all[i]);
       }),
     );
     return out.flat();
@@ -327,19 +359,9 @@ async function voices(x: Float32Array, words: Raw[]): Promise<Heard["voices"]> {
 /** Talk is in the words, rooms and the wind are everywhere, a kind says less than its name, and a voice put on is taken for a cry. */
 const DULL =
   /speech|conversation|narration|babbling|silence|^inside|^outside|noise|^sound effect|^animal$|^domestic animals|^livestock|^wild animals|^hands$|^breathing$|^sigh$|cry|whimper|child/i;
-async function sounds(x: Float32Array): Promise<Heard["sounds"]> {
+/** How sure it is of each kind of sound, about twice a second. */
+async function* kinds(x: Float32Array): AsyncGenerator<[from: number, sure: Float32Array]> {
   const yamnet = await session("yamnet.onnx"),
-    names = readFileSync(await model("yamnet-names.csv"), "utf8")
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((l) =>
-        l
-          .replace(/^\d+,[^,]+,/, "")
-          .replaceAll('"', "")
-          .trim(),
-      ),
-    out: Heard["sounds"] = [],
     HOP = 7680,
     MANY = 125;
   for (let a = 0; a + HOP <= x.length; a += MANY * HOP) {
@@ -354,24 +376,48 @@ async function sounds(x: Float32Array): Promise<Heard["sounds"]> {
           ]),
         }),
       ) as any[]
-    ).find((t) => t.dims.at(-1) === names.length);
-    for (let i = 0; i < Math.min(n, MANY); i++) {
-      // under talk it's less to be believed
-      const sure = data.subarray(i * names.length, (i + 1) * names.length),
-        from = a / HZ + i * 0.48,
-        to = Math.min(from + 0.96, x.length / HZ),
-        least = sure[0] > 0.5 ? 0.5 : 0.3;
-      for (const [k] of [...sure.entries()]
-        .filter(([k, s]) => s >= least && !DULL.test(names[k]))
-        .sort((p, q) => q[1] - p[1])
-        .slice(0, 2)) {
-        const was = out.findLast((s) => s.name === names[k]);
-        if (was && was.to >= from - 0.5) was.to = to;
-        else out.push({ from, to, name: names[k] });
-      }
+    ).find((t) => t.dims.at(-1) === 521);
+    for (let i = 0; i < Math.min(n, MANY); i++)
+      yield [a / HZ + i * 0.48, data.subarray(i * 521, (i + 1) * 521)];
+  }
+}
+async function sounds(x: Float32Array): Promise<Heard["sounds"]> {
+  const names = readFileSync(await model("yamnet-names.csv"), "utf8")
+      .trim()
+      .split("\n")
+      .slice(1)
+      .map((l) =>
+        l
+          .replace(/^\d+,[^,]+,/, "")
+          .replaceAll('"', "")
+          .trim(),
+      ),
+    out: Heard["sounds"] = [];
+  for await (const [from, sure] of kinds(x)) {
+    // under talk it's less to be believed
+    const to = Math.min(from + 0.96, x.length / HZ),
+      least = sure[0] > 0.5 ? 0.5 : 0.3;
+    for (const [k] of [...sure.entries()]
+      .filter(([k, s]) => s >= least && !DULL.test(names[k]))
+      .sort((p, q) => q[1] - p[1])
+      .slice(0, 2)) {
+      const was = out.findLast((s) => s.name === names[k]);
+      if (was && was.to >= from - 0.5) was.to = to;
+      else out.push({ from, to, name: names[k] });
     }
   }
   return out;
+}
+/** What somebody else's video says, without when: "" where nobody talks. A song is given words nobody said, so it's only
+ *  asked where there's plainly somebody talking. */
+export async function said(path: string): Promise<string> {
+  if (!(await probe(path)).hears) return "";
+  const x = await samples(path, { rate: HZ });
+  let talk = 0;
+  for await (const [, sure] of kinds(x)) if (sure[0] > 0.5) talk += 0.48;
+  if (talk < 1.5) return "";
+  const words = (await groq(x)).map((w) => w.text);
+  return loops(words) ? "" : words.join(" ");
 }
 
 export async function listen(path: string, told?: Raw[]): Promise<Heard> {

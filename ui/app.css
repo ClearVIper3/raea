@@ -1999,7 +1999,7 @@ dialog.seen[open] {
   &[open] > summary .icon {
     rotate: 0deg;
   }
-  > .words {
+  > :is(.words, p) {
     padding: 0 16px 16px;
   }
 }
@@ -2313,17 +2313,12 @@ dialog.seen[open] {
 }
 /* what somebody starred, to make more like it */
 .liked {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 12px;
-  margin: 4px var(--edge) 24px;
-  h2 {
-    font: var(--head);
-  }
+  /* room for the cards' own edges, which would be cut off */
+  margin: 0 -2px;
+  padding: 0 2px 2px;
   > div {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     &:empty {
       display: none;
@@ -4742,9 +4737,14 @@ footer.columns {
     gap: 16px;
     min-width: 0;
     min-height: 0;
-    > header p {
-      margin-top: 2px;
-      color: var(--soft);
+    > header {
+      p {
+        margin-top: 2px;
+        color: var(--soft);
+      }
+      > button {
+        float: right;
+      }
     }
   }
   .matrix {

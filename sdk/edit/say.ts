@@ -3,6 +3,10 @@ import { type Edit, RATE } from "./cut.ts";
 import { type Finding, named, type Project } from "./project.ts";
 import type { Answers, Done, Logged, Noted } from "./commands.ts";
 
+/** What the apps keep clear on an upright ad, as shares of it: the least that TikTok, Meta and Google each ask for. Under
+ *  it are the account's name, the caption and the button. */
+export const CLEAR = { top: 0.125, bottom: 0.656, side: 0.05 };
+
 export const clock = (samples: number) => {
   const s = Math.floor(samples / (RATE / 100) + 1e-6) / 100;
   return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0")}`;

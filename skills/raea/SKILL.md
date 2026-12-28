@@ -25,7 +25,7 @@ export default film({
           <div
             style={{
               position: "absolute",
-              bottom: 400,
+              bottom: 680,
               width: "100%",
               textAlign: "center",
               fontSize: 64,

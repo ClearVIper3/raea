@@ -364,6 +364,15 @@ export function Viewer(p: {
           </For>
         </dl>
         <p>{p.at.text}</p>
+        <Show when={p.at.said}>
+          <details class="more-of-it">
+            <summary>
+              <Icon name="chevron" />
+              What’s said
+            </summary>
+            <p>{p.at.said}</p>
+          </details>
+        </Show>
         <Alike {...p} />
         <footer>
           <Show when={p.of.length > 1}>

@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { muddled } from "./edit/learned.ts";
-import { learned, Refused, start } from "./edit/project.ts";
+import { learned, missed, Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
@@ -165,6 +165,7 @@ export const sort = (space: string, name: string | undefined, tell: (what: strin
           { ...proposed.meanings, ...meanings },
           Object.values(own),
         );
+      wrong.push(...missed(space));
       return wrong.length ? wrong.join("\n") : undefined;
     },
   });

@@ -218,6 +218,8 @@ export type Research = {
   size?: string;
   /** its video, or each of its pictures, for as long as they're kept */
   files?: string[];
+  /** what's said in its video */
+  said?: string;
   says?: string;
   score?: number;
   times?: number;

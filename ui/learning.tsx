@@ -126,7 +126,13 @@ export function Learning(p: { space: Space }) {
       () => p.space.name,
     ),
     [off, setOff] = createSignal<Layer[]>([]),
-    [at, setAt] = createSignal<Group>();
+    [at, open] = createSignal<Group>(),
+    [liked, setLiked] = createSignal(false),
+    /** one thing at a time is up close: a square, or what's starred */
+    setAt = (g?: Group) => {
+      setLiked(false);
+      open(g);
+    };
   const on = (l: Layer) => !off().includes(l),
     every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
     goal = () => goalOf(all().goal, all().ads?.accounts[0]?.currency),
@@ -305,85 +311,20 @@ export function Learning(p: { space: Space }) {
           onClose={() => setSeen()}
         />
       </Show>
-      <Show when={!here().guest && all().liked.length}>
-        <section class="liked" aria-label="Starred">
-          <h2>Starred</h2>
-          <div>
-            <For
-              each={all().liked.filter((x) => x.kind !== "reference")}
-              keyed={(x) => `${x.kind}/${x.project}/${x.title}`}
-            >
-              {(x) => (
-                <Kinds
-                  is={x().kind}
-                  star={
-                    <Star
-                      space={p.space}
-                      known={all()}
-                      is={x().kind}
-                      what={[x().project, x().title]}
-                    />
-                  }
-                >
-                  <Show when={x().project}>
-                    <h3>{x().title}</h3>
-                  </Show>
-                  <Show when={x().text}>
-                    <p>{x().text}</p>
-                  </Show>
-                  <span class="mix">
-                    <Names
-                      of={called(x().factors, every().length ? m().axes : sorts())}
-                      all={every().length ? m().axes : sorts()}
-                    />
-                  </span>
-                  <footer>
-                    <Button
-                      onClick={() =>
-                        x().project ? go(p.space.name, x().project) : setAt(x().factors)
-                      }
-                    >
-                      {x().project ? "See the report" : "See what’s known"}
-                    </Button>
-                    <Button
-                      onClick={() =>
-                        ideate(
-                          x().factors,
-                          x().project && [x().title, x().text].filter(Boolean).join(". "),
-                        )
-                      }
-                    >
-                      Ideate
-                    </Button>
-                  </footer>
-                </Kinds>
-              )}
-            </For>
-          </div>
-          <Show when={references().length}>
-            <Posts
-              space={p.space}
-              title="References"
-              of={references()}
-              all={everyone(all())}
-              out={(r) => isOut(all(), r)}
-              onOpen={setSeen}
-            />
-          </Show>
-        </section>
-      </Show>
-      <Show
-        when={every().length}
-        fallback={
-          <None>
-            Nothing yet. What’s made here, how it did, and what others run all come together on this
-            page.
-          </None>
-        }
-      >
-        <div class={["learning", { open: !!at() }]} style={dragged("close")}>
+      <div class={["learning", { open: !!at() || liked() }]} style={dragged("close")}>
+        <Show
+          when={every().length}
+          fallback={
+            <None>
+              Nothing yet. What’s made here, how it did, and what others run all come together on
+              this page.
+              <Liking />
+            </None>
+          }
+        >
           <section>
             <header>
+              <Liking />
               <h2>{title()}</h2>
               <p>
                 Tried {tried()} of{" "}
@@ -425,14 +366,107 @@ export function Learning(p: { space: Space }) {
               </For>
             </fieldset>
           </section>
-          <Show when={at()}>
-            <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
-          </Show>
-          <Show when={at()}>{(g) => <Close where={g()} />}</Show>
-        </div>
-      </Show>
+        </Show>
+        <Show when={at() || liked()}>
+          <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
+        </Show>
+        <Show when={at()}>{(g) => <Close where={g()} />}</Show>
+        <Show when={liked()}>
+          <Starred />
+        </Show>
+      </div>
     </div>
   );
+
+  /** Opens what's starred. */
+  function Liking() {
+    return (
+      <Show when={!here().guest && !liked() && all().liked.length}>
+        <Button
+          icon="star"
+          onClick={() => {
+            setAt();
+            setLiked(true);
+          }}
+        >
+          Starred <small>{all().liked.length}</small>
+        </Button>
+      </Show>
+    );
+  }
+  /** What people here starred, to make more like it. */
+  function Starred() {
+    return (
+      <aside class="liked" aria-label="Starred" data-size="close">
+        <header>
+          <h2>Starred</h2>
+          <IconButton icon="close" name="Close" onClick={() => setAt()} />
+        </header>
+        <div>
+          <For
+            each={all().liked.filter((x) => x.kind !== "reference")}
+            keyed={(x) => `${x.kind}/${x.project}/${x.title}`}
+          >
+            {(x) => (
+              <Kinds
+                is={x().kind}
+                star={
+                  <Star
+                    space={p.space}
+                    known={all()}
+                    is={x().kind}
+                    what={[x().project, x().title]}
+                  />
+                }
+              >
+                <Show when={x().project}>
+                  <h3>{x().title}</h3>
+                </Show>
+                <Show when={x().text}>
+                  <p>{x().text}</p>
+                </Show>
+                <span class="mix">
+                  <Names
+                    of={called(x().factors, every().length ? m().axes : sorts())}
+                    all={every().length ? m().axes : sorts()}
+                  />
+                </span>
+                <footer>
+                  <Button
+                    onClick={() =>
+                      x().project ? go(p.space.name, x().project) : setAt(x().factors)
+                    }
+                  >
+                    {x().project ? "See the report" : "See what’s known"}
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      ideate(
+                        x().factors,
+                        x().project && [x().title, x().text].filter(Boolean).join(". "),
+                      )
+                    }
+                  >
+                    Ideate
+                  </Button>
+                </footer>
+              </Kinds>
+            )}
+          </For>
+        </div>
+        <Show when={references().length}>
+          <Posts
+            space={p.space}
+            title="References"
+            of={references()}
+            all={everyone(all())}
+            out={(r) => isOut(all(), r)}
+            onOpen={setSeen}
+          />
+        </Show>
+      </aside>
+    );
+  }
 
   /** One square, a row, or everything, up close: the strongest first. */
   function Close(c: { where: Group }) {

@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copies, keep, like, near } from "../../sdk/alike.ts";
 import { muddled, overlap } from "../../sdk/edit/learned.ts";
+import { open, start } from "../../sdk/edit/project.ts";
+import { ffmpeg } from "../../sdk/ffmpeg.ts";
+import { gather, OURS } from "../../sdk/identity.ts";
 import { gate } from "../../sdk/outside.ts";
 
 test("an ad's copies are found, and something posted twice isn't one", () => {
@@ -60,9 +63,10 @@ test("the index says the same as reading them all, and is only ever the workspac
           for (const r of is.upsert_rows) kept.set(r.id, r);
           return Response.json({ status: "OK" });
         }
-        const rows = [...kept.values()]
-          .filter((r) => is.filters[2].includes(r.folder))
-          .sort((a, b) => near(is.rank_by[2], b.vector) - near(is.rank_by[2], a.vector));
+        const [, [[, , folders], [, , kind]]] = is.filters,
+          rows = [...kept.values()]
+            .filter((r) => folders.includes(r.folder) && r.kind === kind)
+            .sort((a, b) => near(is.rank_by[2], b.vector) - near(is.rank_by[2], a.vector));
         return Response.json({ rows: rows.slice(0, is.limit).map(({ post }) => ({ post })) });
       },
     });
@@ -73,17 +77,19 @@ test("the index says the same as reading them all, and is only ever the workspac
       line("a", 100, 0) + line("b", 0, 100) + line("c", 90, 20) + line("d", 50, 50),
     );
     writeFileSync(join(there, "alike.csv"), line("e", 100, 1));
+    // b looks nothing like a, but says what a says
+    appendFileSync(join(here, "alike.csv"), line("a+said", 5, 100) + line("b+said", 6, 100));
     delete process.env.TURBOPUFFER_API_KEY;
     const read = await like("a", [here]);
-    expect(read).toEqual(["c", "d", "b"]);
+    expect(read).toEqual(["b", "c", "d"]);
     Object.assign(process.env, {
       RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
       TURBOPUFFER_API_KEY: "test",
     });
     for (const d of [here, there, here]) await keep(d);
-    expect(kept.size).toBe(5);
+    expect(kept.size).toBe(7);
     expect(await like("a", [here])).toEqual(read);
-    expect(await like("a", [here], undefined, 2)).toEqual(["c", "d"]);
+    expect(await like("a", [here], undefined, 2)).toEqual(["b", "c"]);
     expect(new Set(asked)).toEqual(new Set(["/index/raea-mine", "/index/raea-mine/query"]));
     const door = gate("pond"),
       to = (path, method = "POST") =>
@@ -104,3 +110,68 @@ test("the index says the same as reading them all, and is only ever the workspac
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("footage is found by what's said and seen every ten seconds, and nothing is looked at twice", async () => {
+  const root = mkdtempSync(join(tmpdir(), "raea-moments-")),
+    space = join(root, "pond"),
+    was = { ...process.env };
+  let asked = 0;
+  // a picture is nothing like any words; words are alike when they have a letter in common
+  const brain = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const { input } = await req.json();
+      asked += input.length;
+      return Response.json({
+        data: input.map(({ content: [c] }) => ({
+          embedding:
+            c.type === "text"
+              ? ["duck", "goat", "newt"].map((w) => +c.text.includes(w)).concat(0)
+              : [0, 0, 0, 1],
+        })),
+      });
+    },
+  });
+  try {
+    mkdirSync(join(space, "one"), { recursive: true });
+    writeFileSync(join(space, "space.md"), "---\nname: Pond\n---\n");
+    writeFileSync(join(space, "one/brief.md"), "One video.\n");
+    const clip = join(space, "clip.mp4");
+    await ffmpeg([
+      ..."-f lavfi -i color=red:s=64x64:r=10:d=25 -f lavfi -i anullsrc=r=48000 -t 25".split(" "),
+      ..."-c:v libx264 -preset ultrafast -c:a aac".split(" "),
+      clip,
+    ]);
+    writeFileSync(
+      join(space, "clip.words.json"),
+      JSON.stringify([
+        { text: "duck", from: 2, to: 2.5 },
+        { text: "goat", from: 12, to: 12.5 },
+      ]),
+    );
+    const p = open(start(join(space, "one")), join(space, "one"));
+    await p.add(clip, { shots: false });
+    p.close();
+    Object.assign(process.env, {
+      RAEA_OUTSIDE: `${brain.url}`.replace(/\/$/, ""),
+      OPENROUTER_API_KEY: "test",
+    });
+    delete process.env.TURBOPUFFER_API_KEY;
+    await gather(space);
+    // three pictures, and what's said in the two that have words
+    expect(asked).toBe(5);
+    await gather(space);
+    expect(asked).toBe(5);
+    // all its pictures are the same, so what's said is all there is to go by
+    const pay = { check() {}, pay() {} },
+      found = await like("a goat", [join(space, OURS.footage)], pay);
+    expect(found.slice(0, 2)).toContain("s1@10");
+    expect(found).toHaveLength(3);
+  } finally {
+    for (const k of ["RAEA_OUTSIDE", "OPENROUTER_API_KEY", "TURBOPUFFER_API_KEY"])
+      if (was[k] === undefined) delete process.env[k];
+      else process.env[k] = was[k];
+    brain.stop(true);
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60000);

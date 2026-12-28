@@ -291,6 +291,18 @@ export function finds(space: string): string[] {
     ...folders(from).map((d) => path(from, d)),
   ].filter((d) => existsSync(path(d, "found.json")));
 }
+/** What's written for a value that can't be known, so it's told from one that was missed. */
+const UNKNOWN = "?";
+/** The posts whose sorting left something out without saying it can't be known, to whoever sorted them. */
+export function missed(space: string): string[] {
+  const rows = table(path(space, "research.csv"));
+  return Object.keys(rows[0] ?? {}).flatMap((k) => {
+    const none = rows.filter((r) => k !== "id" && !r[k]).map((r) => r.id);
+    return none.length
+      ? `${k} is empty for ${none.join(", ")}: look at each again, and write ${UNKNOWN} where it can't be known`
+      : [];
+  });
+}
 /** What a space has learned from: research.csv is what others ran and what it is, results.csv how its own did, and
  *  own.csv what the videos made here are beyond what their briefs say, and factors/NAME.csv what each value means. */
 export function learned(space: string): Learned {
@@ -321,7 +333,9 @@ export function learned(space: string): Learned {
     }
   }
   const has = (row: Record<string, string>, not: readonly string[]) =>
-      Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),
+      Object.fromEntries(
+        Object.entries(row).filter(([k, v]) => k && v && v !== UNKNOWN && !not.includes(k)),
+      ),
     given: Record<string, Meaning> = {},
     folder = path(space, "factors");
   for (const f of existsSync(folder) ? readdirSync(folder).sort() : [])
@@ -681,8 +695,10 @@ export class Project {
         const s = before(hash);
         return s?.transcribed ? this.sources().get(s.id)!.words : undefined;
       },
-      r = await readFile(at, { ...options, had }),
       where = relative(this.space, at),
+      moved = await this.moved(at, where, options);
+    if (moved) return moved;
+    const r = await readFile(at, { ...options, had }),
       changed = statSync(at).mtimeMs;
     return this.whole(() => {
       const same = this.one("SELECT id, path FROM source WHERE hash = ?", r.hash),
@@ -768,6 +784,40 @@ export class Project {
         seconds: r.length / RATE,
       };
     });
+  }
+
+  /** A file that's only somewhere else now, and was read well the first time, isn't read again. */
+  private async moved(at: string, where: string, options: { words?: string }) {
+    if (!existsSync(at) || options.words || existsSync(at.replace(/\.[^.]+$/, ".words.json")))
+      return;
+    const { size, mtimeMs } = statSync(at),
+      like = this.all(
+        "SELECT id, path, hash, length FROM source WHERE size = ? AND path <> ? AND transcribed AND blind IS NULL AND deaf IS NULL",
+        size,
+        where,
+      );
+    if (!like.length || this.one("SELECT id FROM source WHERE path = ?", where)) return;
+    const hash = await hashOf(at),
+      same = like.find((s) => s.hash === hash);
+    if (!same) return;
+    const seen = this.seen(same.id);
+    this.db
+      .prepare("UPDATE source SET path = ?, changed = ?, reads = reads + 1 WHERE id = ?")
+      .run(where, mtimeMs, same.id);
+    return {
+      id: same.id as number,
+      how: `moved from ${same.path}`,
+      words: this.sources().get(same.id)!.words.length,
+      fixed: [],
+      transcribed: true,
+      shots: this.one("SELECT count(*) n FROM fact WHERE source = ? AND kind = 'shot'", same.id).n,
+      people: seen.people.length,
+      blind: undefined,
+      hears: true,
+      deaf: undefined,
+      voices: new Set(seen.voices.map((v) => v.who)).size,
+      seconds: same.length / RATE,
+    };
   }
 
   /** Words are numbered 1, 2, 3 through the whole space, as people type them; everything else is far above. */
