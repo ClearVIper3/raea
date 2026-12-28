@@ -263,15 +263,14 @@ export function keep(name: string, unix: string) {
                 : "Google Play has no Install button for it here",
             );
           if (!pressed && i > 1) {
-            const at = button(
-              await sh(
+            const shows = await sh(
                 "uiautomator dump /sdcard/s.xml >/dev/null; cat /sdcard/s.xml; rm /sdcard/s.xml",
               ).catch(() => ""),
-              ["Install", "Update"],
-            );
+              at = button(shows, ["Install", "Update"]);
             if (at) await sh(`input tap ${at.join(" ")}`);
-            pressed = !!at;
-            if (!at && i > 15)
+            // one that's on its way already can only be cancelled
+            pressed = !!at || !!button(shows, ["Cancel"]);
+            if (!pressed && i > 15)
               throw new Error(
                 "Google Play has no Install button for it here: somebody should look at the phone, in Settings",
               );
