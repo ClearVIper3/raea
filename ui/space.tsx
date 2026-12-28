@@ -18,7 +18,7 @@ import {
   workOn,
 } from "./api.ts";
 import { day, days, many, STANDS, summary } from "./arrange.ts";
-import { go, logo } from "./main.tsx";
+import { go, logo, newSpace } from "./main.tsx";
 import {
   None,
   act,
@@ -278,6 +278,27 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       <Show when={all().length}>
         <Sift pick={pick()} chips={chips()} onPick={setPick} />
       </Show>
+      <Show when={!all().length}>
+        <Show
+          when={p.one || here().spaces.length}
+          fallback={
+            <None
+              does={
+                <Button kind="main" icon="plus" onClick={newSpace}>
+                  New space
+                </Button>
+              }
+            >
+              Start with a space: somewhere for one brand’s projects, its files and what works for
+              it.
+            </None>
+          }
+        >
+          <Show when={!p.one}>
+            <None>Nothing’s been made yet. Open a space to start its first project.</None>
+          </Show>
+        </Show>
+      </Show>
       <section class="stories" aria-label="Projects">
         <Show when={p.one && !narrowed()}>
           <button type="button" class="story new" onClick={() => go(p.spaces[0].name, "~new")}>
@@ -353,6 +374,11 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
             </For>
           </div>
         </Part>
+      </Show>
+      <Show when={p.one && !all().length}>
+        <None>
+          Say what you’d like made, and raea makes it. It shows up here when it’s ready to look at.
+        </None>
       </Show>
       <Show when={shown().length || !narrowed()} fallback={<None>Nothing matches.</None>}>
         <Timeline of={shown()} whose={!p.one} />

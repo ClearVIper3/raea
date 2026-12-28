@@ -16,7 +16,7 @@ function look(img: HTMLImageElement): Framed {
   return frame(pen.getImageData(0, 0, SIDE, SIDE).data, SIDE, w, h);
 }
 
-export const Mark = (p: { src: string }) => {
+export const Mark = (p: { src: string; onNone?: () => void }) => {
   const [looked, setLooked] = createSignal(0),
     is = createMemo(() => {
       looked();
@@ -29,6 +29,8 @@ export const Mark = (p: { src: string }) => {
         alt=""
         class={{ whole: !!is() && !is()!.how }}
         style={{ transform: is()?.how }}
+        loading="lazy"
+        onError={() => p.onNone?.()}
         onLoad={(e) => {
           try {
             seen.set(p.src, look(e.currentTarget));

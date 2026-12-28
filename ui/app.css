@@ -266,6 +266,9 @@ label:is(.main, .solid, .chip) input {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  > legend {
+    margin-bottom: 8px;
+  }
 }
 .chip {
   color: var(--soft);
@@ -1355,6 +1358,9 @@ button.tone {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  > .solid {
+    align-self: start;
+  }
   &.mid {
     padding-bottom: 32px;
   }
@@ -1412,6 +1418,9 @@ button.tone {
   }
   .logo {
     --size: 18px;
+  }
+  > .logo {
+    --size: 32px;
   }
   &:has(> .over) > :not(.over) {
     pointer-events: none;
@@ -2786,6 +2795,82 @@ footer.columns {
     box-shadow: var(--rise);
   }
 }
+/* choosing from them, over a form */
+.choose {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  > .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  > footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    justify-content: end;
+  }
+}
+/* every app there is */
+.market {
+  max-width: 1200px;
+  gap: 16px;
+}
+.market {
+  > .chips {
+    flex-wrap: nowrap;
+    margin: 0 calc(-1 * var(--edge));
+    padding: 2px var(--edge);
+    overflow-x: auto;
+  }
+  .part {
+    margin-top: 16px;
+    > .ghost {
+      align-self: start;
+      margin-left: -12px;
+    }
+  }
+}
+.apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 12px;
+  article {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    align-content: start;
+    gap: 4px 12px;
+    min-height: 136px;
+    padding: 16px;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    transition: translate var(--slow);
+    &:not(.soon):hover {
+      translate: 0 -2px;
+    }
+  }
+  .logo {
+    --size: 40px;
+    margin-bottom: 8px;
+  }
+  b,
+  p {
+    grid-column: 1 / -1;
+  }
+  p {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--soft);
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .soon > :not(small) {
+    opacity: 0.55;
+  }
+}
 /* pictures in a grid, with a name under each */
 .cards,
 .files {
@@ -2924,6 +3009,7 @@ footer.columns {
         scale: 1.04;
       }
       &.whole {
+        object-position: center;
         padding: 24px;
         background: #fff;
         object-fit: contain;
@@ -3120,6 +3206,14 @@ footer.columns {
   .row {
     min-height: 64px;
   }
+  .logos {
+    display: flex;
+    .logo {
+      --size: 24px;
+      margin-left: -6px;
+      box-shadow: 0 0 0 2px var(--card);
+    }
+  }
   .rows .round,
   summary .face {
     --size: 36px;
@@ -3200,6 +3294,48 @@ footer.columns {
       color: color-mix(in oklab, var(--t) 78%, var(--ink));
       font-weight: 500;
     }
+  }
+}
+/* who a space is for, by their logos */
+.whom {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 248px;
+  margin: 12px 0;
+  /* what's picked has a ring around it */
+  padding: 4px;
+  overflow-y: auto;
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 4px;
+    border-radius: var(--large);
+    text-align: center;
+    transition: background-color var(--quick);
+    &:hover {
+      background: var(--hover);
+    }
+    &[aria-pressed="true"] {
+      background: var(--key);
+      box-shadow: inset 0 0 0 1.5px var(--ink);
+    }
+  }
+  .logo {
+    --size: 48px;
+  }
+  b {
+    max-width: 100%;
+    overflow: hidden;
+    font: var(--note);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  ~ small {
+    display: block;
+    margin-top: 8px;
   }
 }
 .ask {

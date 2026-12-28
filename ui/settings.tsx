@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 import { go } from "./main.tsx";
 import { createSignal, For, Show } from "solid-js";
 import {
-  apps,
   file,
   folder,
   here,
@@ -17,6 +16,7 @@ import {
 } from "./api.ts";
 import {
   act,
+  AppLogo,
   Button,
   Chip,
   choices,
@@ -183,45 +183,6 @@ function Ai() {
     </Line>
   );
 }
-const APPS = [
-  ["googledrive", "Google Drive", "Footage in, finished videos out"],
-  ["dropbox", "Dropbox", "Footage in, finished videos out"],
-  ["frame_io_v4", "Frame.io", "Footage in, finished videos out"],
-  ["metaads", "Meta Ads", "How videos did as ads, in Learning"],
-  ["tiktok_ads", "TikTok Ads", "How videos did as ads, in Learning"],
-  ["slack", "Slack", "Says when something waits, or is ready"],
-];
-/** The apps this workspace works with, each by an account that's signed in once for everybody. */
-const Apps = () => {
-  const on = (a: string) => here().apps!.some((x) => x.id === a),
-    names = () => APPS.filter(([a]) => on(a)).map(([, name]) => name);
-  return (
-    <Line icon="share" name="Apps" says={names().join(", ") || "None connected"}>
-      <For each={APPS}>
-        {([a, name, says]) => (
-          <Row title={name} says={says}>
-            <Show when={here().admin} fallback={<small>{on(a) ? "Connected" : ""}</small>}>
-              <Button
-                kind={on(a) ? "ghost" : "solid"}
-                onClick={() =>
-                  void act(
-                    on(a)
-                      ? apps("forget", { app: a })
-                      : apps<{ link: string }>("connect", { app: a }).then((r) => {
-                          location.href = r.link;
-                        }),
-                  )
-                }
-              >
-                {on(a) ? "Disconnect" : "Connect"}
-              </Button>
-            </Show>
-          </Row>
-        )}
-      </For>
-    </Line>
-  );
-};
 export function Settings() {
   const total = () => Object.values(here().spent).reduce((a, b) => a + b, 0),
     waiting = () => here().jobs.filter((j) => j.state === "waiting").length;
@@ -416,7 +377,28 @@ export function Settings() {
           </Line>
           <Ai />
           <Show when={here().apps}>
-            <Apps />
+            {(on) => (
+              <Row
+                lead={
+                  <span class="round">
+                    <Icon name="plug" />
+                  </span>
+                }
+                title="Apps"
+                says={
+                  on()
+                    .map((a) => a.name)
+                    .join(", ") || "Drive, Slack, Meta Ads, Notion and everything else you use"
+                }
+                opens="Open apps"
+                onOpen={() => go("~settings", "apps")}
+              >
+                <span class="logos">
+                  <For each={on().slice(0, 5)}>{(a) => <AppLogo of={a.id} />}</For>
+                </span>
+                <Icon name="next" />
+              </Row>
+            )}
           </Show>
           <Line
             icon="money"

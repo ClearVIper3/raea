@@ -2,11 +2,13 @@
 // is a page in workflow/starts, read and changed right here.
 import { createSignal, For, Show } from "solid-js";
 import type { Start } from "../sdk/starts.ts";
-import { address, folder, here, say, set, write } from "./api.ts";
+import { address, ask, busy, folder, here, say, set, write } from "./api.ts";
 import { list } from "./flow.tsx";
+import { go } from "./main.tsx";
 import {
   act,
   Address,
+  AppLogo,
   Button,
   choices,
   Field,
@@ -29,21 +31,26 @@ const DAYS: Record<string, string> = {
   sunday: "Sundays",
   month: "The 1st of each month",
 };
-type Kind = "every" | "clickup" | "slack" | "link";
+type Kind = "every" | "clickup" | "slack" | "app" | "link";
 const KINDS: Record<Kind, [name: string, icon: IconName]> = {
   every: ["On a day", "calendar"],
   clickup: ["From ClickUp", "check"],
   slack: ["From Slack", "comments"],
+  app: ["From another app", "plug"],
   link: ["A form to send people", "share"],
 };
-const kindOf = (s: Start): Kind =>
-  s.every ? "every" : s.from?.[0].startsWith("clickup") ? "clickup" : s.from ? "slack" : "link";
+const kindOf = (s: Start): Kind => {
+  const app = s.from?.[0].split(" ")[0];
+  return s.every ? "every" : !app ? "link" : app === "clickup" || app === "slack" ? app : "app";
+};
+const nameOf = (app = "") => here().apps?.find((a) => a.id === app)?.name ?? app;
 const when = (s: Start) => (s.every ?? "monday 09:00").toLowerCase().split(" ");
 const says = (s: Start) =>
   ({
     every: () => `${DAYS[when(s)[0]] ?? s.every} at ${when(s)[1]}`,
     clickup: () => `When a task is ${s.from?.[1] || "at a status"} in ClickUp`,
     slack: () => `Every message in ${s.from?.[1] || "a channel"}`,
+    app: () => `${s.look || "Something"} in ${nameOf(s.from?.[0])}`,
     link: () => "Whoever has the link",
   })[kindOf(s)]();
 const product = (s: Start) =>
@@ -56,8 +63,8 @@ export function Starts() {
   const [open, setOpen] = createSignal<string>(),
     all = () => here().starts.filter((s) => !s.archived),
     at = () => all().find((s) => s.name === open());
-  const add = (kind: Kind) => {
-    const title = KINDS[kind][0],
+  const add = (kind: Kind, app = "") => {
+    const title = app ? `From ${nameOf(app)}` : KINDS[kind][0],
       taken = (n: string) => here().starts.some((s) => s.name === n);
     let name = folder(title);
     for (let i = 2, first = name; taken(name); i++) name = `${first}-${i}`;
@@ -65,6 +72,7 @@ export function Starts() {
         every: `every: monday 09:00\nzone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         clickup: "from: [clickup, Ready]",
         slack: "from: [slack, #briefs]",
+        app: `from: [${app}]`,
         link: `link: ${token()}`,
       }[kind],
       first = here().products.find((p) => !p.archived)?.name,
@@ -101,7 +109,11 @@ export function Starts() {
               >
                 {(s) => (
                   <Row
-                    lead={<Icon name={KINDS[kindOf(s())][1]} />}
+                    lead={
+                      <Show when={s().from} fallback={<Icon name={KINDS[kindOf(s())][1]} />}>
+                        <AppLogo of={s().from![0].split(" ")[0]} />
+                      </Show>
+                    }
                     title={s().title}
                     says={
                       s().wrong ? (
@@ -121,9 +133,26 @@ export function Starts() {
               onClick={(e) =>
                 choices(e, [
                   (Object.keys(KINDS) as Kind[])
-                    // an app that can't be connected here isn't offered
-                    .filter((k) => here().apps || !["clickup", "slack"].includes(k))
+                    // the ones from apps are of those that are connected
+                    .filter((k) => k === "every" || k === "link")
                     .map((k) => ({ name: KINDS[k][0], icon: KINDS[k][1], run: () => add(k) })),
+                  ...(here().apps
+                    ? [
+                        here().apps!.map((a) => ({
+                          name: `From ${a.name}`,
+                          app: a.id,
+                          run: () =>
+                            a.id === "clickup" || a.id === "slack" ? add(a.id) : add("app", a.id),
+                        })),
+                        [
+                          {
+                            name: "Connect another app",
+                            icon: "plug" as const,
+                            run: () => go("~settings", "apps"),
+                          },
+                        ],
+                      ]
+                    : []),
                 ])
               }
             >
@@ -142,6 +171,14 @@ function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
   const at = () => ["workflow", "starts", `${p.of.name}.md`],
     put = (name: string, value?: string) => void act(set(name, value, ...at())),
     kind = () => kindOf(p.of),
+    // an agent tries it in the app once, and writes down how: from then on raea looks by itself
+    learnt = async (look: string) => {
+      await set("look", look, ...at());
+      await ask("workflow", "workflow", {
+        args: [`Write starts/${p.of.name}.json, for what this start now looks for: ${look}`],
+      });
+    },
+    finding = () => here().jobs.find((j) => j.args[0] === "workflow" && busy(j)),
     pick = (
       name: string,
       value: string | undefined,
@@ -228,6 +265,24 @@ function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
             onChange={(e) => put("from", list(["slack", e.currentTarget.value.trim()]))}
           />
         </Field>
+      </Show>
+      <Show when={kind() === "app"}>
+        <Field name={`What to look for in ${nameOf(p.of.from?.[0])}`}>
+          <textarea
+            rows="2"
+            placeholder="Rows in the Briefs table marked Ready"
+            value={p.of.look ?? ""}
+            onChange={(e) => {
+              const look = e.currentTarget.value.trim();
+              if (look) void act(learnt(look), "raea is working out how to look for it");
+            }}
+          />
+        </Field>
+        <Show when={finding()}>
+          <p class="line" aria-live="polite">
+            {finding()!.said.split("\n\n\n").at(-1) || "Working out how to look for it"}
+          </p>
+        </Show>
       </Show>
       <div class="two">
         <Field name="It starts">

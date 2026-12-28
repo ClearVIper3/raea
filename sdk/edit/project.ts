@@ -220,12 +220,15 @@ function cells(text: string) {
 export function job({ dir, space }: { dir: string; space: string }) {
   const { title, text: brief, factors, lists } = page(path(dir, "brief.md"));
   const own = given(dir),
-    shared = dir === space ? {} : given(space);
+    shared = dir === space ? {} : given(space),
+    of = page(path(space, "space.md"));
   for (const [k, values] of Object.entries(own)) lists[k] ??= Object.keys(values);
   return {
     title,
     brief,
-    about: page(path(space, "space.md")).text,
+    about: of.text,
+    /** the identity it's for: its own, or the space's */
+    who: factors.identity ?? whose(of),
     factors,
     lists,
     given: Object.fromEntries(

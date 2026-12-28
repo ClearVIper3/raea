@@ -19,6 +19,7 @@ import {
   write,
 } from "./api.ts";
 import { go, logo } from "./main.tsx";
+import { appsFor } from "./market.tsx";
 import {
   act,
   Button,
@@ -34,6 +35,8 @@ import {
   Part,
   person,
   Row,
+  AppLogo,
+  Chip,
   Say,
   Thumb,
   Top,
@@ -303,7 +306,9 @@ export function Workflow() {
           placeholder={
             at()?.id
               ? `Say what should change in “${at()!.product?.title ?? at()!.step?.title}”`
-              : undefined
+              : flow().products.length
+                ? undefined
+                : "We make podcast clips, and I check each one"
           }
           does="Send"
           onSay={(text) => {
@@ -512,6 +517,26 @@ function Does(p: { of: Step; on: Loaded[] }) {
         </div>
       </Show>
       <Words of={p.of.text} />
+      <Show when={p.of.apps.length}>
+        <Part title="Uses">
+          <div class="rows">
+            <For each={p.of.apps}>
+              {(a) => {
+                const is = here().apps?.find((x) => x.id === a);
+                return (
+                  <Row
+                    lead={<AppLogo of={a} />}
+                    title={is?.name ?? a}
+                    says={is ? undefined : "Not connected yet"}
+                    opens="Open apps"
+                    onOpen={() => go("~settings", "apps")}
+                  />
+                );
+              }}
+            </For>
+          </div>
+        </Part>
+      </Show>
       <Show when={p.of.skills.length}>
         <Part title="Works with">
           <div class="rows">
@@ -822,6 +847,36 @@ function Alter(p: { of: Step }) {
             }
           />
         </Field>
+      </Show>
+      <Show when={p.of.by === "raea" && here().apps}>
+        <fieldset class="chips">
+          <legend>Apps raea may use here</legend>
+          <For each={p.of.apps}>
+            {(a) => (
+              <span class="chip">
+                <AppLogo of={a} />
+                {here().apps!.find((x) => x.id === a)?.name ?? `${a}, not connected`}
+                <IconButton
+                  icon="close"
+                  name="Take it out"
+                  onClick={() => put("apps", list(p.of.apps.filter((x) => x !== a)))}
+                />
+              </span>
+            )}
+          </For>
+          <Chip
+            onMenu={(e) =>
+              appsFor(
+                e,
+                here().apps!.filter((x) => !p.of.apps.includes(x.id)),
+                (id) => put("apps", list([...p.of.apps, id])),
+              )
+            }
+          >
+            <Icon name="plus" />
+            Add an app
+          </Chip>
+        </fieldset>
       </Show>
       <Field name="What’s done here">
         <textarea

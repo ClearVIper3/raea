@@ -643,8 +643,12 @@ const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says: strin
         when={networks().length}
         fallback={
           <>
-            <p>Results come from Meta Ads or TikTok Ads, once one is connected.</p>
-            <Button onClick={() => go("~settings")}>Open settings</Button>
+            <p>
+              Results come from Meta Ads, TikTok Ads, Google Ads and others, once one is connected.
+            </p>
+            <Button icon="plug" onClick={() => go("~settings", "apps")}>
+              Open apps
+            </Button>
           </>
         }
       >
@@ -662,7 +666,10 @@ const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says: strin
         >
           <For each={left()} fallback={<p>There are no others to choose.</p>}>
             {(a) => (
-              <Row title={a.name} says={a.id.startsWith("meta") ? "Meta Ads" : "TikTok Ads"}>
+              <Row
+                title={a.name}
+                says={here().apps!.find((x) => a.id.startsWith(`${x.id}/`))?.name}
+              >
                 <Button
                   onClick={() => {
                     void put([...picked(), a.id]);

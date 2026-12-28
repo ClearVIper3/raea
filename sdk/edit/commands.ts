@@ -109,6 +109,8 @@ export type Answers = {
       file?: string;
       length: number;
       words: (Word & { voice?: string; used: boolean })[];
+      /** what's seen and written in it, by name */
+      seen: string[];
     }[];
     words: Word[];
     said: (Span & { first: number; last: number })[];
@@ -323,7 +325,8 @@ const LIST: {
             .filter((r) => !only || r.id === only)
             .map(({ id, name, length }) => {
               const by = p.voice(id),
-                { words } = all.get(id)!;
+                { words } = all.get(id)!,
+                { places, things, writing } = p.seen(id);
               return {
                 id,
                 name,
@@ -331,6 +334,7 @@ const LIST: {
                 file: [relative(p.space, p.file(id))].find((f) => !/^(\.\.|\/)/.test(f)),
                 length,
                 words: words.map((w) => ({ ...w, voice: by(w), used: used.has(w.id) })),
+                seen: [...new Set([...places, ...things, ...writing].map((t) => t.name))],
               };
             }),
           none: "nothing has been added",
@@ -799,7 +803,7 @@ const LIST: {
     ({ p, text, one }) => {
       const the = job(p),
         root = dirname(p.space),
-        who = the.factors.identity && identity(root, the.factors.identity),
+        who = the.who && identity(root, the.who),
         way = stage(p),
         at = now(way),
         all = flow(root),
@@ -978,14 +982,15 @@ export function loaded(p: Project, factors: Factors = {}) {
           );
     return `<During of="${of}">${n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`;
   };
-  const { factors: whole, given } = job(p),
-    all: Factors = { ...whole, ...factors };
+  const { factors: whole, given, who } = job(p),
+    all: Factors = { ...whole, ...factors },
+    name = all.identity ?? who;
   return {
     cut,
     files,
     factors: all,
     given: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, given[k]?.[v]])),
-    identity: all.identity ? identity(dirname(p.space), all.identity) : undefined,
+    identity: name ? identity(dirname(p.space), name) : undefined,
     named: pointed,
     gone,
   };

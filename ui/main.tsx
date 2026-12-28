@@ -4,22 +4,23 @@ import { render } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, Match, Show, Switch } from "solid-js";
 import {
   anything,
+  apps,
   call,
   called,
   file,
-  folder,
   here,
   hold,
   newWorkspace,
   type Space,
-  set,
+  whose,
   workspace,
-  write,
 } from "./api.ts";
 import { Workflow } from "./flow.tsx";
 import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
-import { About, Library } from "./library.tsx";
+import { NewSpace } from "./identity.tsx";
+import { About, Library, mark } from "./library.tsx";
+import { Market } from "./market.tsx";
 import { Fill, New } from "./new.tsx";
 import {
   Ask,
@@ -30,7 +31,6 @@ import {
   type IconName,
   Logo,
   None,
-  Picture,
   Said,
   Tips,
 } from "./parts.tsx";
@@ -42,14 +42,23 @@ import { Projects, Waits } from "./space.tsx";
 const read = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
 const [at, setAt] = createSignal(read());
 addEventListener("hashchange", () => setAt(read()));
+// back from signing in to an app: it's there to be used now
+if (new URLSearchParams(location.search).has("connected")) {
+  history.replaceState(null, "", `${location.pathname}#/~settings/apps`);
+  setAt(read());
+  void apps("found");
+}
 export const go = (...to: string[]) => {
   location.hash = `/${to.map(encodeURIComponent).join("/")}`;
 };
+/** What's open over the page. */
+const [making, setMaking] = createSignal<"space" | "search" | "workspace">();
+export const newSpace = () => setMaking("space");
 /** A space's own logo, or the one of who it's for. */
 export const logo = (s: Space) => {
   if (s.factors.logo) return file(s.name, s.factors.logo);
-  const whose = here().identities.find((i) => i.name === s.factors.identity)?.logo;
-  return typeof whose === "string" ? file(whose) : undefined;
+  const is = here().identities.find((i) => i.name === whose(s)[0]);
+  return is && mark(is);
 };
 
 function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => void }) {
@@ -168,9 +177,8 @@ function Asked(p: { title: string }) {
         <Show
           when={!sent()}
           fallback={
-            <None>
-              Sent. {here().name} has it, and will be in touch if anything’s missing.{" "}
-              <Button onClick={() => setSent(false)}>Send another</Button>
+            <None does={<Button onClick={() => setSent(false)}>Send another</Button>}>
+              Sent. {here().name} has it, and will be in touch if anything’s missing.
             </None>
           }
         >
@@ -233,8 +241,7 @@ function Guest() {
   );
 }
 function Inside() {
-  const [making, setMaking] = createSignal<"space" | "search" | "workspace">(),
-    space = () => here().spaces.find((s) => s.name === at()[0]),
+  const space = () => here().spaces.find((s) => s.name === at()[0]),
     project = () => space()?.projects.find((x) => x.name === at()[1])?.name,
     identity = () =>
       at()[1] === "identities" ? here().identities.find((i) => i.name === at()[2]) : undefined,
@@ -255,6 +262,9 @@ function Inside() {
       <main>
         <Loading>
           <Switch fallback={<Projects spaces={here().spaces} />}>
+            <Match when={at()[0] === "~settings" && at()[1] === "apps" && here().apps}>
+              <Market />
+            </Match>
             <Match when={at()[0] === "~settings"}>
               <Settings />
             </Match>
@@ -317,42 +327,7 @@ function Inside() {
         </Ask>
       </Show>
       <Show when={making() === "space"}>
-        <Ask
-          title="New space"
-          does="Make it"
-          onClose={() => setMaking()}
-          onDo={async ({ name, about }, { picture }) => {
-            const to = folder(name);
-            if (here().spaces.some((s) => s.name === to))
-              throw new Error("There’s a space by that name already.");
-            await write(`---\nname: ${name.trim()}\n---\n${about.trim()}\n`, to, "space.md");
-            if (picture?.size) {
-              const as = `logo${/\.\w+$/.exec(picture.name)?.[0] ?? ".png"}`;
-              await write(picture, to, as);
-              await set("logo", as, to, "space.md");
-            }
-            go(to);
-          }}
-        >
-          <div class="named">
-            <Picture name="Logo" />
-            <input
-              name="name"
-              autofocus
-              required
-              aria-label="Name"
-              placeholder="Name"
-              autocomplete="off"
-            />
-          </div>
-          <textarea
-            name="about"
-            rows="3"
-            required
-            aria-label="What it’s for"
-            placeholder="What it’s for"
-          />
-        </Ask>
+        <NewSpace onClose={() => setMaking()} />
       </Show>
       <Said />
       <Tips />

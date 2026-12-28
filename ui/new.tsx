@@ -3,9 +3,9 @@
 import { createSignal, For, Show } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
 import { ANYTHING, lacks, type Question, SIZES } from "../sdk/edit/form.ts";
-import { begin, type Behind, here, type Space } from "./api.ts";
+import { begin, type Behind, here, type Space, whose } from "./api.ts";
 import { many } from "./arrange.ts";
-import { bring } from "./files.tsx";
+import { bring, Picker, type Picked } from "./files.tsx";
 import { ByLink, bytes } from "./share.tsx";
 import { cover, hue } from "./flow.tsx";
 import { known } from "./library.tsx";
@@ -14,15 +14,20 @@ import { act, Button, Chip, Field, Icon, IconButton, Logo, tell, Top } from "./p
 import { inOrder } from "./tree.ts";
 
 /** What was picked among a space's files on the way here. */
-let carried: string[] = [];
-export const carry = (names: string[]) => {
-  carried = names;
+let carried: Picked[] = [];
+export const carry = (l: Picked[]) => {
+  carried = l;
 };
 /** What the next project would be, from what a space has learned: a value of each factor, and what it means. */
 let suggested: { name: string; value: string; means?: string }[] = [];
 export const suggest = (l: typeof suggested) => {
   suggested = l;
 };
+/** Many out of one folder are said as that folder. */
+const together = (l: Picked[]) =>
+  [...Map.groupBy(l, (c) => c.folder)].flatMap(([name, of]) =>
+    of.length > 3 && !of[0].brief ? [{ name, of }] : of.map((c) => ({ name: c.name, of: [c] })),
+  );
 /** What's asked where a workspace hasn't said what it makes. */
 const ANY: Omit<Product, "name"> = {
   title: "New project",
@@ -100,6 +105,20 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
         : is.differs.map((name) => ({ name, values: "" })),
     ),
     [linked, setLinked] = createSignal<(Behind & { link: string })[]>([]),
+    [picking, setPicking] = createSignal<"files" | "briefs">(),
+    // several can be who a space is for, and then it's asked which
+    who = () => (whose(p.space).length ? whose(p.space) : known().map((i) => i.name)),
+    add = async (l: File[]) => {
+      if (await act(bring(p.space.name, l)))
+        setClips((x) => [
+          ...x,
+          ...l.map((f) => ({
+            name: f.name,
+            folder: "New",
+            use: /^(video|audio)/.test(f.type) ? f.name : `../files/${f.name}`,
+          })),
+        ]);
+    },
     means = suggested.flatMap((s) => s.means ?? []).join("\n"),
     [making, setMaking] = createSignal(false);
   carried = [];
@@ -131,7 +150,8 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
         identity,
         said: { ...given(), ...typed },
         differs: Object.fromEntries(all().map((d) => [d.name, d.values])),
-        files: clips(),
+        files: clips().flatMap((c) => (c.brief ? [] : c.use)),
+        briefs: clips().flatMap((c) => c.brief ?? []),
         links: linked().map((l) => l.link),
       },
       missing = lacks([main, ...rest], wants);
@@ -175,32 +195,38 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
           <small>Must have</small>
         </Show>
       </legend>
-      <For each={clips()}>
-        {(c) => (
+      <For each={together(clips().filter((c) => !!c.brief === (o.q.kind === "briefs")))}>
+        {({ name, of }) => (
           <span class="chip">
-            <Icon name="clip" />
-            {c}
+            <Icon name={of[1] ? "folder" : of[0].brief ? "file" : "clip"} />
+            {name}
+            <Show when={of[1]}>
+              <small>{many(of.length, "file")}</small>
+            </Show>
             <IconButton
               icon="close"
-              name={`Leave out ${c}`}
-              onClick={() => setClips((l) => l.filter((x) => x !== c))}
+              name={`Leave out ${name}`}
+              onClick={() => setClips((l) => l.filter((x) => !of.includes(x)))}
             />
           </span>
         )}
       </For>
-      <label class="chip">
-        <Icon name="plus" />
-        Add files
-        <input
-          type="file"
-          multiple
-          onChange={async (e) => {
-            const l = [...(e.currentTarget.files ?? [])];
-            if (await act(bring(p.space.name, l))) setClips((x) => [...x, ...l.map((f) => f.name)]);
-          }}
-        />
-      </label>
-      <For each={linked()}>
+      <Chip onPick={() => setPicking(o.q.kind as "files" | "briefs")}>
+        <Icon name={o.q.kind === "briefs" ? "plus" : "folder"} />
+        {o.q.kind === "briefs" ? "Choose briefs" : "Choose from this space"}
+      </Chip>
+      <Show when={o.q.kind === "files"}>
+        <label class="chip">
+          <Icon name="plus" />
+          Add files
+          <input
+            type="file"
+            multiple
+            onChange={(e) => void add([...(e.currentTarget.files ?? [])])}
+          />
+        </label>
+      </Show>
+      <For each={o.q.kind === "files" ? linked() : []}>
         {(l) => (
           <span class="chip">
             <Icon name="folder" />
@@ -216,7 +242,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
           </span>
         )}
       </For>
-      <Show when={here().apps}>
+      <Show when={here().apps && o.q.kind === "files"}>
         <ByLink onLink={(l) => setLinked((x) => [...x.filter((y) => y.link !== l.link), l])} />
       </Show>
       <Show when={o.q.says}>
@@ -229,11 +255,10 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
       class="scroll making"
       onSubmit={start}
       onDragOver={(e) => e.preventDefault()}
-      onDrop={async (e) => {
+      onDrop={(e) => {
         e.preventDefault();
         const l = [...(e.dataTransfer?.files ?? [])];
-        if (l.length && !p.onDone && (await act(bring(p.space.name, l))))
-          setClips((x) => [...x, ...l.map((f) => f.name)]);
+        if (l.length && !p.onDone) void add(l);
       }}
     >
       <Top
@@ -264,7 +289,8 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
           {(q) =>
             q.kind === "one" ? (
               <One q={q} />
-            ) : q.kind === "files" && !p.onDone ? (
+            ) : q.kind === "briefs" && p.onDone ? null : /^(files|briefs)$/.test(q.kind) &&
+              !p.onDone ? (
               <Footage q={q} />
             ) : (
               <Field name={q.name} must={q.needed}>
@@ -291,10 +317,10 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
             placeholder={p.onDone ? "What to call it" : "From the first words, if left empty"}
           />
         </Field>
-        <Show when={known().length > 1 && !p.space.factors.identity}>
+        <Show when={who().length > 1 && !p.onDone}>
           <fieldset class="chips">
             <legend>Who it’s for</legend>
-            <For each={known()}>
+            <For each={known().filter((i) => who().includes(i.name))}>
               {(i) => (
                 <label class="chip">
                   <input type="radio" name="~identity" value={i.name} />
@@ -346,6 +372,15 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
           </fieldset>
         </Show>
       </div>
+      <Show when={picking()}>
+        <Picker
+          space={p.space}
+          briefs={picking() === "briefs"}
+          had={clips()}
+          onPick={setClips}
+          onClose={() => setPicking()}
+        />
+      </Show>
     </form>
   );
 }

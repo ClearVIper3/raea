@@ -2,7 +2,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import "./pip.js";
-import { file, here } from "./api.ts";
+import { file, here, picture } from "./api.ts";
 import type { Axis } from "./arrange.ts";
 import { spoken, tone } from "./arrange.ts";
 import { ICONS } from "./icons.ts";
@@ -81,6 +81,8 @@ export const Chip = (p: {
   on?: boolean;
   children: JSX.Element;
   onPick?: () => void;
+  /** opens a menu */
+  onMenu?: (e: MouseEvent) => void;
   /** what opens under it, by its id */
   opens?: string;
 }) => (
@@ -88,8 +90,8 @@ export const Chip = (p: {
     type="button"
     popovertarget={p.opens}
     class="chip"
-    aria-pressed={p.opens ? undefined : yes(!!p.on)}
-    onClick={() => p.onPick?.()}
+    aria-pressed={p.opens || p.onMenu ? undefined : yes(!!p.on)}
+    onClick={(e) => (p.onMenu ? p.onMenu(e) : p.onPick?.())}
   >
     {p.children}
   </button>
@@ -261,6 +263,21 @@ export const Logo = (p: { src?: string; name: string; class?: string }) => (
   </span>
 );
 
+/** An app's own logo, or a plug where nobody has a picture of it. */
+export const AppLogo = (p: { of: string }) => {
+  const [none, setNone] = createSignal(false);
+  return (
+    <span class="logo app">
+      <Show when={p.of && !none()} fallback={<Icon name="plug" />}>
+        <Mark
+          src={picture(here().apps?.find((a) => a.id === p.of)?.logo ?? p.of)}
+          onNone={() => setNone(true)}
+        />
+      </Show>
+    </span>
+  );
+};
+
 const NAMES =
     "Biscuit Mochi Waffles Pepper Ziggy Socks Olive Maple Figaro Noodle Miso Clementine Tofu Marble Juniper Boots Pumpkin Sesame Churro Whiskers Hazel Domino Truffle Gizmo Poppy Mittens Pretzel Cosmo Dumpling Luna Bagel Simba Cricket Nacho Willow Popcorn Felix Crumpet Pixel Ginger Bandit Muffin Toast Smudge Peanut Cleo Bean Tater Sprout Fudge Button Turnip Shadow Nimbus Beans Kiwi Radish".split(
       " ",
@@ -341,10 +358,11 @@ export const Words = (p: { of: string }) => {
 };
 
 /** Nothing's here: why, and what would change that. */
-export const None = (p: { children: JSX.Element }) => (
+export const None = (p: { children: JSX.Element; does?: JSX.Element }) => (
   <div class="none">
     <Cat of="nobody" />
     <p>{p.children}</p>
+    {p.does}
   </div>
 );
 
@@ -542,6 +560,8 @@ export type Item = {
   name: string;
   icon?: IconName;
   logo?: { src?: string; name: string };
+  /** an app, by whose logo it goes */
+  app?: string;
   hint?: string;
   danger?: boolean;
   run: () => void;
@@ -628,6 +648,9 @@ export const Said = () => (
                     >
                       <Show when={i.logo}>
                         <Logo src={i.logo!.src} name={i.logo!.name} />
+                      </Show>
+                      <Show when={i.app}>
+                        <AppLogo of={i.app!} />
                       </Show>
                       <Show when={i.icon}>
                         <Icon name={i.icon!} />

@@ -5,29 +5,46 @@ import type { Found, Post } from "../sdk/identity.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import { ask, busy, changed, file, folder, here, set, stop, write } from "./api.ts";
 import { go } from "./main.tsx";
-import { act, Ask, Button, Cat, choices, Icon, IconButton, Part, Row, Seg } from "./parts.tsx";
+import { known, mark } from "./library.tsx";
+import {
+  act,
+  Ask,
+  Button,
+  Cat,
+  choices,
+  Field,
+  Icon,
+  IconButton,
+  Logo,
+  Part,
+  Row,
+  Seg,
+  yes,
+} from "./parts.tsx";
 
 const one = (v?: string | string[]) => (typeof v === "string" ? v : undefined);
 /** Its files are listed for the page as they are in the workspace. */
 const beside = (i: Identity, name?: string) => name && file("identities", i.name, name);
 
-export const NewIdentity = (p: { onClose: () => void }) => (
+/** Makes an identity from where they are online, or from only a name if they aren't yet, and says which it is. */
+async function identify(where: string): Promise<string> {
+  const it = where.trim();
+  if (!/\s/.test(it) && it.includes("."))
+    return (await ask("identities", "identity", { link: it })).project!;
+  const at = folder(it);
+  if (here().identities.some((i) => i.name === at))
+    throw new Error("There’s an identity by that name already.");
+  await write(`---\nname: ${it}\n---\n`, "identities", at, "identity.md");
+  return at;
+}
+export const NewIdentity = (p: { onClose: () => void; onMade?: (name: string) => unknown }) => (
   <Ask
     title="Where are they online?"
     does="Continue"
     onClose={p.onClose}
     onDo={async ({ where }) => {
-      const it = where.trim();
-      // someone who isn't online yet has only a name
-      if (/\s/.test(it) || !it.includes(".")) {
-        const at = folder(it);
-        if (here().identities.some((i) => i.name === at))
-          throw new Error("There’s an identity by that name already.");
-        await write(`---\nname: ${it}\n---\n`, "identities", at, "identity.md");
-        return go("~library", "identities", at);
-      }
-      const job = await ask("identities", "identity", { link: it });
-      go("~library", "identities", job.project);
+      const at = await identify(where);
+      await (p.onMade ? p.onMade(at) : go("~library", "identities", at));
     }}
   >
     <p>Their website, app store page, TikTok, Instagram or YouTube. raea finds the rest.</p>
@@ -41,6 +58,91 @@ export const NewIdentity = (p: { onClose: () => void }) => (
     />
   </Ask>
 );
+/** The line of a space's page that says who it's for. */
+export const forWhom = (l: string[]) =>
+  l.length > 1 ? `[${l.join(", ")}]` : (l[0] as string | undefined);
+/** A new space: who it's for, of the identities there are or somebody new, and what to call it. */
+export const NewSpace = (p: { onClose: () => void }) => {
+  const [who, setWho] = createSignal<string[]>([]),
+    [fresh, setFresh] = createSignal(!known().length),
+    [where, setWhere] = createSignal(""),
+    // it's called what they are, until somebody says otherwise
+    called = () =>
+      known().find((i) => i.name === who()[0])?.title ??
+      where()
+        .trim()
+        .replace(/^https?:\/\/|^www\./g, "")
+        .replace(/^(\w[\w-]*)\.\S*$/, "$1")
+        .replace(/^\p{L}/u, (c) => c.toUpperCase());
+  return (
+    <Ask
+      title="New space"
+      does="Make it"
+      class="space"
+      onClose={p.onClose}
+      onDo={async ({ name, about }) => {
+        const title = name.trim() || called(),
+          to = folder(title);
+        if (!to) throw new Error("It needs a name, or somebody it’s for.");
+        if (here().spaces.some((s) => s.name === to))
+          throw new Error("There’s a space by that name already.");
+        const all = fresh() && where().trim() ? [...who(), await identify(where())] : who(),
+          is = forWhom(all);
+        await write(
+          `---\nname: ${title}\n${is ? `identity: ${is}\n` : ""}---\n${about.trim()}\n`,
+          to,
+          "space.md",
+        );
+        go(to);
+      }}
+    >
+      <fieldset>
+        <legend>Who is it for?</legend>
+        <div class="whom">
+          <For each={known()}>
+            {(i) => (
+              <button
+                type="button"
+                aria-pressed={yes(who().includes(i.name))}
+                onClick={() =>
+                  setWho((l) =>
+                    l.includes(i.name) ? l.filter((x) => x !== i.name) : [...l, i.name],
+                  )
+                }
+              >
+                <Logo src={mark(i)} name={i.title} />
+                <b>{i.title}</b>
+              </button>
+            )}
+          </For>
+          <button type="button" aria-pressed={yes(fresh())} onClick={() => setFresh((x) => !x)}>
+            <span class="logo">
+              <Icon name="plus" />
+            </span>
+            <b>Somebody new</b>
+          </button>
+        </div>
+        <Show when={fresh()}>
+          <input
+            aria-label="Where they are online, or their name"
+            placeholder="acme.com, a social account, or just their name"
+            autocomplete="off"
+            value={where()}
+            ref={(f) => queueMicrotask(() => f.focus())}
+            onInput={(e) => setWhere(e.currentTarget.value)}
+          />
+          <small>With a link, raea finds their logo, colours and what they do.</small>
+        </Show>
+      </fieldset>
+      <Field name="Name">
+        <input name="name" placeholder={called() || "What to call it"} autocomplete="off" />
+      </Field>
+      <Field name="What it’s for">
+        <textarea name="about" rows="2" placeholder="Can be left empty" />
+      </Field>
+    </Ask>
+  );
+};
 
 /** The newest look at who it is. */
 const looking = (i: Identity) =>

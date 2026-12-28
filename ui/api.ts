@@ -3,6 +3,7 @@
 import { createSignal } from "solid-js";
 import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
+import type { Folder } from "../sdk/apps.ts";
 import type { Video } from "../sdk/edit/review.ts";
 import type { Job } from "../sdk/serve.ts";
 import { type Filled, folder } from "../sdk/edit/form.ts";
@@ -107,11 +108,21 @@ export const hold = (w: () => Workspace) => {
 export const [called, call] = createSignal(localStorage.getItem("called") ?? "");
 /** What's behind a link to an app, and what else is asked of the ones that are connected. */
 export const apps = <T = unknown>(
-  what: "look" | "connect" | "forget" | "found",
+  what: "look" | "connect" | "forget" | "found" | "all" | "sync",
   body: object = {},
 ): Promise<T> =>
   fetch(`${HOME}api/apps/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
 export type Behind = { name: string; app: string; size: number; files: string[] };
+/** Where an app's own picture is. */
+export const picture = (app: string) => `${HOME}api/logos/${app}`;
+/** What each folder a space keeps up with was, when it was last looked at. */
+export const synced = async (space: Space): Promise<Record<string, Folder>> => {
+  if (!space.lists.folders?.length) return {};
+  const r = await fetch(file(space.name, "folders.json"));
+  return r.ok ? r.json() : {};
+};
+/** Who a space is for: an identity, or several. */
+export const whose = (s: Page) => s.lists.identity ?? [s.factors.identity].filter((x) => !!x);
 export const stop = (job: number) =>
   fetch(`${HOME}api/stop/${job}`, { method: "POST" }).then(answer);
 /** Starts signing an agent in, or gives it the code its page showed. */

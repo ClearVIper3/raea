@@ -1,7 +1,10 @@
 // A space's files: folders first, then what's in them. Footage can be searched by what's said in it, and what's picked goes
 // into a new project.
-import { createMemo, createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import type { Folder } from "../sdk/apps.ts";
 import {
+  apps,
   ask,
   busy,
   changed,
@@ -12,21 +15,41 @@ import {
   newest,
   of,
   RATE,
+  set,
   type Space,
   still,
+  synced,
+  whose,
   write,
 } from "./api.ts";
 import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
-import { None, act, Button, clock, Find, Icon, IconButton, Row, Sheet, yes } from "./parts.tsx";
+import {
+  None,
+  act,
+  AppLogo,
+  Button,
+  clock,
+  Find,
+  Icon,
+  IconButton,
+  Row,
+  Sheet,
+  yes,
+} from "./parts.tsx";
 import { ByLink } from "./share.tsx";
 import { Head } from "./space.tsx";
 
 type Item = {
   id: string;
   name: string;
-  folder: "Footage" | "Finished" | "Brand" | "Briefs" | "Files";
+  /** the folder it's shown in: one of raea's, or one that's kept up with in an app */
+  folder: string;
+  /** what a brief calls it: where it is from a project, or a clip's own name */
+  use: string;
+  /** the project whose brief it is */
+  brief?: string;
   pic?: string;
   src?: string;
   text?: string;
@@ -35,6 +58,8 @@ type Item = {
   /** a clip's words */
   clip?: Said;
 };
+/** Something that's in a space already, for a project to use. */
+export type Picked = Pick<Item, "name" | "use" | "brief" | "folder">;
 const PIC = /\.(png|jpe?g|webp|gif|svg|avif)$/i,
   FILM = /\.(mp4|mov|webm|mkv|m4v)$/i;
 
@@ -55,95 +80,299 @@ export async function bring(space: string, files: File[], left: (n: number) => v
     if (clips.length) await ask(space, "add", { args: clips });
   }
 }
-export function Files(p: { space: Space }) {
-  const [q, setQ] = createSignal(""),
-    [at, setAt] = createSignal<Item["folder"]>(),
-    [picks, setPicks] = createSignal<string[]>([]),
-    [open, setOpen] = createSignal<string>(),
-    [over, setOver] = createSignal(false),
-    [sending, setSending] = createSignal(0);
-  const items = createMemo(async (): Promise<Item[]> => {
-    changed(p.space.name);
+/** Everything there is in a space to use, and the folders it keeps up with. */
+const kept = (is: () => Space) =>
+  createMemo(async (): Promise<{ items: Item[]; linked: (Folder & { link: string })[] }> => {
+    changed(is().name);
     // read before anything's waited for: after that, it's as it was on the page before
-    const { space } = p,
+    const space = is(),
       s = space.name,
-      brands = [...new Set([space, ...space.projects].flatMap((x) => x.factors.identity ?? []))],
-      [found, all, loose, ...marks] = await Promise.all([
+      brands = [...new Set([space, ...space.projects].flatMap(whose))],
+      [found, all, loose, was, ...marks] = await Promise.all([
         of(s, "find"),
         load([space]),
         list(s, "files"),
+        synced(space),
         ...brands.map((b) => list("identities", b)),
-      ]);
-    const other = (path: string[], name: string, folder: Item["folder"]): Item => {
+      ]),
+      linked = (space.lists.folders ?? []).map((link) => ({
+        ...(was[link] ?? { app: "", name: "A linked folder", files: [], when: 0 }),
+        link,
+      })),
+      home = (path: string, or: string) => linked.find((l) => l.files.includes(path))?.name ?? or;
+    const other = (path: string[], name: string, use: string, folder: string): Item => {
       const src = file(...path, name);
       return {
         id: src,
         name,
+        use,
         folder,
         src,
         pic: PIC.test(name) ? src : FILM.test(name) ? `${src}?still=1` : undefined,
       };
     };
-    return [
-      ...found.sources.map((c): Item => {
-        const src = c.file && file(s, c.file);
-        return {
-          id: `clip${c.id}`,
-          name: c.name,
-          folder: "Footage",
-          src,
-          pic: src && FILM.test(c.file!) ? `${src}?still=1` : undefined,
-          length: c.length / RATE,
-          clip: c,
-        };
-      }),
-      ...all.flatMap((l) =>
-        l.videos
-          .filter((v) => v.standing === "approved" && newest(v))
-          .map((v): Item => {
-            const r = newest(v)!;
-            return {
-              id: `made${l.id}${r.id}`,
-              name: [
-                l.project.title,
-                ...called(v.factors, axes(l.videos)).map((x) => spoken(x.value)),
-              ].join(", "),
-              folder: "Finished",
-              src: file(s, l.project.name, r.file),
-              pic: still(l, v),
-              length: r.length / RATE,
-            };
-          }),
-      ),
-      ...marks.flatMap((names, i) =>
-        names.filter((n) => PIC.test(n)).map((n) => other(["identities", brands[i]], n, "Brand")),
-      ),
-      ...loose.map((n) => other([s, "files"], n, "Files")),
-      ...space.projects.map(
-        (x): Item => ({
-          id: `brief${x.name}`,
-          name: `${x.title} brief`,
-          folder: "Briefs",
-          text: x.text,
+    return {
+      linked,
+      items: [
+        ...found.sources.map((c): Item => {
+          const src = c.file && file(s, c.file);
+          return {
+            id: `clip${c.id}`,
+            name: c.name,
+            use: c.name,
+            folder: home(c.file ?? "", "Footage"),
+            src,
+            pic: src && FILM.test(c.file!) ? `${src}?still=1` : undefined,
+            length: c.length / RATE,
+            clip: c,
+          };
         }),
-      ),
-    ];
+        ...all.flatMap((l) =>
+          l.videos
+            .filter((v) => v.standing === "approved" && newest(v))
+            .map((v): Item => {
+              const r = newest(v)!;
+              return {
+                id: `made${l.id}${r.id}`,
+                name: [
+                  l.project.title,
+                  ...called(v.factors, axes(l.videos)).map((x) => spoken(x.value)),
+                ].join(", "),
+                use: `../${l.project.name}/${r.file}`,
+                folder: "Finished",
+                src: file(s, l.project.name, r.file),
+                pic: still(l, v),
+                length: r.length / RATE,
+              };
+            }),
+        ),
+        ...marks.flatMap((names, i) =>
+          names
+            .filter((n) => PIC.test(n))
+            .map((n) =>
+              other(["identities", brands[i]], n, `../../identities/${brands[i]}/${n}`, "Brand"),
+            ),
+        ),
+        ...loose.map((n) => other([s, "files"], n, `../files/${n}`, home(`files/${n}`, "Files"))),
+        ...space.projects.map(
+          (x): Item => ({
+            id: `brief${x.name}`,
+            name: x.title,
+            use: "",
+            brief: x.name,
+            folder: "Briefs",
+            text: x.text,
+          }),
+        ),
+      ],
+    };
   });
-  const folders = () => [...new Set(items().map((i) => i.folder))],
+/** A space's files in their folders, to look for and pick from. What's done with them is up to whoever shows it. */
+function Shelf(p: {
+  is: { items: Item[]; linked: (Folder & { link: string })[] };
+  picks: string[];
+  onPicks: (ids: string[]) => void;
+  /** what pressing one does, when it isn't picking it */
+  onOpen?: (id: string) => void;
+  /** where it starts */
+  at?: string;
+  /** what can be done with a folder that's kept up with */
+  linked?: (l: Folder & { link: string }) => JSX.Element;
+  children?: JSX.Element;
+}) {
+  const [q, setQ] = createSignal(""),
+    [at, setAt] = createSignal(p.at),
+    folders = () => [
+      ...new Set([...p.is.linked.map((l) => l.name), ...p.is.items.map((i) => i.folder)]),
+    ],
+    from = (f?: string) => p.is.linked.find((l) => l.name === f),
     shown = () => {
       const want = q().trim().toLowerCase();
-      return items().filter(
+      return p.is.items.filter(
         (i) =>
           (!at() || i.folder === at()) &&
-          `${i.name} ${i.text ?? ""} ${i.clip?.words.map((w) => w.text).join(" ") ?? ""}`
+          [i.name, i.text, i.clip?.words.map((w) => w.text).join(" "), i.clip?.seen.join(" ")]
+            .join(" ")
             .toLowerCase()
             .includes(want),
       );
     },
+    all = () => shown().every((i) => p.picks.includes(i.id)),
     flip = (id: string) =>
-      setPicks((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
+      p.onPicks(p.picks.includes(id) ? p.picks.filter((x) => x !== id) : [...p.picks, id]);
+  return (
+    <>
+      <div class="bar">
+        <Show when={at() && at() !== p.at}>
+          <IconButton icon="back" name="All of them" onClick={() => setAt(p.at)} />
+          <h2>{at()}</h2>
+        </Show>
+        <Find name="Search files" placeholder="By name, or by what’s said and seen" onText={setQ} />
+        <Show when={(at() || q().trim()) && shown().length > 1}>
+          <Button
+            kind="ghost"
+            onClick={() => {
+              const ids = shown().map((i) => i.id);
+              p.onPicks(
+                all()
+                  ? p.picks.filter((x) => !ids.includes(x))
+                  : [...new Set([...p.picks, ...ids])],
+              );
+            }}
+          >
+            {all() ? "None of them" : `All ${shown().length}`}
+          </Button>
+        </Show>
+        {p.children}
+      </div>
+      <Show when={p.linked && from(at())} keyed>
+        {(l) => p.linked!(l)}
+      </Show>
+      <Show when={!at() && !q().trim()}>
+        <div class="folders">
+          <For each={folders()}>
+            {(f) => (
+              <Row
+                lead={
+                  <Show when={from(f)?.app} fallback={<Icon name="folder" />}>
+                    <AppLogo of={from(f)!.app} />
+                  </Show>
+                }
+                title={f}
+                says={
+                  from(f)?.wrong ? (
+                    <span class="wrong">Couldn’t be looked at</span>
+                  ) : (
+                    many(
+                      p.is.items.filter((i) => i.folder === f).length,
+                      f === "Briefs" ? "brief" : "file",
+                    )
+                  )
+                }
+                opens={`Open ${f}`}
+                onOpen={() => setAt(f)}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+      <div class="files">
+        <For
+          each={shown()}
+          keyed={(i) => i.id}
+          fallback={
+            <None>
+              {q().trim()
+                ? `Nothing found for “${q().trim()}”.`
+                : from(at())
+                  ? "Nothing in there yet. What’s added to it shows up here by itself."
+                  : p.onOpen
+                    ? "Nothing here yet. Drop files in, or link a folder that’s kept somewhere else."
+                    : "There’s nothing in this space to choose from yet."}
+            </None>
+          }
+        >
+          {(i) => (
+            <div class={{ on: p.picks.includes(i().id) }}>
+              <button
+                type="button"
+                aria-pressed={p.onOpen ? undefined : yes(p.picks.includes(i().id))}
+                onClick={() => (p.picks.length || !p.onOpen ? flip(i().id) : p.onOpen(i().id))}
+              >
+                <span>
+                  <Show when={i().pic} fallback={i().text ?? <Icon name="file" />}>
+                    <img
+                      src={i().pic}
+                      alt=""
+                      class={{ whole: i().folder === "Brand" || /\.svg$/i.test(i().name) }}
+                    />
+                  </Show>
+                  <Show when={i().length}>
+                    <small>{clock(i().length!)}</small>
+                  </Show>
+                </span>
+                {i().name}
+              </button>
+              <button
+                type="button"
+                class="tick"
+                role="checkbox"
+                aria-checked={yes(p.picks.includes(i().id))}
+                aria-label={`Pick ${i().name}`}
+                onClick={() => flip(i().id)}
+              >
+                <span>
+                  <Icon name="check" />
+                </span>
+              </button>
+            </div>
+          )}
+        </For>
+      </div>
+    </>
+  );
+}
+/** Choosing from what a space has already: clips, finished videos, a linked folder's files, or earlier briefs. */
+export const Picker = (p: Choosing & { onClose: () => void }) => {
+  const name = p.briefs ? "Earlier briefs" : "Choose from this space";
+  return (
+    <Sheet name={name} class="wide" onClose={p.onClose}>
+      <div class="choose">
+        <h2>{name}</h2>
+        <Loading fallback={<p class="line">Getting what’s here</p>}>
+          <Choices {...p} />
+        </Loading>
+      </div>
+    </Sheet>
+  );
+};
+type Choosing = {
+  space: Space;
+  briefs?: boolean;
+  had: Picked[];
+  onPick: (l: Picked[]) => void;
+};
+function Choices(p: Choosing & { onClose: () => void }) {
+  const is = kept(() => p.space),
+    same = (a: Picked) => (b: Picked) => a.brief === b.brief && a.use === b.use,
+    [picks, setPicks] = createSignal<string[]>(),
+    now = () => picks() ?? is().items.flatMap((i) => (p.had.some(same(i)) ? [i.id] : [])),
+    n = () => is().items.filter((i) => now().includes(i.id) && !!i.brief === !!p.briefs).length;
+  return (
+    <>
+      <Shelf is={is()} at={p.briefs ? "Briefs" : undefined} picks={now()} onPicks={setPicks} />
+      <footer>
+        <Button
+          kind="main"
+          off={!n() && !p.had.length}
+          onClick={() => {
+            const all = is().items;
+            p.onPick([
+              // what was only just added isn't here yet, and stays
+              ...p.had.filter((h) => !all.some(same(h))),
+              ...all.filter((i) => now().includes(i.id)),
+            ]);
+            p.onClose();
+          }}
+        >
+          {n()
+            ? `Use ${many(n(), p.briefs ? "brief" : "file")}`
+            : p.had.length
+              ? "Use none"
+              : "Use"}
+        </Button>
+      </footer>
+    </>
+  );
+}
+export function Files(p: { space: Space }) {
+  const [picks, setPicks] = createSignal<string[]>([]),
+    [open, setOpen] = createSignal<string>(),
+    [over, setOver] = createSignal(false),
+    [sending, setSending] = createSignal(0),
+    is = kept(() => p.space),
     use = (ids: string[]) => {
-      carry(items().flatMap((i) => (ids.includes(i.id) ? i.name : [])));
+      carry(is().items.filter((i) => ids.includes(i.id)));
       go(p.space.name, "~new");
     };
   const reading = () => here().jobs.find((j) => j.space === p.space.name && j.args[0] === "add");
@@ -151,6 +380,9 @@ export function Files(p: { space: Space }) {
     await act(bring(p.space.name, files, setSending));
     setSending(0);
   };
+  const links = (l: string[]) =>
+      set("folders", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md"),
+    look = (link: string) => apps("sync", { space: p.space.name, link });
   return (
     <div
       class={["scroll", { dropping: over() }]}
@@ -190,16 +422,6 @@ export function Files(p: { space: Space }) {
         </Show>
       </Head>
       <div class="page">
-        <div class="bar">
-          <Show when={at()}>
-            <IconButton icon="back" name="All assets" onClick={() => setAt()} />
-            <h2>{at()}</h2>
-          </Show>
-          <Find name="Search files" placeholder="Search by name, or by what’s said" onText={setQ} />
-          <Show when={here().apps}>
-            <ByLink onLink={({ link }) => ask(p.space.name, "add", { args: [link] })} />
-          </Show>
-        </div>
         <Show when={sending() || busy(reading())}>
           <p class="line" aria-live="polite">
             {sending()
@@ -212,67 +434,53 @@ export function Files(p: { space: Space }) {
             {reading()!.said}
           </p>
         </Show>
-        <Show when={!at() && !q().trim()}>
-          <div class="folders">
-            <For each={folders()}>
-              {(f) => (
-                <Row
-                  lead={<Icon name="folder" />}
-                  title={f}
-                  says={many(items().filter((i) => i.folder === f).length, "file")}
-                  opens={`Open ${f}`}
-                  onOpen={() => setAt(f)}
+        <Shelf
+          is={is()}
+          picks={picks()}
+          onPicks={setPicks}
+          onOpen={setOpen}
+          linked={(l) => (
+            <div class="rows">
+              <Row
+                lead={<AppLogo of={l.app} />}
+                title={l.wrong ? <span class="wrong">{l.wrong}</span> : "Kept up with by itself"}
+                says={
+                  l.when
+                    ? `Looked at ${new Date(l.when).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}. raea looks every 15 minutes, and what’s taken out there stays here.`
+                    : "Looking for the first time"
+                }
+              >
+                <Button onClick={() => void act(look(l.link), "Looked again")}>Look now</Button>
+                <IconButton
+                  icon="close"
+                  name="Stop keeping up with it"
+                  onClick={() => {
+                    const was = p.space.lists.folders ?? [];
+                    void act(
+                      links(was.filter((x) => x !== l.link)),
+                      "Stopped. What came from it is still here",
+                      () => void act(links(was)),
+                    );
+                  }}
                 />
-              )}
-            </For>
-          </div>
-        </Show>
-        <div class="files">
-          <For
-            each={shown()}
-            keyed={(i) => i.id}
-            fallback={
-              <None>
-                {q().trim()
-                  ? `Nothing found for “${q().trim()}”.`
-                  : "Nothing here yet. Drop files in to add them."}
-              </None>
-            }
-          >
-            {(i) => (
-              <div class={{ on: picks().includes(i().id) }}>
-                <button
-                  type="button"
-                  onClick={() => (picks().length ? flip(i().id) : setOpen(i().id))}
-                >
-                  <span>
-                    <Show when={i().pic} fallback={i().text ?? <Icon name="file" />}>
-                      <img src={i().pic} alt="" class={{ whole: PIC.test(i().name) }} />
-                    </Show>
-                    <Show when={i().length}>
-                      <small>{clock(i().length!)}</small>
-                    </Show>
-                  </span>
-                  {i().name}
-                </button>
-                <button
-                  type="button"
-                  class="tick"
-                  role="checkbox"
-                  aria-checked={yes(picks().includes(i().id))}
-                  aria-label={`Pick ${i().name}`}
-                  onClick={() => flip(i().id)}
-                >
-                  <span>
-                    <Icon name="check" />
-                  </span>
-                </button>
-              </div>
-            )}
-          </For>
-        </div>
+              </Row>
+            </div>
+          )}
+        >
+          <Show when={here().apps}>
+            <ByLink
+              onLink={async ({ link, files, name }) => {
+                // one file is brought once, and a folder is kept up with
+                if (files.length === 1 && files[0] === name)
+                  return ask(p.space.name, "add", { args: [link] });
+                await links([...new Set([...(p.space.lists.folders ?? []), link])]);
+                return look(link);
+              }}
+            />
+          </Show>
+        </Shelf>
       </div>
-      <Show when={items().find((i) => i.id === open())}>
+      <Show when={is().items.find((i) => i.id === open())}>
         {(i) => (
           <Show
             when={i().clip}
@@ -314,6 +522,7 @@ export function Files(p: { space: Space }) {
 
 export type Said = {
   name: string;
+  seen: string[];
   file?: string;
   words: { id: number; text: string; from: number; to: number; voice?: string }[];
 };

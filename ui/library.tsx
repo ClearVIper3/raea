@@ -13,15 +13,17 @@ import {
   set,
   type Space,
   still,
+  whose,
   type Written,
   write,
 } from "./api.ts";
-import { Findings, Kit, Looking, More, NewIdentity } from "./identity.tsx";
+import { Findings, forWhom, Kit, Looking, More, NewIdentity } from "./identity.tsx";
 import { go, logo } from "./main.tsx";
 import {
   None,
   act,
   Button,
+  choices,
   Find,
   Icon,
   IconButton,
@@ -60,7 +62,13 @@ export function Library(p: { kind?: Kind }) {
     <For
       each={known().filter((i) => has(i.title))}
       keyed={(i) => i.name}
-      fallback={<None>Nobody yet. An identity is who the work is for.</None>}
+      fallback={
+        <None>
+          {q().trim()
+            ? `Nobody found for “${q().trim()}”.`
+            : "Nobody yet. An identity is who the work is for: their logo, colours, voice and what they sell."}
+        </None>
+      }
     >
       {(i) => (
         <button type="button" onClick={() => go("~library", "identities", i().name)}>
@@ -76,7 +84,13 @@ export function Library(p: { kind?: Kind }) {
     <For
       each={here().skills.filter((s) => has(`${s.title} ${s.text}`))}
       keyed={(s) => s.name}
-      fallback={<None>Nothing yet. A skill is something every agent here should know.</None>}
+      fallback={
+        <None>
+          {q().trim()
+            ? `Nothing found for “${q().trim()}”.`
+            : "Nothing yet. A skill is something every agent here should know, in your words."}
+        </None>
+      }
     >
       {(s) => (
         <button type="button" onClick={() => setSkill(s())}>
@@ -89,7 +103,19 @@ export function Library(p: { kind?: Kind }) {
     </For>
   );
   const Spaces = () => (
-    <For each={here().spaces.filter((s) => has(s.title))} keyed={(s) => s.name}>
+    <For
+      each={here().spaces.filter((s) => has(s.title))}
+      keyed={(s) => s.name}
+      fallback={
+        <Show when={p.kind}>
+          <None>
+            {q().trim()
+              ? `Nothing found for “${q().trim()}”.`
+              : "Nothing yet. Each space keeps its own files, and they’re all here."}
+          </None>
+        </Show>
+      }
+    >
       {(s) => <Kept space={s()} />}
     </For>
   );
@@ -249,6 +275,60 @@ function Kept(p: { space: Space }) {
     </button>
   );
 }
+/** The identities a space is for, to add to and take from. */
+function Whom(p: { space: Space }) {
+  const [making, setMaking] = createSignal(false),
+    is = () => whose(p.space),
+    put = (l: string[]) => act(set("identity", forWhom(l), p.space.name, "space.md"));
+  return (
+    <Part title="Who it’s for">
+      <div class="rows">
+        <For
+          each={known().filter((i) => is().includes(i.name))}
+          keyed={(i) => i.name}
+          fallback={
+            <Row title="Nobody yet" says="An identity gives raea their logo, colours and voice" />
+          }
+        >
+          {(i) => (
+            <Row
+              lead={<Logo src={mark(i())} name={i().title} />}
+              title={i().title}
+              opens={`Open ${i().title}`}
+              onOpen={() => go("~library", "identities", i().name)}
+            >
+              <IconButton
+                icon="close"
+                name={`Take ${i().title} out`}
+                onClick={() => void put(is().filter((x) => x !== i().name))}
+              />
+            </Row>
+          )}
+        </For>
+      </div>
+      <Button
+        icon="plus"
+        onClick={(e) =>
+          choices(e, [
+            known()
+              .filter((i) => !is().includes(i.name))
+              .map((i) => ({
+                name: i.title,
+                logo: { src: mark(i), name: i.title },
+                run: () => void put([...is(), i.name]),
+              })),
+            [{ name: "Somebody new", icon: "plus", run: () => setMaking(true) }],
+          ])
+        }
+      >
+        Add an identity
+      </Button>
+      <Show when={making()}>
+        <NewIdentity onClose={() => setMaking(false)} onMade={(n) => put([...is(), n])} />
+      </Show>
+    </Part>
+  );
+}
 /** Who an identity or a space is: its logo, its colours, what raea should know of it, and its work. */
 export function About(p: { space?: Space; identity?: Identity }) {
   const at = () =>
@@ -279,7 +359,10 @@ export function About(p: { space?: Space; identity?: Identity }) {
       return (await load(space ? [space] : here().spaces)).filter(
         (l) =>
           still(l, face(l)) &&
-          (space || (l.project.factors.identity ?? l.space.factors.identity) === identity!.name),
+          (space ||
+            (l.project.factors.identity ? [l.project.factors.identity] : whose(l.space)).includes(
+              identity!.name,
+            )),
       );
     });
   return (
@@ -346,6 +429,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
           </div>
         </header>
         <Show when={p.identity}>{(i) => <Looking identity={i()} />}</Show>
+        <Show when={p.space}>{(s) => <Whom space={s()} />}</Show>
         <Part title={`What raea should know about ${is().title}`}>
           <Say
             name="Tell it something"
