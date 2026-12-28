@@ -12,6 +12,8 @@ const PARAKEET =
     "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e",
   YAMNET =
     "https://huggingface.co/zeropointnine/yamnet-onnx/resolve/ac2ca3bd45d12ec1f19f1144205ea529b4e9dedf";
+const LETTERS =
+  "https://huggingface.co/SajayR/omniasr-ctc-300m-forced-aligner/resolve/3bf7ccf2e5215a7ae70e3d64442732c6cbdde945";
 const FILES = {
   // RTMO-t (Apache-2.0): everyone in a picture and 17 joints of each
   "rtmo-t.onnx": [
@@ -47,6 +49,16 @@ const FILES = {
   "parakeet-vocab.txt": [
     `${PARAKEET}/vocab.txt`,
     "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+  ],
+  // Meta's Omnilingual CTC 300M (Apache-2.0): the letters in a sound, in over 1,600 languages, to find when each word is
+  // said. 367 MB
+  "letters.onnx": [
+    `${LETTERS}/onnx/model_quantized.onnx`,
+    "d71a6b19e0a5300682653028bb20552984ca96f23a0b827a641e6b88a4468716",
+  ],
+  "letters.json": [
+    `${LETTERS}/vocab.json`,
+    "13692bf30ce4491ff583b72b469a4ee7f6196d5c286136f7f7024dbbd9e44b7c",
   ],
   // CAM++ (Apache-2.0): a voice as 192 numbers, alike for the same person
   "campplus.onnx": [

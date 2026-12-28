@@ -58,7 +58,9 @@ export const AGENTS: Record<string, Agent> = {
               denyRead: ["~", ...SECRETS],
               allowRead: [
                 space,
-                ...["identities", "skills"].map((d) => join(dirname(space), d)),
+                ...["identities", "skills", "workflow", "workspace.md"].map((d) =>
+                  join(dirname(space), d),
+                ),
                 HOME,
                 here(".."),
               ],

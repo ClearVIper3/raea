@@ -4,6 +4,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { align } from "./align.ts";
 import { ffmpeg, samples } from "../ffmpeg.ts";
 import { has, outside } from "../outside.ts";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
@@ -38,59 +39,81 @@ function* pieces(x: Float32Array, most: number): Generator<[at: number, piece: F
   }
 }
 
+/** Whether it lost its place and says the same few words over and over, as it does where there's little to hear. */
+export function loops(words: string[]) {
+  const w = words.map((t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
+  for (let n = 1; n <= 8; n++)
+    for (let i = n, same = 0; i < w.length; i++) {
+      same = w[i] === w[i - n] ? same + 1 : 0;
+      if (same >= Math.max(5, n * 3)) return true;
+    }
+  return false;
+}
+/** Whisper hears half a minute at a time, and loses its place in anything longer: it says things twice, out of order and
+ *  at times that can't be. So it's given one piece at a time, and hears a piece again when it still goes round in circles. */
 export async function groq(x: Float32Array): Promise<Raw[]> {
   const dir = mkdtempSync(join(tmpdir(), "raea-heard-")),
-    file = join(dir, "piece.flac"),
-    out: Raw[] = [];
+    all = [...pieces(x, 28 * HZ)],
+    out: Raw[][] = [];
+  let next = 0;
   try {
-    for (const [at, piece] of pieces(x, 480 * HZ)) {
-      await ffmpeg(
-        ["-f", "f32le", "-ar", `${HZ}`, "-ac", "1", "-i", "-", "-sample_fmt", "s16", file],
-        new Uint8Array(piece.buffer),
-      );
-      for (let n = 0; ; n++) {
-        const form = new FormData();
-        for (const [k, v] of [
-          ["model", "whisper-large-v3"],
-          ["response_format", "verbose_json"],
-          ["timestamp_granularities[]", "word"],
-          ["prompt", "Um, so, uh, I- I think, like, this is, this is it. Uh, yeah."],
-        ])
-          form.append(k, v);
-        form.set("file", new Blob([readFileSync(file)]), "piece.flac");
-        const r = await outside("groq/audio/transcriptions", {
-          method: "POST",
-          body: form,
-          signal: AbortSignal.timeout(120_000),
-        });
-        if (!r.ok) {
-          if (n === 3 || ![429, 500, 502, 503].includes(r.status))
-            throw new Error(`Groq answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
-          await new Promise((go) =>
-            setTimeout(
-              go,
-              Math.min(20, Math.max(+(r.headers.get("retry-after") ?? 0), 2 ** n)) * 1000,
-            ),
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        for (let i = next++; i < all.length; i = next++) {
+          const [at, piece] = all[i],
+            file = join(dir, `${i}.flac`);
+          await ffmpeg(
+            ["-f", "f32le", "-ar", `${HZ}`, "-ac", "1", "-i", "-", "-sample_fmt", "s16", file],
+            new Uint8Array(piece.buffer),
           );
-          continue;
+          let got = await whisper(file, true);
+          if (loops(got.map((w) => w.text))) got = await whisper(file, false);
+          out[i] = got.map((w) => ({ ...w, from: at + w.from, to: at + w.to }));
         }
-        // its words can come without the commas and full stops its text has
-        const got = (await r.json()) as any,
-          bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
-          full = `${got.text ?? ""}`.split(/\s+/);
-        let i = 0;
-        for (const w of got.words ?? []) {
-          const text = `${w.word}`.trim(),
-            k = full.slice(i, i + 6).findIndex((t) => bare(t) === bare(text));
-          if (k >= 0) i += k + 1;
-          out.push({ text: k < 0 ? text : full[i - 1], from: at + w.start, to: at + w.end });
-        }
-        break;
-      }
-    }
-    return out;
+      }),
+    );
+    return out.flat();
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+/** `ums` has it write down every um and false start, so they can be cut. */
+async function whisper(file: string, ums: boolean): Promise<Raw[]> {
+  for (let n = 0; ; n++) {
+    const form = new FormData();
+    for (const [k, v] of [
+      ["model", "whisper-large-v3"],
+      ["response_format", "verbose_json"],
+      ["timestamp_granularities[]", "word"],
+      ...(ums ? [["prompt", "Um, so, uh, I- I think, like, this is, this is it. Uh, yeah."]] : []),
+    ])
+      form.append(k, v);
+    form.set("file", new Blob([readFileSync(file)]), "piece.flac");
+    const r = await outside("groq/audio/transcriptions", {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!r.ok) {
+      // told to wait is not refused: it hears so many pieces a minute, whoever they're from
+      if (n === (r.status === 429 ? 12 : 3) || ![429, 500, 502, 503].includes(r.status))
+        throw new Error(`Groq answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      await new Promise((go) =>
+        setTimeout(go, Math.min(20, Math.max(+(r.headers.get("retry-after") ?? 0), 2 ** n)) * 1000),
+      );
+      continue;
+    }
+    // its words can come without the commas and full stops its text has
+    const got = (await r.json()) as any,
+      bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+      full = `${got.text ?? ""}`.split(/\s+/);
+    let i = 0;
+    return (got.words ?? []).map((w: any) => {
+      const text = `${w.word}`.trim(),
+        k = full.slice(i, i + 6).findIndex((t) => bare(t) === bare(text));
+      if (k >= 0) i += k + 1;
+      return { text: k < 0 ? text : full[i - 1], from: w.start, to: w.end };
+    });
   }
 }
 
@@ -355,7 +378,10 @@ export async function listen(path: string, told?: Raw[]): Promise<Heard> {
   const out: Heard = { voices: [], sounds: [] };
   try {
     const x = await samples(path, { rate: HZ });
-    if (!told) out.words = await (has("groq") ? groq(x) : parakeet(x));
+    if (!told) {
+      out.words = await (has("groq") ? groq(x) : parakeet(x));
+      out.words = await align(x, out.words);
+    }
     out.sounds = await sounds(x);
     out.voices = await voices(x, told ?? out.words!);
   } catch (e: any) {

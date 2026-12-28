@@ -19,5 +19,5 @@
       "raea/jsx-runtime": ["./sdk/jsx.d.ts"]
     }
   },
-  "include": ["sdk", "zoo", "tests/unit"]
+  "include": ["sdk", "zoo", "tests"]
 }
