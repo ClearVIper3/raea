@@ -218,7 +218,7 @@ export function door(
           RAEA_MODELS: MODELS,
           RAEA_TURNS: turns,
           RAEA_DOOR: join(at, "door.sock"),
-          RAEA_HAS: KINDS.filter(has).join(),
+          RAEA_HAS: KINDS.filter((k) => has(k, name)).join(),
           RAEA_AT: `${address ?? server.url.origin}/@${encodeURIComponent(name)}/`,
         } as any,
       });

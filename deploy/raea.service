@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 User=raea
-SupplementaryGroups=video render
+SupplementaryGroups=video render raea-phone
 EnvironmentFile=/etc/raea/env
 Environment=HOME=/var/lib/raea PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/local/bin/bun /opt/raea/sdk/cli.mjs serve /var/lib/raea/workspaces --socket /run/raea/raea.sock

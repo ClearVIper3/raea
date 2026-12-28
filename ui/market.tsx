@@ -15,7 +15,9 @@ export const appsFor = (
 ) =>
   choices(e, [
     offered.map((a) => ({ name: a.name, app: a.id, run: () => pick(a.id) })),
-    [{ name: "Connect another app", icon: "plus", run: () => go("~settings", "apps") }],
+    here().apps
+      ? [{ name: "Connect another app", icon: "plus", run: () => go("~settings", "apps") }]
+      : [],
   ]);
 
 /** An app: what it's for here, and whether it's connected. */

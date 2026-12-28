@@ -1,6 +1,7 @@
 // How work comes in: somebody here asks, or a day does, or another app, or somebody outside with the link to a form. Each
 // is a page in workflow/starts, read and changed right here.
 import { For, Show } from "solid-js";
+import type { Product } from "../sdk/edit/steps.ts";
 import type { Start } from "../sdk/starts.ts";
 import { address, ask, busy, folder, here, say, set, write } from "./api.ts";
 import { list } from "./flow.tsx";
@@ -53,9 +54,7 @@ export const says = (s: Start) =>
     app: () => `${s.look || "Something"} in ${nameOf(s.from?.[0])}`,
     link: () => "Whoever has the link",
   })[kindOf(s)]();
-const product = (s: Start) =>
-    here().products.find((p) => p.name === s.product)?.title ?? "Anything",
-  space = (s: Start) => here().spaces.find((x) => x.name === s.space)?.title ?? "No space yet",
+const space = (s: Start) => here().spaces.find((x) => x.name === s.space)?.title ?? "No space yet",
   token = () =>
     [...crypto.getRandomValues(new Uint8Array(18))].map((b) => (b % 36).toString(36)).join("");
 
@@ -65,9 +64,8 @@ export const Lead = (p: { of: Start }) => (
     <AppLogo of={p.of.from![0].split(" ")[0]} />
   </Show>
 );
-export function Starts(p: { at?: string; onAt: (name?: string) => void }) {
-  const all = () => here().starts.filter((s) => !s.archived),
-    at = () => all().find((s) => s.name === p.at);
+/** What starts a product by itself, and the way to add more. */
+export function Starts(p: { of: Product; onAt: (name: string) => void }) {
   const add = (kind: Kind, app = "") => {
     const title = app ? `From ${nameOf(app)}` : KINDS[kind][0],
       taken = (n: string) => here().starts.some((s) => s.name === n);
@@ -80,12 +78,11 @@ export function Starts(p: { at?: string; onAt: (name?: string) => void }) {
         app: `from: [${app}]`,
         link: `link: ${token()}`,
       }[kind],
-      first = here().products.find((p) => !p.archived)?.name,
       where = here().spaces.find((s) => !s.archived)?.name;
     const head = [
       `name: ${title}`,
       how,
-      first && `product: ${first}`,
+      `product: ${p.of.name}`,
       where && `space: ${where}`,
       `by: ${here().person}`,
     ];
@@ -94,81 +91,69 @@ export function Starts(p: { at?: string; onAt: (name?: string) => void }) {
     ).then((ok) => ok && p.onAt(name));
   };
   return (
-    <Show
-      when={at()}
-      fallback={
-        <>
-          <h2>How work comes in</h2>
-          <p>
-            Somebody asks, with New project in a space. If something’s missing, raea asks whoever
-            sent it, and waits.
-          </p>
-          <Part title="By itself">
-            <div class="rows">
-              <For
-                each={all()}
-                keyed={(s) => s.name}
-                fallback={
-                  <Row title="Nothing yet" says="A day, another app or a form can start work too" />
-                }
-              >
-                {(s) => (
-                  <Row
-                    lead={<Lead of={s()} />}
-                    title={s().title}
-                    says={
-                      s().wrong ? (
-                        <span class="wrong">{s().wrong}</span>
-                      ) : (
-                        `${says(s())}. ${product(s())}, ${space(s())}`
-                      )
-                    }
-                    opens={`Open ${s().title}`}
-                    onOpen={() => p.onAt(s().name)}
-                  ></Row>
-                )}
-              </For>
-            </div>
-            <Button
-              icon="plus"
-              onClick={(e) =>
-                choices(e, [
-                  (Object.keys(KINDS) as Kind[])
-                    // the ones from apps are of those that are connected
-                    .filter((k) => k === "every" || k === "link")
-                    .map((k) => ({ name: KINDS[k][0], icon: KINDS[k][1], run: () => add(k) })),
-                  ...(here().apps
-                    ? [
-                        here().apps!.map((a) => ({
-                          name: `From ${a.name}`,
-                          app: a.id,
-                          run: () =>
-                            a.id === "clickup" || a.id === "slack" ? add(a.id) : add("app", a.id),
-                        })),
-                        [
-                          {
-                            name: "Connect another app",
-                            icon: "plug" as const,
-                            run: () => go("~settings", "apps"),
-                          },
-                        ],
-                      ]
-                    : []),
-                ])
+    <Part title="Starts by itself">
+      <div class="rows">
+        <For
+          each={here().starts.filter((s) => !s.archived && s.product === p.of.name)}
+          keyed={(s) => s.name}
+          fallback={
+            <Row title="Only when asked" says="A day, another app or a form can start it too" />
+          }
+        >
+          {(s) => (
+            <Row
+              lead={<Lead of={s()} />}
+              title={s().title}
+              says={
+                s().wrong ? (
+                  <span class="wrong">{s().wrong}</span>
+                ) : (
+                  `${says(s())}, for ${space(s())}`
+                )
               }
-            >
-              Add another way
-            </Button>
-          </Part>
-        </>
-      }
-    >
-      {(s) => <One of={s()} onBack={() => p.onAt()} />}
-    </Show>
+              opens={`Open ${s().title}`}
+              onOpen={() => p.onAt(s().name)}
+            />
+          )}
+        </For>
+      </div>
+      <Button
+        icon="plus"
+        onClick={(e) =>
+          choices(e, [
+            (["every", "link"] as Kind[]).map((k) => ({
+              name: KINDS[k][0],
+              icon: KINDS[k][1],
+              run: () => add(k),
+            })),
+            // the ones from apps are of those that are connected
+            ...(here().apps
+              ? [
+                  here().apps!.map((a) => ({
+                    name: `From ${a.name}`,
+                    app: a.id,
+                    run: () =>
+                      a.id === "clickup" || a.id === "slack" ? add(a.id) : add("app", a.id),
+                  })),
+                  [
+                    {
+                      name: "Connect another app",
+                      icon: "plug" as const,
+                      run: () => go("~settings", "apps"),
+                    },
+                  ],
+                ]
+              : []),
+          ])
+        }
+      >
+        Add a way
+      </Button>
+    </Part>
   );
 }
 /** One way in, to change. Every field is written as soon as it's left. */
-function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
+export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
   const at = () => ["workflow", "starts", `${p.of.name}.md`],
     put = (name: string, value?: string) => void act(set(name, value, ...at())),
     kind = () => kindOf(p.of),
@@ -196,7 +181,7 @@ function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
   return (
     <>
       <h2 class="named">
-        <IconButton icon="back" name="All the ways in" onClick={p.onBack} />
+        <IconButton icon="back" name="Back" onClick={p.onBack} />
         {p.of.title}
       </h2>
       <Show when={p.of.wrong} fallback={<p>{says(p.of)}</p>}>

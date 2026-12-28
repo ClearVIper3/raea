@@ -32,6 +32,11 @@ const OPTIONS = {
   early: { type: "string" },
   late: { type: "string" },
   seen: { type: "boolean" },
+  with: { type: "string", multiple: true },
+  seconds: { type: "string" },
+  shape: { type: "string" },
+  size: { type: "string" },
+  price: { type: "boolean" },
   on: { type: "string" },
   ink: { type: "string" },
   re: { type: "string" },
@@ -48,6 +53,8 @@ raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
 raea send                                does a step that only sends something, to where the step says
+raea generate MODEL TEXT OUT.png         a picture, film, voice or music, made by a model (raea generate video lists them)
+raea phone open|see|play|film|done        the workspace's own Android phone, where there's one
 raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
 raea workflow TEXT [claude|codex]        in a workspace: changes what it makes, and the steps that goes through, as you say
 raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
@@ -63,6 +70,11 @@ Where there are several videos, --in opening=price,size=1080x1080 says which.
 raea help scene shows a scene with everything in it, and raea help use how to write an automation.
 Any edit takes --why TEXT, --note N (the note it's for) and --person NAME (whose it is; an agent's otherwise).
 With --json, a command prints its data: times in it are in samples, 48,000 a second.`;
+/** A setting, as what it is: 3, true, or words. */
+const settled = ([name, is = "true"]) => [
+  name,
+  /^(true|false|-?\d+(\.\d+)?)$/.test(is) ? JSON.parse(is) : is,
+];
 const say = console.error;
 console.error = (...a) => /REACTIVITY_HALTED/.test(`${a[0]}`) || say(...a); // what stopped the scene is said once, below
 const fail = (m) => {
@@ -102,7 +114,7 @@ if (!command || command === "help") {
 }
 if (command === "work") {
   const { work } = await import("./agent.ts"),
-    { budget, Spent } = await import("./budget.ts");
+    { budget, letMake, Spent } = await import("./budget.ts");
   try {
     const { carry, moved, now, stage } = await import("./edit/steps.ts"),
       say = (what) => console.log(`${what}\n\n`);
@@ -112,6 +124,7 @@ if (command === "work") {
         p = its(),
         { ready = [], apps = [] } = now(stage(p)) ?? {},
         most = budget(p),
+        made = letMake(p),
         was = moved(p);
       p.close();
       if (ready.includes("research")) {
@@ -121,7 +134,7 @@ if (command === "work") {
         await sort(p.space, file, say);
       }
       try {
-        await work(process.cwd(), file, say, undefined, undefined, { most, apps });
+        await work(process.cwd(), file, say, undefined, undefined, { most, apps, made });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
         // somebody says whether it's worth more
@@ -140,10 +153,34 @@ if (command === "work") {
   }
   process.exit(0);
 }
-if (command === "app") {
-  const { use } = await import("./relay.ts");
+if (command === "phone" && file === "keep") {
+  const { keep } = await import("./phone.ts");
+  keep(out, resolve(args[2]));
+  await new Promise(() => {});
+}
+if (["app", "generate", "phone"].includes(command)) {
+  const { use } = await import("./relay.ts"),
+    given = {
+      model: file,
+      prompt: out,
+      out: args[2],
+      with: v.with,
+      seconds: v.seconds && +v.seconds,
+      shape: v.shape,
+      size: v.size,
+      price: v.price,
+      set: Object.fromEntries((v.set ?? []).map((x) => settled(x.split(/=(.*)/s)))),
+    };
   try {
-    console.log(await use(process.argv.slice(3)));
+    console.log(
+      await use(
+        command === "app"
+          ? process.argv.slice(3)
+          : command === "phone"
+            ? process.argv.slice(2)
+            : [command, JSON.stringify(given)],
+      ),
+    );
   } catch (e) {
     fail(e.message);
   }

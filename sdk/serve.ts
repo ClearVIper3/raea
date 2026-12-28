@@ -40,6 +40,7 @@ import { begin, spent } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
+import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
@@ -436,6 +437,12 @@ function workspace(root: string, socket = false) {
     speaks: has("voice"),
     /** whether other apps can be connected, and which are */
     apps: has("apps") ? connected : undefined,
+    /** what raea has of its own for a step to use, with nothing to connect */
+    own: [
+      ...(has("made") ? [{ id: "generate", name: "Generation" }] : []),
+      ...(has("phone") ? [{ id: "phone", name: "Phone" }] : []),
+    ],
+    generated: spent(root, "what").generate ?? 0,
     jobs: jobs(),
   });
 
@@ -867,6 +874,11 @@ function workspace(root: string, socket = false) {
       if (space === "workspaces") return json([]);
       if (space === "events") return hearing();
       if (space === "logos") return picture(`${rest[0]}`);
+      // the phone's screen, and what somebody does on it
+      if (space === "phone") {
+        if (!who.admin) throw new Refused("ask somebody who runs the workspace to do that");
+        return await phone(rest[0], req.method === "POST" ? await req.json() : undefined);
+      }
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
       if (space === "stop") return json(stop(+rest[0]));
       if (space === "apps")

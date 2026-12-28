@@ -9,6 +9,8 @@ const TO = {
   groq: ["GROQ_API_KEY", "https://api.groq.com/openai/v1"],
   /** looks brands, posts and ads up */
   monid: ["MONID_API_KEY", "https://api.monid.ai/v1"],
+  /** pictures, film, voices and music, made by models */
+  made: ["MADE_API_KEY", "https://www.made.app/api"],
   /** the quick model an idea is talked through with */
   brain: ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"],
   /** hears and speaks while somebody talks */
@@ -18,17 +20,25 @@ const TO = {
   apps: ["COMPOSIO_API_KEY", "https://backend.composio.dev/api/v3.1"],
   /** ad networks and social accounts, which are asked for as apps like any other */
   zernio: ["ZERNIO_API_KEY", "https://api.zernio.com/v2"],
+  /** the workspaces that have an Android phone here, each kept at a socket of its own */
+  phone: ["RAEA_PHONES", "/run/raea-phone"],
 } as const;
 export type Kind = keyof typeof TO;
 export const KINDS = Object.keys(TO) as Kind[],
   /** what the keys are called */
   SECRET = Object.values(TO).map(([key]) => key);
 
-/** Which of them there are here. */
-export const has = (kind: Kind) =>
+const phones = () => (process.env.RAEA_PHONES ?? "").split(/[\s,]+/),
+  /** all of made.app's that a workspace has any use for: the rest is the account's, which is everyone's */
+  MAKES =
+    /^(GET v1\/models|POST v1\/(cost|generations|media)|GET v1\/generations\/[\w-]+|POST v1\/(generations\/[\w-]+\/cancel|media\/[\w-]+\/confirm))$/;
+/** Which of them there are here, for a workspace. */
+export const has = (kind: Kind, workspace = process.env.RAEA_WORKSPACE ?? "mine") =>
   process.env.RAEA_DOOR
     ? (process.env.RAEA_HAS ?? "").split(",").includes(kind)
-    : !!process.env[TO[kind][0]];
+    : kind === "phone"
+      ? phones().includes(workspace)
+      : !!process.env[TO[kind][0]];
 let own: ReturnType<typeof gate>;
 /** Asks one of them something: `outside("groq/models")`. */
 export const outside = (path: string, init: RequestInit = {}): Promise<Response> =>
@@ -226,6 +236,22 @@ export function gate(workspace: string) {
         signal: AbortSignal.timeout(30e3),
       });
     }
+    if (kind === "phone") {
+      if (!phones().includes(workspace)) return no("there's no phone here", 503);
+      try {
+        return await fetch(`http://phone/${rest.join("/")}`, {
+          unix: `${process.env.RAEA_PHONE_AT ?? TO.phone[1]}/${workspace}.sock`,
+          method: req.method,
+          headers: { "x-raea-agent": req.headers.get("x-raea-agent") ?? "no" },
+          body: req.method === "GET" ? undefined : await req.arrayBuffer(),
+          signal: req.signal,
+        } as RequestInit);
+      } catch {
+        return no("the phone isn't there just now: try again in a minute", 503);
+      }
+    }
+    if (kind === "made" && !MAKES.test(`${req.method} ${rest.join("/")}`))
+      return no("there's nothing like that", 404);
     const headers = new Headers({ authorization: `Bearer ${key}` });
     for (const h of ["content-type", "cartesia-version"])
       if (req.headers.has(h)) headers.set(h, req.headers.get(h)!);

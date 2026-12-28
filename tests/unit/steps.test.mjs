@@ -240,7 +240,13 @@ test("the drawing puts a shared step under the products that share it, and nothi
       ["cut", "look"],
     ],
   );
-  assert.ok(lines.some((l) => l.from === "start/monday" && l.to === "product/c"));
+  // what starts one by itself is on its own card, and everything that's asked for comes straight down
+  assert.deepEqual(
+    spots.filter((s) => s.rows.some((r) => r.id === "start/monday")).map((s) => s.id),
+    ["product/c"],
+  );
+  for (const l of lines.filter((l) => l.from === "in"))
+    assert.match(l.d, new RegExp(`^M${at(l.to).x} [\\d.]+L${at(l.to).x} [\\d.]+L${at(l.to).x} `));
   assert.deepEqual(
     ways.map((w) => [w.from, w.to, w.on]),
     [
@@ -256,12 +262,13 @@ test("the drawing puts a shared step under the products that share it, and nothi
   );
   assert.ok(at("look").rows.every((r) => r.y + r.h <= at("look").h));
   assert.deepEqual(
-    groups.slice(0, 2).map((g) => g.name),
-    ["Somebody asks", "By itself"],
+    groups.map((g) => g.name),
+    ["Ask for any of these", "g"],
   );
   const { named, IDEATE } = await import("../../ui/tree.ts"),
     all = { spots, lines };
   assert.equal(named(all, IDEATE).says, "Ideate");
+  assert.equal(named(all, "start/monday").is, "starts/monday.md");
   assert.equal(named(all, "way/look/0").is, "steps/look.md: It was filmed badly");
   assert.equal(named(all, "line/film/cut").says, "film to cut");
 });

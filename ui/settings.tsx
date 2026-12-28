@@ -1,6 +1,7 @@
 // You first, then the workspace: each line says how things stand, and opens where it is to be changed.
 import type { JSX } from "@solidjs/web";
 import { go } from "./main.tsx";
+import { Phone } from "./phone.tsx";
 import { createSignal, For, Show } from "solid-js";
 import {
   file,
@@ -376,6 +377,9 @@ export function Settings() {
             </Show>
           </Line>
           <Ai />
+          <Show when={here().admin && here().own.some((x) => x.id === "phone")}>
+            <Phone />
+          </Show>
           <Show when={here().apps}>
             {(on) => (
               <Row
@@ -403,10 +407,10 @@ export function Settings() {
           <Line
             icon="money"
             name="Spending"
-            says={`Lookups and Ideate ${dollars(total())}, agents ${dollars(here().used.month)} this month`}
+            says={`${here().generated ? `Generated ${dollars(here().generated)}, lookups` : "Lookups"} and Ideate ${dollars(total() - here().generated)}, agents ${dollars(here().used.month)} this month`}
           >
             <label class="row">
-              Stop lookups and Ideate each month at
+              Stop generating, lookups and Ideate each month at
               <span class="money">
                 $
                 <input
@@ -470,6 +474,13 @@ export function Settings() {
                 </Row>
               )}
             </For>
+            <Show when={here().own.some((x) => x.id === "generate")}>
+              <p>
+                Pictures, film, voices and music that models make are paid for by raea and added up
+                here, for the invoice. One can’t cost more than $5, and raea asks before a project
+                goes past $15.
+              </p>
+            </Show>
             <p>
               {here().lookups || here().ideates
                 ? "Looking up brands, posts and ads costs a few cents each time, and so does talking an idea through. Claude and Codex are on your subscriptions: theirs is what the same work would cost without one."

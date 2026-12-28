@@ -274,12 +274,14 @@ export const Logo = (p: { src?: string; name: string; class?: string }) => (
   </span>
 );
 
+/** What raea has of its own has raea's icons. */
+const OURS: Record<string, keyof typeof ICONS> = { generate: "sparkle", phone: "phone" };
 /** An app's own logo, or a plug where nobody has a picture of it. */
 export const AppLogo = (p: { of: string }) => {
   const [none, setNone] = createSignal(false);
   return (
     <span class="logo app">
-      <Show when={p.of && !none()} fallback={<Icon name="plug" />}>
+      <Show when={p.of && !OURS[p.of] && !none()} fallback={<Icon name={OURS[p.of] ?? "plug"} />}>
         <Mark
           src={picture(here().apps?.find((a) => a.id === p.of)?.logo ?? p.of)}
           onNone={() => setNone(true)}

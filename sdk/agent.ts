@@ -11,7 +11,7 @@ import { Refused, start } from "./edit/project.ts";
 import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
-import { type May, relay } from "./relay.ts";
+import { type May, OWN, relay } from "./relay.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -162,12 +162,15 @@ export async function work(
     most,
     apps = [],
     may = "change",
+    made = 0,
   }: {
     /** what it may use, in dollars, of what the folder's had so far */
     most?: number;
     /** the connected apps it may use, and how */
     apps?: string[];
     may?: May;
+    /** how often somebody has let it go on generating */
+    made?: number;
   } = {},
 ) {
   const uses = meter(dir, most);
@@ -178,12 +181,23 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && Bun.which(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
-  if (apps.length)
+  const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));
+  for (const x of Object.keys(OWN)) if (apps.includes(x)) what += `\n${read(`${x}.md`)}`;
+  if (theirs.length)
     what += `\n${read("apps.md")
-      .replace("{apps}", apps.join(", "))
+      .replace("{apps}", theirs.join(", "))
       .replace(/^(read|change): (.*)\n/gm, (_, how, line) => (how === may ? `${line}\n` : ""))}`;
   const speaks = await bridge(name),
-    out = relay(dir, apps, may);
+    out = relay(dir, apps, may, (id, args) =>
+      OWN[id](dir, args, made).catch((e) => {
+        // what's been spent is for somebody to say something about, so it's the end of this
+        if (e.name === "Spent") {
+          over = e;
+          setTimeout(() => child.kill(), 500);
+        }
+        throw e;
+      }),
+    );
   const child = spawn(process.execPath, [speaks], {
     cwd: dir,
     env: {

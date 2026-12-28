@@ -17,6 +17,7 @@ import {
   face,
   stop,
   write,
+  tools,
 } from "./api.ts";
 import { go, logo } from "./main.tsx";
 import { appsFor } from "./market.tsx";
@@ -42,9 +43,9 @@ import {
   Top,
   Words,
 } from "./parts.tsx";
-import { Lead, says, Starts } from "./starts.tsx";
+import { Lead, One, says, Starts } from "./starts.tsx";
 import { type Way, withWays } from "../sdk/edit/ways.ts";
-import { IDEATE, MORE, named, NEW, type Row as Outcome, type Spot, tree } from "./tree.ts";
+import { IDEATE, named, NEW, type Row as Outcome, type Spot, tree } from "./tree.ts";
 
 /** What a product's line can be. It says which product, and nothing else. */
 const HUES: Record<string, string> = {
@@ -104,10 +105,10 @@ export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined
 
 /** `fresh` is on the way here from a new project that nothing fits: it asks for something new to make. */
 export function Workflow(p: { fresh?: boolean }) {
-  let says!: HTMLInputElement;
+  let field!: HTMLInputElement;
   // the page comes once everything on it has been read, so not before then
   onSettled(() => {
-    if (p.fresh) says.focus();
+    if (p.fresh) field.focus();
   });
   const flow = () => ({
       products: here().products.filter((x) => !x.archived),
@@ -120,7 +121,7 @@ export function Workflow(p: { fresh?: boolean }) {
     fresh = createMemo(() => {
       const first = !was.size,
         l = drawn().spots.filter((s) => {
-          const is = JSON.stringify([s.product, s.step, s.start, s.on]),
+          const is = JSON.stringify([s.product, s.step, s.start, s.rows, s.on]),
             had = was.get(s.id);
           was.set(s.id, is);
           return !first && had !== is;
@@ -139,7 +140,9 @@ export function Workflow(p: { fresh?: boolean }) {
     },
     [open, setOpen] = createSignal<string>(),
     [edit, setEdit] = createSignal(false),
-    at = () => drawn().spots.find((s) => s.id === open()),
+    // what's open is a card, or a row of one
+    at = () => drawn().spots.find((s) => s.id === open() || s.rows.some((r) => r.id === open())),
+    start = () => starts().find((s) => `start/${s.name}` === open()),
     all = createMemo(() => load(here().spaces.filter((s) => !s.archived))),
     // where each project is, for the ones that are still going
     on = (s: Spot) =>
@@ -202,9 +205,7 @@ export function Workflow(p: { fresh?: boolean }) {
             const l = drawn().spots.filter(
               (s) => s.x + s.w / 2 > x0 && s.x - s.w / 2 < x1 && s.y + s.h > y0 && s.y < y1,
             );
-            setPicks((had) =>
-              [...new Set([...had, ...l.map((s) => s.id)])].filter((x) => x !== MORE),
-            );
+            setPicks((had) => [...new Set([...had, ...l.map((s) => s.id)])]);
           }}
         >
           <For each={drawn().groups}>
@@ -282,16 +283,13 @@ export function Workflow(p: { fresh?: boolean }) {
                 class={[
                   "spot",
                   {
-                    more: s().id === MORE,
                     dim: !!s().row && !lit(s().on),
                     picked: picks().includes(s().id),
                     fresh: fresh().includes(s().id),
                   },
                 ]}
                 aria-pressed={open() === s().id ? "true" : "false"}
-                aria-label={s().id === MORE ? "Add a way in" : undefined}
-                data-tip={s().id === MORE ? "Add a way in" : undefined}
-                data-part={s().id === MORE ? undefined : s().id}
+                data-part={s().id}
                 style={{
                   left: `${s().x - s().w / 2}px`,
                   top: `${s().y}px`,
@@ -299,40 +297,48 @@ export function Workflow(p: { fresh?: boolean }) {
                   height: `${s().h}px`,
                   ...(s().product && { "--hue": hue(s().product) }),
                 }}
-                onClick={(e) => (e.shiftKey ? flip(s().id) : pick(s().id))}
+                onClick={(e) => {
+                  const row = e.target.closest<HTMLElement>(".outcome.in")?.dataset.part;
+                  e.shiftKey ? flip(row ?? s().id) : pick(row ?? s().id);
+                }}
               >
-                <Show when={s().id !== MORE} fallback={<Icon name="plus" />}>
-                  <span class="head">
-                    <Sign of={s()} />
-                    <span>
-                      <b>{named(drawn(), s().id).says}</b>
-                      <Show when={under(s())}>{(u) => <small>{u()}</small>}</Show>
-                    </span>
-                    <Show when={on(s()).length}>
-                      <span class="cats">
-                        <For each={on(s()).slice(0, 2)}>
-                          {(l) => <Cat of={l.id} live={busy(workOf(l))} />}
-                        </For>
-                        <Show when={on(s()).length > 2}>
-                          <small>{on(s()).length}</small>
-                        </Show>
-                      </span>
-                    </Show>
+                <span class="head">
+                  <Sign of={s()} />
+                  <span>
+                    <b>{named(drawn(), s().id).says}</b>
+                    <Show when={under(s())}>{(u) => <small>{u()}</small>}</Show>
                   </span>
-                  <For each={s().rows}>
-                    {(r) => (
-                      <span
-                        class={["outcome", r.kind, { picked: picks().includes(r.id) }]}
-                        style={{ top: `${r.y}px`, height: `${r.h}px` }}
-                        data-part={r.id}
-                        data-tip={r.more?.join("\n")}
-                      >
-                        <Icon name={OUTCOMES[r.kind]} />
-                        {r.says}
-                      </span>
-                    )}
-                  </For>
-                </Show>
+                  <Show when={s().step?.apps.length && !on(s()).length}>
+                    <span class="uses">
+                      <For each={s().step!.apps.slice(0, 3)}>{(a) => <AppLogo of={a} />}</For>
+                    </span>
+                  </Show>
+                  <Show when={on(s()).length}>
+                    <span class="cats">
+                      <For each={on(s()).slice(0, 2)}>
+                        {(l) => <Cat of={l.id} live={busy(workOf(l))} />}
+                      </For>
+                      <Show when={on(s()).length > 2}>
+                        <small>{on(s()).length}</small>
+                      </Show>
+                    </span>
+                  </Show>
+                </span>
+                <For each={s().rows}>
+                  {(r) => (
+                    <span
+                      class={["outcome", r.kind, { picked: picks().includes(r.id) }]}
+                      style={{ top: `${r.y}px`, height: `${r.h}px` }}
+                      data-part={r.id}
+                      data-tip={r.start ? says(r.start) : r.more?.join("\n")}
+                    >
+                      <Show when={r.start} fallback={<Icon name={OUTCOMES[r.kind]} />}>
+                        {(x) => <Lead of={x()} />}
+                      </Show>
+                      {r.says}
+                    </span>
+                  )}
+                </For>
               </button>
             )}
           </For>
@@ -340,14 +346,9 @@ export function Workflow(p: { fresh?: boolean }) {
       </Show>
       <Show when={at()}>
         {(s) => (
-          <aside
-            class="panel"
-            aria-label={
-              at() && at()!.id !== MORE ? named(drawn(), at()!.id).says : "How work comes in"
-            }
-          >
+          <aside class="panel" aria-label={at() && named(drawn(), open()!).says}>
             <span class="does">
-              <Show when={s().product ?? s().step}>
+              <Show when={!start() && (s().product ?? s().step)}>
                 <IconButton
                   icon={edit() ? "check" : "pencil"}
                   name={edit() ? "Done" : "Change it"}
@@ -357,9 +358,12 @@ export function Workflow(p: { fresh?: boolean }) {
               </Show>
               <IconButton icon="close" name="Close" onClick={() => setOpen()} />
             </span>
-            <Show when={s().product}>
+            <Show when={!start() && s().product}>
               {(p) => (
-                <Show when={edit()} fallback={<Read of={p()} />}>
+                <Show
+                  when={edit()}
+                  fallback={<Read of={p()} onStart={(n) => setOpen(`start/${n}`)} />}
+                >
                   <Change of={p()} onAdd={add} onGone={() => setOpen()} />
                 </Show>
               )}
@@ -374,11 +378,13 @@ export function Workflow(p: { fresh?: boolean }) {
             <Show when={s().id === NEW || s().id === IDEATE}>
               <Asked ideate={s().id === IDEATE} />
             </Show>
-            <Show when={s().start || s().id === MORE}>
-              <Starts
-                at={s().start?.name}
-                onAt={(name) => setOpen(name ? `start/${name}` : MORE)}
-              />
+            <Show when={start()}>
+              {(x) => (
+                <One
+                  of={x()}
+                  onBack={() => setOpen(x().product ? `product/${x().product}` : undefined)}
+                />
+              )}
             </Show>
           </aside>
         )}
@@ -426,8 +432,8 @@ export function Workflow(p: { fresh?: boolean }) {
               ? "Press a part, or drag around a few"
               : picks().length
                 ? "Say what should change there"
-                : at() && at()!.id !== MORE
-                  ? `Say what should change in “${named(drawn(), at()!.id).says}”`
+                : at()
+                  ? `Say what should change in “${named(drawn(), open()!).says}”`
                   : p.fresh
                     ? "What should the new workflow make?"
                     : flow().products.length
@@ -435,10 +441,10 @@ export function Workflow(p: { fresh?: boolean }) {
                       : "We make podcast clips, and I check each one"
           }
           does="Send"
-          ref={(f) => (says = f)}
+          ref={(f) => (field = f)}
           onEscape={quit}
           onSay={async (text) => {
-            const about = picks().length ? picks() : at() && at()!.id !== MORE ? [at()!.id] : [],
+            const about = picks().length ? picks() : at() ? [open()!] : [],
               wish = about.length
                 ? `Pointed at:\n${about.map((id) => `- ${named(drawn(), id).is}`).join("\n")}\n\n${text}`
                 : p.fresh
@@ -458,6 +464,7 @@ const OUTCOMES: Record<Outcome["kind"], IconName> = {
   past: "past",
   on: "check",
   hold: "comments",
+  in: "start",
 };
 /** What a part looks like, at the start of its card. */
 const Sign = (p: { of: Spot }) => {
@@ -730,7 +737,7 @@ const Asked = (p: { ideate: boolean }) => (
   </>
 );
 /** A product: its form, what raea is told of it, and the way to start one. */
-function Read(p: { of: Product }) {
+function Read(p: { of: Product; onStart: (name: string) => void }) {
   return (
     <>
       <Show when={cover(p.of)}>{(src) => <img class="cover" src={src()} alt="" />}</Show>
@@ -746,6 +753,7 @@ function Read(p: { of: Product }) {
           </For>
         </div>
       </Part>
+      <Starts of={p.of} onAt={p.onStart} />
       <Show when={p.of.budget}>
         <p>raea asks before agents use more than ${p.of.budget} on one.</p>
       </Show>
@@ -796,14 +804,16 @@ function Does(p: { of: Step; on: Loaded[] }) {
           <div class="rows">
             <For each={p.of.apps}>
               {(a) => {
-                const is = here().apps?.find((x) => x.id === a);
+                const is = tools().find((x) => x.id === a);
                 return (
                   <Row
                     lead={<AppLogo of={a} />}
                     title={is?.name ?? a}
                     says={is ? undefined : "Not connected yet"}
-                    opens="Open apps"
-                    onOpen={() => go("~settings", "apps")}
+                    opens="Open settings"
+                    onOpen={() =>
+                      is && !("logo" in is) ? go("~settings") : go("~settings", "apps")
+                    }
                   />
                 );
               }}
@@ -1135,14 +1145,14 @@ function Alter(p: { of: Step }) {
           />
         </Field>
       </Show>
-      <Show when={p.of.by === "raea" && here().apps}>
+      <Show when={p.of.by === "raea" && (here().apps || tools().length)}>
         <fieldset class="chips">
-          <legend>Apps raea may use here</legend>
+          <legend>What raea may use here</legend>
           <For each={p.of.apps}>
             {(a) => (
               <span class="chip">
                 <AppLogo of={a} />
-                {here().apps!.find((x) => x.id === a)?.name ?? `${a}, not connected`}
+                {tools().find((x) => x.id === a)?.name ?? `${a}, not connected`}
                 <IconButton
                   icon="close"
                   name="Take it out"
@@ -1155,7 +1165,7 @@ function Alter(p: { of: Step }) {
             onMenu={(e) =>
               appsFor(
                 e,
-                here().apps!.filter((x) => !p.of.apps.includes(x.id)),
+                tools().filter((x) => !p.of.apps.includes(x.id)),
                 (id) => put("apps", list([...p.of.apps, id])),
               )
             }

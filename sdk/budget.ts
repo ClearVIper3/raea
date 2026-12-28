@@ -3,7 +3,7 @@
 // stopped in the middle rather than found out about at the end.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { standing } from "./edit/cut.ts";
+import { type Edit, standing } from "./edit/cut.ts";
 import { job, page, type Project } from "./edit/project.ts";
 import { flow, stage } from "./edit/steps.ts";
 
@@ -34,21 +34,26 @@ export function used(root: string) {
 export const monthly = (root: string) =>
   +page(join(root, "workspace.md")).factors.agents || Number.POSITIVE_INFINITY;
 
-const ASKS = /^It has used the \$/;
+/** How often somebody has answered that it may go on, having asked in these words. */
+const letOn = (log: Edit[], asks: RegExp) => {
+  const on = standing(log);
+  return log.filter(
+    (e) =>
+      e.op === "ask" &&
+      asks.test(e.text) &&
+      on.has(e.id) &&
+      log.some((a) => a.op === "answer" && a.note === e.id),
+  ).length;
+};
+/** The same for what's generated, which is money and not tokens. */
+export const letMake = (p: Project) => letOn(p.log(), /^It has generated \$/);
 /** What a project may use before raea asks whether to go on. Every answer to that is as much again. */
 export function budget(p: Project): number | undefined {
   const log = p.log(),
-    on = standing(log),
     own = job(p).factors.budget,
     { product } = stage(p, log),
     each = +(own ?? flow(dirname(p.space)).products.find((x) => x.name === product)?.budget ?? 0),
-    more = log.filter(
-      (e) =>
-        e.op === "ask" &&
-        ASKS.test(e.text) &&
-        on.has(e.id) &&
-        log.some((a) => a.op === "answer" && a.note === e.id),
-    ).length;
+    more = letOn(log, /^It has used the \$/);
   return each > 0 ? each * (1 + more) : undefined;
 }
 /** Work that was stopped for having used what there was. */

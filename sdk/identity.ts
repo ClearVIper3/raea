@@ -90,33 +90,48 @@ export function begin(root: string, link: string, kind = "identities") {
   return name;
 }
 
-// What's looked up is paid for by the call, a cent or two at most, and each is a line in the workspace's spent.csv.
+// What's looked up or generated is paid for by the call, and each is a line in the workspace's spent.csv.
 const month = () => new Date().toISOString().slice(0, 7);
-/** What's been spent this month, by what it was for. */
-export function spent(root: string): Record<string, number> {
-  const file = join(root, "spent.csv"),
-    by: Record<string, number> = {};
-  if (!existsSync(file)) return by;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    const [when, whose, , usd] = line.split(",");
-    if (when.startsWith(month())) by[whose] = (by[whose] ?? 0) + +usd;
-  }
-  return by;
+/** Everything that was ever paid for. */
+export function ledger(root: string) {
+  const file = join(root, "spent.csv");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .flatMap((line) => {
+      const [when, whose, what, usd] = line.split(",");
+      return usd ? [{ when, whose, what, usd: +usd }] : [];
+    });
+}
+/** What's been spent this month: by what it was for, or by what it was. */
+export function spent(root: string, by: "whose" | "what" = "whose"): Record<string, number> {
+  const all: Record<string, number> = {};
+  for (const l of ledger(root))
+    if (l.when.startsWith(month())) {
+      const [name] = l[by].split(by === "whose" ? "/" : " ");
+      all[name] = (all[name] ?? 0) + l.usd;
+    }
+  return all;
 }
 /** What a workspace pays others with: whether there's any left this month, and what was paid. */
 export function purse(root: string, whose: string) {
   const limit = +page(join(root, "workspace.md")).factors.limit || Number.POSITIVE_INFINITY;
+  const put = (what: string, usd: number) =>
+    appendFileSync(
+      join(root, "spent.csv"),
+      `${new Date().toISOString()},${whose},${what},${+usd.toFixed(6)}\n`,
+    );
   return {
     check() {
       if (Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit)
         throw new Refused(`This month’s limit, $${limit}, is spent.`);
     },
     pay(what: string, usd: number) {
-      if (usd > 0)
-        appendFileSync(
-          join(root, "spent.csv"),
-          `${new Date().toISOString()},${whose},${what},${+usd.toFixed(6)}\n`,
-        );
+      if (usd > 0) put(what, usd);
+    },
+    /** What was paid for something that then wasn't made. */
+    back(what: string, usd: number) {
+      if (usd > 0) put(what, -usd);
     },
   };
 }

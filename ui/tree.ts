@@ -1,5 +1,5 @@
-// Where everything stands on the drawing of a workflow. The ways in are along the top, a product is a column, and a step sits
-// over the middle of the products that go through it. What a step can come to is a row on its card, and the way it goes then
+// Where everything stands on the drawing of a workflow. What anybody can ask with is one bar over everything, a product is a
+// column under it with whatever starts it by itself on its own card, and a step sits over the middle of the products that go through it. What a step can come to is a row on its card, and the way it goes then
 // leaves from that row. Nobody places anything: it all follows from what the pages say.
 import type { Flow, Product, Step } from "../sdk/edit/steps.ts";
 import { aim } from "../sdk/edit/ways.ts";
@@ -9,8 +9,8 @@ import type { Start } from "../sdk/starts.ts";
 export type Row = {
   id: string;
   says: string;
-  /** back to an earlier step, past this one or to another, on, or held until somebody answers */
-  kind: "back" | "past" | "on" | "hold";
+  /** back to an earlier step, past this one or to another, on, held until somebody answers, or what starts it by itself */
+  kind: "back" | "past" | "on" | "hold" | "in";
   /** where on its card, from the top */
   y: number;
   h: number;
@@ -18,6 +18,7 @@ export type Row = {
   to: { step: string; on: string[] }[];
   /** what it is in full, where that's more than it says */
   more?: string[];
+  start?: Start;
 };
 export type Spot = {
   id: string;
@@ -53,16 +54,26 @@ const W = 224,
   HEAD = 64,
   LOW = 48,
   PAD = 12,
-  /** the ways in, in the box they're in */
-  WAYS = { y: 32, w: 200, end: 92 };
+  /** what anybody can ask with, in the bar it's in, and the room for the bar's name on both sides */
+  WAYS = { y: 12, w: 200, end: 72, name: 136 };
 
-/** The products by their groups, the biggest first, and those that go the same way side by side. */
+/** The products by their groups, the biggest first, and those that go the same way side by side. One that passes by what
+ *  the others in its group stop at goes on the outside, so its line isn't behind a step it never comes to. */
 export function inOrder(products: Product[]) {
-  const many = (g: string) => products.filter((p) => p.group === g).length;
+  const many = (g: string) => products.filter((p) => p.group === g).length,
+    passes = (p: Product) => {
+      const beside = products.filter((o) => o.group === p.group && o !== p).map((o) => o.path);
+      return new Set(
+        beside
+          .flat()
+          .filter((s) => !p.path.includes(s) && beside.filter((o) => o.includes(s)).length > 1),
+      ).size;
+    };
   return [...products].sort(
     (a, b) =>
       many(b.group) - many(a.group) ||
       a.group.localeCompare(b.group) ||
+      passes(a) - passes(b) ||
       a.path.join().localeCompare(b.path.join()),
   );
 }
@@ -84,6 +95,16 @@ function steps({ products, steps }: Flow) {
       );
   }
 }
+type Said = Omit<Row, "y" | "h">;
+/** Rows on a card, one under the other. */
+function laid(rows: Said[], w: number): Row[] {
+  let y = HEAD;
+  return rows.map((r) => {
+    const h = Math.ceil((r.says.length * 6.8) / (w - 58)) * 18 + 10;
+    y += h;
+    return { ...r, y: y - h, h };
+  });
+}
 /** What a step can come to: what its page says, that somebody can send it back, and what holds it. */
 function rowsOf({ steps }: Flow, on: Product[], step: Step, w: number): Row[] {
   if (step.by === "send") return [];
@@ -99,7 +120,7 @@ function rowsOf({ steps }: Flow, on: Product[], step: Step, w: number): Row[] {
     earlier = (to: Row["to"]) =>
       to.some((t) => on.some((p) => t.on.includes(p.name) && p.path.indexOf(t.step) < at(p))) &&
       to.every((t) => t.step),
-    said = step.ways.flatMap((way, i): Omit<Row, "y" | "h">[] => {
+    said = step.ways.flatMap((way, i): Said[] => {
       const to = towards(way.to);
       return to.length
         ? [{ id: `way/${step.name}/${i}`, says: way.when, kind: earlier(to) ? "back" : "past", to }]
@@ -110,7 +131,7 @@ function rowsOf({ steps }: Flow, on: Product[], step: Step, w: number): Row[] {
         /^- (.+)$/gm,
       ),
     ].map((m) => m[1]),
-    rows: Omit<Row, "y" | "h">[] = [
+    rows: Said[] = [
       ...(asks.length
         ? [
             {
@@ -141,16 +162,10 @@ function rowsOf({ steps }: Flow, on: Product[], step: Step, w: number): Row[] {
         to: [],
       });
   }
-  let y = HEAD;
-  return rows.map((r) => {
-    const h = Math.ceil((r.says.length * 6.8) / (w - 58)) * 18 + 10;
-    y += h;
-    return { ...r, y: y - h, h };
-  });
+  return laid(rows, w);
 }
 export const NEW = "in/new",
-  IDEATE = "in/ideate",
-  MORE = "in/more";
+  IDEATE = "in/ideate";
 const ALL = "in";
 
 /** A line through these points, with its corners rounded. */
@@ -173,8 +188,9 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
   const products = inOrder(flow.products),
     all = products.map((p) => p.name),
     column = new Map<string, number>(),
-    ins = { ask: PAD * 3 + WAYS.w * 2, self: PAD * 2 + (WAYS.w + PAD) * starts.length + LOW },
-    top0 = ins.ask + APART + ins.self;
+    // one that's for anything is asked with like the rest, and one for a product is on its card
+    any = starts.filter((s) => !all.includes(s.product ?? "")),
+    asks = (WAYS.w + PAD) * (2 + any.length) - PAD;
   let x = COLUMN / 2,
     last: string | undefined;
   for (const p of products) {
@@ -184,43 +200,46 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
     last = p.group;
   }
   const own = Math.max(COLUMN, x - COLUMN / 2),
-    w = Math.max(own, top0),
-    [left, first] = [(w - own) / 2, (w - top0) / 2];
+    w = Math.max(own, asks + WAYS.name * 2),
+    [left, first] = [(w - own) / 2, (w - asks) / 2];
   for (const [k, v] of column) column.set(k, v + left);
   const middle = (on: string[]) => on.reduce((n, p) => n + column.get(p)!, 0) / (on.length || 1),
-    way = (id: string, x: number, on: string[], start?: Start) => ({
+    way = (id: string, i: number, start?: Start) => ({
       id,
       row: 0,
-      x,
-      w: id === MORE ? LOW : WAYS.w,
+      x: first + WAYS.w / 2 + i * (WAYS.w + PAD),
+      w: WAYS.w,
       h: LOW,
-      on,
+      on: all,
       rows: [],
       start,
     }),
-    second = first + ins.ask + APART,
+    end0 = (rows: Row[]) => {
+      const last = rows.at(-1);
+      return last ? last.y + last.h + 6 : HEAD;
+    },
     spots: Omit<Spot, "y">[] = [
-      way(NEW, first + PAD + WAYS.w / 2, all),
-      way(IDEATE, first + PAD * 2 + WAYS.w * 1.5, all),
-      ...starts.map((s, i) =>
-        way(
-          `start/${s.name}`,
-          second + PAD + WAYS.w / 2 + i * (WAYS.w + PAD),
-          all.filter((p) => p === s.product),
-          s,
-        ),
-      ),
-      way(MORE, second + PAD + starts.length * (WAYS.w + PAD) + LOW / 2, []),
-      ...products.map((product) => ({
-        id: `product/${product.name}`,
-        row: 1,
-        x: column.get(product.name)!,
-        w: W,
-        h: HEAD,
-        on: [product.name],
-        rows: [],
-        product,
-      })),
+      way(NEW, 0),
+      way(IDEATE, 1),
+      ...any.map((s, i) => way(`start/${s.name}`, i + 2, s)),
+      ...products.map((product) => {
+        const rows = laid(
+          starts
+            .filter((s) => s.product === product.name)
+            .map((s) => ({ id: `start/${s.name}`, says: s.title, kind: "in", to: [], start: s })),
+          W,
+        );
+        return {
+          id: `product/${product.name}`,
+          row: 1,
+          x: column.get(product.name)!,
+          w: W,
+          h: end0(rows),
+          on: [product.name],
+          rows,
+          product,
+        };
+      }),
     ],
     low = new Map(all.map((p) => [p, 1]));
   // a step goes on the first row that's free under every column it reaches across
@@ -230,15 +249,14 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
       over = all.slice(all.indexOf(on[0]), all.indexOf(on.at(-1)!) + 1),
       row = Math.max(...over.map((p) => low.get(p)!)) + 1,
       w = on.length > 1 ? WIDE : W,
-      rows = rowsOf(flow, its, step, w),
-      end = rows.at(-1);
+      rows = rowsOf(flow, its, step, w);
     for (const p of over) low.set(p, row);
     spots.push({
       id: step.name,
       row,
       x: middle(on),
       w,
-      h: end ? end.y + end.h + 6 : HEAD,
+      h: end0(rows),
       on,
       rows,
       step,
@@ -248,20 +266,15 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
     top: number[] = [WAYS.y];
   for (const s of spots) tall[s.row] = Math.max(tall[s.row] ?? 0, s.h);
   for (let row = 1; row < tall.length; row++)
-    top[row] = row > 1 ? top[row - 1] + tall[row - 1] + GAP : WAYS.end + GAP * 1.8;
+    top[row] = row > 1 ? top[row - 1] + tall[row - 1] + GAP : WAYS.end + GAP + 32;
   const placed: Spot[] = spots.map((s) => ({ ...s, y: top[s.row] })),
     spot = (id: string) => placed.find((s) => s.id === id)!,
     end = (row: number) => (row ? top[row] + tall[row] : WAYS.end),
-    // everything anybody here can ask for leaves from one place
-    asked: Spot = {
-      ...placed[0],
-      id: ALL,
-      x: first + ins.ask / 2,
-      y: 0,
-      h: WAYS.end,
-    },
-    // side by side where several go the same way
-    port = (s: Spot, p: string) => s.x + (s.on.indexOf(p) - (s.on.length - 1) / 2) * 7,
+    // everything anybody here can ask for leaves from the bar
+    asked: Spot = { ...placed[0], id: ALL, y: 0, h: WAYS.end },
+    // each product from right over it, and side by side where several go the same way
+    port = (s: Spot, p: string) =>
+      s.row ? s.x + (s.on.indexOf(p) - (s.on.length - 1) / 2) * 7 : column.get(p)!,
     bend = (a: number, b: number, c: number, d: number) =>
       a === c ? `L${c} ${d}` : `C${a} ${(b + d) / 2} ${c} ${(b + d) / 2} ${c} ${d}`;
   const lines = products.flatMap((p) => {
@@ -272,9 +285,7 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
       own = column.get(p.name)!,
       line = (a: Spot, b: Spot, x0: number, x1: number) => {
         const from = end(a.row),
-          come = top[b.row] - GAP,
-          // over the name of the group it's in
-          into = b.product ? b.y - 32 : b.y;
+          come = top[b.row] - GAP;
         // past rows it has nothing on, it keeps to its own column
         return {
           id: `line/${a.id}/${b.id}`,
@@ -284,15 +295,11 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
           d: `M${x0} ${a.y + a.h}L${x0} ${from}${
             b.row - a.row > 1
               ? `${bend(x0, from, own, from + GAP)}L${own} ${come}${bend(own, come, x1, b.y)}`
-              : `${bend(x0, from, x1, into)}L${x1} ${b.y}`
+              : `${bend(x0, from, x1, b.y)}`
           }`,
         };
-      },
-      its = placed.filter((s) => s.start && s.on.includes(p.name));
-    return [
-      ...way.slice(1).map((b, i) => line(way[i], b, port(way[i], p.name), port(b, p.name))),
-      ...its.map((s, i) => line(s, way[1], s.x, own + (i + 1) * 10)),
-    ];
+      };
+    return way.slice(1).map((b, i) => line(way[i], b, port(way[i], p.name), port(b, p.name)));
   });
   /** The nearest place to `x`, on that side, where a line can go up or down past everything. */
   const free = (x: number, a: number, b: number, side: 1 | -1) => {
@@ -373,18 +380,14 @@ export function tree(flow: Flow, starts: Start[] = []): Tree {
     spots: placed,
     lines,
     ways,
-    groups: [
-      { name: "Somebody asks", x: first, y: 0, w: ins.ask, h: WAYS.end },
-      { name: "By itself", x: second, y: 0, w: ins.self, h: WAYS.end },
-      ...groups,
-    ],
+    groups: [{ name: "Ask for any of these", x: 0, y: 0, w, h: WAYS.end }, ...groups],
   };
 }
 /** What a part of the drawing is called, and what it is among the workflow's pages. */
 export function named({ spots, lines }: Tree, id: string): { says: string; is: string } {
   const title = (id: string): string => {
       const s = spots.find((s) => s.id === id);
-      if (id === ALL) return "Somebody asks";
+      if (id === ALL) return "Asking for it";
       if (id === NEW) return "New project";
       if (id === IDEATE) return "Ideate";
       return (s?.step ?? s?.product ?? s?.start)?.title ?? id;
@@ -393,7 +396,9 @@ export function named({ spots, lines }: Tree, id: string): { says: string; is: s
     line = lines.find((l) => l.id === id),
     of = spots.find((s) => s.id === id);
   if (row)
-    return { says: `${title(row.s.id)}: ${row.r.says}`, is: `steps/${row.s.id}.md: ${row.r.says}` };
+    return row.r.start
+      ? { says: row.r.says, is: `starts/${row.r.start.name}.md` }
+      : { says: `${title(row.s.id)}: ${row.r.says}`, is: `steps/${row.s.id}.md: ${row.r.says}` };
   if (line) {
     const says = `${title(line.from)} to ${title(line.to)}`;
     return { says, is: says };

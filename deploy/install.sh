@@ -22,6 +22,8 @@ for a in claude codex; do
   at=$(find "$agents/node_modules" -path '*linux-x64/*' -type f -name "$a" -perm -u+x | head -1)
   ln -sf "${at:?there is no $a for this computer}" "/usr/local/bin/$a"
 done
+# the phones' own, which raea may knock at and nothing more
+id raea-phone >/dev/null 2>&1 || useradd --system --home-dir /var/lib/raea-phone --create-home --shell /usr/sbin/nologin raea-phone
 install -d -m 700 -o raea -g raea /var/lib/raea /var/lib/raea/workspaces
 install -d -m 700 /etc/raea
 [ -f /etc/raea/env ] || install -m 600 "$here/deploy/env.example" /etc/raea/env
@@ -41,6 +43,7 @@ systemctl daemon-reload
 [ ! -f /etc/raea/tunnel.env ] || systemctl enable --quiet --now raea-way
 systemctl enable --quiet raea
 systemctl restart raea
+systemctl try-restart 'raea-phone@*'
 if curl -s --retry 60 --retry-all-errors --retry-delay 1 --unix-socket /run/raea/raea.sock -o /dev/null http://raea/; then
   echo "raea is up"
 else

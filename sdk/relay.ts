@@ -1,6 +1,6 @@
-// How an agent uses a connected app. It has no way out of its own, so `raea app` leaves what it wants in a folder beside its
-// work, and raea, which started it, does it and leaves the answer there: only for the apps its step names, and never
-// anything that takes something away.
+// How an agent uses a connected app, or one of raea's own: generating, and the phone. It has no way out, so it leaves what
+// it wants in a folder beside its work, and raea, which started it, does it and leaves the answer there: only for the
+// apps its step names, and never anything that takes something away.
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -13,13 +13,15 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { Refused } from "./edit/project.ts";
+import { generate, own } from "./generate.ts";
 import { app } from "./outside.ts";
+import { fromAgent } from "./phone.ts";
 
 /** What an agent may do in them. */
 export type May = "read" | "change";
 const EVERY = 100,
   /** longer than anything it could be waiting for */
-  LONGEST = 200e3,
+  LONGEST = 16 * 60e3,
   /** the most an answer says: a whole table read into an agent is money spent on nothing */
   MOST = 24000,
   put = (file: string, is: object) => {
@@ -39,8 +41,21 @@ async function does([id, what, args]: string[], may?: May) {
   }
   return app(`run/${what}`, { app: id, args: given, ...(may && { may }) });
 }
+/** What raea has of its own for a step to use, and each has a page that says how. `made` is how often somebody has let it
+ *  go on generating. */
+export const OWN: Record<string, (dir: string, args: string[], made?: number) => Promise<unknown>> =
+  {
+    generate: (dir, [w], made) => generate(dir, JSON.parse(w), made),
+    phone: (dir, [what, ...args]) => fromAgent(what, args, (f) => own(dir, f)),
+  };
 /** Answers an agent that works in a folder, until it's told to stop. */
-export function relay(dir: string, apps: string[], may: May) {
+export function relay(
+  dir: string,
+  apps: string[],
+  may: May,
+  /** what one of raea's own does for it */
+  mine: (id: string, args: string[]) => Promise<unknown> = (id, args) => OWN[id](dir, args),
+) {
   const box = join(dir, ".apps"),
     seen = new Set<string>();
   rmSync(box, { recursive: true, force: true });
@@ -51,7 +66,7 @@ export function relay(dir: string, apps: string[], may: May) {
     if (!args[0]) return { apps };
     if (!apps.includes(args[0]))
       throw new Refused(`${args[0]} isn't one of this step's apps: ${apps.join(", ")}`);
-    return await does(args, may);
+    return await (Object.hasOwn(OWN, args[0]) ? mine(args[0], args.slice(1)) : does(args, may));
   };
   const timer = setInterval(() => {
     if (!existsSync(box)) return;
@@ -86,7 +101,7 @@ const answered = (file: string) =>
       }, EVERY);
   });
 /** raea app, wherever it's run: by an agent, or by somebody on a computer of their own. */
-export async function use(args: string[]): Promise<string> {
+export async function use(args: string[], dir = process.cwd()): Promise<string> {
   const box = process.env.RAEA_APPS;
   let is: unknown;
   if (box) {
@@ -96,7 +111,8 @@ export async function use(args: string[]): Promise<string> {
     const said = await answered(`${file}.said`);
     if (said.error) throw new Refused(said.error);
     ({ is } = said);
-  } else
+  } else if (Object.hasOwn(OWN, args[0] ?? "")) is = await OWN[args[0]](dir, args.slice(1));
+  else
     is = args[0]
       ? await does(args)
       : { apps: (await app<{ app: string }[]>("accounts")).map((a) => a.app) };

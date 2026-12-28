@@ -74,6 +74,9 @@ export type Workspace = Flow & {
   speaks: boolean;
   /** the apps that are connected, where any can be */
   apps?: { id: string; name: string; logo: string; who?: string }[];
+  /** what raea has of its own for a step to use, and what generating came to this month */
+  own: { id: string; name: string }[];
+  generated: number;
   spaces: Space[];
   identities: Identity[];
   people: Written[];
@@ -111,6 +114,14 @@ export const hold = (w: () => Workspace) => {
 /** What somebody with a link said they're called, kept by their own browser. */
 export const [called, call] = createSignal(localStorage.getItem("called") ?? "");
 /** What's behind a link to an app, and what else is asked of the ones that are connected. */
+/** Everything a step can use: raea's own, and what's connected. */
+export const tools = () => [...here().own, ...(here().apps ?? [])];
+/** The phone's: how it stands, or something done on it. */
+export const phone = (what: string, body?: object) =>
+  fetch(`${HOME}api/phone/${what}`, body && { method: "POST", body: JSON.stringify(body) }).then(
+    answer,
+  );
+export const SCREEN = `${HOME}api/phone/see`;
 export const apps = <T = unknown>(
   what: "look" | "connect" | "forget" | "found" | "all" | "sync",
   body: object = {},
