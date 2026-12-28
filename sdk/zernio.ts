@@ -13,7 +13,7 @@ export function zernio(workspace: string, name: string) {
         headers: {
           authorization: `Bearer ${process.env.ZERNIO_API_KEY}`,
           "content-type": "application/json",
-          ...(method === "POST" && { "idempotency-key": key }),
+          ...(method !== "GET" && { "idempotency-key": key }),
         },
         body: body && JSON.stringify(body),
         signal: AbortSignal.timeout(120e3),

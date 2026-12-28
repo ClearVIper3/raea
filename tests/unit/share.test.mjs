@@ -51,6 +51,8 @@ const film = Buffer.alloc(150_000, "footage "),
         body,
         key: req.headers.get("x-api-key") ?? req.headers.get("authorization"),
       });
+      if (at.startsWith("/zernio/") && req.method !== "GET" && !req.headers.get("idempotency-key"))
+        return Response.json({ error: { message: "it needs a key" } }, { status: 400 });
       if (at === "/zernio/profiles") return Response.json({ data: [{ id: "p" }] });
       if (at === "/zernio/accounts")
         return Response.json({
@@ -312,6 +314,13 @@ test("somebody's told once, of all that waits, when it has waited a little", asy
     !mail[0].body.html.includes("<b>a</b><p") && !mail[0].body.html.includes("><b></p>"),
     "what's said is words, not a page",
   );
+});
+
+test("disconnecting takes this workspace's account, and nobody else's", async () => {
+  const { app } = await import("../../sdk/outside.ts");
+  await app("forget", { app: "instagram" });
+  const gone = asked.filter((a) => a.at.startsWith("/zernio/accounts/")).map((a) => a.at);
+  assert.deepEqual(gone, ["/zernio/accounts/insta-p"]);
 });
 
 test("files come from an app in parts, whole, and only by this workspace's account", async () => {
