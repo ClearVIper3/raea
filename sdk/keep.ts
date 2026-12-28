@@ -225,12 +225,20 @@ export async function restore(
     next = page.isTruncated ? page.nextContinuationToken : undefined;
   }
   let n = 0;
-  for (const [path, { key, gone }] of newest) {
-    const file = join(root, path);
-    if (gone || existsSync(file)) continue;
-    mkdirSync(dirname(file), { recursive: true });
-    await Bun.write(file, from.file(key));
-    n++;
-  }
+  const left = [...newest].filter(([path, { gone }]) => !gone && !existsSync(join(root, path)));
+  // most of them are small, so it's the asking that takes long
+  await Promise.all(
+    Array.from({ length: 32 }, async () => {
+      for (let next = left.pop(); next; next = left.pop()) {
+        const [path, { key }] = next,
+          file = join(root, path);
+        mkdirSync(dirname(file), { recursive: true });
+        // never half of one under its own name: stopped and started again, this goes on with what isn't here
+        await Bun.write(`${file}.back`, from.file(key));
+        renameSync(`${file}.back`, file);
+        n++;
+      }
+    }),
+  );
   return n;
 }

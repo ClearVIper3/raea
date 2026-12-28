@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
-import { type Block, finder, heardOn, type Inline, tally } from "../sdk/edit/report.ts";
+import { type Block, finder, fitting, heardOn, type Inline, tally } from "../sdk/edit/report.ts";
 import { Chart, Large } from "./evidence.tsx";
 import { Everything, Keep, type Review } from "./adds.tsx";
 import { here, type Space } from "./api.ts";
@@ -19,11 +19,6 @@ export function Report(p: { space: Space; project: string; text: string; review?
     find = createMemo(() => finder([...known().loose, ...known().left.research, ...all()])),
     [open, setOpen] = createSignal<{ of: Research[]; at: Research }>(),
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
-    /** the ones that are all of that, the best first */
-    fitting = (where: Record<string, string>) =>
-      all()
-        .filter((r) => Object.entries(where).every(([k, v]) => r.factors[k] === v))
-        .sort((x, y) => +!!y.picture - +!!x.picture || (y.score ?? 0) - (x.score ?? 0)),
     brands = (l: Research[]) => {
       const [a, b, ...more] = new Set(l.map((r) => r.who));
       return [
@@ -33,7 +28,11 @@ export function Report(p: { space: Space; project: string; text: string; review?
         .filter(Boolean)
         .join(" and ");
     },
-    show = (of: Research[], at = of[0]) => setOpen({ of, at }),
+    // somebody outside has only been given the ones that are named
+    show = (its: Research[], first = its[0]) => {
+      const of = its.filter((r) => r.url);
+      if (of.length) setOpen({ of, at: first.url ? first : of[0] });
+    },
     out = (r: Research) => isOut(known(), r),
     Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
       <Group
@@ -53,7 +52,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
         <Posts
           title={b.title}
           wall={b.wall}
-          of={b.of.length ? named(b.of) : fitting(b.where).slice(0, b.most)}
+          of={b.of.length ? named(b.of) : fitting(all(), b.where).slice(0, b.most)}
         />
       );
     if (b.is === "compare") return <Compare space={p.space} all={all()} by={b.by} onOpen={show} />;
@@ -84,7 +83,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
     }
     if (b.is === "pattern") {
       // with its factor turned off, those it names are still what it's about
-      const fit = fitting(b.where),
+      const fit = fitting(all(), b.where),
         its = fit.length ? fit : named(b.of);
       return (
         <Kinds
@@ -265,7 +264,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
     <>
       <div class="report" onContextMenu={menu}>
         <Text of={p.text} />
-        <Show when={all().length}>
+        <Show when={!here().guest && all().length}>
           <button
             type="button"
             class="jump"
@@ -285,7 +284,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
       <Show when={!here().guest}>
         <Keep space={p.space} known={known()} review={p.review} />
       </Show>
-      <Show when={all().length}>
+      <Show when={!here().guest && all().length}>
         <Everything
           onMenu={menu}
           ref={(e) => (rest = e)}

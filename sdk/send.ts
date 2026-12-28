@@ -11,6 +11,7 @@ import {
   pages,
   type Project,
   projectsIn,
+  readers,
   Refused,
   spacesIn,
   start,
@@ -250,6 +251,25 @@ export function news(
             step.when,
             here.to.length ? here.to : undefined,
           );
+        // a report is for everybody here, until they've read it; whoever it waits for hears of that instead
+        const made = videosOf(p)
+          .flatMap((v) => v.versions.findLast((r) => r.there) ?? [])
+          .findLast((r) => r.file.endsWith(".md"));
+        if (made) {
+          const read = readers(join(root, name), x.name);
+          for (const { name: who, archived } of pages(root, "people"))
+            if (
+              !archived &&
+              who !== here?.by &&
+              !read.some((r) => r.on === made.id && r.who === who)
+            )
+              add(
+                `read ${made.id} ${who}`,
+                who,
+                "There’s a new report to read.",
+                log.find((e) => e.id === made.id)?.when,
+              );
+        }
         for (const a of s.asks)
           if (!a.answer)
             add(`ask ${a.id}`, x.by ?? theirs, a.text, log.find((e) => e.id === a.id)?.when);

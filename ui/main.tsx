@@ -216,7 +216,7 @@ function Guest() {
       <Show when={!called()}>
         <Ask
           title="What’s your name?"
-          does="Watch"
+          does="Continue"
           onClose={() => called() || call("Guest")}
           onDo={async ({ name }) => {
             localStorage.setItem("called", name.trim());

@@ -277,6 +277,68 @@ export function heardOn(heard: Heard[], ids: string[], picked: string[], most: n
     ? picked.map((q) => on.find((h) => words(h.text).includes(words(q))))
     : on.slice(0, most);
 }
+/** What somebody outside is told of the research a report rests on: the posts it names, whole, and of those it only counts
+ *  what they're counted by. */
+export function drawn(text: string, known: Learned) {
+  const { research, proposed, left, loose, heard } = known,
+    all = [...proposed.research, ...research],
+    find = finder([...loose, ...left.research, ...all]),
+    named = new Set<Research>(),
+    counted = new Set<Research>(),
+    quoted = new Set<Heard>(),
+    see = (blocks: Block[]) => {
+      for (const b of blocks) {
+        const its = "of" in b ? b.of.flatMap((x) => find(x) ?? []) : [];
+        for (const r of its) named.add(r);
+        if (b.is === "posts" || b.is === "pattern") {
+          const fit = fitting(all, b.where);
+          for (const r of b.of.length ? [] : fit.slice(0, b.is === "posts" ? b.most : 12))
+            named.add(r);
+          if (b.is === "pattern") for (const r of fit) counted.add(r);
+        }
+        if (b.is === "compare") for (const r of all) if (r.factors[b.by]) counted.add(r);
+        if (b.is === "chart") for (const r of [...loose, ...all]) counted.add(r);
+        if (b.is === "comments")
+          for (const h of heardOn(
+            heard,
+            its.map((r) => r.id),
+            b.picked,
+            b.most,
+          ))
+            if (h) {
+              quoted.add(h);
+              const on = find(h.on);
+              if (on) named.add(on);
+            }
+        if (b.is === "columns") b.in.forEach(see);
+        else if ("in" in b) see(b.in);
+      }
+    };
+  see(report(text));
+  for (const [url] of text.matchAll(/https?:[^)\s"<>]+/g)) {
+    const r = find(url);
+    if (r) named.add(r);
+  }
+  for (const m of text.match(MARKS) ?? [])
+    for (const x of marked(m))
+      if (typeof x !== "string" && x.is === "stat")
+        for (const r of x.of.flatMap((id) => find(id) ?? [])) named.add(r);
+  return {
+    named: [...named],
+    counted: [...counted]
+      .filter((r) => !named.has(r))
+      .map(({ id, who, factors, score, times, went, at, until }): Research => {
+        const bare = { id, who, factors, score, times, went, at, until };
+        return { ...bare, from: "", url: "", text: "" };
+      }),
+    heard: [...quoted],
+  };
+}
+/** The posts that are all of that, the best first. */
+export const fitting = (posts: Research[], where: Factors) =>
+  posts
+    .filter((r) => Object.entries(where).every(([k, v]) => r.factors[k] === v))
+    .sort((x, y) => +!!y.picture - +!!x.picture || (y.score ?? 0) - (x.score ?? 0));
 /** What a report couldn't be shown with, to whoever wrote it. */
 export function amiss(text: string, known: Learned): string[] {
   const { research, proposed, left, loose, heard, meanings } = known,

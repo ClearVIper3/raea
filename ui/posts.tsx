@@ -34,12 +34,12 @@ const NONE: Found = {
   heard: [],
   meanings: {},
 };
-/** What's known of a space's research, which somebody outside isn't told. */
+/** What's known of a space's research. Somebody outside is only told of what the report they were sent rests on. */
 export const found = (space: Space) =>
   steady(
     async (): Promise<Found> => {
       changed(space.name);
-      return here().guest ? NONE : of(space.name, "learn").catch(() => NONE);
+      return of(space.name, "learn").catch(() => NONE);
     },
     () => space.name,
   );

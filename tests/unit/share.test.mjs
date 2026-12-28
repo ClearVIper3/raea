@@ -337,3 +337,73 @@ test("files come from an app in parts, whole, and only by this workspace's accou
   await assert.rejects(look("https://www.dropbox.com/home/clips"), /Dropbox isn't connected/);
   await assert.rejects(look("https://evil.example/x"), /isn't a link raea can open/);
 });
+
+test("a report that's sent shows the posts it names, and nothing else that's known", async () => {
+  const at = "oak/birch",
+    site = "https://www.tiktok.com/@elm",
+    post = (n) => ({
+      id: `tiktok-${n}`,
+      on: "tiktok",
+      url: `${site}/video/${n}`,
+      text: `post ${n}`,
+      at: 1.7e12,
+      views: 100 * n,
+      picture: `posts/tiktok-${n}.png`,
+    });
+  put(`${at}/space.md`, `---\nname: Birch\nwatch: [${site}]\n---\n`);
+  put(`${at}/research/elm/identity.md`, `---\nname: Elm\nlink: ${site}\nlogo: logo.png\n---\n`);
+  put(`${at}/research/elm/logo.png`, PIC);
+  put(
+    `${at}/research/elm/found.json`,
+    JSON.stringify({ when: "", pages: [], posts: [1, 2, 3].map(post), comments: [] }),
+  );
+  for (const n of [1, 2, 3]) put(`${at}/research/elm/posts/tiktok-${n}.png`, PIC);
+  put(`${at}/research.csv`, "id,opening\ntiktok-1,joke\ntiktok-2,joke\ntiktok-3,price\n");
+  put(`${at}/factors/opening.csv`, "value,means,also\njoke,a joke,\nprice,a price,\n");
+  put(`${at}/week/brief.md`, "---\nname: Week\nby: ann\n---\n");
+  put(
+    `${at}/week/report.md`,
+    `# Jokes\n\nLook at [this one](${site}/video/1).\n\n<Compare by="opening" />\n`,
+  );
+  const week = join(root, at, "week");
+  await command("made", ["report.md"], {}, week);
+
+  const { news } = await import("../../sdk/send.ts"),
+    told = () => news(join(root, "oak")).filter((n) => n.key.startsWith("birch/week read"));
+  assert.deepEqual(
+    told().map((n) => n.who),
+    ["ann"],
+    "a new report is for everybody here",
+  );
+  await command("read", ["r1"], { person: "ann" }, week);
+  assert.deepEqual(told(), [], "until they've read it");
+
+  const to = (await ask("api/birch/share", { project: "week" })).is.link.replace(/.*@oak\//, ""),
+    { is: page } = await ask(`${to}api`),
+    { is: known } = await ask(`${to}api/birch/learn`, {});
+  assert.deepEqual(
+    page.spaces[0].watching.map((w) => [w.name, w.posts]),
+    [["elm", []]],
+  );
+  assert.deepEqual(
+    known.research.map((r) => [r.id, r.text, r.factors.opening]),
+    [
+      ["tiktok-1", "post 1", "joke"],
+      ["tiktok-2", "", "joke"],
+      ["tiktok-3", "", "price"],
+    ],
+    "what's only counted is only a count",
+  );
+  for (const [file, status] of [
+    ["elm/posts/tiktok-1.png", 200],
+    ["elm/logo.png", 200],
+    ["elm/posts/tiktok-2.png", 404],
+    ["elm/found.json", 404],
+  ])
+    assert.equal((await ask(`${to}files/birch/research/${file}`)).status, status, file);
+  assert.equal(
+    (await ask(`${link}api/cedar/learn`, {})).status,
+    404,
+    "one with no report has none",
+  );
+});

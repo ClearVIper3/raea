@@ -40,6 +40,8 @@ import { begin, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, read as readAds } from "./ads.ts";
+import type { Learned } from "./edit/learned.ts";
+import { drawn } from "./edit/report.ts";
 import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
@@ -709,6 +711,10 @@ function workspace(root: string, socket = false) {
     asked.set(key, n + 1);
     return json({ project });
   }
+  const resting = new Map<
+    string,
+    { at: number; is: Promise<ReturnType<typeof drawn> | undefined> }
+  >();
   /** Whoever something is made for: they see what they were sent, and say what they think of it. Nothing that's said
    *  among those who made it is ever told them. */
   async function guest(req: Request, url: URL, [token, what = "", ...rest]: string[]) {
@@ -739,9 +745,40 @@ function workspace(root: string, socket = false) {
           answers: n.answers.length ? [{ op: "answer", by: "agent", text: "" }] : [],
         }));
     };
+    // the research a report rests on: the posts it names, and none of what else the space knows
+    const rests = () => {
+        const at = videos
+            .flatMap((v) => v.versions.at(-1) ?? [])
+            .filter((r) => /\.md$/.test(r.file)),
+          key = `${space}/${project} ${at.map((r) => r.id)}`,
+          had = resting.get(key);
+        // a page of it asks for each picture, and what they rest on takes a while to read
+        if (had && had.at > Date.now() - 30e3) return had.is;
+        const is = (async () =>
+          at.length
+            ? drawn(
+                at.map((r) => readFileSync(join(from, r.file), "utf8")).join("\n\n"),
+                (await command("learn", [], {}, from)) as Learned,
+              )
+            : undefined)();
+        if (resting.size > 50) resting.clear();
+        resting.set(key, { at: Date.now(), is });
+        return is;
+      },
+      watchers = (named: { from: string }[] = []) =>
+        watching(join(root, space))
+          .filter((w) => named.some((r) => r.from.endsWith(`/research/${w.name}`)))
+          .map((w) => ({ ...w, posts: [] }));
     if (what === "files") {
       const file = rest.slice(2).join("/"),
-        logo = logos(space).includes(rest.join("/"));
+        whole = rest.join("/"),
+        named = rest[1] === "research" ? (await rests())?.named : undefined,
+        logo =
+          logos(space).includes(whole) ||
+          named?.some((r) =>
+            [r.picture, ...(r.files ?? [])].some((f) => f && `${r.from}/${f}` === whole),
+          ) ||
+          watchers(named).some((w) => w.logo && `${space}/research/${w.name}/${w.logo}` === whole);
       if (
         !logo &&
         !(
@@ -760,24 +797,38 @@ function workspace(root: string, socket = false) {
     if (what !== "api") return json({ error: "there's nothing here" }, 404);
     if (rest[0] === "events") return hearing((w) => w.changed === space && { changed: space });
     if (rest[0] === "workspaces") return json([]);
-    if (!rest[0])
-      return json(
-        outer(space, who, [
-          {
-            name: project,
-            title: card.title,
-            archived: false,
-            text: "",
-            factors: card.factors,
-            lists: {},
-          },
-        ]),
-      );
+    if (!rest[0]) {
+      const its = outer(space, who, [
+        {
+          name: project,
+          title: card.title,
+          archived: false,
+          text: "",
+          factors: card.factors,
+          lists: {},
+        },
+      ]);
+      Object.assign(its.spaces[0], { watching: watchers((await rests())?.named) });
+      return json(its);
+    }
     const [, name] = rest,
       { args = [], on, ink, in: of } = req.method === "POST" ? ((await req.json()) as any) : {},
       seen = (r: string) => videos.some((v) => v.versions.some((x) => `r${x.id}` === `${r}`));
     if (rest[0] !== space) return json({ error: "there's nothing here" }, 404);
     if (name === "videos") return json(videos);
+    if (name === "learn") {
+      const its = await rests();
+      if (!its) return json({ error: "there's nothing here" }, 404);
+      return json({
+        research: [...its.named, ...its.counted],
+        heard: its.heard,
+        proposed: { research: [], meanings: {} },
+        left: { research: [], meanings: {}, factors: [] },
+        meanings: {},
+        liked: [],
+        loose: [],
+      });
+    }
     if (name === "log") return json([]);
     if (name === "stage") return json({ path: [], asks: [] });
     if (name === "note" && !args.length) return json({ notes: await said() });
