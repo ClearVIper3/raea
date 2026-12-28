@@ -4,15 +4,24 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 BUN=1.4.2
-apt-get install -qqy bubblewrap socat ffmpeg mesa-vulkan-drivers intel-media-va-driver unzip nodejs npm >/dev/null
+# either of Intel's two drivers will do, and a server has only one
+driver=intel-media-va-driver
+[ ! -f /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so ] || driver=
+apt-get install -qqy --no-remove bubblewrap ffmpeg mesa-vulkan-drivers $driver unzip >/dev/null
 id raea >/dev/null 2>&1 || useradd --system --home-dir /var/lib/raea --create-home --shell /usr/sbin/nologin raea
 [ "$(/usr/local/bin/bun --version 2>/dev/null)" = "$BUN" ] || {
   t=$(mktemp -d)
   curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-x64.zip" -o "$t/bun.zip"
   unzip -qo "$t/bun.zip" -d "$t" && install -m 755 "$t/bun-linux-x64/bun" /usr/local/bin/bun
 }
-command -v claude >/dev/null || npm install -g --silent @anthropic-ai/claude-code
-command -v codex >/dev/null || npm install -g --silent @openai/codex
+# the agents, each one program. They're the newest there are each time this is run
+agents=/usr/local/lib/raea
+mkdir -p "$agents"
+(cd "$agents" && { [ -f package.json ] || echo '{}' >package.json; } && /usr/local/bin/bun add --silent @anthropic-ai/claude-code@latest @openai/codex@latest)
+for a in claude codex; do
+  at=$(find "$agents/node_modules" -path '*linux-x64/*' -type f -name "$a" -perm -u+x | head -1)
+  ln -sf "${at:?there is no $a for this computer}" "/usr/local/bin/$a"
+done
 install -d -m 700 -o raea -g raea /var/lib/raea /var/lib/raea/workspaces
 install -d -m 700 /etc/raea
 [ -f /etc/raea/env ] || install -m 600 "$here/deploy/env.example" /etc/raea/env
@@ -21,12 +30,15 @@ new=/opt/raea.new
 mkdir -p "$new"
 tar -C "$here" --exclude=node_modules --exclude=.git -c . | tar -C "$new" -x
 (cd "$new" && /usr/local/bin/bun install --frozen-lockfile --production --silent)
+# whoever copied it here, raea can read it
+chmod -R a+rX "$new"
 [ ! -d /opt/raea ] || mv /opt/raea "/opt/raea.$(date +%s)"
 mv "$new" /opt/raea
 # the last two are kept to go back to
 { ls -d /opt/raea.[0-9]* 2>/dev/null || true; } | sort -r | tail -n +3 | xargs -r rm -r
-install -m 644 "$here/deploy/raea.service" /etc/systemd/system/raea.service
+install -m 644 "$here"/deploy/*.service /etc/systemd/system/
 systemctl daemon-reload
+[ ! -f /etc/raea/tunnel.env ] || systemctl enable --quiet --now raea-way
 systemctl enable --quiet raea
 systemctl restart raea
 if curl -s --retry 60 --retry-all-errors --retry-delay 1 --unix-socket /run/raea/raea.sock -o /dev/null http://raea/; then

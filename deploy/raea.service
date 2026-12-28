@@ -12,6 +12,8 @@ Environment=HOME=/var/lib/raea PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/local/bin/bun /opt/raea/sdk/cli.mjs serve /var/lib/raea/workspaces --socket /run/raea/raea.sock
 RuntimeDirectory=raea
 RuntimeDirectoryMode=0750
+# whoever is in its group can knock: the tunnel
+UMask=0007
 Restart=always
 RestartSec=2
 # nothing in it can reach the server's own services, or its neighbours. Names are still looked up here

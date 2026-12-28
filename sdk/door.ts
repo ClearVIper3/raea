@@ -108,12 +108,30 @@ export function door(
       return them && { name: them.name, admin: them.role === "admin", email: by };
     };
 
+  // whoever has a page here is somebody WorkOS lets in, though it lets nobody sign up. It writes to no one
+  const known = new Set<string>();
+  const introduce = () =>
+    Promise.all(
+      [...staff, ...names().flatMap((n) => pages(join(root, n), "people"))].map(async (p) => {
+        const email = (typeof p === "string" ? p : p.archived ? "" : (p.email ?? "")).toLowerCase();
+        if (!email || known.has(email)) return;
+        const r = await fetch(`${workos}/user_management/users`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
+          body: JSON.stringify({ email }),
+          signal: AbortSignal.timeout(5e3),
+        }).catch(() => undefined);
+        // 422 is that it knew them already
+        if (r?.ok || r?.status === 422 || r?.status === 409) known.add(email);
+      }),
+    );
   /** To WorkOS, and back with whose email it is. */
   async function signIn(url: URL, req: Request) {
     const back = `${address ?? url.origin}/sign-in`,
       code = url.searchParams.get("code"),
       way = opened(kept(req, "raea-way"));
     if (!code) {
+      await introduce();
       const mark = randomBytes(16).toString("hex"),
         to = url.searchParams.get("to") ?? "/",
         q = new URLSearchParams({

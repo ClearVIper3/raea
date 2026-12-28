@@ -19,10 +19,12 @@ put("elm/workspace.md", "---\nname: Elm\n---\n");
 put("elm/people/cy.md", person("Cy", "cy@elm.example"));
 
 // what WorkOS says of a code: here, whose it is
+const known = [];
 const workos = Bun.serve({
   port: 0,
   fetch: async (req) => {
-    const { code } = await req.json();
+    const { code, email } = await req.json();
+    if (req.url.endsWith("/users")) return Response.json({ id: known.push(email) });
     return code.includes("@")
       ? Response.json({ user: { email: code, email_verified: !code.startsWith("new") } })
       : Response.json({ code: "invalid_grant" }, { status: 400 });
@@ -105,7 +107,10 @@ test("only somebody who runs it says who's in it, and somebody taken out is out"
   assert.equal(await write(bo, "cedar/may/brief.md", "One video."), 200);
   assert.equal((await get("@oak/files/.homes/x", ann.cookie)).status, 400);
   assert.equal(await write(ann, "people/dee.md", person("Dee", "dee@oak.example")), 200);
+  assert(!known.includes("dee@oak.example"));
   assert.equal((await get("@oak/api", (await signIn("dee@oak.example")).cookie)).status, 200);
+  assert.equal(known.filter((e) => e === "dee@oak.example").length, 1, "WorkOS was told of them");
+  assert(!known.includes("nobody@nowhere.example"), "and of nobody else");
   put("oak/people/bo.md", person("Bo", "bo@oak.example", "archived: yes\n"));
   assert.equal((await get("@oak/api", bo.cookie)).status, 404, "with the sign-in they still had");
   const elsewhere = { origin: "https://elsewhere.example" };
