@@ -44,7 +44,7 @@ export function Large(p: {
   );
 }
 
-const TICKS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+const TICKS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 export function Chart(p: {
   by: string;
   title: string;
@@ -78,14 +78,14 @@ function Usual(p: {
         return { key, all, named: p.of.filter((r) => all.some((x) => x.id === r.id)) };
       }),
     every = () => rows().flatMap((r) => r.all.map((x) => x.times!)),
-    ends = () => [Math.max(0.1, Math.min(0.5, ...every())), Math.max(2, ...every()) * 1.15],
+    ends = () => [Math.max(0.2, Math.min(0.5, ...every())), Math.max(2, ...every()) * 1.15],
     at = (n: number) => {
       const [a, b] = ends().map(Math.log);
       return Math.max(0, Math.min(100, ((Math.log(n) - a) / (b - a)) * 100));
     },
     ticks = () => {
       const l = TICKS.filter((t) => t >= ends()[0] && t <= ends()[1]);
-      return l.length > 6 ? l.filter((t) => [0.1, 1, 10, 100, 1000].includes(t)) : l;
+      return l.length > 6 ? l.filter((t) => [1, 10, 100, 1000].includes(t)) : l;
     },
     /** pictures that would cover each other go one above the other */
     lanes = (named: Research[]) => {
@@ -94,7 +94,7 @@ function Usual(p: {
         .toSorted((a, b) => a.times! - b.times!)
         .map((r) => {
           const x = at(r.times!);
-          let lane = last.findIndex((l) => x - l > 7);
+          let lane = last.findIndex((l) => x - l > 16);
           if (lane < 0) lane = last.length;
           last[lane] = x;
           return { r, x, lane, of: last };
@@ -113,13 +113,13 @@ function Usual(p: {
               </span>
               <div style={{ height: `${24 + 56 * (named[0]?.of.length ?? 1)}px` }}>
                 <For each={ticks()}>
-                  {(t) => <i class={{ usual: t === 1 }} style={{ left: `${at(t)}%` }} />}
+                  {(t) => <i class={{ from: t === 1 }} style={{ left: `${at(t)}%` }} />}
                 </For>
                 <For each={row.all.filter((r) => !p.of.some((x) => x.id === r.id))}>
                   {(r) => (
                     <button
                       type="button"
-                      class="dot"
+                      class="spot"
                       style={{ left: `${at(r.times!)}%` }}
                       aria-label={`${times(r.times!)} its usual: ${r.text.slice(0, 60)}`}
                       data-tip={`${times(r.times!)} · ${r.text.slice(0, 60)}`}
@@ -133,7 +133,12 @@ function Usual(p: {
                     <button
                       type="button"
                       class="pin"
-                      style={{ left: `${x}%`, bottom: "8px", height: `${64 + lane * 56}px` }}
+                      style={{
+                        left: `${x}%`,
+                        bottom: "8px",
+                        height: `${64 + lane * 56}px`,
+                        "z-index": 9 - lane,
+                      }}
                       aria-label={`${times(r.times!)} its usual: ${r.text.slice(0, 60)}`}
                       data-tip={r.text.slice(0, 80)}
                       onClick={() => p.onOpen(row.named, r)}

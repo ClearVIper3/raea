@@ -1672,7 +1672,17 @@ dialog.seen[open] {
   gap: 8px;
 }
 .words p > .tone {
-  vertical-align: 1px;
+  padding: 0 6px;
+  font: inherit;
+  font-weight: 500;
+}
+.talked {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  h3 {
+    margin: 0;
+  }
 }
 /* numbers with nothing around them are the point */
 .stats {
@@ -1723,7 +1733,9 @@ dialog.seen[open] {
     }
     .cited {
       margin-right: auto;
+      padding-left: 0;
       background: none;
+      white-space: nowrap;
     }
   }
 }
@@ -1885,7 +1897,7 @@ dialog.seen[open] {
         width: 1px;
         background: var(--line);
         opacity: 0.6;
-        &.usual {
+        &.from {
           width: 2px;
           background: var(--soft);
           opacity: 1;
@@ -1904,7 +1916,7 @@ dialog.seen[open] {
       }
     }
   }
-  .dot {
+  .spot {
     position: absolute;
     bottom: 4px;
     width: 10px;
@@ -1928,7 +1940,6 @@ dialog.seen[open] {
   }
   .pin {
     position: absolute;
-    z-index: 2;
     width: 36px;
     border-radius: var(--small);
     background: linear-gradient(var(--ink), var(--ink)) center bottom / 2px 100% no-repeat;
@@ -1955,9 +1966,7 @@ dialog.seen[open] {
       font: var(--note);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-    }
-    &:hover {
-      z-index: 4;
+      white-space: nowrap;
     }
   }
   .days {
@@ -1966,7 +1975,7 @@ dialog.seen[open] {
     gap: 4px;
     > button {
       display: grid;
-      grid-template-columns: 28px 96px minmax(40px, 1fr) 56px;
+      grid-template-columns: 28px 160px minmax(40px, 1fr) 56px;
       gap: 12px;
       align-items: center;
       padding: 4px;
@@ -2016,6 +2025,9 @@ dialog.seen[open] {
       width: 208px;
       margin: 0 auto;
     }
+  }
+  .chart .days > button {
+    grid-template-columns: 28px 88px minmax(24px, 1fr) 56px;
   }
   .chart .usual {
     grid-template-columns: 72px minmax(0, 1fr);

@@ -79,6 +79,7 @@ test("a post is found however its address was copied, and what isn't there is sa
     ],
     find = finder(posts);
   expect(find("https://instagram.com/p/Ab1?igsh=x")?.id).toBe("instagram-1");
+  expect(find("https://www.instagram.com/reel/Ab1/")?.id).toBe("instagram-1");
   expect(find("https://www.facebook.com/ads/library/?id=7")?.id).toBe("ads-7");
   expect(find("https://www.facebook.com/ads/library/?id=8")).toBeUndefined();
   const known = {
@@ -121,7 +122,7 @@ test("numbers and what people said come from what was looked up, and pieces hold
       ],
     };
   expect(stat([a], "views")).toBe("42K views");
-  expect(stat([a], "usual")).toBe("5.6× usual");
+  expect(stat([a], "usual")).toBe("5.6× its usual");
   expect(stat([a], "comments")).toBe("1 comment");
   expect(stat([a, b], "likes")).toBe("1,000 likes");
   expect(stat([a, b], "views")).toBeUndefined();

@@ -1,13 +1,48 @@
 # Reports
-A report is something to read, like a good article: plain writing, and the posts and videos it's about where it talks about them. It's Markdown, with three pieces that raea draws, each on a line of its own:
-- `<Posts title="Pets doing our jobs" of="URL URL URL" />` is a group of posts to go through, with their videos, whose they are and how they did. Its title says what they have in common. `<Posts title="..." opening="question" />` is the best of one kind.
-- `<Compare by="opening" />` shows how each value of a factor does against each account's own usual.
-- `<Idea title="My dog when I ask who did this" opening="relatable joke" of="URL URL">` is something to make, with the factors it's made of and the posts it's like. Under it, one or two sentences that let somebody picture it, then `</Idea>`: "A dog sits beside a burst pillow, looking anywhere but at you. Then one line: vets by video, day or night." Leave out the shot list, the numbers, the reasons and what to avoid. Somebody can start it from there, and that's when those are worked out.
+A report is a good read about real posts: a story with its evidence in it. Find the story first. What surprised you? What did people do, and say? That goes at the top, even when it isn't quite what was asked; answer what was asked too.
 
-The pieces show, and your words say. A link to a post that was looked up plays it right there, so write it as words: `[the trash can](URL)`, never a bare address or a number for a name. Don't write out what a piece already shows: no tables of views, no lists of links. A group says more than four links in a row.
+It's Markdown, and these can go anywhere in it. raea fills them in from what was looked up, so never type a number or a comment yourself.
 
-Write for somebody busy who makes ads and wasn't there. One thought to a paragraph, three sentences at most, in everyday words. Say what you saw before what you make of it. One number to a paragraph is plenty, and never explain how one was worked out. Don't argue with yourself as you go: what makes you unsure goes at the end.
+In a sentence:
+- `[the trash can](URL)` is a post, which plays when it's opened. Never a bare address.
+- `<Stat of="URL" is="views" />` is a number: `views`, `likes`, `comments`, `usual` (times its account's usual), `days` (how long an ad's been up) or `reacted`. Several posts are added up. A line of only these is shown large.
+- `<Factor opening="question" />` is a value of a factor, and opens the posts that have it.
 
-Start with the answer in two or three sentences, and the ideas right after it. Then three to five findings: a heading that says the finding, a short paragraph, and the posts that show it. End with what isn't known, in up to four short lines. It should take two minutes to read.
+On lines of their own:
+- `<Posts title="" of="URL URL" />` is a row of posts to go along, or a wall of them with `look="wall"`. `<Posts opening="question" />` is the best of one kind.
+- `<Beside of="URL">` ... `</Beside>` is one post, large and playing, or two or three as a stack, next to anything you write in it. `side="right"` turns it round.
+- `<Columns>` ... `---` ... `</Columns>` puts things side by side: what worked and what didn't, two brands, before and after.
+- `<Comments title="" of="URL URL">` with a list of how each one starts, then `</Comments>`, is what people said. Without a list, `<Comments of="URL" />` is the most liked.
+- `<Chart title="" of="URL URL" />` shows where posts stand among everything their accounts posted. `is="days"` is how long ads have been up.
+- `<Compare by="opening" />` is how each value of a factor does.
+- `<Idea title="" opening="question" of="URL URL">` one or two sentences that let somebody picture it, then `</Idea>`, is something to make. Give it its factors. How it's shot is worked out when somebody starts it. Put it right after what it came from.
+- `<More title="How sure is this?">` ... `</More>` is folded away: the caveats, the method, the long list.
 
-Look before you say what a post opens on: `research/NAME/posts/` in the space's folder has its video as `ID.mp4`, and its first second is what it opens on. All that was found comes after your report by itself, to look through, so show only what makes the point. `raea learn --json` has every post that's sorted: `research` is on the space's matrix, and `proposed` waits for a person to add it. If the posts have something in common that no factor says, add it for them to decide on: a file in `factors/`, and its column in `research.csv`, both in the space's folder, and say so in the report.
+Every section is its own shape, since every finding is. One is a post beside a paragraph, one is six comments, one is a chart and a line. If two in a row look the same, change one. Don't use a piece because it's there: use it where somebody would say "show me".
+
+```
+## The barista nobody asked for
+
+<Beside of="https://www.tiktok.com/@oak.example/video/1">
+A man makes oat milk by hand, badly, for a whole minute. It got <Stat of="https://www.tiktok.com/@oak.example/video/1" is="usual" />, and he never says the brand's name.
+
+People didn't come for the milk. They came to correct him.
+
+<Comments of="https://www.tiktok.com/@oak.example/video/1">
+- that is not how you
+- my grandmother is crying
+</Comments>
+</Beside>
+
+It's a <Factor opening="mistake" />, and the brand had [two more](https://www.tiktok.com/@oak.example/video/2) like it that did fine.
+```
+
+Write for somebody busy who makes ads and wasn't there: everyday words, short paragraphs, what you saw before what you make of it. Say it straight, and once. What makes you unsure goes in a `<More>` at the end, unless it changes the point, like a crowd that was somebody else's or views that were paid for. Then say so right there.
+
+Before you write:
+- `raea learn --json` has it all: `research` is on the space's matrix, `proposed` waits for a person to add it, `loose` was never sorted and has the space's own posts, and `heard` is every comment that was read. Sort by `times`. A picture has no views, so look at likes too, and don't leave out the space's own.
+- Read the comments. Look for what people do in them: take sides, tell their own story, complain, ask the price.
+- Look at the videos before you say what they open on. `research/NAME/posts/` has them as `ID.mp4`, or an identity's own in `../identities/NAME/posts/`. The first second is what it opens on.
+- If posts have something in common that no factor says, add it for a person to decide on: a file in `factors/` and its column in `research.csv`, both in the space's folder. Say so in the report.
+
+All that was found comes after your report by itself, so show only what makes the point.

@@ -86,11 +86,9 @@ export function Report(p: { space: Space; text: string }) {
     if (b.is === "comments") {
       const on = named(b.of);
       return (
-        <section class="group" aria-label={b.title || "Comments"}>
+        <section class="talked" aria-label={b.title || "Comments"}>
           <Show when={b.title}>
-            <header>
-              <h3>{b.title}</h3>
-            </header>
+            <h3>{b.title}</h3>
           </Show>
           <Said
             of={heardOn(

@@ -149,7 +149,9 @@ export function report(text: string): Block[] {
 
 /** A post's address as it's told apart: however it was copied, it's the same post. */
 const plain = (url: string) => {
-  const to = url.replace(/^https?:\/\/(www\.|m\.)?/, "");
+  const to = url
+    .replace(/^https?:\/\/(www\.|m\.)?/, "")
+    .replace(/^(instagram\.com)\/(reels?|tv)\//, "$1/p/");
   return (/[?&](id|v)=/.test(to) ? to : to.replace(/[?#].*$/, "")).replace(/\/+$/, "");
 };
 /** Finds a post by its address or its id. */
@@ -175,7 +177,7 @@ const middle = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1],
       views: [(r) => r.views, (l) => one(short(sum(l)), l, "views")],
       likes: [(r) => r.likes, (l) => one(short(sum(l)), l, "likes")],
       comments: [(r) => r.comments, (l) => one(short(sum(l)), l, "comments")],
-      usual: [(r) => r.times, (l) => `${times(middle(l))} usual`],
+      usual: [(r) => r.times, (l) => `${times(middle(l))} its usual`],
       days: [
         (r) => days(r),
         (l) => (l.length > 1 ? `${Math.min(...l)}+ days` : one(`${l[0]}`, l, "days")),
