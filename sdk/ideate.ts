@@ -86,6 +86,8 @@ export function ideate(at: At, asked: Asked): Response {
   if (!has("brain")) throw new Refused("Ideate isn’t set up here yet");
   const money = purse(at.root, at.space),
     stop = new AbortController();
+  // what was heard is paid for already, whether or not it can be answered
+  money.pay("ideate", (asked.heard ?? 0) * PRICE.second);
   money.check();
   return new Response(
     new ReadableStream({
@@ -109,7 +111,7 @@ export function ideate(at: At, asked: Asked): Response {
 }
 async function answer(
   { root, space, who, connected }: At,
-  { said, turns, brief, aloud, heard = 0 }: Asked,
+  { said, turns, brief, aloud }: Asked,
   tell: (x: Told) => void,
   pay: (usd: number) => void,
   signal: AbortSignal,
@@ -117,7 +119,7 @@ async function answer(
   const { words, tools, say } = told(),
     dir = join(root, space),
     is = projectsIn(dir),
-    brand = whose(is),
+    brand = brief.identity ?? whose(is),
     them = brand && identity(root, brand),
     products = flow(root).products.filter((x) => !x.archived),
     wrote = (name: string) => statSync(join(dir, name, "brief.md")).mtimeMs,
@@ -166,7 +168,7 @@ async function answer(
       { role: "user", content: now },
     ];
   let draft = brief,
-    usd = Math.max(0, heard) * PRICE.second;
+    usd = 0;
   /** What each tool does. It gives back what's wrong, if the model has to hear of it. */
   const does: Record<string, (a: any) => string | undefined | Promise<string | undefined>> = {
     write({ title, parts = [], ready }) {

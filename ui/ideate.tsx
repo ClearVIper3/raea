@@ -2,11 +2,13 @@
 // to change. The voice is never needed: without a microphone, or a voice here at all, it's the same thing by typing.
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { ANYTHING, type Draft, filled, lacks, rewritten, wordsOf } from "../sdk/edit/form.ts";
-import type { Ears, Need, Told, Turn } from "../sdk/ideate.ts";
+import type { Need, Told, Turn } from "../sdk/ideate.ts";
 import { apps, ask, begin, ears, here, type Space, talk } from "./api.ts";
-import { bring } from "./files.tsx";
+import { spoken } from "./arrange.ts";
+import { AddFiles, Answer, asksWho, Footage, offered, Who } from "./form.tsx";
+import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
-import { ByLink } from "./share.tsx";
+import type { Brought } from "./new.tsx";
 import {
   act,
   Button,
@@ -14,18 +16,20 @@ import {
   choices,
   Icon,
   IconButton,
-  type IconName,
   Logo,
+  Pop,
   Row,
   Say,
   tell,
   Top,
 } from "./parts.tsx";
+import { type Voice, voice } from "./voice.ts";
 
 const NEW = {
   title: "",
   parts: [] as Draft["parts"],
   product: undefined as string | undefined,
+  identity: undefined as string | undefined,
   said: {} as Draft["said"],
   files: [] as string[],
   links: [] as Draft["links"],
@@ -41,17 +45,7 @@ const NEW = {
 };
 type Kept = typeof NEW;
 
-/** Something that goes with the brief, and can be taken out. */
-const Held = (p: { icon?: IconName; of?: string; name: string; onOut: () => void }) => (
-  <span class="chip">
-    <Show when={p.icon} fallback={<small>{p.of}</small>}>
-      <Icon name={p.icon!} />
-    </Show>
-    <span>{p.name}</span>
-    <IconButton icon="close" name={`Leave out ${p.of ?? p.name}`} onClick={() => p.onOut()} />
-  </span>
-);
-export function Ideate(p: { space: Space }) {
+export function Ideate(p: { space: Space; brought: Brought }) {
   const space = p.space.name,
     key = `ideate ${location.pathname}${space} ${here().person}`;
   let is: Kept = { ...NEW, ...JSON.parse(localStorage.getItem(key) ?? "{}") },
@@ -59,7 +53,11 @@ export function Ideate(p: { space: Space }) {
     aloud: Voice | undefined,
     /** the last time they asked for the microphone, unless they've thought better of it */
     wanted: object | undefined,
-    orb!: HTMLButtonElement;
+    /** they talked over this answer, so the rest of it is only written */
+    cut = false,
+    orb!: HTMLButtonElement,
+    page: HTMLElement | undefined;
+  const asked: Record<string, string> = {};
   const [d, show] = createSignal(is),
     [state, setState] = createSignal<"off" | "opening" | "listening" | "speaking">("off"),
     [thinking, setThinking] = createSignal(false),
@@ -79,15 +77,49 @@ export function Ideate(p: { space: Space }) {
       localStorage.setItem(key, JSON.stringify(is));
     },
     begun = () => d().begun || !here().ideates,
-    offered = () => here().products.filter((x) => !x.archived),
     product = () => offered().find((x) => x.name === d().product),
-    form = () => (product()?.form.length ? product()!.form : ANYTHING);
+    form = () => (product()?.form.length ? product()!.form : ANYTHING),
+    answer = (q: { name: string; usual?: string }) => d().said[q.name] ?? q.usual,
+    /** what its form can't do without, and whatever has an answer. Files are beside it once there are any. */
+    questions = () =>
+      form()
+        .slice(1)
+        .filter((q) =>
+          q.kind === "files"
+            ? q.needed && !d().files.length && !d().links.length
+            : q.needed || answer(q) !== undefined,
+        );
+  const { files, finds } = p.brought();
+  if (files.length || finds.length)
+    put({
+      ...rewritten(is, {
+        parts: finds.length
+          ? [
+              {
+                name: "What has worked",
+                text: finds
+                  .map((f) => [`${f.name}: ${spoken(f.value)}`, f.means].filter(Boolean).join(". "))
+                  .join("\n"),
+              },
+            ]
+          : [],
+      }),
+      files: [...new Set([...is.files, ...files])],
+      begun: true,
+    });
+  // the same talk may be open in another tab: this one follows it, unless something's under way here
+  const follow = (e: StorageEvent) => {
+    if (e.key !== key || now || making()) return;
+    is = { ...NEW, ...JSON.parse(e.newValue ?? "{}") };
+    show(is);
+  };
+  addEventListener("storage", follow);
 
-  async function say(said: string, spoken = false) {
+  async function say(said: string, aside = false) {
     if (now) {
       now.abort();
       // they only stopped for breath, or it was cut off in the middle of an answer
-      if (!is.it) said = spoken ? `${is.you} ${said}` : said;
+      if (!is.it) said = aside ? `${is.you} ${said}` : said;
       else
         put({
           turns: [
@@ -98,9 +130,11 @@ export function Ideate(p: { space: Space }) {
         });
     }
     aloud?.hush();
+    cut = false;
+    setWhy("");
     const mine = (now = new AbortController()),
-      { turns, title, parts, product, said: answers, files, links } = is,
-      brief = { title, parts, product, said: answers, files, links };
+      { turns, title, parts, product, identity, said: answers, files, links } = is,
+      brief = { title, parts, product, identity, said: answers, files, links };
     put({ you: said, it: "", offer: [], begun: true });
     setThinking(true);
     try {
@@ -109,7 +143,8 @@ export function Ideate(p: { space: Space }) {
     } catch (e) {
       if (now !== mine) return;
       put({ offer: [said] });
-      tell((e as Error).message, { wrong: true });
+      // it can't answer, so it doesn't go on listening either
+      quiet((e as Error).message);
     }
     if (now !== mine) return;
     aloud?.end();
@@ -124,21 +159,31 @@ export function Ideate(p: { space: Space }) {
   };
   function take(t: Told, was: Draft) {
     if (t.say) {
-      aloud?.say(t.say);
+      if (!cut) aloud?.say(t.say);
       put({ it: is.it + t.say });
     }
     if (t.write) {
       // what they changed by hand meanwhile stays as they left it
-      const at = (l: Draft["parts"], name: string) => l.find((x) => x.name === name)?.text;
+      const at = (l: Draft["parts"], name: string) => l.find((x) => x.name === name)?.text,
+        before = is.parts;
       put(
         rewritten(is, {
           title: is.title === was.title ? t.write.title : "",
           parts: t.write.parts?.filter((x) => at(is.parts, x.name) === at(was.parts, x.name)),
         }),
       );
+      const i = is.parts.findIndex((x) => at(before, x.name) !== x.text);
+      if (i >= 0) requestAnimationFrame(() => seen(i));
     }
     if (t.offer) put({ offer: t.offer });
-    if (t.pick) put(t.pick);
+    if (t.pick)
+      put({
+        ...t.pick,
+        said: {
+          ...t.pick.said,
+          ...Object.fromEntries(Object.entries(is.said).filter(([q, a]) => was.said[q] !== a)),
+        },
+      });
     if (t.suggest)
       put({
         needs: [
@@ -154,6 +199,15 @@ export function Ideate(p: { space: Space }) {
     }
   }
 
+  /** Brings a part that was just written into view, as a new one comes, unless they're writing themselves. */
+  const seen = (i: number) => {
+    const el = page?.querySelectorAll("section")[i];
+    if (!el || page!.contains(document.activeElement)) return;
+    el.style.animation = "none";
+    el.scrollIntoView({ block: "center" });
+    el.style.animation = "";
+  };
+
   const quiet = (because = "") => {
     wanted = undefined;
     aloud?.close();
@@ -168,11 +222,12 @@ export function Ideate(p: { space: Space }) {
     setWhy("");
     setState("opening");
     try {
-      const v = await voice(space, {
+      const v = await voice((is) => ears(space, is), {
         level: (n) => orb.style.setProperty("--level", n.toFixed(2)),
         speaks: (on) => setState(on ? "speaking" : "listening"),
         hears: setHearing,
         said: (text) => void say(text, true),
+        over: () => (cut = true),
         off: quiet,
       });
       // they left, or thought better of it, while it was asked for
@@ -197,6 +252,7 @@ export function Ideate(p: { space: Space }) {
   addEventListener("focus", back);
   onCleanup(() => {
     removeEventListener("focus", back);
+    removeEventListener("storage", follow);
     drop();
     wanted = undefined;
     aloud?.close();
@@ -205,7 +261,11 @@ export function Ideate(p: { space: Space }) {
   async function make() {
     const wants = filled(form(), is),
       missing = lacks(form(), wants);
-    if (missing) return tell(`It needs an answer first: ${missing.name}`, { wrong: true });
+    if (missing) {
+      const pop = document.getElementById(asked[missing.name])!;
+      document.querySelector<HTMLElement>(`[popovertarget="${pop.id}"]`)!.click();
+      return pop.querySelector<HTMLElement>("input, textarea, button")?.focus();
+    }
     setMaking(true);
     drop();
     quiet();
@@ -228,26 +288,18 @@ export function Ideate(p: { space: Space }) {
           ? !here().apps?.some((a) => a.id === n.app!.id)
           : n.what !== "files" || !(d().files.length + d().links.length),
       ),
+    /** what's being said, or was, and until there's something whose turn it is */
+    line = () =>
+      hearing() ||
+      (state() === "opening" && "One moment") ||
+      d().you ||
+      (state() === "listening" && "Listening"),
     part = (i: number, x: object) =>
-      put({ parts: is.parts.map((y, k) => (k === i ? { ...y, ...x } : y)) }),
-    Files = () => (
-      <label class="chip">
-        <Icon name="plus" />
-        Add files
-        <input
-          type="file"
-          multiple
-          onChange={async (e) => {
-            const l = [...(e.currentTarget.files ?? [])];
-            if (await act(bring(space, l))) put({ files: [...is.files, ...l.map((f) => f.name)] });
-          }}
-        />
-      </label>
-    );
+      put({ parts: is.parts.map((y, k) => (k === i ? { ...y, ...x } : y)) });
   return (
     <div class={["scroll", "ideate", { begun: begun() }]}>
       <Top
-        title="Ideate"
+        title={here().ideates ? "Ideate" : "Something else"}
         logo={<Logo src={logo(p.space)} name={p.space.title} />}
         onBack={() => go(space, "~new")}
       >
@@ -271,7 +323,7 @@ export function Ideate(p: { space: Space }) {
           </header>
         }
       >
-        <article class="page">
+        <article class="page" ref={(el) => (page = el)}>
           <input
             class="title"
             aria-label="What it’s called"
@@ -303,39 +355,56 @@ export function Ideate(p: { space: Space }) {
               {product()?.title ?? "Something of its own"}
               <Icon name="chevron" />
             </Button>
-            <For each={form().filter((q) => d().said[q.name])}>
+            <Show when={asksWho(p.space)}>
+              <Pop
+                button={(id) => (
+                  <Chip opens={id}>
+                    <Show
+                      when={known().find((i) => i.name === d().identity)}
+                      fallback="Who it’s for"
+                    >
+                      {(i) => (
+                        <>
+                          <small>For</small>
+                          <span>{i().title}</span>
+                        </>
+                      )}
+                    </Show>
+                  </Chip>
+                )}
+              >
+                <Who of={d()} space={space} onPut={put} />
+              </Pop>
+            </Show>
+            <For each={questions()} keyed={(q) => q.name}>
               {(q) => (
-                <Held
-                  of={q.name}
-                  name={d().said[q.name]}
-                  onOut={() => put({ said: { ...is.said, [q.name]: "" } })}
-                />
+                <Pop
+                  button={(id) => {
+                    asked[q().name] = id;
+                    return (
+                      <Chip opens={id}>
+                        <Show when={answer(q())} fallback={q().name}>
+                          <small>{q().name}</small>
+                          <span>{answer(q())}</span>
+                        </Show>
+                      </Chip>
+                    );
+                  }}
+                >
+                  <Answer q={q()} of={d()} space={space} onPut={put} />
+                </Pop>
               )}
             </For>
-            <For each={d().files}>
-              {(f) => (
-                <Held
-                  icon="clip"
-                  name={f}
-                  onOut={() => put({ files: is.files.filter((x) => x !== f) })}
-                />
-              )}
-            </For>
-            <For each={d().links}>
-              {(l) => (
-                <Held
-                  icon="folder"
-                  name={l.name}
-                  onOut={() => put({ links: is.links.filter((x) => x !== l) })}
-                />
-              )}
-            </For>
-            <Show when={!needs().some((n) => n.what === "files")}>
-              <Files />
-            </Show>
-            <Show when={here().apps}>
-              <ByLink onLink={({ name, link }) => put({ links: [...is.links, { name, link }] })} />
-            </Show>
+            {/* one way to add files at a time: a question that needs them, or a row that asks for them, has its own */}
+            <Footage
+              of={d()}
+              space={space}
+              onPut={put}
+              only={
+                questions().some((q) => q.kind === "files") ||
+                needs().some((n) => n.what === "files")
+              }
+            />
           </div>
           <For
             each={d().parts}
@@ -383,7 +452,7 @@ export function Ideate(p: { space: Space }) {
                   says={n.why}
                 >
                   <Show when={n.what === "files"}>
-                    <Files />
+                    <AddFiles of={d()} space={space} onPut={put} />
                   </Show>
                   <Show when={n.what === "workflow"}>
                     <Button
@@ -422,8 +491,8 @@ export function Ideate(p: { space: Space }) {
           </div>
         </Show>
         <div class="last" aria-live="polite">
-          <Show when={hearing() || d().you}>
-            <small>{hearing() || d().you}</small>
+          <Show when={line()}>
+            <small>{line()}</small>
           </Show>
           <Show when={d().it && !hearing()}>
             <p>{d().it}</p>
@@ -464,237 +533,4 @@ export function Ideate(p: { space: Space }) {
       </div>
     </div>
   );
-}
-
-/* ---- the voice: the microphone to Ink, which says when they've finished, and the answer to Sonic as it's written ---- */
-const AT = "wss://api.cartesia.ai",
-  RATE = 24000,
-  /** it stops listening once nobody has said anything for so long, since listening is paid for */
-  IDLE = 90e3,
-  /** how long its last words may still come back through the room */
-  ECHO = 2.5;
-/** What the microphone hears, at 16 or so thousand a second, a twentieth of a second at a time. */
-const WORKLET = `registerProcessor("ears", class extends AudioWorkletProcessor {
-  per = Math.max(1, Math.floor(sampleRate / 16000)); out = new Int16Array(800); at = 0; sum = 0; n = 0;
-  process([[heard = []]]) {
-    for (const x of heard) {
-      this.sum += x;
-      if (++this.n < this.per) continue;
-      this.out[this.at++] = Math.max(-1, Math.min(1, this.sum / this.n)) * 32767;
-      this.sum = this.n = 0;
-      if (this.at === 800) { this.port.postMessage(this.out); this.at = 0; }
-    }
-    return true;
-  }
-});`;
-const plain = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
-  wordsIn = (t: string) => t.split(/\s+/).filter(plain);
-/** What was heard, less its own voice come back: what they said, and how many of the words it never said itself. */
-function theirs(heard: string, own: string) {
-  const l = wordsIn(heard),
-    mine = wordsIn(own).map(plain),
-    pairs = new Set(mine.slice(1).map((w, i) => `${mine[i]} ${w}`)),
-    its = (i: number) => pairs.has(`${plain(l[i])} ${plain(l[i + 1])}`),
-    fresh = l.filter((w) => !mine.includes(plain(w))).length;
-  let n = 0;
-  while (n + 1 < l.length && its(n)) n++;
-  const same = l.slice(1).filter((_, i) => its(i)).length / (l.length - 1);
-  return {
-    text: l.length > 2 && same >= 0.7 && fresh < 2 ? "" : l.slice(n > 1 ? n + 1 : 0).join(" "),
-    fresh,
-  };
-}
-type Voice = Awaited<ReturnType<typeof voice>>;
-async function voice(
-  space: string,
-  on: {
-    level: (n: number) => void;
-    speaks: (is: boolean) => void;
-    /** what they're saying, as they say it, and all of it once they've finished */
-    hears: (text: string) => void;
-    said: (text: string) => void;
-    off: (why: string) => void;
-  },
-) {
-  if (!navigator.mediaDevices) throw new Error("This browser has no microphone to give, so type.");
-  const mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    }),
-    sound = new AudioContext(),
-    closed = new AbortController(),
-    playing = new Set<AudioBufferSourceNode>(),
-    meter = () => new AnalyserNode(sound, { fftSize: 512 }),
-    [into, out] = [meter(), meter()],
-    loud = new GainNode(sound);
-  let heard = 0,
-    last = Date.now(),
-    turn = crypto.randomUUID(),
-    open = false,
-    own = "",
-    until = 0,
-    mouth: Promise<[WebSocket, Ears]> | undefined;
-  const count = () => {
-      const n = heard;
-      heard = 0;
-      return n;
-    },
-    hush = () => {
-      turn = crypto.randomUUID();
-      open = false;
-      for (const s of playing) s.stop();
-      playing.clear();
-      loud.gain.value = 1;
-      until = Math.min(until, sound.currentTime);
-      on.speaks(false);
-    },
-    close = () => {
-      if (closed.signal.aborted) return;
-      closed.abort();
-      for (const t of mic.getTracks()) t.stop();
-      void sound.close();
-      void mouth?.then(([ws]) => ws.close());
-      hear?.close();
-      on.level(0);
-      const n = count();
-      if (n) void ears(space, { heard: n });
-    },
-    socket = async (path: string, more: Record<string, string> = {}) => {
-      const e = await ears(space),
-        q = new URLSearchParams({ cartesia_version: e.version, access_token: e.token, ...more }),
-        ws = new WebSocket(`${AT}/${path}?${q}`);
-      await new Promise((yes, no) => {
-        ws.onopen = yes;
-        ws.onerror = () => no(new Error("The voice can’t be reached, so type."));
-      });
-      return [ws, e] as [WebSocket, Ears];
-    };
-  let hear: WebSocket | undefined;
-  const speaker = () =>
-    (mouth ??= socket("tts/websocket").then((is) => {
-      is[0].onmessage = (m) => play(JSON.parse(m.data));
-      // it hangs up when it hasn't been asked for anything in a while
-      is[0].onclose = () => (mouth = undefined);
-      return is;
-    }));
-  /** It speaks from the words as they're written. One answer is one breath, so it's said as a whole. */
-  const speak = async (text: string, more: boolean) => {
-    const id = turn,
-      [ws, e] = await speaker();
-    if (id !== turn) return;
-    ws.send(
-      JSON.stringify({
-        model_id: e.speaks,
-        voice: { mode: "id", id: e.voice },
-        language: "en",
-        output_format: { container: "raw", encoding: "pcm_f32le", sample_rate: RATE },
-        max_buffer_delay_ms: 300,
-        context_id: id,
-        transcript: text,
-        continue: more,
-      }),
-    );
-  };
-  const failed = () => {
-    mouth = undefined;
-    on.off("The voice can’t be reached, so type.");
-  };
-  function play(m: { type: string; data?: string; context_id?: string }) {
-    if (m.type !== "chunk" || !m.data || m.context_id !== turn) return;
-    const x = new Float32Array(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)).buffer),
-      b = sound.createBuffer(1, x.length, RATE),
-      s = new AudioBufferSourceNode(sound, { buffer: b }),
-      at = Math.max(sound.currentTime + 0.04, until);
-    b.copyToChannel(x, 0);
-    s.connect(out);
-    s.start(at);
-    until = at + b.duration;
-    playing.add(s);
-    on.speaks(true);
-    s.onended = () => {
-      playing.delete(s);
-      last = Date.now();
-      if (!playing.size && !closed.signal.aborted) on.speaks(false);
-    };
-  }
-  try {
-    await sound.resume();
-    const code = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-    await sound.audioWorklet.addModule(code);
-    URL.revokeObjectURL(code);
-    const per = Math.max(1, Math.floor(sound.sampleRate / 16000)),
-      rate = sound.sampleRate / per,
-      node = new AudioWorkletNode(sound, "ears"),
-      from = sound.createMediaStreamSource(mic);
-    [[hear]] = await Promise.all([
-      socket("stt/turns/websocket", {
-        model: "ink-2",
-        encoding: "pcm_s16le",
-        sample_rate: `${rate}`,
-      }),
-      speaker(),
-    ]);
-    node.port.onmessage = ({ data }) => {
-      if (hear!.readyState !== WebSocket.OPEN) return;
-      hear!.send(data);
-      heard += data.length / rate;
-    };
-    // it only runs while something listens to it
-    from.connect(into);
-    from
-      .connect(node)
-      .connect(new GainNode(sound, { gain: 0 }))
-      .connect(sound.destination);
-    out.connect(loud).connect(sound.destination);
-  } catch (e) {
-    close();
-    throw e;
-  }
-  hear.onmessage = (e) => {
-    const { type, transcript = "" } = JSON.parse(e.data) as { type: string; transcript?: string },
-      near = playing.size > 0 || sound.currentTime < until + ECHO,
-      is = near ? theirs(transcript, own) : { text: transcript.trim(), fresh: 9 };
-    if (is.text) last = Date.now();
-    // it lowers its voice when it hears somebody, and stops once it knows it isn't hearing itself
-    if (type === "turn.start") loud.gain.value = 0.25;
-    if (type === "turn.end") {
-      loud.gain.value = 1;
-      on.hears("");
-      if (is.text) on.said(is.text);
-    } else if (type === "turn.update") {
-      // two words that aren't its own are somebody talking over it
-      if (playing.size && is.fresh > 1) hush();
-      if (!playing.size) on.hears(is.text);
-    }
-  };
-  hear.onclose = () => !closed.signal.aborted && on.off("The voice was cut off. Tap to go on.");
-  const wave = new Uint8Array(512);
-  let level = 0;
-  const draw = () => {
-    if (closed.signal.aborted) return;
-    (playing.size ? out : into).getByteTimeDomainData(wave);
-    const peak = wave.reduce((a, x) => Math.max(a, Math.abs(x - 128)), 0) / 128;
-    level += (Math.min(1, peak * 1.8) - level) * (peak > level ? 0.5 : 0.12);
-    on.level(level);
-    if (Date.now() - last > IDLE) return on.off("It stopped listening. Tap to go on.");
-    requestAnimationFrame(draw);
-  };
-  draw();
-  return {
-    say(text: string) {
-      // what's only written is never said
-      const said = text.replace(/[*_#`]/g, "");
-      if (!said) return;
-      open = true;
-      own = (own + said).slice(-1200);
-      last = Date.now();
-      speak(said, true).catch(failed);
-    },
-    end() {
-      if (open) speak("", false).catch(failed);
-      open = false;
-    },
-    hush,
-    heard: count,
-    close,
-  };
 }

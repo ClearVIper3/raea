@@ -1,6 +1,6 @@
 // The workspace's workflow, drawn: what can be asked for, and the way each goes to being done. Press a part to read it, and
 // change it by hand or by saying what should be different.
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, onCleanup, Show } from "solid-js";
 import type { Product, Step } from "../sdk/edit/steps.ts";
 import type { Question } from "../sdk/edit/form.ts";
 import {
@@ -98,7 +98,13 @@ export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined
     return `- ${q.name.replace(/[()]/g, "")} (${about.join(", ")})${q.says ? `: ${q.says}` : ""}`;
   };
 
-export function Workflow() {
+/** `fresh` is on the way here from a new project that nothing fits: it asks for something new to make. */
+export function Workflow(p: { fresh?: boolean }) {
+  let says!: HTMLInputElement;
+  // the page comes once everything on it has been read, so not before then
+  onSettled(() => {
+    if (p.fresh) says.focus();
+  });
   const flow = () => ({
       products: here().products.filter((x) => !x.archived),
       steps: here().steps,
@@ -303,13 +309,18 @@ export function Workflow() {
           placeholder={
             at()?.id
               ? `Say what should change in “${at()!.product?.title ?? at()!.step?.title}”`
-              : undefined
+              : p.fresh
+                ? "What should the new workflow make?"
+                : undefined
           }
           does="Send"
+          ref={(f) => (says = f)}
           onSay={(text) => {
             const of = at()?.product?.title ?? at()?.step?.title;
             return act(
-              ask("workflow", "workflow", { args: [of ? `About "${of}": ${text}` : text] }),
+              ask("workflow", "workflow", {
+                args: [of ? `About "${of}": ${text}` : p.fresh ? `A new product: ${text}` : text],
+              }),
             );
           }}
         />

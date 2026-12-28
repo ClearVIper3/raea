@@ -109,7 +109,7 @@ export function purse(root: string, whose: string) {
   return {
     check() {
       if (Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit)
-        throw new Refused(`this month's limit, $${limit}, is spent`);
+        throw new Refused(`This month’s limit, $${limit}, is spent.`);
     },
     pay(what: string, usd: number) {
       if (usd > 0)

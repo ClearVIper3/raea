@@ -127,9 +127,14 @@ test("it's told what the space knows, speaks as it thinks, and writes the brief"
   );
   assert.equal(l[4].turns[0].content, "sheds", "the brief isn't kept again with every turn");
   assert.equal(model().length, 1, "it has said its piece, so it isn't asked again");
-  const [, whose, what, usd] = counted()[0];
-  // the model's cent, ten seconds heard and twenty letters spoken
-  assert.deepEqual([whose, what, usd], ["cedar", "ideate", "0.01325"]);
+  // ten seconds heard, then the model's cent and twenty letters spoken
+  assert.deepEqual(
+    counted().map((l) => l.slice(1)),
+    [
+      ["cedar", "ideate", "0.00195"],
+      ["cedar", "ideate", "0.0113"],
+    ],
+  );
 });
 
 test("what can't be is told back to it: a form that's still lacking, and an app that isn't there", async () => {
@@ -209,6 +214,15 @@ test("it ends where the workspace's money does, and goes on by typing without a 
   next.push({ says: "Still here." });
   assert.equal((await say("hello"))[1].say, "ll here.");
   writeFileSync(join(root, "spent.csv"), `${new Date().toISOString()},cedar,ideate,1\n`);
-  const r = await post("ideate", { said: "more", turns: [], brief: EMPTY });
-  assert.deepEqual([r.status, (await r.json()).error], [400, "this month's limit, $1, is spent"]);
+  const r = await post("ideate", { said: "more", turns: [], brief: EMPTY, heard: 100 });
+  assert.deepEqual([r.status, (await r.json()).error], [400, "This month’s limit, $1, is spent."]);
+  assert.equal(counted().at(-1)[3], "0.0195", "what was heard is counted all the same");
+});
+
+test("its own voice, come back through the room, isn't taken for somebody talking", async () => {
+  const { theirs } = await import("../../ui/voice.ts"),
+    own = "Open on the door and let it swing. Is it their first shed?";
+  assert.equal(theirs("open on the door and let it swing", own).text, "", "all of it is its own");
+  assert.equal(theirs("is it their first shed no a better one", own).text, "no a better one");
+  assert.deepEqual(theirs("yes", own), { text: "yes", fresh: 1 });
 });

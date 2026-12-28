@@ -114,10 +114,11 @@ export type Draft = {
   title: string;
   parts: { name: string; text: string }[];
   product?: string;
+  identity?: string;
   said: Record<string, string>;
   files: string[];
-  /** folders and files in an app, by what they're called there */
-  links: { name: string; link: string }[];
+  /** folders and files in an app, by what they're called there, and how much is in them */
+  links: { name: string; link: string; says?: string }[];
 };
 export const wordsOf = (d: Pick<Draft, "parts">) =>
   d.parts
@@ -142,6 +143,7 @@ export function rewritten<T extends Draft>(d: T, to: Partial<Pick<Draft, "title"
 /** The same as a form that's been filled in: the brief is the answer to its first question. */
 export const filled = (form: Question[], d: Draft): Filled => ({
   product: d.product,
+  identity: d.identity,
   name: d.title,
   said: {
     ...Object.fromEntries(form.flatMap((q) => (q.usual ? [[q.name, q.usual]] : []))),

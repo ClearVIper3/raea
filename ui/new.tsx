@@ -1,18 +1,15 @@
 // A new project: which of the things that are made here, and that one's own form. What to make is the big question, and
 // everything that can be left out says what happens then.
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
-import { ANYTHING, lacks, type Question, SIZES } from "../sdk/edit/form.ts";
-import { begin, type Behind, here, type Space } from "./api.ts";
-import { many } from "./arrange.ts";
+import { ANYTHING, lacks, type Question } from "../sdk/edit/form.ts";
+import { begin, here, type Space } from "./api.ts";
 import { bring } from "./files.tsx";
-import { ByLink, bytes } from "./share.tsx";
+import { Answer, asksWho, type Given, offered, Who } from "./form.tsx";
 import { cover, hue } from "./flow.tsx";
 import { Ideate } from "./ideate.tsx";
-import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
-import { act, Button, Chip, Field, Icon, IconButton, Logo, tell, Top } from "./parts.tsx";
-import { inOrder } from "./tree.ts";
+import { act, Button, Field, Icon, IconButton, Logo, tell, Top } from "./parts.tsx";
 
 /** What was picked among a space's files on the way here. */
 let carried: string[] = [];
@@ -24,6 +21,14 @@ let suggested: { name: string; value: string; means?: string }[] = [];
 export const suggest = (l: typeof suggested) => {
   suggested = l;
 };
+/** Both, for the first to ask. They never wait for a later project, which could be another client's. */
+const brought = () => {
+  const is = { files: carried, finds: suggested };
+  carried = [];
+  suggested = [];
+  return is;
+};
+export type Brought = typeof brought;
 /** What's asked where a workspace hasn't said what it makes. */
 const ANY: Omit<Product, "name"> = {
   title: "New project",
@@ -34,20 +39,23 @@ const ANY: Omit<Product, "name"> = {
   differs: ["opening"],
   form: ANYTHING,
 };
-const offered = () => inOrder(here().products.filter((x) => !x.archived));
 
 export function New(p: { space: Space; product?: string }) {
   const product = () => offered().find((x) => x.name === p.product);
+  onCleanup(brought);
   return (
-    <Show
-      when={p.product !== "~ideate" && (product() || !offered().length || p.product === "~other")}
-      fallback={p.product === "~ideate" ? <Ideate space={p.space} /> : <Choose space={p.space} />}
-    >
-      <Fill space={p.space} product={product()} />
-    </Show>
+    <Switch fallback={<Choose space={p.space} />}>
+      <Match when={p.product === "~ideate"}>
+        <Ideate space={p.space} brought={brought} />
+      </Match>
+      <Match when={product()}>
+        <Fill space={p.space} product={product()} />
+      </Match>
+    </Switch>
   );
 }
 function Choose(p: { space: Space }) {
+  const n = () => offered().length;
   return (
     <div class="scroll choosing">
       <Top
@@ -57,54 +65,102 @@ function Choose(p: { space: Space }) {
       />
       <div class="page">
         <h2>What should raea make?</h2>
-        <div class="cards">
-          <For each={offered()}>
-            {(x) => (
-              <button
-                type="button"
-                style={{ "--hue": hue(x) }}
-                onClick={() => go(p.space.name, "~new", x.name)}
+        {/* rows that come out even: two and two, not three and one */}
+        <div
+          class={["made", { lots: n() > 4 }]}
+          style={{ "--across": n() === 4 ? 2 : n() < 7 || n() === 9 ? 3 : 4 }}
+        >
+          <Show when={n()}>
+            <div class="offers">
+              <For each={offered()} keyed={(x) => x.name}>
+                {(x) => <Offer of={x()} onPick={() => go(p.space.name, "~new", x().name)} />}
+              </For>
+            </div>
+          </Show>
+          <div class="ways">
+            <button type="button" onClick={() => go(p.space.name, "~new", "~ideate")}>
+              <Show
+                when={here().ideates}
+                fallback={
+                  <span>
+                    <b>Something else</b>
+                    Write down what you want, and raea makes it.
+                  </span>
+                }
               >
-                <span class="art">
-                  <Show when={cover(x)} fallback={<Icon name="clapper" />}>
-                    {(src) => <img src={src()} alt="" />}
-                  </Show>
+                <span class="orb" />
+                <span>
+                  <b>Ideate</b>
+                  {here().speaks ? "Talk it through, or type." : "Say what’s on your mind."} It
+                  writes the brief with you, then makes it.
                 </span>
-                <b>{x.title}</b>
-                <small>{x.makes}</small>
-              </button>
-            )}
-          </For>
-          <button type="button" onClick={() => go(p.space.name, "~new", "~other")}>
-            <span class="art">
-              <Icon name="start" />
-            </span>
-            <b>Something else</b>
-            <small>Describe it, and raea makes it</small>
-          </button>
+              </Show>
+            </button>
+            <button type="button" onClick={() => go("~workflow", "~new")}>
+              <span>
+                <b>New workflow</b>
+                {n()
+                  ? "None of these fit? Design one that does."
+                  : "For what you make again and again."}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
+/** What a question wants, as the end of "Needs". */
+const wants = (q: Question) =>
+  q.name.endsWith("?")
+    ? q.kind === "accounts"
+      ? "pages to look at"
+      : "a few details"
+    : q.name.replace(/^\p{Lu}(?=\p{Ll}*\b)/u, (c) => c.toLowerCase());
+/** One of the things made here. Pointed at, it opens up: what it needs from you, and the way it goes. */
+const Offer = (p: { of: Product; onPick: () => void }) => {
+  const path = () => p.of.path.flatMap((n) => here().steps.find((s) => s.name === n)?.title ?? []),
+    needs = () => [...new Set(p.of.form.slice(1).flatMap((q) => (q.needed ? wants(q) : [])))];
+  return (
+    <div style={{ "--hue": hue(p.of) }}>
+      <button type="button" onClick={() => p.onPick()}>
+        <span class="picture">
+          <Show when={cover(p.of)} fallback={<Icon name="clapper" />}>
+            {(src) => <img src={src()} alt="" />}
+          </Show>
+        </span>
+        <b>{p.of.title}</b>
+        <small>{p.of.makes}</small>
+        <span class="opened">
+          <span>
+            <small>Needs {needs().join(" and ") || "only a brief"}</small>
+            <Show when={path().length}>
+              <small>{path().join(", ")}</small>
+            </Show>
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+};
 /** A product's form. Somebody outside has it by a link: they give links to files, and see nothing that's here. */
 export function Fill(p: { space: Space; product?: Product; title?: string; onDone?: () => void }) {
   const is = p.product ?? ANY,
     [main, ...rest] = is.form.length ? is.form : ANYTHING,
-    [clips, setClips] = createSignal(carried),
-    [given, setGiven] = createSignal<Record<string, string>>(
-      Object.fromEntries(is.form.flatMap((q) => (q.usual ? [[q.name, q.usual]] : []))),
-    ),
+    { files, finds } = brought(),
+    [given, setGiven] = createSignal<Given>({
+      said: Object.fromEntries(is.form.flatMap((q) => (q.usual ? [[q.name, q.usual]] : []))),
+      files,
+      links: [],
+    }),
+    put = (x: Partial<Given>) => setGiven((g) => ({ ...g, ...x })),
     [differs, setDiffers] = createSignal<{ name: string; values: string }[]>(
-      suggested.length
-        ? suggested.map(({ name, value }) => ({ name, values: value }))
+      finds.length
+        ? finds.map(({ name, value }) => ({ name, values: value }))
         : is.differs.map((name) => ({ name, values: "" })),
     ),
-    [linked, setLinked] = createSignal<(Behind & { link: string })[]>([]),
-    means = suggested.flatMap((s) => s.means ?? []).join("\n"),
+    means = finds.flatMap((s) => s.means ?? []).join("\n"),
     [making, setMaking] = createSignal(false);
-  carried = [];
-  suggested = [];
   const parts = (s: string) =>
       s
         .split(",")
@@ -119,21 +175,17 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
     count = () => all().reduce((n, d) => n * d.values.length, 1);
   const start = async (e: SubmitEvent) => {
     e.preventDefault();
-    const {
-        "~name": name,
-        "~identity": identity,
-        ...typed
-      } = Object.fromEntries(
+    const { "~name": name, ...typed } = Object.fromEntries(
         [...new FormData(e.currentTarget as HTMLFormElement)].map(([k, v]) => [k, `${v}`.trim()]),
       ) as Record<string, string>,
       wants = {
         product: p.product?.name,
         name,
-        identity,
-        said: { ...given(), ...typed },
+        identity: given().identity,
+        said: { ...given().said, ...typed },
         differs: Object.fromEntries(all().map((d) => [d.name, d.values])),
-        files: clips(),
-        links: linked().map((l) => l.link),
+        files: given().files,
+        links: given().links.map((l) => l.link),
       },
       missing = lacks([main, ...rest], wants);
     if (missing) return tell(`It needs an answer first: ${missing.name}`, { wrong: true });
@@ -142,89 +194,6 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
     if (await act(made)) p.onDone ? p.onDone() : go(p.space.name, await made);
     else setMaking(false);
   };
-  const One = (o: { q: Question }) => (
-    <fieldset class="chips">
-      <legend>{o.q.name}</legend>
-      <For each={o.q.of}>
-        {(v) => (
-          <Chip
-            on={given()[o.q.name] === v}
-            onPick={() =>
-              setGiven((g) => ({
-                ...g,
-                [o.q.name]: g[o.q.name] === v ? (o.q.usual ?? "") : v,
-              }))
-            }
-          >
-            <Show when={SIZES[v]}>
-              <i style={{ "aspect-ratio": v.replace(":", " / ") }} />
-            </Show>
-            {v}
-          </Chip>
-        )}
-      </For>
-      <Show when={o.q.says}>
-        <small>{o.q.says}</small>
-      </Show>
-    </fieldset>
-  );
-  const Footage = (o: { q: Question }) => (
-    <fieldset class="chips">
-      <legend>
-        {o.q.name}
-        <Show when={o.q.needed}>
-          <small>Must have</small>
-        </Show>
-      </legend>
-      <For each={clips()}>
-        {(c) => (
-          <span class="chip">
-            <Icon name="clip" />
-            {c}
-            <IconButton
-              icon="close"
-              name={`Leave out ${c}`}
-              onClick={() => setClips((l) => l.filter((x) => x !== c))}
-            />
-          </span>
-        )}
-      </For>
-      <label class="chip">
-        <Icon name="plus" />
-        Add files
-        <input
-          type="file"
-          multiple
-          onChange={async (e) => {
-            const l = [...(e.currentTarget.files ?? [])];
-            if (await act(bring(p.space.name, l))) setClips((x) => [...x, ...l.map((f) => f.name)]);
-          }}
-        />
-      </label>
-      <For each={linked()}>
-        {(l) => (
-          <span class="chip">
-            <Icon name="folder" />
-            {l.name}
-            <small>
-              {many(l.files.length, "file")}, {bytes(l.size)}
-            </small>
-            <IconButton
-              icon="close"
-              name={`Leave out ${l.name}`}
-              onClick={() => setLinked((x) => x.filter((y) => y !== l))}
-            />
-          </span>
-        )}
-      </For>
-      <Show when={here().apps}>
-        <ByLink onLink={(l) => setLinked((x) => [...x.filter((y) => y.link !== l.link), l])} />
-      </Show>
-      <Show when={o.q.says}>
-        <small>{o.q.says}</small>
-      </Show>
-    </fieldset>
-  );
   return (
     <form
       class="scroll making"
@@ -234,7 +203,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
         e.preventDefault();
         const l = [...(e.dataTransfer?.files ?? [])];
         if (l.length && !p.onDone && (await act(bring(p.space.name, l))))
-          setClips((x) => [...x, ...l.map((f) => f.name)]);
+          put({ files: [...given().files, ...l.map((f) => f.name)] });
       }}
     >
       <Top
@@ -262,28 +231,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
           />
         </Field>
         <For each={rest}>
-          {(q) =>
-            q.kind === "one" ? (
-              <One q={q} />
-            ) : q.kind === "files" && !p.onDone ? (
-              <Footage q={q} />
-            ) : (
-              <Field name={q.name} must={q.needed}>
-                {q.kind === "date" ? (
-                  <input name={q.name} type="date" />
-                ) : q.kind === "short" || q.kind === "files" ? (
-                  <input
-                    name={q.name}
-                    autocomplete="off"
-                    placeholder={q.kind === "files" ? "A link to the folder" : q.says}
-                    required={q.needed}
-                  />
-                ) : (
-                  <textarea name={q.name} rows="3" placeholder={q.says} required={q.needed} />
-                )}
-              </Field>
-            )
-          }
+          {(q) => <Answer q={q} of={given()} space={p.space.name} onPut={put} guest={!!p.onDone} />}
         </For>
         <Field name="Name">
           <input
@@ -292,18 +240,8 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
             placeholder={p.onDone ? "What to call it" : "From the first words, if left empty"}
           />
         </Field>
-        <Show when={known().length > 1 && !p.space.factors.identity}>
-          <fieldset class="chips">
-            <legend>Who it’s for</legend>
-            <For each={known()}>
-              {(i) => (
-                <label class="chip">
-                  <input type="radio" name="~identity" value={i.name} />
-                  {i.title}
-                </label>
-              )}
-            </For>
-          </fieldset>
+        <Show when={asksWho(p.space)}>
+          <Who of={given()} space={p.space.name} onPut={put} />
         </Show>
         <Show when={is.differs.length}>
           <fieldset>
