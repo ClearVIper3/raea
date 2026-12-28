@@ -1,5 +1,6 @@
 // The matrix, worked out: a project's videos laid out by their factors. The first factor makes the columns and the rest
 // nest down the side. A factor every video shares says nothing, so it isn't one.
+import { FACTS } from "../sdk/edit/learned.ts";
 import type { Standing, Video } from "../sdk/edit/review.ts";
 
 /** What a person changed about a matrix: factors that are off, and values that are hidden. */
@@ -20,7 +21,9 @@ export const axes = (videos: Has[]): Axis[] =>
       name,
       values: [...new Set(videos.map((v) => v.factors[name]).filter((x) => x !== undefined))],
     }))
-    .filter((a) => a.values.length > 1);
+    .filter((a) => a.values.length > 1)
+    // where something was and its shape come after what it's like
+    .sort((a, b) => +FACTS.includes(a.name) - +FACTS.includes(b.name));
 
 /** `whole` leaves out what has no value for something that's on, instead of giving it a place without a name. */
 export function arrange<T extends Has>(videos: T[], view: View, whole = false) {
@@ -91,15 +94,15 @@ export const within = (factors: Record<string, string>, group: Record<string, st
 /** Whether two groups are the same one, in whatever order they're written. */
 export const same = (a: Record<string, string> | undefined, b: Record<string, string>) =>
   !!a && Object.keys(a).length === Object.keys(b).length && within(a, b);
-/** Which colour a factor has. */
-export const tone = (all: Axis[], name: string) =>
-  // by its name's place, so a colour stays whatever order the posts are in
-  `t${
-    all
-      .map((a) => a.name)
-      .sort()
-      .indexOf(name) % 6
-  }`;
+/** Which colour a factor has: by its name's place, so it stays whatever order the posts are in. A plain fact has none. */
+export const tone = (all: Axis[], name: string) => {
+  const at = all
+    .map((a) => a.name)
+    .filter((n) => !FACTS.includes(n))
+    .sort()
+    .indexOf(name);
+  return at < 0 ? "" : `t${at % 6}`;
+};
 /** The values that tell a video, or what a comment is about, from the others. */
 export const called = (factors: Record<string, string>, all: Axis[]) =>
   all

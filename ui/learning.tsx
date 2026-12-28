@@ -3,6 +3,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Ads } from "../sdk/ads.ts";
 import {
+  FACTS,
   goalOf,
   goals,
   judge,
@@ -35,7 +36,7 @@ import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
-import { everyone, Group as Posts, pic, Viewer } from "./posts.tsx";
+import { everyone, Group as Posts, isOut, onPost, pic, Viewer } from "./posts.tsx";
 import { Kinds, Star } from "./kinds.tsx";
 import {
   None,
@@ -150,7 +151,10 @@ export function Learning(p: { space: Space }) {
             (values.some((v) => sure({ [name]: v })) ? 3 : 1)
           );
         },
-        two = [...a].sort((x, y) => worth(y.name, y.values) - worth(x.name, x.values)).slice(0, 2);
+        two = a
+          .filter((x) => !FACTS.includes(x.name))
+          .sort((x, y) => worth(y.name, y.values) - worth(x.name, x.values))
+          .slice(0, 2);
       return { off: a.filter((x) => !two.includes(x)).map((x) => x.name), hidden: {} };
     },
     view = () => views()[p.space.name] ?? first(),
@@ -258,7 +262,7 @@ export function Learning(p: { space: Space }) {
       );
     };
   return (
-    <div class="scroll">
+    <div class="scroll" onContextMenu={onPost(p.space, all)}>
       <Head space={p.space} tab="~learning">
         <Aim goal={all().goal} space={p.space} />
         <Watch watch={all().watch} space={p.space} />
@@ -344,6 +348,7 @@ export function Learning(p: { space: Space }) {
               title="References"
               of={references()}
               all={everyone(all())}
+              out={(r) => isOut(all(), r)}
               onOpen={setSeen}
             />
           </Show>

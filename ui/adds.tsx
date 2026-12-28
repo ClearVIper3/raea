@@ -1,12 +1,11 @@
 // All that research found, to look through. All of it is for the space's matrix unless somebody leaves some out, and it's
 // there once a person has said so.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { Research } from "../sdk/edit/learned.ts";
-import type { Meaning } from "../sdk/edit/learned.ts";
+import { FACTS, type Meaning, type Research } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
 import { axes, many, spoken, tone } from "./arrange.ts";
-import { act, Button, Chip, Icon, Seg, Sheet, Tag, yes } from "./parts.tsx";
-import { decide, everyone, type Found, found, Post, Viewer } from "./posts.tsx";
+import { act, Button, Chip, choices, Icon, IconButton, Sheet, Tag, tell, yes } from "./parts.tsx";
+import { decide, everyone, type Found, found, isOut, onPost, Post, Viewer } from "./posts.tsx";
 
 /** What's waiting, where a space's matrix is. */
 export function Adds(p: { space: Space }) {
@@ -40,6 +39,7 @@ export function Adds(p: { space: Space }) {
             <Everything
               space={p.space}
               known={known()}
+              onMenu={onPost(p.space, known)}
               onOpen={(of, one) => setAt({ of, at: one })}
             />
             <Keep space={p.space} known={known()} />
@@ -60,13 +60,15 @@ export function Adds(p: { space: Space }) {
     </Show>
   );
 }
-/** What comes along, beside what it was found in: every factor and its values, any of which can be left out. */
 export type Review = {
   approved: boolean;
-  back: boolean;
+  /** it was put away, so nothing of it is used */
+  declined: boolean;
   onApprove: () => Promise<unknown> | void;
-  onBack: () => void;
+  /** puts the report away, or takes it out again */
+  onDecline: (away: boolean) => Promise<unknown>;
 };
+/** What comes along, beside what it was found in: every factor and its values, any of which can be left out. */
 export function Keep(p: {
   space: Space;
   known: Found;
@@ -75,56 +77,112 @@ export function Keep(p: {
 }) {
   const had = new Map<string, number>(),
     waits = () => p.known.proposed.research.length,
-    all = createMemo(() => [...everyone(p.known), ...p.known.left.research]),
+    every = createMemo(() => [...everyone(p.known), ...p.known.left.research]),
     is = createMemo(() => {
-      const out = new Map<string, { v: string; means?: string; left: boolean; new: boolean }[]>(),
-        put = (from: Record<string, Meaning>, left: boolean, fresh: boolean) => {
+      const out = new Map<string, { v: string; means?: string; left: boolean; n: number }[]>(),
+        put = (from: Record<string, Meaning>, left: boolean) => {
           for (const [k, l] of Object.entries(from))
-            for (const [v, { means }] of Object.entries(l))
-              out.set(k, [...(out.get(k) ?? []), { v, means, left, new: fresh }]);
+            for (const [v, { means }] of Object.entries(l)) {
+              // one that's off still says how many it had
+              const n =
+                every().filter((r) => r.factors[k] === v).length || had.get(`${k}=${v}`) || 0;
+              had.set(`${k}=${v}`, n);
+              out.set(k, [...(out.get(k) ?? []), { v, means, left, n }]);
+            }
         };
-      put(p.known.meanings, false, false);
-      put(p.known.proposed.meanings, false, true);
-      put(p.known.left.meanings, true, false);
-      // what's just been left out stays where it was, so it can be put back with the same tap
-      const uses = (k: string, v: string) => {
-        const n = all().filter((r) => r.factors[k] === v).length;
-        if (n) had.set(`${k}=${v}`, n);
-        return n || had.get(`${k}=${v}`) || 0;
-      };
-      return [...out].map(([name, l]) => ({
-        name,
-        new: !p.known.meanings[name] && !!p.known.proposed.meanings[name],
-        values: l
-          .map((x) => ({ ...x, n: uses(name, x.v) }))
-          .sort((a, b) => b.n - a.n || a.v.localeCompare(b.v)),
-      }));
+      put(p.known.meanings, false);
+      put(p.known.proposed.meanings, false);
+      put(p.known.left.meanings, true);
+      return [...out]
+        .map(([name, l]) => ({
+          name,
+          off: p.known.left.factors.includes(name),
+          new: !p.known.meanings[name] && !!p.known.proposed.meanings[name],
+          values: l.sort((a, b) => b.n - a.n || a.v.localeCompare(b.v)),
+        }))
+        .sort(
+          (a, b) =>
+            +FACTS.includes(b.name) - +FACTS.includes(a.name) || a.name.localeCompare(b.name),
+        );
     }),
-    any = () => waits() || Object.keys(p.known.proposed.meanings).length;
+    /** a right-click on a value is about all of its posts */
+    whole = (e: MouseEvent, name: string, value: string) => {
+      const posts = every().filter((r) => r.factors[name] === value),
+        on = posts.filter((r) => !isOut(p.known, r)),
+        some = on.length ? on : posts,
+        go = (does: "leave" | "back") => decide(p.space, does, ids),
+        ids = some.map((r) => r.id);
+      if (!some.length) return;
+      choices(
+        e,
+        [
+          [
+            {
+              name: `${on.length ? "Leave out" : "Put back"} ${many(some.length, "post")}`,
+              icon: on.length ? "minus" : "plus",
+              run: () =>
+                void act(
+                  go(on.length ? "leave" : "back"),
+                  on.length ? "Left out" : "Put back",
+                  () => void act(go(on.length ? "back" : "leave")),
+                ),
+            },
+          ],
+        ],
+        spoken(value),
+      );
+    },
+    off = () => !!p.review?.declined,
+    any = () => waits() || Object.keys(p.known.proposed.meanings).length,
+    // only its posts: a value left out here would leave out next week's too
+    use = async (is: boolean, posts: string[]) => {
+      if (posts.length) await decide(p.space, is ? "back" : "leave", posts);
+      await p.review?.onDecline(!is);
+    },
+    again = (posts: string[]) => void act(use(true, posts), "Put back"),
+    decline = () => {
+      const posts = p.known.proposed.research.map((r) => r.id);
+      void act(use(false, posts), "This research isn’t used", () => again(posts));
+    };
   return (
     <aside class="keep" aria-label="Research data">
       <header>
-        <h2>{any() ? "Add to research" : "In your research"}</h2>
-        <p>Tap anything that shouldn’t be in it.</p>
+        <h2>{off() ? "Not used" : any() ? "Add to research" : "In your research"}</h2>
+        <Show when={!off()}>
+          <p>Turn off what shouldn’t be in it.</p>
+        </Show>
       </header>
       <div>
         <For each={is()} keyed={(f) => f.name}>
           {(f) => (
-            <section class={tone(axes(all()), f().name)}>
-              <h3>
+            <section class={[tone(axes(every()), f().name), { off: f().off }]}>
+              <label>
                 <i />
-                {spoken(f().name)}
+                <b>{spoken(f().name)}</b>
                 <Show when={f().new && Object.keys(p.known.meanings).length}>
                   <Tag tone="soon">New</Tag>
                 </Show>
-              </h3>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={!f().off}
+                  aria-label={`Sort by ${spoken(f().name)}`}
+                  onChange={(e) =>
+                    void act(
+                      decide(p.space, e.currentTarget.checked ? "back" : "leave", [f().name]),
+                    )
+                  }
+                />
+              </label>
               <span>
                 <For each={f().values} keyed={(x) => x.v}>
                   {(x) => (
                     <button
                       type="button"
                       aria-pressed={yes(!x().left)}
-                      data-tip={x().left ? "Left out. Tap to put it back" : x().means}
+                      disabled={f().off}
+                      onContextMenu={(e) => whole(e, f().name, x().v)}
+                      data-tip={x().left ? "Not sorted by this. Tap to put it back" : x().means}
                       onClick={() =>
                         void act(
                           decide(p.space, x().left ? "back" : "leave", [`${f().name}=${x().v}`]),
@@ -148,35 +206,39 @@ export function Keep(p: {
           {many(p.known.research.length + waits(), "post")}
           <Show when={p.known.left.research.length}>, {p.known.left.research.length} left out</Show>
         </p>
-        <Show
-          when={any()}
-          fallback={
-            <Show when={p.review}>
-              {(r) => (
-                <Button icon="check" class="yes" on={r().approved} onClick={() => r().onApprove()}>
-                  {r().approved ? "Approved" : "Approve"}
-                </Button>
-              )}
-            </Show>
-          }
-        >
-          <Button
-            kind="main"
-            onClick={async () => {
-              const ok = await act(decide(p.space, "add", ["all"]), "Added to research");
-              if (ok && p.review && !p.review.approved) await p.review.onApprove();
-            }}
-          >
-            Add to research
-          </Button>
-        </Show>
-        <Show when={p.review}>
-          {(r) => (
-            <Button icon="undo" on={r().back} onClick={() => r().onBack()}>
-              Needs changes
+        <span>
+          <Show when={off()}>
+            <Button icon="restore" onClick={() => again(p.known.left.research.map((r) => r.id))}>
+              Put back
             </Button>
-          )}
-        </Show>
+          </Show>
+          <Show
+            when={!off() && (any() || (p.review && !p.review.approved))}
+            fallback={
+              <Show when={!off()}>
+                <Tag tone="good">
+                  <Icon name="check" /> Added
+                </Tag>
+              </Show>
+            }
+          >
+            <Button
+              kind="main"
+              onClick={async () => {
+                const ok = !any() || (await act(decide(p.space, "add", ["all"])));
+                if (ok && p.review && !p.review.approved) await p.review.onApprove();
+                if (ok) tell("Added to research");
+              }}
+            >
+              Add to research
+            </Button>
+            <IconButton
+              icon="trash"
+              name="Don’t use this research"
+              onClick={() => void decline()}
+            />
+          </Show>
+        </span>
       </footer>
     </aside>
   );
@@ -185,14 +247,15 @@ export function Everything(p: {
   space: Space;
   known: Found;
   ref?: (e: HTMLElement) => void;
+  onMenu: (e: MouseEvent) => void;
   onOpen: (of: Research[], at: Research) => void;
 }) {
-  const all = createMemo(() => everyone(p.known)),
-    out = () => p.known.left.research,
+  const all = createMemo(() => [...everyone(p.known), ...p.known.left.research]),
+    out = (r: Research) => isOut(p.known, r),
     [who, setWho] = createSignal<string>(),
     [words, setWords] = createSignal(""),
-    [which, setWhich] = createSignal<"in" | "out">("in"),
-    of = () => (which() === "out" && out().length ? out() : all()),
+    [only, setOnly] = createSignal(false),
+    of = () => (only() && all().some(out) ? all().filter(out) : all()),
     brands = () => [...new Set(all().map((r) => r.who))],
     /** every word that's typed is somewhere in it: what it says, whose it is, or what it's sorted as */
     seen = createMemo(() => {
@@ -211,17 +274,6 @@ export function Everything(p: {
     <section class="everything" ref={p.ref}>
       <header>
         <h2>Everything it found</h2>
-        <Show when={out().length}>
-          <Seg
-            name="Which"
-            at={which()}
-            onPick={setWhich}
-            of={[
-              { is: "in", says: "In", n: all().length },
-              { is: "out", says: "Left out", n: out().length },
-            ]}
-          />
-        </Show>
       </header>
       <label class="seek">
         <Icon name="search" />
@@ -244,8 +296,13 @@ export function Everything(p: {
             </Chip>
           )}
         </For>
+        <Show when={all().some(out)}>
+          <Chip on={only()} onPick={() => setOnly(!only())}>
+            Left out <small>{all().filter(out).length}</small>
+          </Chip>
+        </Show>
       </div>
-      <div class="posts">
+      <div class="posts" onContextMenu={p.onMenu}>
         <For each={seen()} keyed={(r) => r.id} fallback={<p>Nothing like that was found.</p>}>
           {(r) => (
             <Post
@@ -254,7 +311,7 @@ export function Everything(p: {
               all={all()}
               sorted
               onOpen={() => p.onOpen(seen(), r())}
-              out={which() === "out"}
+              out={out(r())}
               onKeep={
                 here().guest
                   ? undefined

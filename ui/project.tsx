@@ -863,9 +863,14 @@ export function Project(p: {
                       reads()
                         ? {
                             approved: approved(),
-                            back: sentBack(),
+                            declined: !!p.space.projects.find((x) => x.name === p.name)?.archived,
                             onApprove: () => approve(picked()),
-                            onBack: () => speak(),
+                            onDecline: (away) =>
+                              set(
+                                "archived",
+                                away ? "yes" : undefined,
+                                ...[p.space.name, p.name, "brief.md"],
+                              ),
                           }
                         : undefined
                     }

@@ -1,6 +1,14 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
-import { COUNTS, type Heard, type Learned, type Liked, type Research } from "./learned.ts";
+import {
+  COUNTS,
+  type Heard,
+  type Learned,
+  type Liked,
+  type Meaning,
+  type Research,
+  sorted,
+} from "./learned.ts";
 import {
   appendFileSync,
   existsSync,
@@ -301,33 +309,27 @@ export function learned(space: string): Learned {
   }
   const has = (row: Record<string, string>, not: readonly string[]) =>
       Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),
-    given = path(space, "factors"),
-    left: Learned["left"] = { research: [], meanings: {} };
-  const picks = new Map(table(path(space, "picks.csv")).map((r) => [r.what, r.is])),
-    meanings: Learned["meanings"] = {},
-    proposed: Learned["proposed"] = { research: [], meanings: {} },
-    research: Research[] = [];
-  for (const f of existsSync(given) ? readdirSync(given).sort() : []) {
-    if (!f.endsWith(".csv")) continue;
-    const k = basename(f, ".csv");
-    for (const r of table(path(given, f))) {
-      const [v] = Object.values(r),
-        is = picks.get(`${k}=${v}`),
-        to = (is === "yes" ? { meanings } : is ? left : proposed).meanings;
-      (to[k] ??= {})[v] = { means: r.means || undefined, also: r.also || undefined };
-    }
-  }
-  for (const r of table(path(space, "research.csv"))) {
-    const post = posts.get(r.id),
-      is = picks.get(r.id);
-    if (!post || !post.from.includes("/research/")) continue;
+    given: Record<string, Meaning> = {},
+    folder = path(space, "factors");
+  for (const f of existsSync(folder) ? readdirSync(folder).sort() : [])
+    if (f.endsWith(".csv"))
+      given[basename(f, ".csv")] = Object.fromEntries(
+        table(path(folder, f)).map((r) => [
+          Object.values(r)[0],
+          { means: r.means || undefined, also: r.also || undefined },
+        ]),
+      );
+  const rows = table(path(space, "research.csv")).flatMap((r) => {
+    const post = posts.get(r.id);
+    if (!post?.from.includes("/research/")) return [];
     posts.delete(r.id);
-    // a value somebody left out isn't one here, whichever post it's on
-    const its = Object.fromEntries(
-      Object.entries(has(r, ["id"])).filter(([k, v]) => !left.meanings[k]?.[v]),
-    );
-    (is === "yes" ? research : (is ? left : proposed).research).push({ ...post, factors: its });
-  }
+    return { post, as: has(r, ["id"]) };
+  });
+  const { research, proposed, left, meanings } = sorted(
+    rows,
+    given,
+    new Map(table(path(space, "picks.csv")).map((r) => [r.what, r.is])),
+  );
   const liked = new Map<string, Liked>();
   for (const r of table(path(space, "stars.csv"))) {
     const key = `${r.kind}/${r.project}/${r.title}`,
@@ -371,7 +373,7 @@ function write(file: string, names: string, rows: string[][]) {
   appendFileSync(file, rows.map((r) => `${r.map(quoted).join(",")}\n`).join(""));
 }
 /** Puts what research found on the matrix, leaves it out, or puts back what was left out: posts by their ids, values as
- *  opening=price, or `all` that's still waiting. A post brings the values it's sorted by, unless somebody left those out.
+ *  opening=price, a whole factor by its name to leave out or put back, or `all` that's still waiting. A post brings the values it's sorted by, unless somebody left those out.
  *  It's kept in picks.csv, a line for each, and the last one counts. */
 export function decide(space: string, does: "add" | "leave" | "back", what: string[], who: string) {
   const { proposed, research, meanings, left } = learned(space),
@@ -380,8 +382,11 @@ export function decide(space: string, does: "add" | "leave" | "back", what: stri
     waits = [...values(proposed.meanings), ...proposed.research.map((r) => r.id)],
     may = {
       add: waits,
-      leave: [...waits, ...values(meanings), ...research.map((r) => r.id)],
-      back: [...values(left.meanings), ...left.research.map((r) => r.id)],
+      leave: [
+        ...[...waits, ...values(meanings), ...research.map((r) => r.id)],
+        ...Object.keys({ ...meanings, ...proposed.meanings }),
+      ],
+      back: [...values(left.meanings), ...left.research.map((r) => r.id), ...left.factors],
     }[does],
     unknown = what.find((w) => w !== "all" && !may.includes(w));
   if (unknown) throw new Refused(`${unknown} isn't waiting for an answer`);

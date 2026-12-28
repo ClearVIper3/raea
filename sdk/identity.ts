@@ -14,6 +14,7 @@ import { execFile } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
+import { shape } from "./edit/learned.ts";
 import { learned, open, page, projectsIn, Refused } from "./edit/project.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
 import { ffmpeg, probe } from "./ffmpeg.ts";
@@ -38,6 +39,8 @@ export type Post = {
   picture?: string;
   /** where its video is, or its pictures when it has several. These last a day or so, so they're fetched at once */
   sources?: string[];
+  /** its shape, as far as what's kept of it says: 9:16 */
+  size?: string;
   /** the same, kept here, and when they were */
   files?: string[];
   kept?: number;
@@ -393,6 +396,14 @@ export async function store(dir: string, p: Post) {
   }
   if (p.files?.length || p.picture) p.kept = Date.now();
 }
+/** The shape something was posted in. TikTok crops its covers and YouTube's are all wide, so there only the video tells. */
+export async function shaped(dir: string, p: Pick<Post, "on" | "files" | "picture">) {
+  const film = p.files?.find((f) => f.endsWith(".mp4")),
+    of = film ?? (p.on === "ads" || p.on === "instagram" ? (p.files?.[0] ?? p.picture) : undefined);
+  if (!of || !existsSync(join(dir, of))) return;
+  const { video } = await probe(join(dir, of)).catch(() => ({ video: undefined }));
+  return video && shape(video.width, video.height);
+}
 /** How long a post's video is kept with nobody having added it to what the space learns from. */
 const WAITS = 30 * DAY;
 /** Clears away the videos of posts nobody added. Their covers stay, and so does all that's known of them. */
@@ -609,9 +620,10 @@ export async function look(
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       for (let p = left.shift(); p; p = left.shift()) {
-        const { picture, files, kept } = was.get(p.id) ?? {};
-        Object.assign(p, { picture, files, kept });
+        const { picture, files, kept, size } = was.get(p.id) ?? {};
+        Object.assign(p, { picture, files, kept, size });
         if (!kept || (p.sources && !files?.length)) await store(dir, p);
+        p.size ??= await shaped(dir, p);
         delete p.sources;
       }
     }),

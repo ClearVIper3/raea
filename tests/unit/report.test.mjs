@@ -94,7 +94,7 @@ test("a post is found however its address was copied, and what isn't there is sa
   const known = {
     research: [posts[0]],
     proposed: { research: [posts[1]], meanings: {} },
-    left: { research: [], meanings: {} },
+    left: { research: [], meanings: {}, factors: [] },
     loose: [],
     heard: [],
     meanings: {},
@@ -130,7 +130,7 @@ test("numbers and what people said come from what was looked up, and pieces hold
     known = {
       research: [a, b, ad],
       proposed: { research: [], meanings: { opening: { joke: {} } } },
-      left: { research: [], meanings: {} },
+      left: { research: [], meanings: {}, factors: [] },
       loose: [],
       meanings: {},
       heard: [

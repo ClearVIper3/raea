@@ -10,7 +10,7 @@ import { here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
 import { Kinds, Star } from "./kinds.tsx";
 import { Icon, Names, Words } from "./parts.tsx";
-import { everyone, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
+import { everyone, isOut, onPost, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
 
 export function Report(p: { space: Space; project: string; text: string; review?: Review }) {
   let rest!: HTMLElement;
@@ -34,6 +34,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
         .join(" and ");
     },
     show = (of: Research[], at = of[0]) => setOpen({ of, at }),
+    out = (r: Research) => isOut(known(), r),
     Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
       <Group
         space={p.space}
@@ -41,9 +42,11 @@ export function Report(p: { space: Space; project: string; text: string; review?
         of={x.of}
         all={all()}
         wall={x.wall}
+        out={out}
         onOpen={(at) => show(x.of, at)}
       />
     );
+  const menu = onPost(p.space, known);
   const piece = (b: Block) => {
     if (b.is === "posts")
       return (
@@ -67,7 +70,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
           }
         >
           <div class={["beside", { flip: b.flip }]}>
-            <Large space={p.space} of={of} onOpen={show} />
+            <Large space={p.space} of={of} out={out} onOpen={show} />
             <Text of={b.in} />
           </div>
         </Kinds>
@@ -166,7 +169,8 @@ export function Report(p: { space: Space; project: string; text: string; review?
       r && (
         <button
           type="button"
-          class="cited"
+          class={["cited", { out: out(r) }]}
+          data-post={r.id}
           data-tip={[r.who, r.says].filter(Boolean).join(" · ")}
           data-pic={pic(r)}
           data-tags={JSON.stringify(
@@ -208,7 +212,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
   );
   return (
     <>
-      <div class="report">
+      <div class="report" onContextMenu={menu}>
         <Text of={p.text} />
         <Show when={all().length}>
           <button
@@ -231,7 +235,13 @@ export function Report(p: { space: Space; project: string; text: string; review?
         <Keep space={p.space} known={known()} review={p.review} />
       </Show>
       <Show when={all().length}>
-        <Everything ref={(e) => (rest = e)} space={p.space} known={known()} onOpen={show} />
+        <Everything
+          onMenu={menu}
+          ref={(e) => (rest = e)}
+          space={p.space}
+          known={known()}
+          onOpen={show}
+        />
       </Show>
       <Show when={open()}>
         <Viewer

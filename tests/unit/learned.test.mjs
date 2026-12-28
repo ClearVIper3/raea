@@ -150,37 +150,52 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
       on: [],
       values: [],
       waits: ["tiktok-1", "tiktok-2", "tiktok-3", "tiktok-4"],
-      new: ["opening=price", "opening=joke, told", "opening=dog", "voice=news"],
+      new: ["opening=price", "opening=joke, told", "opening=dog", "voice=news", "source=TikTok"],
     });
     await expect(learn(["add", "all"], { agent: "raea" })).rejects.toThrow("only a person");
     await expect(learn(["add", "tiktok-9"])).rejects.toThrow("isn't waiting");
-    // a value that's left out isn't brought back by a post that has it
+    // a value that's left out isn't brought back by a post that has it, and the post stays
+    const ids = (l) => l.map((r) => r.id);
     await learn(["leave", "voice=news"]);
     expect(has(await learn(["add", "tiktok-1", "tiktok-2"]))).toEqual({
       on: [
-        ["tiktok-1", { opening: "price" }],
-        ["tiktok-2", { opening: "joke, told" }],
+        ["tiktok-1", { opening: "price", source: "TikTok" }],
+        ["tiktok-2", { opening: "joke, told", source: "TikTok" }],
       ],
-      values: ["opening=price", "opening=joke, told"],
+      values: ["opening=price", "opening=joke, told", "source=TikTok"],
       waits: ["tiktok-3", "tiktok-4"],
       new: ["opening=dog"],
     });
+    await learn(["back", "voice=news"]);
     await learn(["leave", "tiktok-3"]);
     const all = has(await learn(["add", "all"]));
     expect([all.on.length, all.waits, all.new]).toEqual([3, [], []]);
-    // what's there already can be left out too, and anything left out put back
+    // what's there already can be left out too, and what's put back is as it was
     await learn(["leave", "tiktok-1", "opening=dog"]);
     const less = await learn([]);
-    expect(has(less).on.map(([id]) => id)).toEqual(["tiktok-2", "tiktok-4"]);
-    expect(less.left.research.map((r) => r.id)).toEqual(["tiktok-1", "tiktok-3"]);
-    expect(Object.keys(less.left.meanings)).toEqual(["opening", "voice"]);
+    expect(has(less).on).toEqual([
+      ["tiktok-2", { opening: "joke, told", source: "TikTok" }],
+      ["tiktok-4", { voice: "news", source: "TikTok" }],
+    ]);
+    expect(ids(less.left.research)).toEqual(["tiktok-1", "tiktok-3"]);
     await expect(learn(["back", "tiktok-2"])).rejects.toThrow("isn't waiting");
-    await learn(["back", "tiktok-1", "tiktok-3"]);
+    await learn(["back", "opening=dog", "tiktok-1", "tiktok-3"]);
     const again = has(await learn([]));
     expect([again.on.map(([id]) => id), again.waits]).toEqual([
       ["tiktok-1", "tiktok-2", "tiktok-4"],
       ["tiktok-3"],
     ]);
+    // without a factor every post is still there, and none is sorted by it
+    await learn(["leave", "opening"]);
+    const bare = await learn([]);
+    expect(has(bare).on).toEqual([
+      ["tiktok-1", { voice: "news", source: "TikTok" }],
+      ["tiktok-2", { source: "TikTok" }],
+      ["tiktok-4", { voice: "news", source: "TikTok" }],
+    ]);
+    expect(bare.left.factors).toEqual(["opening"]);
+    await learn(["back", "opening"]);
+    expect(has(await learn([])).on[0][1].opening).toBe("price");
     // an idea is starred as it's written, and is still there when the report isn't
     const like = (does, who) => learn([does, "idea", "week", "A dog, voting"], { person: who });
     put(

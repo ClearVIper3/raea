@@ -34,18 +34,18 @@ export const Kinds = (p: {
   </section>
 );
 
+/** Who starred something; of several posts together, whoever starred every one of them. */
+export const stars = (known: Found, is: Liked["kind"], what: string[]) =>
+  (is === "reference" ? what.map((id) => ["", id]) : [what])
+    .map(
+      ([project, title]) =>
+        known.liked.find((x) => x.kind === is && x.project === project && x.title === title)?.who ??
+        [],
+    )
+    .reduce((a, b) => a.filter((w) => b.includes(w)));
 /** Stars an idea or a pattern by its project and title, or posts as references by their ids; with how many people have. */
 export const Star = (p: { space: Space; known: Found; is: Liked["kind"]; what: string[] }) => {
-  const each = () => (p.is === "reference" ? p.what.map((id) => ["", id]) : [p.what]),
-    // of several posts together, whoever starred every one of them
-    who = () =>
-      each()
-        .map(
-          ([project, title]) =>
-            p.known.liked.find((x) => x.kind === p.is && x.project === project && x.title === title)
-              ?.who ?? [],
-        )
-        .reduce((a, b) => a.filter((w) => b.includes(w))),
+  const who = () => stars(p.known, p.is, p.what),
     mine = () => who().includes(here().person);
   return (
     <Show when={!here().guest}>

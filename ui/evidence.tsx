@@ -1,7 +1,7 @@
 // What a report shows large: one post on its own, and two charts, where posts stand against what's usual and how long ads
 // have been up. Everything in them is a post that opens.
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import type { Research } from "../sdk/edit/learned.ts";
+import { type Research, SOURCES } from "../sdk/edit/learned.ts";
 import { days, fared, times } from "../sdk/edit/report.ts";
 import type { Space } from "./api.ts";
 import { many } from "./arrange.ts";
@@ -13,6 +13,8 @@ import { beside, film, pic, Who } from "./posts.tsx";
 export function Large(p: {
   space: Space;
   of: Research[];
+  /** the ones somebody left out */
+  out: (r: Research) => boolean;
   onOpen: (of: Research[], at: Research) => void;
 }) {
   const [seen, setSeen] = createSignal(false),
@@ -25,6 +27,8 @@ export function Large(p: {
         {(r) => (
           <button
             type="button"
+            data-post={r.id}
+            class={{ out: p.out(r) }}
             aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
             onClick={() => p.onOpen(p.of, r)}
           >
@@ -112,7 +116,7 @@ function Usual(p: {
             <>
               <span>
                 <b>{row.all[0]?.who}</b>
-                <small>{PLACES[row.key.split("/").at(-1)!]}</small>
+                <small>{SOURCES[row.key.split("/").at(-1)!]}</small>
               </span>
               <div style={{ height: `${24 + 56 * (named[0]?.of.length ?? 1)}px` }}>
                 <For each={ticks()}>
@@ -123,6 +127,7 @@ function Usual(p: {
                     <button
                       type="button"
                       class="spot"
+                      data-post={r.id}
                       style={{ left: `${at(r.times!)}%` }}
                       aria-label={`${times(r.times!)} its usual: ${r.text.slice(0, 60)}`}
                       data-tip={`${times(r.times!)} · ${r.text.slice(0, 60)}`}
@@ -136,6 +141,7 @@ function Usual(p: {
                     <button
                       type="button"
                       class={["pin", fared([r])]}
+                      data-post={r.id}
                       style={{
                         left: `${x}%`,
                         bottom: "8px",
@@ -167,11 +173,6 @@ function Usual(p: {
     </div>
   );
 }
-const PLACES: Record<string, string> = {
-  tiktok: "TikTok",
-  instagram: "Instagram",
-  youtube: "YouTube",
-};
 function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => void }) {
   const all = () => p.of.toSorted((a, b) => days(b)! - days(a)!),
     most = () => Math.max(...all().map((r) => days(r)!));
@@ -179,7 +180,12 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
     <div class="days">
       <For each={all()}>
         {(r) => (
-          <button type="button" data-tip={r.text.slice(0, 80)} onClick={() => p.onOpen(all(), r)}>
+          <button
+            type="button"
+            data-post={r.id}
+            data-tip={r.text.slice(0, 80)}
+            onClick={() => p.onOpen(all(), r)}
+          >
             <Show when={pic(r)} fallback={<span />}>
               {(src) => <img src={src()} alt="" loading="lazy" />}
             </Show>

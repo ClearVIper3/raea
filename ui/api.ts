@@ -105,7 +105,9 @@ const answer = async (r: Response) => {
 export const workspace = async (): Promise<Workspace> => {
   // the door knows which others there are, where there is one
   const [is, workspaces] = await Promise.all(
-    ["api", "api/workspaces"].map((f) => fetch(`${HOME}${f}`).then(answer)),
+    ["api", "api/workspaces"].map((f) =>
+      surely((signal) => fetch(`${HOME}${f}`, { signal }).then(answer)),
+    ),
   );
   return { ...is, workspaces };
 };
@@ -184,12 +186,21 @@ export const ask = <K extends keyof All>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<All[K]> =>
   fetch(`${HOME}api/${encodeURIComponent(space)}/${command}`, {
     method: "POST",
+    signal,
     headers: { "x-raea-guest": encodeURIComponent(called()) },
     body: JSON.stringify(body),
   }).then(answer);
+/** Something that's only read is asked for again when no answer comes. One can get lost while the server starts over, and the
+ *  whole page would wait for it. */
+const surely = <T>(reads: (signal: AbortSignal) => Promise<T>): Promise<T> =>
+  reads(AbortSignal.timeout(8000)).catch((e: Error) => {
+    if (e.name !== "TimeoutError") throw e;
+    return reads(AbortSignal.timeout(30000));
+  });
 /** Asks for something to be made, and says which project it is. */
 export const begin = async (space: string, f: Filled): Promise<string> => {
   const { project } = await fetch(`${HOME}api/${encodeURIComponent(space)}/new`, {
@@ -326,7 +337,7 @@ export function of<K extends keyof Answers>(
     key = [space, project, command].join("/"),
     had = read.get(key);
   if (had?.at === at) return had.is;
-  const is = ask(space, command, { project });
+  const is = surely((signal) => ask(space, command, { project }, signal));
   is.catch(() => read.delete(key));
   read.set(key, { at, is });
   return is;

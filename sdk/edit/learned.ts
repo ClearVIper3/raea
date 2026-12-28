@@ -24,6 +24,61 @@ export type Result = {
   /** how many ads it ran as */
   runs?: number;
 } & Counts;
+/** Where a post was, by how its id starts. */
+export const SOURCES: Record<string, string> = {
+  ads: "Meta ads",
+  tiktok: "TikTok",
+  instagram: "Instagram",
+  youtube: "YouTube",
+};
+/** The shapes videos and pictures are made in, wide over high. */
+const SHAPES = { "9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1, "16:9": 16 / 9 };
+export const shape = (width: number, height: number) =>
+  Object.entries(SHAPES).find(([, s]) => Math.abs(width / height / s - 1) < 0.06)?.[0];
+/** What's so of a post by itself, which nobody has to sort it by. */
+export const FACTS = ["source", "size"];
+const facts = (r: { id: string; size?: string }): Factors => ({
+  ...(SOURCES[r.id.split("-")[0]] && { source: SOURCES[r.id.split("-")[0]] }),
+  ...(r.size && { size: r.size }),
+});
+/** Research as what was said of it leaves it: on the matrix, waiting, or left out. `picks` is the last word on a post by its
+ *  id, a value as opening=price, or a factor by its name. Without a value or a factor its posts stay, and aren't sorted by
+ *  it. */
+export function sorted(
+  rows: { post: Omit<Research, "factors">; as: Factors }[],
+  given: Record<string, Meaning>,
+  picks: Map<string, string>,
+): Pick<Learned, "research" | "proposed" | "left" | "meanings"> {
+  const off = (k: string) => picks.get(k) === "no",
+    research: Research[] = [],
+    meanings: Learned["meanings"] = {},
+    proposed: Learned["proposed"] = { research: [], meanings: {} },
+    left: Learned["left"] = { research: [], meanings: {}, factors: [] },
+    known: Record<string, Meaning> = structuredClone(given);
+  for (const { post, as } of rows) {
+    const is = picks.get(post.id),
+      // what's so of a post comes after what it was sorted as
+      its = Object.entries({ ...as, ...facts(post) });
+    (is === "no" ? left : is === "yes" ? { research } : proposed).research.push({
+      ...post,
+      factors: Object.fromEntries(its.filter(([k, v]) => !off(k) && !off(`${k}=${v}`))),
+    });
+    for (const [k, v] of Object.entries(facts(post))) (known[k] ??= {})[v] ??= {};
+  }
+  const on = new Set(
+    research.flatMap((r) => Object.entries(facts(r)).map(([k, v]) => `${k}=${v}`)),
+  );
+  for (const [k, values] of Object.entries(known)) {
+    if (off(k)) left.factors.push(k);
+    for (const [v, means] of Object.entries(values)) {
+      const is = picks.get(`${k}=${v}`),
+        to =
+          off(k) || is === "no" ? left : is === "yes" || on.has(`${k}=${v}`) ? undefined : proposed;
+      ((to?.meanings ?? meanings)[k] ??= {})[v] = means;
+    }
+  }
+  return { research, meanings, proposed, left };
+}
 /** Somebody else's post or ad. */
 export type Research = {
   factors: Factors;
@@ -34,6 +89,8 @@ export type Research = {
   url: string;
   text: string;
   picture?: string;
+  /** its shape, where that's known: 9:16 */
+  size?: string;
   /** its video, or each of its pictures, for as long as they're kept */
   files?: string[];
   says?: string;
@@ -73,7 +130,7 @@ export type Learned = {
   /** what research found that nobody has said yes or no to: posts, and the factors' values that came with them */
   proposed: { research: Research[]; meanings: Record<string, Meaning> };
   /** what somebody left out of it, which can be put back */
-  left: { research: Research[]; meanings: Record<string, Meaning> };
+  left: { research: Research[]; meanings: Record<string, Meaning>; factors: string[] };
   /** what somebody starred, the most starred first */
   liked: Liked[];
   /** what was looked up and never sorted, and what the space's own identity posted: to be shown, not learned from */

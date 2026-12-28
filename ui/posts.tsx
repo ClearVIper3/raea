@@ -6,8 +6,19 @@ import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
 import { act as change, changed, file, here, of, type Space, steady } from "./api.ts";
 import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
-import { act, Button, Icon, type IconName, IconButton, Logo, Names, Sheet, Tag } from "./parts.tsx";
-import { Star } from "./kinds.tsx";
+import {
+  act,
+  Button,
+  choices,
+  Icon,
+  type IconName,
+  IconButton,
+  Logo,
+  Names,
+  Sheet,
+  Tag,
+} from "./parts.tsx";
+import { Star, stars } from "./kinds.tsx";
 import { Whom } from "./subject.tsx";
 
 export type Found = Pick<
@@ -17,7 +28,7 @@ export type Found = Pick<
 const NONE: Found = {
   research: [],
   proposed: { research: [], meanings: {} },
-  left: { research: [], meanings: {} },
+  left: { research: [], meanings: {}, factors: [] },
   liked: [],
   loose: [],
   heard: [],
@@ -38,6 +49,37 @@ export const decide = (
   does: "add" | "leave" | "back" | "like" | "unlike",
   what: string[],
 ) => change(space.name, "learn", { args: [does, ...what] });
+
+/** Whether somebody left it out. */
+export const isOut = (known: Found, r: Research) => known.left.research.some((x) => x.id === r.id);
+/** What can be done to a post by a right-click, wherever on the page it is: whatever shows one says which by data-post. */
+export const onPost = (space: Space, known: () => Found) => (e: MouseEvent) => {
+  const id = (e.target as Element).closest<HTMLElement>("[data-post]")?.dataset.post,
+    { research, proposed, left, loose } = known(),
+    r = [...research, ...proposed.research, ...left.research, ...loose].find((x) => x.id === id);
+  if (!r || here().guest) return;
+  const mine = stars(known(), "reference", [r.id]).includes(here().person),
+    out = isOut(known(), r);
+  choices(
+    e,
+    [
+      [
+        {
+          name: mine ? "Take your star back" : "Star reference",
+          icon: "star",
+          run: () => void act(decide(space, mine ? "unlike" : "like", ["reference", r.id])),
+        },
+        // the space's own posts aren't on its matrix, so there's nothing to leave them out of
+        !loose.includes(r) && {
+          name: out ? "Put back in research" : "Leave out of research",
+          icon: out ? "plus" : "minus",
+          run: () => void act(decide(space, out ? "back" : "leave", [r.id])),
+        },
+      ],
+    ],
+    r.who,
+  );
+};
 
 export const place = (r: Research) => r.id.split("-")[0];
 export const beside = (r: Research, f: string) => file(r.from, f);
@@ -126,7 +168,8 @@ export function Post(p: {
   const [over, setOver] = createSignal(false);
   return (
     <figure
-      class="post"
+      class={["post", { out: !!p.out }]}
+      data-post={p.of.id}
       onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
       onPointerLeave={() => setOver(false)}
     >
@@ -184,6 +227,8 @@ export function Group(p: {
   all: Research[];
   /** all of them at once, only as pictures */
   wall?: boolean;
+  /** the ones somebody left out */
+  out?: (r: Research) => boolean;
   onOpen: (r: Research) => void;
 }) {
   let row!: HTMLDivElement;
@@ -203,7 +248,15 @@ export function Group(p: {
       </Show>
       <div ref={row}>
         <For each={p.of} keyed={(r) => r.id}>
-          {(r) => <Post space={p.space} of={r()} all={p.all} onOpen={() => p.onOpen(r())} />}
+          {(r) => (
+            <Post
+              space={p.space}
+              of={r()}
+              all={p.all}
+              out={p.out?.(r())}
+              onOpen={() => p.onOpen(r())}
+            />
+          )}
         </For>
       </div>
     </section>
@@ -279,7 +332,7 @@ export function Viewer(p: {
           <Star space={p.space} known={p.known} is="reference" what={[p.at.id]} />
           <Show when={!here().guest}>
             <Show
-              when={p.known.left.research.some((r) => r.id === p.at.id)}
+              when={isOut(p.known, p.at)}
               fallback={
                 <Show when={everyone(p.known).some((r) => r.id === p.at.id)}>
                   <Button onClick={() => void act(decide(p.space, "leave", [p.at.id]), "Left out")}>
