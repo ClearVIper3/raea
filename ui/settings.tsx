@@ -18,7 +18,7 @@ import {
 /* what the page looks like is kept in the browser: as the computer has it, until it's chosen here */
 const root = document.documentElement;
 const wear = (look: string | null) => {
-  root.style.colorScheme = look ?? "";
+  root.style.colorScheme = `only ${look ?? "light dark"}`;
 };
 wear(localStorage.getItem("look"));
 const BIG = (s: string) => s[0].toUpperCase() + s.slice(1);

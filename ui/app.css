@@ -5,14 +5,16 @@
   font-weight: 100 900;
 }
 :root {
-  color-scheme: light dark;
+  color-scheme: only light dark;
   --ink: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --page: light-dark(#fff, oklch(0.145 0 0));
-  --side: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
-  --raised: light-dark(#fff, oklch(0.205 0 0));
+  --page: light-dark(#fff, oklch(0.17 0 0));
+  --side: light-dark(oklch(0.967 0 0), oklch(0.13 0 0));
+  --raised: light-dark(#fff, oklch(0.225 0 0));
+  --key: light-dark(#fff, oklch(0.26 0 0));
   --fill: light-dark(oklch(0.955 0 0), oklch(0.269 0 0));
   --over: light-dark(oklch(0.91 0 0), oklch(0.33 0 0));
-  --card: light-dark(oklch(0.97 0 0), oklch(0.22 0 0));
+  --card: light-dark(#fff, oklch(0.205 0 0));
+  --sunk: light-dark(oklch(0.975 0 0), oklch(0.145 0 0));
   --soft: light-dark(oklch(0.47 0 0), oklch(0.75 0 0));
   --line: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 0.1));
   --main: light-dark(oklch(0.205 0 0), oklch(0.922 0 0));
@@ -28,13 +30,31 @@
   --ok: light-dark(#147a48, #4fca8a);
   --go: light-dark(#0667c8, #7dbcff);
   --mark: #ffd60a;
+  /* light comes from above: what's raised has a bright top edge and a soft shadow, what's sunk has it the other way */
+  --rim: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.09));
+  --shine: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.07));
+  --shade: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.35));
+  --rise:
+    inset 0 1px 0 var(--shine), 0 0 0 1px var(--rim), 0 1px 2px var(--shade),
+    0 2px 6px -2px var(--shade);
+  --sink: inset 0 0 0 1px var(--rim), inset 0 1px 3px var(--shade);
+  --float:
+    inset 0 1px 0 var(--shine), 0 0 0 1px var(--rim), 0 4px 12px var(--shade),
+    0 24px 48px -12px light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.7));
+  --ring: 0 0 0 3px color-mix(in oklab, var(--ink) 16%, transparent);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  accent-color: var(--ink);
+  caret-color: var(--ink);
   font:
     15px / 22px Geist,
     ui-sans-serif,
     system-ui,
     sans-serif;
   color: var(--ink);
-  background: var(--page);
+  background: var(--side);
+}
+::selection {
+  background: color-mix(in oklab, var(--ink) 20%, transparent);
 }
 * {
   box-sizing: border-box;
@@ -49,6 +69,11 @@ body {
 main {
   flex: 1;
   min-width: 0;
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--page);
+  box-shadow: var(--rise);
 }
 h1 {
   overflow: hidden;
@@ -149,7 +174,14 @@ button {
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s,
+    scale 0.2s var(--ease);
+  &:active:not(:disabled) {
+    scale: 0.97;
+  }
 }
 :focus-visible {
   outline: 3px solid color-mix(in oklab, var(--ink) 35%, transparent);
@@ -198,16 +230,29 @@ button {
   font-weight: 600;
 }
 .solid {
-  background: var(--fill);
+  background: var(--key);
+  box-shadow: var(--rise);
   &:hover {
-    background: var(--over);
+    background: color-mix(in oklab, var(--key) 95%, var(--ink));
+  }
+  &:active {
+    box-shadow: var(--sink);
   }
 }
 .main {
   background: var(--main);
-  color: var(--page);
+  color: light-dark(#fff, #111);
+  background-image: linear-gradient(
+    light-dark(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.5)),
+    light-dark(rgb(255 255 255 / 0), rgb(0 0 0 / 0.06))
+  );
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.22), #fff),
+    0 0 0 1px light-dark(#000, rgb(0 0 0 / 0.5)),
+    0 1px 2px rgb(0 0 0 / 0.2),
+    0 4px 10px -4px rgb(0 0 0 / 0.35);
   &:hover {
-    background: color-mix(in oklab, var(--main) 86%, var(--page));
+    background-color: color-mix(in oklab, var(--main) 86%, light-dark(#fff, #000));
   }
 }
 .ghost {
@@ -238,10 +283,12 @@ textarea {
   border: 0;
   border-radius: 12px;
   outline: none;
-  background: var(--fill);
+  background: var(--sunk);
+  box-shadow: var(--sink);
   resize: none;
+  transition: box-shadow 0.15s;
   &:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 18%, transparent);
+    box-shadow: var(--sink), var(--ring);
   }
 }
 ::placeholder {
@@ -254,16 +301,16 @@ textarea {
   height: 44px;
   padding: 0 4px;
   border-radius: 12px;
-  background: var(--fill);
+  background: var(--sunk);
+  box-shadow: var(--sink);
+  transition: box-shadow 0.15s;
   &:focus-within {
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 18%, transparent);
+    box-shadow: var(--sink), var(--ring);
   }
-  input {
+  input:not([type="checkbox"]) {
     flex: 1;
     background: none;
-    &:focus-visible {
-      box-shadow: none;
-    }
+    box-shadow: none;
   }
 }
 .go {
@@ -352,7 +399,7 @@ select {
   appearance: none;
   padding-right: 36px;
   background:
-    var(--fill)
+    var(--sunk)
     url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="gray" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>')
     right 12px center / 16px no-repeat;
 }
@@ -378,7 +425,8 @@ select {
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
-  background: var(--fill);
+  background: var(--sunk);
+  box-shadow: var(--sink);
   button {
     display: flex;
     flex: 1 1 auto;
@@ -397,7 +445,8 @@ select {
       color: var(--ink);
     }
     &[aria-pressed="true"] {
-      background: var(--page);
+      background: var(--key);
+      box-shadow: var(--rise);
       color: var(--ink);
     }
     span {
@@ -422,17 +471,27 @@ select {
   height: 40px;
   padding: 0 14px;
   border-radius: 12px;
-  background: var(--fill);
+  background: var(--key);
+  box-shadow: var(--rise);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  &:is(button, label):hover {
-    background: var(--over);
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    scale 0.2s var(--ease);
+  &:is(button, label) {
+    &:hover {
+      background: color-mix(in oklab, var(--key) 95%, var(--ink));
+    }
+    &:active {
+      scale: 0.97;
+    }
   }
   &[aria-pressed="true"],
   &:has(input:checked) {
-    background: var(--ink);
-    color: var(--page);
+    background: color-mix(in oklab, var(--key) 90%, var(--ink));
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 80%, transparent);
   }
   .face {
     width: 24px;
@@ -511,6 +570,10 @@ select {
     }
   }
 }
+.logo {
+  outline: 1px solid var(--rim);
+  outline-offset: -1px;
+}
 .badge {
   display: grid;
   flex: none;
@@ -584,7 +647,8 @@ select {
   height: 24px;
   padding: 0 8px;
   border-radius: 7px;
-  background: color-mix(in oklab, var(--c) 13%, var(--page));
+  background: color-mix(in oklab, var(--c) 11%, var(--page));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 18%, transparent);
   color: color-mix(in oklab, var(--c) 78%, var(--ink));
   font-size: 13px;
   font-weight: 500;
@@ -643,7 +707,8 @@ button.tone {
       background: color-mix(in oklab, var(--ink) 6%, transparent);
     }
     &[aria-current] {
-      background: color-mix(in oklab, var(--ink) 9%, transparent);
+      background: var(--key);
+      box-shadow: var(--rise);
       font-weight: 500;
     }
     > span {
@@ -831,7 +896,7 @@ button.tone {
   flex: none;
   justify-content: safe center;
   gap: 12px;
-  padding: 4px 24px;
+  padding: 12px 24px 28px;
   overflow-x: auto;
 }
 .story {
@@ -843,12 +908,42 @@ button.tone {
   border-radius: 21px;
   background: #262626;
   color: #fff;
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 2px 4px var(--shade),
+    0 14px 28px -14px rgb(0 0 0 / 0.45);
+  transition:
+    translate 0.35s var(--ease),
+    box-shadow 0.35s var(--ease);
   > img,
   > video {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    transition: scale 0.6s var(--ease);
+  }
+  /* the picture's own edge, lit from above */
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      inset 0 1px 0 rgb(255 255 255 / 0.2);
+    content: "";
+    pointer-events: none;
+  }
+  &:hover {
+    translate: 0 -3px;
+    box-shadow:
+      0 0 0 1px var(--rim),
+      0 4px 8px var(--shade),
+      0 24px 40px -16px rgb(0 0 0 / 0.6);
+    > img,
+    > video {
+      scale: 1.04;
+    }
   }
   &.starting {
     background:
@@ -939,8 +1034,10 @@ button.tone {
     font-weight: 600;
   }
   &.new {
+    background: var(--sunk);
+    box-shadow: var(--sink);
     &:hover {
-      background: var(--over);
+      background: var(--fill);
     }
     span {
       display: grid;
@@ -957,8 +1054,8 @@ button.tone {
     }
   }
   &.kept {
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--sunk);
+    box-shadow: var(--sink);
     small {
       font-size: 14px;
     }
@@ -1043,7 +1140,7 @@ button.tone {
   width: 100%;
   max-width: 896px;
   margin: 0 auto;
-  padding: 28px 24px 0;
+  padding: 8px 24px 0;
   > h2 {
     margin-bottom: 4px;
     font-size: 16px;
@@ -1056,8 +1153,10 @@ button.tone {
     align-items: center;
     gap: 16px;
     padding: 12px;
-    border-radius: 16px;
+    border-radius: 18px;
     background: var(--card);
+    box-shadow: var(--rise);
+    transition: background-color 0.15s;
     > div {
       flex: 1;
       min-width: 0;
@@ -1069,8 +1168,9 @@ button.tone {
       z-index: 1;
       pointer-events: auto;
     }
-    &:has(.over:hover) h3 {
-      text-decoration: underline;
+    &:has(.over:hover) {
+      --under: color-mix(in oklab, var(--card) 96%, var(--ink));
+      background: var(--under);
     }
   }
   .line {
@@ -1158,6 +1258,7 @@ button.tone {
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--card);
+  box-shadow: var(--rise);
   font-size: 14px;
   line-height: 24px;
   > div {
@@ -1341,19 +1442,30 @@ button.tone {
   cursor: col-resize;
   touch-action: none;
   outline: none;
+  &::before {
+    position: absolute;
+    inset: 0 auto 0 9.5px;
+    width: 1px;
+    background: linear-gradient(transparent, var(--line) 12% 88%, transparent);
+    content: "";
+  }
   &::after {
     position: absolute;
     top: 50%;
-    left: 8px;
-    width: 4px;
-    height: 40px;
-    border-radius: 4px;
-    background: var(--over);
-    transition: background 0.15s;
+    left: 7px;
+    width: 6px;
+    height: 36px;
+    border-radius: 6px;
+    background: var(--key);
+    box-shadow: var(--rise);
+    transition:
+      background 0.15s,
+      height 0.25s var(--ease);
     translate: 0 -50%;
     content: "";
   }
   &:is(:hover, :active, :focus-visible)::after {
+    height: 56px;
     background: var(--ink);
   }
 }
@@ -1488,15 +1600,17 @@ button.tone {
       place-items: center;
       min-height: 40px;
       border-radius: 10px;
-      background: color-mix(in oklab, var(--ink) 7%, var(--page));
+      background: var(--key);
+      box-shadow: var(--rise);
       color: var(--soft);
       font-size: 14px;
       font-variant-numeric: tabular-nums;
       &:hover {
-        background: color-mix(in oklab, var(--ink) 14%, var(--page));
+        background: color-mix(in oklab, var(--key) 92%, var(--ink));
       }
       &.approved {
-        background: color-mix(in oklab, var(--ok) 24%, var(--page));
+        background: color-mix(in oklab, var(--ok) 14%, var(--page));
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ok) 28%, transparent);
         color: var(--ok);
       }
       &.changes {
@@ -1616,8 +1730,11 @@ section.watch {
     height: min(100cqh, 100cqw / var(--wide));
     aspect-ratio: var(--wide);
     overflow: hidden;
-    border-radius: 26px;
+    border-radius: 22px;
     background: #000;
+    box-shadow:
+      0 0 0 1px var(--rim),
+      0 2px 6px var(--shade);
   }
   video {
     width: 100%;
@@ -1639,7 +1756,7 @@ section.watch {
     left: 12px;
     padding-left: 8px;
     background: var(--raised);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    box-shadow: var(--float);
     &.away {
       opacity: 0;
       pointer-events: none;
@@ -1651,7 +1768,7 @@ section.watch {
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: 26px;
+  border-radius: 22px;
   outline-offset: -6px;
   span {
     display: grid;
@@ -1659,9 +1776,21 @@ section.watch {
     width: 64px;
     height: 64px;
     border-radius: 64px;
-    background: rgb(0 0 0 / 0.6);
+    background: rgb(20 20 20 / 0.55);
+    backdrop-filter: blur(14px);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.16),
+      0 8px 24px rgb(0 0 0 / 0.3);
     color: #fff;
-    transition: opacity 0.15s;
+    transition:
+      opacity 0.15s,
+      scale 0.25s var(--ease);
+  }
+  &:hover span {
+    scale: 1.07;
+  }
+  &:active span {
+    scale: 0.96;
   }
   .icon {
     width: 24px;
@@ -1708,7 +1837,7 @@ section.watch {
   padding: 4px;
   border-radius: 14px;
   background: var(--raised);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  box-shadow: var(--float);
   translate: -50% 0;
   .on {
     background: var(--main);
@@ -2032,7 +2161,7 @@ footer.columns {
   button {
     border-radius: 21px;
     &:hover .art {
-      background: var(--over);
+      background: var(--fill);
     }
   }
   b {
@@ -2054,7 +2183,8 @@ footer.columns {
   height: 160px;
   overflow: hidden;
   border-radius: 21px;
-  background: var(--fill);
+  background: var(--sunk);
+  box-shadow: var(--sink);
   color: var(--soft);
   .logo {
     width: 80px;
@@ -2185,6 +2315,7 @@ footer.columns {
   }
   header :is(textarea, .title):not(:hover, :focus) {
     background: none;
+    box-shadow: none;
   }
   header :is(textarea, .title) {
     margin-left: -12px;
@@ -2292,6 +2423,7 @@ footer.columns {
     text-overflow: ellipsis;
     &:not(:hover, :focus) {
       background: none;
+      box-shadow: none;
     }
   }
 }
@@ -2433,11 +2565,13 @@ footer.columns {
     gap: 6px;
     .chip:not([aria-pressed="true"]) {
       background: none;
+      box-shadow: inset 0 0 0 1px var(--line);
       color: var(--soft);
       text-decoration: line-through;
     }
     .chip[aria-pressed="true"] {
-      background: var(--fill);
+      background: var(--key);
+      box-shadow: var(--rise);
       color: var(--ink);
     }
     small {
@@ -2785,9 +2919,16 @@ footer.columns {
   border-radius: 21px;
   background: var(--raised);
   color: inherit;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 16px 40px rgb(0 0 0 / 0.28);
+  box-shadow: var(--float);
+  transition:
+    opacity 0.18s var(--ease),
+    translate 0.18s var(--ease);
+  @starting-style {
+    &:popover-open {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
 }
 .filter {
   position-area: bottom span-right;
@@ -2901,6 +3042,14 @@ footer.columns {
   background: var(--ink);
   color: var(--page);
   translate: -50% 0;
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.5);
+  transition:
+    opacity 0.25s var(--ease),
+    translate 0.25s var(--ease);
+  @starting-style {
+    opacity: 0;
+    translate: -50% 16px;
+  }
   &.wrong {
     background: var(--bad);
     color: #fff;
@@ -2921,9 +3070,19 @@ dialog {
   border-radius: 21px;
   background: var(--raised);
   color: inherit;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: var(--float);
+  transition:
+    opacity 0.22s var(--ease),
+    translate 0.22s var(--ease);
+  @starting-style {
+    &[open] {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
   &::backdrop {
-    background: rgb(0 0 0 / 0.5);
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(3px);
   }
   &.wide {
     width: min(860px, calc(100vw - 32px));
@@ -3084,6 +3243,60 @@ dialog {
 }
 
 /* a narrow page is one column: the video first, then what's said, then the matrix */
+/* the chosen one's key slides from where it was, where a browser can tie one thing to another */
+@supports (anchor-scope: --chosen) {
+  .seg,
+  .matrix,
+  .rail {
+    position: relative;
+    anchor-scope: --chosen;
+    &::before {
+      position: absolute;
+      top: anchor(top);
+      right: anchor(right);
+      bottom: anchor(bottom);
+      left: anchor(left);
+      position-anchor: --chosen;
+      transition: 0.32s var(--ease);
+      transition-property: top, right, bottom, left;
+      pointer-events: none;
+    }
+  }
+  .seg:has(> [aria-pressed="true"])::before,
+  .rail:has([aria-current])::before {
+    border-radius: 10px;
+    background: var(--key);
+    box-shadow: var(--rise);
+    content: "";
+  }
+  .rail::before {
+    border-radius: 14px !important;
+  }
+  .seg > [aria-pressed="true"],
+  .rail button[aria-current]:not(.quiet) {
+    anchor-name: --chosen;
+    background: none;
+    box-shadow: none;
+  }
+  .seg > button {
+    z-index: 1;
+  }
+  .rail > * {
+    z-index: 1;
+  }
+  .matrix:has([aria-current])::before {
+    z-index: 2;
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 2px var(--page),
+      0 0 0 4px var(--ink);
+    content: "";
+  }
+  .matrix .cell button[aria-current] {
+    anchor-name: --chosen;
+    box-shadow: none;
+  }
+}
 @media (width < 1180px) {
   .project .divider {
     display: none;
@@ -3169,6 +3382,16 @@ dialog {
   }
   main {
     min-height: 0;
+    margin: 0;
+    border-radius: 0;
+  }
+  .rail::before {
+    display: none;
+  }
+  .rail button[aria-current]:not(.quiet) {
+    background: var(--key);
+    box-shadow: var(--rise);
+    scroll-initial-target: nearest;
   }
   .rail,
   .rail.open {
@@ -3230,7 +3453,7 @@ dialog {
   }
   .stories {
     justify-content: start;
-    padding: 4px 16px;
+    padding: 12px 16px 28px;
   }
   .story {
     width: 144px;
