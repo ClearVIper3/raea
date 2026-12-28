@@ -1328,11 +1328,226 @@ button.tone {
     }
   }
 }
-/* which of the things made here it is */
+/* which of the things made here it is, or something new */
 .choosing .page {
-  max-width: 960px;
-  .cards small {
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  max-width: 1040px;
+  h2 {
+    font: var(--title);
+  }
+}
+.offers {
+  --wide: 288px;
+  --open: 0fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  max-width: calc(var(--across) * (var(--wide) + 16px));
+  &.lots {
+    --wide: 232px;
+  }
+  @media (1024px <= width < 1200px) {
+    --wide: 232px;
+  }
+  /* its place stays as it is while it opens up over what's around it */
+  > div {
+    position: relative;
+    width: var(--wide);
+    height: calc((var(--wide) - 16px) * 0.75 + 92px);
+  }
+  button {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    border-radius: var(--large);
+    background: var(--card);
+    box-shadow: var(--rise);
+    transition:
+      inset var(--slow),
+      box-shadow var(--slow);
+  }
+  b {
+    padding: 12px 8px 4px;
+  }
+  b + small {
+    min-height: 32px;
+    padding: 0 8px;
+  }
+  .picture {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 8px;
+    background: radial-gradient(
+      circle at 50% 120%,
+      color-mix(in oklab, var(--hue) 60%, var(--card)),
+      color-mix(in oklab, var(--hue) 14%, var(--card))
+    );
+    img {
+      width: 100%;
+      height: 100%;
+      object-position: 50% 50%;
+    }
+    .icon {
+      width: 32px;
+      height: 32px;
+    }
+  }
+  .opened {
+    display: grid;
+    grid-template-rows: var(--open);
+    transition: grid-template-rows var(--slow);
+    > span {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+      padding: 0 8px;
+      overflow: hidden;
+      &::before {
+        margin-top: 6px;
+        border-top: 1px solid var(--line);
+        content: "";
+      }
+      &::after {
+        height: 2px;
+        content: "";
+      }
+    }
+    small {
+      display: flex;
+      gap: 8px;
+      color: var(--ink);
+    }
+  }
+  :is(button:hover, button:focus-visible) {
+    --open: 1fr;
+    inset: -24px -8px -12px;
+    z-index: 1;
+    box-shadow: var(--float);
+  }
+}
+/* the ways to something that isn't here yet: the first is the one to take */
+.ways {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  width: 100%;
+  max-width: 896px;
+  button {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 16px 24px;
+    border-radius: var(--large);
+    box-shadow: inset 0 0 0 1px var(--line);
     color: var(--soft);
+    transition: background-color var(--quick);
+    &:hover {
+      background: var(--hover);
+    }
+    &:first-child {
+      background: var(--card);
+      box-shadow: var(--rise);
+      &:hover {
+        background: var(--raised);
+      }
+    }
+    > span:first-child {
+      flex: 1;
+      text-wrap: pretty;
+    }
+  }
+  b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    color: var(--ink);
+    font: var(--head);
+  }
+}
+/* with a finger there's no pointing at one, so each is open already */
+@media (hover: none), (width < 1024px) {
+  .offers {
+    --open: 1fr;
+    align-items: stretch;
+    > div {
+      display: flex;
+      height: auto;
+    }
+    button,
+    :is(button:hover, button:focus-visible) {
+      position: static;
+      width: 100%;
+      box-shadow: var(--rise);
+    }
+    .picture {
+      flex: none;
+      aspect-ratio: 4 / 3;
+    }
+    b + small {
+      min-height: 0;
+    }
+  }
+}
+/* where it's narrow they're side by side, to push along, so the ways on under them stay in sight */
+@media (width < 1024px) {
+  .offers {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    align-self: stretch;
+    max-width: none;
+    margin: 0 calc(-1 * var(--edge));
+    padding: 6px var(--edge);
+    overflow-x: auto;
+    scroll-padding: var(--edge);
+    scroll-snap-type: x mandatory;
+    > div {
+      flex: none;
+      scroll-snap-align: center;
+    }
+  }
+  .ways {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    button {
+      padding: 16px;
+    }
+  }
+}
+/* a voice, at rest */
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  i {
+    width: 2px;
+    height: calc(
+      20% +
+      70% *
+      sin(180deg * sibling-index() / 25) *
+      abs(sin(67deg * sibling-index()))
+    );
+    border-radius: var(--round);
+    background: var(--ink);
+    animation: hum 1.8s ease-in-out calc(sibling-index() * -0.31s) infinite alternate;
+  }
+  button:hover > & i {
+    animation-duration: 0.7s;
+  }
+}
+@keyframes hum {
+  from {
+    scale: 1 0.35;
   }
 }
 /* what a page holds, down the middle of it */

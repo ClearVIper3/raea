@@ -79,7 +79,7 @@ export const whose = (s: Step) =>
         ? "raea"
         : person(s.by).name;
 
-const KINDS: Record<Question["kind"], [string, IconName]> = {
+export const KINDS: Record<Question["kind"], [string, IconName]> = {
   long: ["Some words", "file"],
   short: ["A line", "pencil"],
   one: ["One of a few", "layers"],
@@ -98,7 +98,8 @@ export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined
     return `- ${q.name.replace(/[()]/g, "")} (${about.join(", ")})${q.says ? `: ${q.says}` : ""}`;
   };
 
-export function Workflow() {
+/** `fresh` is on the way here from a new project that nothing fits: it asks for something new to make. */
+export function Workflow(p: { fresh?: boolean }) {
   const flow = () => ({
       products: here().products.filter((x) => !x.archived),
       steps: here().steps,
@@ -303,13 +304,18 @@ export function Workflow() {
           placeholder={
             at()?.id
               ? `Say what should change in “${at()!.product?.title ?? at()!.step?.title}”`
-              : undefined
+              : p.fresh
+                ? "What should the new workflow make?"
+                : undefined
           }
           does="Send"
+          ref={(f) => p.fresh && queueMicrotask(() => f.focus())}
           onSay={(text) => {
             const of = at()?.product?.title ?? at()?.step?.title;
             return act(
-              ask("workflow", "workflow", { args: [of ? `About "${of}": ${text}` : text] }),
+              ask("workflow", "workflow", {
+                args: [of ? `About "${of}": ${text}` : p.fresh ? `A new product: ${text}` : text],
+              }),
             );
           }}
         />

@@ -1,13 +1,14 @@
 // A new project: which of the things that are made here, and that one's own form. What to make is the big question, and
 // everything that can be left out says what happens then.
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
 import { ANYTHING, lacks, type Question, SIZES } from "../sdk/edit/form.ts";
 import { begin, type Behind, here, type Space } from "./api.ts";
 import { many } from "./arrange.ts";
 import { bring } from "./files.tsx";
 import { ByLink, bytes } from "./share.tsx";
-import { cover, hue } from "./flow.tsx";
+import { cover, hue, KINDS } from "./flow.tsx";
+import { Ideate } from "./ideate.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { act, Button, Chip, Field, Icon, IconButton, Logo, tell, Top } from "./parts.tsx";
@@ -36,17 +37,22 @@ const ANY: Omit<Product, "name"> = {
 const offered = () => inOrder(here().products.filter((x) => !x.archived));
 
 export function New(p: { space: Space; product?: string }) {
-  const product = () => offered().find((x) => x.name === p.product);
+  const product = () => offered().find((x) => x.name === p.product),
+    // with nothing made here yet, what was brought along goes straight to a form that takes it
+    brought = carried.length + suggested.length > 0;
   return (
-    <Show
-      when={product() || !offered().length || p.product === "~other"}
-      fallback={<Choose space={p.space} />}
-    >
-      <Fill space={p.space} product={product()} />
-    </Show>
+    <Switch fallback={<Choose space={p.space} />}>
+      <Match when={p.product === "~ideate"}>
+        <Ideate space={p.space} />
+      </Match>
+      <Match when={product() || (brought && !offered().length)}>
+        <Fill space={p.space} product={product()} />
+      </Match>
+    </Switch>
   );
 }
 function Choose(p: { space: Space }) {
+  const n = () => offered().length;
   return (
     <div class="scroll choosing">
       <Top
@@ -56,36 +62,75 @@ function Choose(p: { space: Space }) {
       />
       <div class="page">
         <h2>What should raea make?</h2>
-        <div class="cards">
-          <For each={offered()}>
-            {(x) => (
-              <button
-                type="button"
-                style={{ "--hue": hue(x) }}
-                onClick={() => go(p.space.name, "~new", x.name)}
-              >
-                <span class="art">
-                  <Show when={cover(x)} fallback={<Icon name="clapper" />}>
-                    {(src) => <img src={src()} alt="" />}
-                  </Show>
-                </span>
-                <b>{x.title}</b>
-                <small>{x.makes}</small>
-              </button>
-            )}
-          </For>
-          <button type="button" onClick={() => go(p.space.name, "~new", "~other")}>
-            <span class="art">
-              <Icon name="start" />
+        <Show when={n()}>
+          {/* rows that come out even: two and two, not three and one */}
+          <div
+            class={["offers", { lots: n() > 4 }]}
+            style={{ "--across": n() === 4 ? 2 : n() < 7 || n() === 9 ? 3 : 4 }}
+          >
+            <For each={offered()} keyed={(x) => x.name}>
+              {(x) => <Offer of={x()} onPick={() => go(p.space.name, "~new", x().name)} />}
+            </For>
+          </div>
+        </Show>
+        <div class="ways">
+          <button type="button" onClick={() => go(p.space.name, "~new", "~ideate")}>
+            <span>
+              <b>Ideate</b>
+              Talk it through with raea, or type. It writes the brief with you, then makes it.
             </span>
-            <b>Something else</b>
-            <small>Describe it, and raea makes it</small>
+            <span class="wave" aria-hidden="true">
+              <For each={Array(24)}>{() => <i />}</For>
+            </span>
+          </button>
+          <button type="button" onClick={() => go("~workflow", "~new")}>
+            <span>
+              <b>New workflow</b>
+              {n()
+                ? "None of these fit? Design one that does."
+                : "For what you make again and again."}
+            </span>
           </button>
         </div>
       </div>
     </div>
   );
 }
+/** One of the things made here. Pointed at, it opens up: what it asks for, and the way it goes. */
+const Offer = (p: { of: Product; onPick: () => void }) => {
+  const path = () => p.of.path.flatMap((n) => here().steps.find((s) => s.name === n)?.title ?? []);
+  return (
+    <div style={{ "--hue": hue(p.of) }}>
+      <button type="button" onClick={() => p.onPick()}>
+        <span class="picture">
+          <Show when={cover(p.of)} fallback={<Icon name="clapper" />}>
+            {(src) => <img src={src()} alt="" />}
+          </Show>
+        </span>
+        <b>{p.of.title}</b>
+        <small>{p.of.makes}</small>
+        <span class="opened">
+          <span>
+            <For each={p.of.form.filter((q) => q.needed)}>
+              {(q) => (
+                <small>
+                  <Icon name={KINDS[q.kind][1]} />
+                  {q.name}
+                </small>
+              )}
+            </For>
+            <Show when={path().length > 1}>
+              <small>
+                <Icon name="flow" />
+                {many(path().length, "step")}, from “{path()[0]}” to “{path().at(-1)}”
+              </small>
+            </Show>
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+};
 /** A product's form. Somebody outside has it by a link: they give links to files, and see nothing that's here. */
 export function Fill(p: { space: Space; product?: Product; title?: string; onDone?: () => void }) {
   const is = p.product ?? ANY,
