@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { learned } from "../../sdk/edit/project.ts";
 import { command } from "../../sdk/edit/commands.ts";
-import { goalOf, judge, standing, compared } from "../../sdk/edit/learned.ts";
+import { chosen, compared, goalOf, judge, sorted, standing } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
 
 const ad = (opening, spend, sales) => ({ name: opening, factors: { opening }, spend, sales });
@@ -246,4 +246,36 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
   } finally {
     rmSync(at, { recursive: true, force: true });
   }
+});
+
+test("what's shown before the server has heard is what it says then", () => {
+  const post = (id, opening) => ({ post: { id, who: "Oak", text: "" }, as: { opening } }),
+    rows = [post("tiktok-1", "dog"), post("tiktok-2", "price"), post("tiktok-3", "dog")],
+    known = { opening: { dog: {}, price: {} } },
+    at = (picks) => ({ liked: [], ...sorted(rows, known, new Map(picks)) }),
+    flat = (x) =>
+      JSON.parse(
+        JSON.stringify([x.research, x.proposed, x.left], (_, v) =>
+          v?.[0]?.id ? v.toSorted((p, q) => (p.id > q.id ? 1 : -1)) : v,
+        ),
+      ),
+    same = (a, b) => expect(flat(a)).toEqual(flat(b)),
+    was = at([]);
+  same(chosen(was, "leave", ["tiktok-2"], "sam"), at([["tiktok-2", "no"]]));
+  same(chosen(was, "leave", ["opening=dog"], "sam"), at([["opening=dog", "no"]]));
+  same(chosen(was, "leave", ["opening"], "sam"), at([["opening", "no"]]));
+  same(chosen(at([["tiktok-2", "no"]]), "back", ["tiktok-2"], "sam"), was);
+  const all = chosen(was, "add", ["all"], "sam");
+  expect([all.research.length, all.proposed.research.length, Object.keys(all.meanings)]).toEqual([
+    3,
+    0,
+    expect.arrayContaining(["opening"]),
+  ]);
+  // said twice, it's the same, and what it was isn't touched
+  const like = (x, does) => chosen(x, does, ["pattern", "", "opening=dog"], "sam");
+  expect(like(like(was, "like"), "like").liked).toMatchObject([
+    { who: ["sam"], factors: { opening: "dog" } },
+  ]);
+  expect(like(like(was, "like"), "unlike").liked).toEqual([]);
+  expect(was.liked).toEqual([]);
 });

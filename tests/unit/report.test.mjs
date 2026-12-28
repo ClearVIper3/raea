@@ -72,6 +72,39 @@ Open on a dog.
   });
 });
 
+test("a list of posts is one, however it was written", () => {
+  const at = (n) => `https://a.example/${n}`,
+    usual = `<Stat of="${at(1)}" is="usual" />`,
+    line = (n, more) => `[Post ${n}](${at(n)})${more}`,
+    is = (s) => report(s).map((b) => [b.is, b.items?.map((x) => x.says ?? x.text)]);
+  expect(report(`- ${line(1, `, ${usual}: one line, one culprit.`)}`)).toEqual([
+    {
+      is: "lines",
+      items: [
+        {
+          of: at(1),
+          name: "Post 1",
+          says: "one line, one culprit.",
+          marks: [{ is: "stat", of: [at(1)], by: "usual" }],
+          text: line(1, `, ${usual}: one line, one culprit.`),
+        },
+      ],
+    },
+  ]);
+  // paragraphs one after another are the same thing
+  expect(is(`**Good**\n\n${line(1, `, ${usual}: a`)}\n\n${line(2, ": b")}\n\nMore.`)).toEqual([
+    ["text", undefined],
+    ["lines", ["a", "b"]],
+    ["text", undefined],
+  ]);
+  // a sentence about a post isn't, and neither is one paragraph by itself
+  expect(is(`${line(1, " did well: see")}\n\n${line(2, ": b")}`).map(([x]) => x)).toEqual([
+    "text",
+    "text",
+  ]);
+  expect(is(`- ${line(1, ": a")}\n- Something else`)[0][0]).toBe("list");
+});
+
 test("a post is found however its address was copied, and what isn't there is said", () => {
   const posts = [
       { id: "instagram-1", url: "https://www.instagram.com/p/Ab1/", factors: { opening: "joke" } },

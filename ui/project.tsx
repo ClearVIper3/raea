@@ -221,7 +221,12 @@ export function Project(p: {
   /** Whether an agent has answered it, and everything said under it since. */
   const answered = (n: Noted) =>
     [n, ...notes().filter((x) => x.re === n.id)].every((x) => x.answers.length && !reopen(x));
-  const undo = (id: number) => change(p.space.name, "undo", of({ args: [`${id}`] })),
+  const undo = (id: number) =>
+      change(p.space.name, "undo", of({ args: [`${id}`] }), {
+        of: "note",
+        is: (was) =>
+          "notes" in was ? { ...was, notes: was.notes.filter((n: Noted) => n.id !== id) } : was,
+      }),
     approve = async (l: Video[]) => {
       const can = l.filter((v) => newest(v));
       if (!can.length) return tell("There’s nothing made to approve yet.");

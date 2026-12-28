@@ -3,7 +3,7 @@ import { type Block, type Line, type Inline, marked, report } from "../sdk/edit/
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import "./pip.js";
-import { file, here, picture } from "./api.ts";
+import { file, here, picture, settled } from "./api.ts";
 import type { Axis } from "./arrange.ts";
 import { spoken, tone } from "./arrange.ts";
 import { ICONS } from "./icons.ts";
@@ -411,6 +411,8 @@ export const Words = (p: {
       ) : (
         <h3>{line(b.text)}</h3>
       );
+    if (b.is === "lines" && !p.piece)
+      return <List of={b.items.map(({ text }) => ({ text, items: [] }))} />;
     if (b.is === "text") {
       // numbers with no words around them are the point, so they're large
       const all = marked(b.text).filter((x) => typeof x !== "string" || x.trim());
@@ -704,6 +706,13 @@ export function tell(says: string, more: { wrong?: boolean; undo?: () => void } 
 }
 /** Does something, and says so if it couldn't be done. */
 export async function act(what: Promise<unknown>, says?: string, undo?: () => void) {
+  // what was pressed shows that it was, until what it changed is on the page
+  const on = event?.type === "click" && (event.target as Element).closest?.("button");
+  if (on) {
+    on.setAttribute("data-busy", "");
+    const over = () => settled().then(() => on.removeAttribute("data-busy"));
+    void what.then(over, over);
+  }
   try {
     await what;
     if (says) tell(says, { undo });

@@ -112,6 +112,44 @@ export function Report(p: { space: Space; project: string; text: string; review?
         </Kinds>
       );
     }
+    if (b.is === "lines")
+      return (
+        <ul class="lines">
+          <For each={b.items}>
+            {(x) => {
+              const r = find()(x.of);
+              if (!r) return <li>{x.text}</li>;
+              // it's the number that says how it did, whether or not it was asked for
+              const marks = x.marks.length
+                ? x.marks
+                : [{ is: "stat" as const, of: [x.of], by: r.times ? "usual" : "days" }];
+              return (
+                <li class={{ out: out(r) }}>
+                  <button
+                    type="button"
+                    data-post={r.id}
+                    onClick={() =>
+                      show(
+                        b.items.flatMap((y) => find()(y.of) ?? []),
+                        r,
+                      )
+                    }
+                  >
+                    <Show when={pic(r)} fallback={<i />}>
+                      {(src) => <img src={src()} alt="" loading="lazy" />}
+                    </Show>
+                    <b>{/^\d+$/.test(x.name) ? r.who : x.name}</b>
+                  </button>
+                  <span>{marks.map(mark)}</span>
+                  <Show when={x.says}>
+                    <Text of={x.says.replace(/^./, (c) => c.toUpperCase())} />
+                  </Show>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      );
     if (b.is === "columns")
       return (
         <section class="side-by-side">

@@ -10,6 +10,8 @@ export type Block =
   | { is: "text"; text: string }
   | { is: "quote"; text: string }
   | { is: "list"; items: Line[]; numbered: boolean }
+  /** posts with something said of each: `[the trash can](URL): one line, one culprit` */
+  | { is: "lines"; items: Said[] }
   | { is: "table"; rows: string[][] }
   /** posts to go along, or all at once on a wall: the ones it names, or the best of one kind */
   | { is: "posts"; title: string; of: string[]; where: Factors; most: number; wall: boolean }
@@ -30,6 +32,8 @@ export type Block =
   | { is: "idea"; title: string; of: string[]; where: Factors; text: string }
   | { is: "wrong"; text: string };
 
+/** A post in a list of them: what it's called, the numbers beside it, what's said of it, and all of that as it's written. */
+export type Said = { of: string; name: string; marks: Inline[]; says: string; text: string };
 /** What can stand in a sentence: a number of a post's, or what a factor is. */
 export type Inline =
   { is: "stat"; of: string[]; by: string } | { is: "factor"; name: string; value: string };
@@ -77,6 +81,18 @@ function piece(name: string, given: string, text: string): Block {
     return { is: "comments", title, of, picked, most: +(most ?? 0) || 6 };
   }
   return { is: "wrong", text: `<${name}>` };
+}
+/** A line that starts with a post and then says something of it, as those in a list of posts do. */
+function saidOf(text: string): Said | undefined {
+  const [, name, of, marks, says] =
+    new RegExp(
+      String.raw`^\*{0,2}\[([^\]]+)\]\((https?:[^)\s]+)\)\*{0,2}((?:[\s,;(]*${MARK}\)?)*)\s*(?:[:–—]\s*(.+))?$`,
+    ).exec(text) ?? [];
+  if (!of || (!says && !marks)) return;
+  return {
+    ...{ of, name, says: says ?? "", text },
+    marks: marked(marks).filter((m) => typeof m !== "string"),
+  };
 }
 /** The lines of a list, those further in under the one above. */
 function items(lines: string[]): Line[] {
@@ -152,13 +168,28 @@ export function report(text: string): Block[] {
       });
     else if (/^\s*([-*]|\d+[.)]) /.test(l)) {
       const all = items(take((x) => /^\s*([-*]|\d+[.)]) |^\s+\S/.test(x)));
-      out.push({ is: "list", items: all, numbered: !!all[0]?.numbered });
+      const posts = all.flatMap((x) => (!x.items.length && saidOf(x.text)) || []);
+      out.push(
+        posts.length === all.length
+          ? { is: "lines", items: posts }
+          : { is: "list", items: all, numbered: !!all[0]?.numbered },
+      );
     } else {
       i++;
       out.push({ is: "text", text: [l, ...take((x) => !!x.trim() && !START.test(x))].join(" ") });
     }
   }
-  return out;
+  // paragraphs that are really a list of posts are shown as one
+  return out.reduce<Block[]>((l, b, i) => {
+    const one = b.is === "text" && saidOf(b.text),
+      last = l.at(-1),
+      after = out[i + 1];
+    if (one && out[i - 1]?.is === "text" && last?.is === "lines") last.items.push(one);
+    else if (one && after?.is === "text" && saidOf(after.text))
+      l.push({ is: "lines", items: [one] });
+    else l.push(b);
+    return l;
+  }, []);
 }
 
 /** Every piece of a report, those inside others too. */

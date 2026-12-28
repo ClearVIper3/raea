@@ -23,6 +23,7 @@ Three kinds of thing are named as what they are, and people star the ones they l
 The rest is evidence, on lines of its own:
 - `<Posts title="" of="URL URL" />` is a row of posts to go along, or a wall of them with `look="wall"`. `<Posts opening="question" />` is the best of one kind.
 - `<Columns>` ... `---` ... `</Columns>` puts things side by side: what worked and what didn't, two brands, before and after.
+- A list of posts is a list whose lines are each `- [the trash can](URL): one line, one culprit`. raea sets every line with its picture and how it did, so say only what to see in it, in a few words. Two of these in `<Columns>`, a bold name over each, is the plainest way to show what worked beside what didn't.
 - `<Comments title="" of="URL URL">` with a list of how each one starts, then `</Comments>`, is what people said. Without a list, `<Comments of="URL" />` is the most liked.
 - `<Chart title="" of="URL URL" />` shows where posts stand among everything their accounts posted. `is="days"` is how long ads have been up.
 - `<Compare by="opening" />` is how each value of a factor does.

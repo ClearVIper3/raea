@@ -2,7 +2,7 @@
 // Their videos are kept here, so nothing leads out of the page to be seen.
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, onCleanup, Show } from "solid-js";
-import type { Heard, Learned, Research } from "../sdk/edit/learned.ts";
+import { chosen, type Heard, type Learned, type Research } from "../sdk/edit/learned.ts";
 import { act as change, ask, changed, file, here, of, type Space, steady } from "./api.ts";
 import { fared, stat } from "../sdk/edit/report.ts";
 import { axes, called, spoken, tone } from "./arrange.ts";
@@ -48,7 +48,13 @@ export const decide = (
   space: Space,
   does: "add" | "leave" | "back" | "like" | "unlike",
   what: string[],
-) => change(space.name, "learn", { args: [does, ...what] });
+) =>
+  change(
+    space.name,
+    "learn",
+    { args: [does, ...what] },
+    { of: "learn", is: (was) => chosen(was, does, what, here().person) },
+  );
 
 /** The posts that look like one of them, or like what's said, by their ids, the nearest first. */
 export const alike = async (space: Space, what: string): Promise<string[]> =>

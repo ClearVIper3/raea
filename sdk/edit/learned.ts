@@ -79,6 +79,77 @@ export function sorted(
   }
   return { research, meanings, proposed, left };
 }
+/** What's known, as it will be once the server has heard what somebody just chose: for the page to show meanwhile. What only
+ *  the server can say, such as what a factor that's put back says of each post, comes with its answer. */
+export function chosen(was: Learned, does: string, what: string[], who: string): Learned {
+  const is = structuredClone(was),
+    { proposed, left } = is;
+  if (does === "like" || does === "unlike") {
+    const [kind, ...named] = what,
+      each = kind === "reference" ? named.map((id) => ["", id]) : [named];
+    for (const [project, title] of each) {
+      let one = is.liked.find((x) => x.kind === kind && x.project === project && x.title === title);
+      if (!one) {
+        one = {
+          kind: kind as Liked["kind"],
+          project,
+          title,
+          text: "",
+          factors: {},
+          of: [],
+          who: [],
+        };
+        if (kind === "pattern" && !project)
+          one.factors = Object.fromEntries(title.split("; ").map((x) => x.split("=")));
+        is.liked.push(one);
+      }
+      one.who = [...one.who.filter((w) => w !== who), ...(does === "like" ? [who] : [])];
+    }
+    is.liked = is.liked.filter((x) => x.who.length);
+    return is;
+  }
+  const move = (from: Learned["meanings"], to: Learned["meanings"], k: string, v: string) => {
+      if (!from[k]?.[v]) return;
+      (to[k] ??= {})[v] = from[k][v];
+      delete from[k][v];
+      if (!Object.keys(from[k]).length) delete from[k];
+    },
+    unsort = (k: string, v?: string) => {
+      for (const r of [...is.research, ...proposed.research])
+        if (v === undefined || r.factors[k] === v) delete r.factors[k];
+    },
+    to = { add: is.research, leave: left.research, back: proposed.research }[does]!,
+    on = { add: is.meanings, leave: left.meanings, back: proposed.meanings }[does]!;
+  if (what.includes("all"))
+    what = [
+      ...proposed.research.map((r) => r.id),
+      ...Object.entries(proposed.meanings).flatMap(([k, l]) =>
+        Object.keys(l).map((v) => `${k}=${v}`),
+      ),
+    ];
+  for (const w of new Set(what)) {
+    const [k, v] = w.split(/=(.*)/);
+    for (const l of [is.research, proposed.research, left.research]) {
+      const i = l.findIndex((r) => r.id === w);
+      if (i >= 0 && l !== to) to.push(...l.splice(i, 1));
+    }
+    if (v !== undefined) {
+      for (const from of [is.meanings, proposed.meanings, left.meanings])
+        if (from !== on) move(from, on, k, v);
+      if (does === "leave") unsort(k, v);
+    } else if (does === "leave" && (is.meanings[k] || proposed.meanings[k])) {
+      left.factors = [...new Set([...left.factors, k])];
+      for (const from of [is.meanings, proposed.meanings])
+        for (const x of Object.keys(from[k] ?? {})) move(from, left.meanings, k, x);
+      unsort(k);
+    } else if (does === "back" && left.factors.includes(k)) {
+      left.factors = left.factors.filter((x) => x !== k);
+      for (const x of Object.keys(left.meanings[k] ?? {}))
+        move(left.meanings, proposed.meanings, k, x);
+    }
+  }
+  return is;
+}
 /** How far one factor says what another does already, 0 to 1: Cramér's V, less what chance alone would give. */
 export function overlap(all: Factors[], a: string, b: string) {
   const l = all.filter((f) => f[a] && f[b]),

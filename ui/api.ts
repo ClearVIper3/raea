@@ -1,6 +1,6 @@
 // What the page asks of raea serve: the same commands anyone types, and the files. What it shows is read again whenever a
 // space changes, whoever changed it.
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import type { Folder } from "../sdk/apps.ts";
@@ -236,16 +236,52 @@ export const ears = (space: string, body: { heard?: number } = {}): Promise<Ears
   }).then(answer);
 /** Where one of its ways in is, for somebody who isn't here. */
 export const address = (link: string) => `${location.origin}${HOME}for/${link}/`;
-/** Does what changes a space, and has it read again at once, before the server says that it changed. */
+/** Does what changes a space, and has it read again at once, before the server says that it changed. The server may be an
+ *  ocean away, so with a `guess` at what a command will say then, that's shown right away, and until the server has said. */
 export const act = async <K extends keyof All>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
+  guess?: { of: keyof Answers; is: (was: any) => any },
 ) => {
-  const is = await ask(space, command, body);
-  bump(space);
-  return is;
+  const key = guess && [space, body.project ?? "", guess.of].join("/");
+  if (key) {
+    guesses.set(key, [...(guesses.get(key) ?? []), guess.is]);
+    again(space);
+  }
+  const over = () =>
+    key &&
+    guesses.set(
+      key,
+      guesses.get(key)!.filter((g) => g !== guess.is),
+    );
+  try {
+    const is = await ask(space, command, body);
+    over();
+    // it says itself what was guessed at
+    if (key && guess.of === (command as string)) {
+      read.set(key, { at: changed(space), is: Promise.resolve(is) });
+      again(space);
+    } else bump(space);
+    return is;
+  } catch (e) {
+    over();
+    again(space);
+    throw e;
+  }
 };
+const guesses = new Map<string, ((was: any) => any)[]>();
+/** Shows a space again without asking for anything that's known of it. */
+const again = (space: string) => {
+  const at = untrack(() => changed(space));
+  for (const [k, r] of read) if (k.startsWith(`${space}/`) && r.at === at) r.at++;
+  change((c) => ({ ...c, [space]: (c[space] ?? 0) + 1 }));
+};
+/** When everything that's being read has come. */
+export const settled = () =>
+  new Promise((r) => setTimeout(r)).then(() =>
+    Promise.allSettled([...read.values()].map((x) => x.is)),
+  );
 export const file = (...parts: string[]) =>
   `${HOME}files/${parts
     .flatMap((p) => p.split("/"))
@@ -335,12 +371,16 @@ export function of<K extends keyof Answers>(
 ): Promise<Answers[K]> {
   const at = changed(space),
     key = [space, project, command].join("/"),
-    had = read.get(key);
-  if (had?.at === at) return had.is;
+    had = read.get(key),
+    so = (is: Promise<any>) => {
+      const l = guesses.get(key);
+      return l?.length ? is.then((x) => l.reduce((a, g) => g(a), x)) : is;
+    };
+  if (had?.at === at) return so(had.is);
   const is = surely((signal) => ask(space, command, { project }, signal));
   is.catch(() => read.delete(key));
   read.set(key, { at, is });
-  return is;
+  return so(is);
 }
 /** A project with all there is to show of it. */
 export type Loaded = {
