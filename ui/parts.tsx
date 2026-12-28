@@ -276,6 +276,38 @@ export const Face = (p: { who: string }) => (
   </span>
 );
 
+/** What's written in a page: its headings, its lists and its links. */
+export const Words = (p: { of: string }) => {
+  const line = (t: string) =>
+    t.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/\S+)/).map((x) => {
+      const [, says, to] = /^\[(.+)\]\((.+)\)$/.exec(x) ?? [];
+      if (to || /^https?:/.test(x))
+        return (
+          <a href={to ?? x} target="_blank" rel="noreferrer">
+            {says ?? new URL(x).hostname.replace(/^www\./, "")}
+          </a>
+        );
+      return /^\*\*|^`/.test(x) ? <b>{x.replace(/^(\*\*|`)|(\*\*|`)$/g, "")}</b> : x;
+    });
+  return (
+    <div class="words">
+      <For each={p.of.split(/\n\s*\n|\n(?=#)|(?<=^#.*)\n/m).filter((b) => b.trim())}>
+        {(b) =>
+          b.startsWith("#") ? (
+            <h3>{b.replace(/^#+ /, "")}</h3>
+          ) : /^[-*] /.test(b) ? (
+            <ul>
+              <For each={b.split(/\n(?=[-*] )/)}>{(l) => <li>{line(l.slice(2))}</li>}</For>
+            </ul>
+          ) : (
+            <p>{line(b)}</p>
+          )
+        }
+      </For>
+    </div>
+  );
+};
+
 /** Nothing's here: why, and what would change that. */
 export const None = (p: { children: JSX.Element }) => (
   <div class="none">

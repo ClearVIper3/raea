@@ -858,6 +858,401 @@ button.tone {
     }
   }
 }
+/* a workflow, on something without edges */
+.flow {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 24px 24px;
+  > .top {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    background: linear-gradient(var(--page) 60%, transparent);
+  }
+  > .none {
+    height: 100%;
+    justify-content: center;
+  }
+  > .bar {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(440px, 100% - 32px);
+    translate: -50% 0;
+    transition: left var(--slow);
+    .say {
+      box-shadow: var(--float);
+      background: var(--raised);
+    }
+    p {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--large);
+      background: var(--raised);
+      box-shadow: var(--float);
+      span:nth-child(2) {
+        flex: 1;
+      }
+    }
+  }
+  &:has(.panel) > .bar {
+    left: calc(50% - 208px);
+  }
+  > .closer {
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    z-index: 2;
+    display: flex;
+    border-radius: var(--mid);
+    background: var(--raised);
+    box-shadow: var(--rise);
+  }
+  > .panel {
+    position: absolute;
+    inset: 72px 16px 16px auto;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 400px;
+    padding: 24px;
+    overflow-y: auto;
+    border-radius: var(--large);
+    background: var(--raised);
+    box-shadow: var(--float);
+    transition:
+      opacity var(--quick),
+      translate var(--slow);
+    @starting-style {
+      opacity: 0;
+      translate: 16px 0;
+    }
+    > .does {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      flex: none;
+      gap: 4px;
+      justify-content: end;
+      height: 0;
+      margin: 0 -8px -16px;
+      > button {
+        border-radius: var(--mid);
+        background: var(--raised);
+        translate: 0 -8px;
+      }
+    }
+    > .cover {
+      width: 100%;
+      height: 160px;
+      border-radius: var(--mid);
+      object-fit: cover;
+    }
+    > h2 {
+      padding-right: 72px;
+      font: var(--title);
+    }
+    > .cover + h2 {
+      padding: 0;
+    }
+    > p,
+    > .named {
+      color: var(--soft);
+    }
+    > button {
+      align-self: start;
+    }
+    .part {
+      padding: 8px 0 0;
+    }
+    .row > small {
+      flex: none;
+      color: var(--soft);
+      font: var(--note);
+    }
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+  }
+}
+.hues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  legend {
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+  button {
+    width: 16px;
+    height: 16px;
+    border-radius: var(--round);
+    &[aria-pressed="true"] {
+      box-shadow: var(--picked);
+    }
+  }
+}
+.asks {
+  display: grid;
+  grid-template-columns: 1fr 72px;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  > small {
+    color: var(--soft);
+    font: var(--note);
+  }
+  > input:first-child {
+    font-weight: 500;
+  }
+}
+.canvas {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  &:active {
+    cursor: grabbing;
+  }
+}
+.world {
+  position: relative;
+  scale: var(--z);
+  translate: var(--x) var(--y);
+  transform-origin: 0 0;
+  &.gliding {
+    transition:
+      scale var(--slow),
+      translate var(--slow);
+  }
+  > section {
+    position: absolute;
+    padding: 8px 12px;
+    border-radius: var(--large);
+    background: var(--hover);
+    color: var(--soft);
+    font: var(--note);
+    font-weight: 500;
+  }
+  > svg {
+    position: absolute;
+    overflow: visible;
+  }
+  > svg path {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    transition: opacity var(--slow);
+    animation: along 0.9s var(--ease) both;
+  }
+  > svg path.back,
+  > svg marker path {
+    stroke: var(--soft);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 5;
+    opacity: 0.6;
+    animation: none;
+  }
+  > svg marker path {
+    stroke-dasharray: none;
+  }
+  > svg path.dim {
+    opacity: 0.1;
+  }
+}
+@keyframes along {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.spot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  text-align: left;
+  transition:
+    opacity var(--slow),
+    translate var(--slow),
+    box-shadow var(--quick);
+  &:hover {
+    translate: 0 -2px;
+    box-shadow:
+      var(--rise),
+      0 12px 24px -12px var(--shade);
+  }
+  &[aria-pressed="true"] {
+    box-shadow: var(--picked);
+  }
+  &.dim {
+    opacity: 0.3;
+  }
+  .cover {
+    position: relative;
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--large) var(--large) 0 0;
+    background: var(--fill);
+    color: var(--soft);
+    box-shadow: 0 3px 0 var(--hue, transparent);
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: scale 0.5s var(--ease);
+    }
+  }
+  &:hover .cover img {
+    scale: 1.04;
+  }
+  .cats {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--round);
+    background: rgb(0 0 0 / 0.55);
+    &:empty {
+      display: none;
+    }
+  }
+  > b {
+    overflow: hidden;
+    padding: 12px;
+    font: var(--head);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &.small {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 0 8px;
+    border-radius: var(--round);
+    > b {
+      flex: 1;
+      padding: 0;
+    }
+    > .icon {
+      margin-left: 8px;
+    }
+  }
+}
+/* something that was written, to read */
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  h3 {
+    margin-top: 8px;
+    font-weight: 600;
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 16px;
+    list-style: disc;
+  }
+  li::marker {
+    color: var(--soft);
+  }
+  a {
+    text-decoration: underline;
+    text-decoration-color: var(--soft);
+    text-underline-offset: 2px;
+  }
+}
+/* where a project is on its way */
+.way ol {
+  display: flex;
+  flex-direction: column;
+  li {
+    position: relative;
+    opacity: 0.6;
+    &.now,
+    &.past {
+      opacity: 1;
+    }
+    &.now {
+      font-weight: 600;
+    }
+    &:not(:last-child)::after {
+      position: absolute;
+      bottom: -6px;
+      left: 19px;
+      width: 2px;
+      height: 12px;
+      background: var(--line);
+      content: "";
+    }
+    &.past::after {
+      background: var(--good);
+    }
+  }
+  button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px;
+    border-radius: var(--mid);
+    text-align: left;
+    &:hover:enabled {
+      background: var(--hover);
+    }
+  }
+}
+.question {
+  display: flex;
+  gap: 8px;
+  margin: 12px;
+  padding: 12px;
+  border-radius: var(--large);
+  background: var(--card);
+  box-shadow: var(--rise);
+  > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+}
+.making .chips > small {
+  flex-basis: 100%;
+}
+/* which of the things made here it is */
+.choosing .page {
+  max-width: 960px;
+  .cards small {
+    color: var(--soft);
+  }
+}
 /* what a page holds, down the middle of it */
 .page,
 .mid,
@@ -3257,6 +3652,19 @@ dialog {
   }
   .settings details > div {
     padding-left: 16px;
+  }
+  .flow {
+    > .closer {
+      display: none;
+    }
+    &:has(.panel) > .bar {
+      left: 50%;
+    }
+    > .panel {
+      inset: auto 8px 88px;
+      width: auto;
+      max-height: 60%;
+    }
   }
   .making .page :is(.two, .differs) {
     grid-template-columns: 1fr;

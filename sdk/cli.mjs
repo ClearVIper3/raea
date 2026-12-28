@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { command as onProject, COMMANDS, factorsOf, loaded, moment } from "./edit/commands.ts";
 import { beatsOf } from "./edit/beats.ts";
-import { find, named, open, Refused } from "./edit/project.ts";
+import { find, named, open, Refused, start } from "./edit/project.ts";
 import { rendered } from "./edit/review.ts";
 import { SAY } from "./edit/say.ts";
 import { turn } from "./turns.ts";
@@ -47,6 +47,7 @@ raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
 raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
+raea workflow TEXT [claude|codex]        in a workspace: changes what it makes, and the steps that goes through, as you say
 raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
@@ -98,9 +99,26 @@ if (!command || command === "help") {
 }
 if (command === "work") {
   const { work } = await import("./agent.ts");
-  const { Refused } = await import("./edit/project.ts");
   try {
-    await work(process.cwd(), file, (what) => console.log(`${what}\n\n`));
+    const { carry, now, stage } = await import("./edit/steps.ts"),
+      say = (what) => console.log(`${what}\n\n`);
+    // one agent carries it as far as the next person
+    for (let on = true; on; ) {
+      const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
+        p = its(),
+        ready = now(stage(p))?.ready ?? [];
+      p.close();
+      if (ready.includes("research")) {
+        const { research } = await import("./identity.ts"),
+          { sort } = await import("./agent.ts");
+        await research(p.space, say);
+        await sort(p.space, file, say);
+      }
+      await work(process.cwd(), file, say);
+      const after = its();
+      on = await carry(after);
+      after.close();
+    }
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     fail(e.message);
@@ -125,6 +143,25 @@ if (command === "identity") {
       await study(dir, agent, say);
       cited(dir);
     }
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
+}
+if (command === "workflow") {
+  const { reshape } = await import("./agent.ts"),
+    { faults } = await import("./edit/steps.ts"),
+    say = (what) => console.log(`${what}\n\n`);
+  try {
+    if (!file)
+      throw new Refused(
+        'what should be different? raea workflow "the client approves the script first"',
+      );
+    const dir = existsSync("workflow") ? resolve("workflow") : process.cwd();
+    await reshape(dir, file, out, say);
+    const wrong = faults(dirname(dir));
+    if (wrong.length) await reshape(dir, wrong.join("\n"), out, say);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     fail(e.message);

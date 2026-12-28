@@ -52,8 +52,8 @@ const KINDS = {
 } as const;
 
 /** What says something and leaves the cut as it is, and what an undo with no number passes over. */
-const QUIET = ["note", "answer", "render", "approve", "say", "use"],
-  PASSED = ["undo", "note", "answer", "render", "approve"];
+const PASSED = ["undo", "note", "answer", "render", "approve", "step", "ask"],
+  QUIET = [...PASSED.slice(1), "say", "use"];
 
 export type By = { by: Who; who: string; why?: string; note?: number };
 export type Row = {
@@ -338,16 +338,24 @@ export const identities = (root: string) =>
   folders(path(root, "identities")).flatMap((name) => identity(root, name) ?? []);
 /** What a workspace has written down in a folder of pages: people/sam.md, with a photo beside it, or skills/captions.md,
  *  which every agent that works here is told. */
-export const pages = (root: string, folder: "people" | "skills") => {
+export const pages = (root: string, folder: "people" | "skills") =>
+  written(root, folder).map(({ name, title, text, factors, archived }) => ({
+    name,
+    title,
+    text,
+    photo: factors.photo,
+    archived,
+  }));
+export const written = (root: string, folder: string) => {
   const at = path(root, folder);
   if (!existsSync(at)) return [];
   return readdirSync(at)
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((f) => {
-      const { title, text, factors, archived } = page(path(at, f)),
+      const is = page(path(at, f)),
         name = basename(f, ".md");
-      return { name, title: title === folder ? name : title, text, photo: factors.photo, archived };
+      return { ...is, name, title: is.title === folder ? name : is.title };
     });
 };
 
@@ -674,7 +682,9 @@ export class Project {
       if (!ops.length) no("that changes nothing");
       if (
         by.note !== undefined &&
-        !log.some((e) => e.id === by.note && e.op === "note" && standing(log).has(e.id))
+        !log.some(
+          (e) => e.id === by.note && ["note", "ask"].includes(e.op) && standing(log).has(e.id),
+        )
       )
         no(`there's no note ${by.note}`);
       const mine: Edit[] = ops.map(

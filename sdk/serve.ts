@@ -19,6 +19,7 @@ import {
 } from "./edit/project.ts";
 import { PAGE, page } from "../ui/page.ts";
 import { ffmpeg } from "./ffmpeg.ts";
+import { flow, now, stage } from "./edit/steps.ts";
 import { begin, spent } from "./identity.ts";
 import { signedIn, signIn, signInCode, stopSignIns } from "./signin.ts";
 import { AT_ONCE } from "./turns.ts";
@@ -31,6 +32,8 @@ const WORK = "work",
   IDENTITY = "identity",
   /** Looking at what others run, for a whole space. */
   RESEARCH = "research",
+  /** Changing the workspace's workflow by saying what should be different. */
+  WORKFLOW = "workflow",
   AGENTS = 4;
 /** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
 const stills = new Map<string, Promise<Buffer>>();
@@ -107,7 +110,7 @@ function workspace(root: string, person: string, all: () => object[]) {
     for (;;) {
       const all = jobs(),
         on = all.filter((j) => j.state === "running"),
-        works = (j: Job) => [WORK, IDENTITY, RESEARCH].includes(j.args[0]),
+        works = (j: Job) => [WORK, IDENTITY, RESEARCH, WORKFLOW].includes(j.args[0]),
         j = all.findLast(
           (j) =>
             j.state === "waiting" &&
@@ -156,16 +159,18 @@ function workspace(root: string, person: string, all: () => object[]) {
 
   /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
   async function ask(space: string, name: string, body: any) {
-    const about = space === "identities",
-      agent = about ? IDENTITY : name === RESEARCH ? RESEARCH : WORK,
+    // the two folders of a workspace that aren't spaces, and what's asked of each
+    const about = { identities: IDENTITY, workflow: WORKFLOW }[space],
+      agent = about ?? (name === RESEARCH ? RESEARCH : WORK),
       job = name === agent || (HEAVY.includes(name) && !about);
     if ((about || !Object.hasOwn(COMMANDS, name)) && !job)
       throw new Refused(`there's no command ${name}`);
     // a link is who somebody is before there's a folder for them
+    if (about === WORKFLOW) mkdirSync(join(root, WORKFLOW), { recursive: true });
     if (about && name === agent && body.link) body = { project: begin(root, body.link) };
     const { project = "", args = [], ...options } = body,
       from = inside(about ? space : spaceAt(space), project);
-    if (!existsSync(about ? join(from, "identity.md") : from))
+    if (!existsSync(about === IDENTITY ? join(from, "identity.md") : from))
       throw new Refused(`there's no project ${project} in ${space}`);
     const files = [HEAVY.includes(name) || name === "check" ? args : [], options.set ?? []].flat();
     for (const f of [...files, ...["words", "input", "prints"].flatMap((k) => options[k] ?? [])])
@@ -173,10 +178,18 @@ function workspace(root: string, person: string, all: () => object[]) {
     const typed = Object.entries(options).flatMap(([k, v]) =>
         v === true ? [`--${k}`] : [v].flat().flatMap((x) => [`--${k}=${x}`]),
       ),
-      line = name === agent ? [agent, settings().agent] : [name, ...typed, "--", ...args];
+      line =
+        name === agent
+          ? [
+              agent,
+              ...(about === WORKFLOW ? [`${args[0]}\n\nAsked by people/${person}.md.`] : []),
+              settings().agent,
+            ]
+          : [name, ...typed, "--", ...args];
     if (job) {
       const same =
         name === agent &&
+        agent !== WORKFLOW &&
         jobs(space).find(
           (j) => j.args[0] === agent && j.project === project && j.state === "waiting",
         );
@@ -201,7 +214,19 @@ function workspace(root: string, person: string, all: () => object[]) {
       return found ? JSON.parse(found) : [{ level: "broken", what: wrong.trim() }];
     }
     if (!existsSync(join(root, space, "raea.db"))) open(start(from), from).close();
-    return command(name as any, args, { ...options, person }, from);
+    const done = await command(name as any, args, { ...options, person }, from);
+    // what raea was waiting for, or was handed: it goes on with it
+    if (["step", "answer"].includes(name)) {
+      const p = open(join(root, space, "raea.db"), from),
+        at = stage(p),
+        mine =
+          name === "step"
+            ? now(at)?.by === "raea"
+            : at.asks.some((a) => `${a.id}` === `${args[0]}`) && at.asks.every((a) => a.answer);
+      p.close();
+      if (mine) await ask(space, WORK, { project });
+    }
+    return done;
   }
   /** The agents signed in here, and as whom. */
   const accounts = new Map<string, string>(),
@@ -242,6 +267,7 @@ function workspace(root: string, person: string, all: () => object[]) {
     identities: identities(root).map((i) => ({ ...i, logo: at(i.logo) })),
     people: pages(root, "people").map((p) => ({ ...p, photo: p.photo && `people/${p.photo}` })),
     skills: pages(root, "skills"),
+    ...flow(root),
     accounts: Object.fromEntries(accounts),
     spent: spent(root),
     /** whether brands, posts and ads can be looked up */

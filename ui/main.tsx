@@ -14,6 +14,7 @@ import {
   workspace,
   write,
 } from "./api.ts";
+import { Workflow } from "./flow.tsx";
 import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
 import { About, Library } from "./library.tsx";
@@ -125,6 +126,7 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
         </For>
         <Line name="New space" icon="plus" go={p.onSpace} />
       </div>
+      <Line name="Workflow" icon="flow" on={at()[0] === "~workflow"} go={() => go("~workflow")} />
       <Line name="Library" icon="library" on={at()[0] === "~library"} go={() => go("~library")} />
       <Line
         name="Settings"
@@ -168,6 +170,9 @@ function App() {
             <Match when={at()[0] === "~settings"}>
               <Settings />
             </Match>
+            <Match when={at()[0] === "~workflow"}>
+              <Workflow />
+            </Match>
             <Match when={identity()}>
               <About identity={lastIdentity()} />
             </Match>
@@ -178,7 +183,7 @@ function App() {
               <About space={lastSpace()} />
             </Match>
             <Match when={space() && at()[1] === "~new"}>
-              <New space={lastSpace()!} />
+              <New space={lastSpace()!} product={at()[2]} />
             </Match>
             <Match when={space() && at()[1] === "~assets"}>
               <Files space={lastSpace()!} />

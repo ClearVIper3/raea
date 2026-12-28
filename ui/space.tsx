@@ -2,6 +2,7 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import {
+  act as change,
   ask,
   busy,
   face,
@@ -10,6 +11,7 @@ import {
   type Loaded,
   load,
   newest,
+  placed,
   type Space,
   still,
   stop,
@@ -83,29 +85,54 @@ const jobOf = (l: Loaded) => workOn(l.space.name, l.project.name);
 /** How a project stands, the most pressing thing first. */
 export function signOf(l: Loaded): Sign | undefined {
   const n = l.project.due ? -days(day(l.project.due)) : 0,
-    is = summary(l.videos);
+    is = summary(l.videos),
+    { step, done, asked } = placed(l);
   if (jobOf(l)?.state === "failed") return { icon: "alert", tone: "bad", says: "Couldn’t finish" };
-  if (is.standing === "approved") return { icon: "check", tone: "good", says: "Approved" };
+  if (asked) return { icon: "comments", tone: "soon", says: "Has a question" };
+  if (done) return { icon: "check", tone: "good", says: "Done" };
+  if (is.standing === "approved" && !step) return { icon: "check", tone: "good", says: "Approved" };
   if (n > 0) return { icon: "clock", tone: "bad", says: `${many(n, "day")} late` };
   if (busy(jobOf(l))) return;
+  if (step && step.by !== "raea" && is.standing !== "changes")
+    return { icon: "eye", tone: step.by === here().person ? "you" : "calm", says: step.says };
   if (is.standing === "review") return { icon: "eye", tone: "you", says: is.text };
   if (is.standing === "changes") return { icon: "undo", tone: "calm", says: is.text };
 }
-type Need = { l: Loaded; kind: "fix" | "review" | "change" | "start"; says: string; does: string };
+type Need = {
+  l: Loaded;
+  kind: "fix" | "ask" | "review" | "change" | "start" | "on";
+  says: string;
+  does: string;
+};
+/** What the button that hands a project on says: what happens next. */
+export const onward = (l: { stage: Loaded["stage"] }) => {
+  const { step, next } = placed(l);
+  if (step?.by === "send") return "Mark as sent";
+  if (!next) return "Finish";
+  if (next.by === "client") return "Send to them";
+  return ["raea", "send"].includes(next.by) ? next.title : `Hand to ${person(next.by).name}`;
+};
 /** What a project needs of a person now. */
 export function needs(l: Loaded): Need[] {
   const out: Need[] = [],
     add = (kind: Need["kind"], says: string, does: string) => out.push({ l, kind, says, does });
   if (l.project.archived) return out;
   const job = jobOf(l),
+    { step, done, mine, asked } = placed(l),
     ready = l.videos.filter((v) => v.standing === "review").length,
     open = l.notes.filter((n) => !n.answers.length).length;
   if (job?.state === "failed")
     add("fix", job.said.split("\n").filter(Boolean).at(-1) ?? "It couldn’t finish.", "Try again");
+  if (asked) add("ask", asked.text.replace(/[*`]/g, ""), "Answer");
+  // it's somebody else's turn, or nobody's any more
+  if (done || (step && step.by !== "raea" && !mine)) return out;
   if (ready) add("review", `${many(ready, "video")} ready to check`, "Review");
   if (busy(job) || job?.state === "failed") return out;
+  if (asked) return out;
   if (open) add("change", `${many(open, "comment")} nobody has answered`, "Make the changes");
-  if (!l.videos.some((v) => v.versions.length)) add("start", "Nothing has been made yet", "Start");
+  else if (mine && !ready) add("on", step!.says, onward(l));
+  if (!mine && !l.videos.some((v) => v.versions.length))
+    add("start", "Nothing has been made yet", "Start");
   return out;
 }
 
@@ -238,7 +265,13 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
     shown = () =>
       sorted().filter((l) => (narrowed() ? passes(l, pick(), chips()) : !l.project.archived)),
     mine = () => shown().flatMap(needs),
-    theirs = () => shown().filter((l) => busy(jobOf(l)));
+    theirs = () => shown().filter((l) => busy(jobOf(l))),
+    /** whoever else has something waiting */
+    others = () =>
+      shown().filter((l) => {
+        const { step, mine } = placed(l);
+        return !l.project.archived && !!step && !mine && step.by !== "raea" && !busy(jobOf(l));
+      });
   return (
     <div class="scroll">
       <Head space={p.one ? p.spaces[0] : undefined} />
@@ -287,7 +320,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           </div>
         </Part>
       </Show>
-      <Show when={theirs().length}>
+      <Show when={theirs().length + others().length}>
         <Part title="With others" class="mid">
           <div class="rows">
             <For each={theirs()} keyed={(l) => l.id}>
@@ -300,6 +333,19 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                   says={
                     jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "") || "Getting ready"
                   }
+                >
+                  <Thumb src={still(l(), face(l()))} />
+                </Row>
+              )}
+            </For>
+            <For each={others()} keyed={(l) => l.id}>
+              {(l) => (
+                <Row
+                  opens={`Open ${l().project.title}`}
+                  onOpen={() => open(l())}
+                  lead={<Face who={placed(l()).step!.by} />}
+                  title={`${person(placed(l()).step!.by).name} on ${l().project.title}`}
+                  says={placed(l()).step!.says}
                 >
                   <Thumb src={still(l(), face(l()))} />
                 </Row>
@@ -428,6 +474,8 @@ const SIGNS: Record<Need["kind"], Sign> = {
   review: { icon: "eye", tone: "you", says: "Ready for you" },
   change: { icon: "comments", tone: "soon", says: "To change" },
   start: { icon: "plus", tone: "calm", says: "Not started" },
+  ask: { icon: "comments", tone: "soon", says: "Has a question" },
+  on: { icon: "eye", tone: "you", says: "Your turn" },
 };
 /** Yours: the project, what it needs, and the button that does it. */
 const Turn = (p: { n: Need; whose: boolean }) => {
@@ -455,7 +503,17 @@ const Turn = (p: { n: Need; whose: boolean }) => {
       }
       says={p.n.says}
     >
-      <Button onClick={() => (p.n.kind === "review" ? open(p.n.l, first()) : work(p.n.l))}>
+      <Button
+        onClick={() =>
+          p.n.kind === "review"
+            ? open(p.n.l, first())
+            : p.n.kind === "ask"
+              ? open(p.n.l)
+              : p.n.kind === "on"
+                ? void act(change(p.n.l.space.name, "step", { project: p.n.l.project.name }))
+                : work(p.n.l)
+        }
+      >
         {p.n.does}
       </Button>
     </Row>

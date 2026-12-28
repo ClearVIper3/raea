@@ -51,6 +51,10 @@ export function says(e: Edit, word: (r: Span) => string): string {
       return `answer note ${e.note}: ${e.text}${e.like ? ` (as note ${e.like})` : ""}`;
     case "approve":
       return `approve r${e.on}`;
+    case "step":
+      return e.to ? `on to ${e.to}` : "done with every step";
+    case "ask":
+      return `ask "${e.text}"`;
   }
 }
 export function talk(p: Project) {
@@ -109,6 +113,9 @@ const notes = (all: Noted[]) =>
       ].join("\n");
     })
     .join("\n");
+
+const asked = (a: Answers["stage"]["asks"][number]) =>
+  `${`${a.id}`.padStart(4)} asked: "${a.text}"\n       ${a.answer ? `${a.answer.who}: "${a.answer.text}"` : "not answered yet"}`;
 
 const spokenLines = (s: Answers["find"]["sources"][number]) => {
   const many = new Set(s.words.map((w) => w.voice)).size > 1,
@@ -228,6 +235,15 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       : `${d.id}  noted${d.on ? ` on r${d.on}` : " on the cut as it is"}${d.kept ? `, as it looked: notes/${d.id}-before.jpg` : ""}`,
   answer: first,
   approve: first,
+  step: first,
+  ask: (d) => `${first(d)}\n    the work waits for the answer: end here`,
+  stage: (s) =>
+    [
+      s.product
+        ? `${s.product}: ${s.path.map((n) => (n === s.at ? `[${n}]` : n)).join(" > ")}${s.at ? "" : " > done"}`
+        : "it isn't one of the workspace's products",
+      ...s.asks.map(asked),
+    ].join("\n"),
   learn: (d) =>
     [
       `the goal: ${d.goal ?? "none yet: write it in space.md, as goal: cost per purchase 28"}`,
@@ -241,6 +257,14 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       [
         ...part("The space", d.about),
         ...part("The job", [named(d.factors), ...lists, d.brief].filter(Boolean).join("\n")),
+        ...part("What it is", d.way.about),
+        ...(d.way.now
+          ? part(
+              `Your part of it now: ${d.way.now.title}`,
+              `${d.way.now.text}\n\nAfter this: ${d.way.next}.`,
+            )
+          : []),
+        ...part("What you asked", d.way.asks.map(asked).join("\n")),
         ...d.skills.flatMap((s) => part(s.title, s.text)),
         ...part("What works here, by its results", d.known.join("\n")),
         ...part("Notes to answer", notes(d.notes)),

@@ -133,6 +133,14 @@ export const study = (dir: string, name: string | undefined, tell: (what: string
 export const sort = (space: string, name: string | undefined, tell: (what: string) => void) =>
   work(space, name, tell, read("research.md"), space);
 
+/** Has an agent change a workspace's workflow as it's told to. */
+export const reshape = (
+  dir: string,
+  wish: string,
+  name: string | undefined,
+  tell: (what: string) => void,
+) => work(dir, name, tell, `${read("workflow.md")}\n# What should be different\n${wish}`, dir);
+
 /** Has an agent do the work there is, telling what it says as it goes. */
 export async function work(
   dir: string,

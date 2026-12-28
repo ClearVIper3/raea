@@ -36,6 +36,7 @@ import {
 import { known, type Learned } from "./learned.ts";
 import { entry, type Example, examples, note, type Video, videosOf, where } from "./review.ts";
 import { clock, type Span, stretch, talk } from "./say.ts";
+import { flow, now, onward, type Stage, stage } from "./steps.ts";
 
 /** "0:14.5" or "14.5", in samples. */
 export function moment(t: string) {
@@ -117,7 +118,10 @@ export type Answers = {
   back: Done & { files: string[] };
   note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
   learn: Learned & { known: string[] };
+  stage: Stage;
   brief: ReturnType<typeof job> & {
+    /** the workflow it goes through, what it's asked for, and what's done now */
+    way: Stage & { about: string; now?: { title: string; text: string }; next: string };
     skills: { title: string; text: string }[];
     notes: Noted[];
     examples: Example[];
@@ -137,7 +141,9 @@ export type Answers = {
   | "use"
   | "undo"
   | "answer"
-  | "approve",
+  | "approve"
+  | "step"
+  | "ask",
   Done
 >;
 
@@ -677,7 +683,8 @@ const LIST: {
     2,
     async ({ p, args, v, edit, text }) => {
       const id = number(args[0]);
-      if (!entry(p.log(), "note", id)) throw new Refused(`there's no note ${id}`);
+      if (!entry(p.log(), "note", id) && !entry(p.log(), "ask", id))
+        throw new Refused(`there's no note ${id}`);
       const like = v.like && number(v.like);
       if (like && !examples(p, text).some((e) => e.id === like))
         throw new Refused(`${like} isn't an earlier note with an answer: raea brief shows them`);
@@ -703,15 +710,50 @@ const LIST: {
       return edit(() => ids.map((on) => ({ op: "approve", on })));
     },
   ],
+  stage: [
+    "stage                                  where it is on its way, and what's been asked",
+    0,
+    ({ p }) => {
+      const { steps: _, ...s } = stage(p);
+      return s;
+    },
+  ],
+  step: [
+    "step [NAME]                            a person hands it on to the next step, or to the one that's named",
+    0,
+    ({ p, args, by, edit }) => {
+      const to = onward(p, by.by === "person" ? "person" : "agent", by.who, args[0]);
+      return edit(() => [{ op: "step", to }]);
+    },
+  ],
+  ask: [
+    "ask TEXT                               ask whoever sent the job for what only they can say; the work waits for it",
+    1,
+    ({ args, edit }) => edit(() => [{ op: "ask", text: args.join(" ") }]),
+  ],
   brief: [
     "brief                                  the job, the notes to answer, and what people said of work like it",
     0,
     ({ p, text, one }) => {
       const the = job(p),
         root = dirname(p.space),
-        who = the.factors.identity && identity(root, the.factors.identity);
+        who = the.factors.identity && identity(root, the.factors.identity),
+        way = stage(p),
+        at = now(way),
+        all = flow(root),
+        next = at && way.steps[way.steps.indexOf(at) + 1],
+        elsewhere = all.steps.filter((s) => s !== at).flatMap((s) => s.skills);
       return {
         ...the,
+        way: {
+          product: way.product,
+          path: way.path,
+          at: way.at,
+          asks: way.asks,
+          about: all.products.find((x) => x.name === way.product)?.text ?? "",
+          ...(at && { now: { title: at.title, text: at.text } }),
+          next: next ? next.title : "it's done",
+        },
         skills: [
           ...(who
             ? [
@@ -719,7 +761,10 @@ const LIST: {
                 { title: `What was found about ${who.title}`, text: found(root, who.name) },
               ].filter((s) => s.text)
             : []),
-          ...pages(root, "skills"),
+          // one that a step names is for that step alone
+          ...pages(root, "skills").filter(
+            (s) => at?.skills.includes(s.name) || !elsewhere.includes(s.name),
+          ),
         ],
         notes: notes(p, text, one()).filter((n) => !n.answers.length),
         examples: examples(p, text),

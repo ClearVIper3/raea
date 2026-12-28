@@ -5,6 +5,7 @@ import type { Answers, Logged, Noted } from "../sdk/edit/commands.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import type { Video } from "../sdk/edit/review.ts";
 import type { Job } from "../sdk/serve.ts";
+import type { Flow, Stage } from "../sdk/edit/steps.ts";
 import { arrange } from "./arrange.ts";
 
 export type Page = {
@@ -18,6 +19,7 @@ export type Page = {
   due?: string;
   text: string;
   factors: Record<string, string>;
+  lists: Record<string, string[]>;
 };
 export type Space = Page & { projects: Page[] };
 /** Something written down for the whole workspace: a person, or a skill. */
@@ -28,7 +30,7 @@ export type Written = {
   photo?: string;
   archived?: boolean;
 };
-export type Workspace = {
+export type Workspace = Flow & {
   name: string;
   /** every one there is here, if there's more than this */
   workspaces: { at: string; name: string; logo?: string; here: boolean }[];
@@ -53,7 +55,7 @@ export type Workspace = {
   jobs: Job[];
 };
 /** What takes long enough to be a job. */
-type Heavy = Record<"add" | "render" | "work" | "identity" | "research", Job>;
+type Heavy = Record<"add" | "render" | "work" | "identity" | "research" | "workflow", Job>;
 type All = Answers & Heavy;
 /** A second, in samples. */
 export const RATE = 48000;
@@ -198,15 +200,18 @@ export type Loaded = {
   videos: Video[];
   notes: Noted[];
   log: (Logged & { stands: boolean })[];
+  /** where it is on its way */
+  stage: Stage;
 };
 export const load = (spaces: Space[]): Promise<Loaded[]> =>
   Promise.all(
     spaces.flatMap((space) =>
       space.projects.map(async (project) => {
-        const [videos, said, log] = await Promise.all([
+        const [videos, said, log, stage] = await Promise.all([
           of(space.name, "videos", project.name),
           of(space.name, "note", project.name),
           of(space.name, "log", project.name),
+          of(space.name, "stage", project.name),
         ]);
         return {
           id: `${space.name}/${project.name}`,
@@ -216,10 +221,26 @@ export const load = (spaces: Space[]): Promise<Loaded[]> =>
           videos: arrange(videos, { off: [], hidden: {} }).cells.flatMap((c) => c.videos),
           notes: "notes" in said ? said.notes : [],
           log,
+          stage,
         };
       }),
     ),
   );
+/** The step a project is at, whether it's this person's turn, and the one after. */
+export const placed = (l: Pick<Loaded, "stage">) => {
+  const find = (n?: string) => here().steps.find((s) => s.name === n),
+    { path, at, asks } = l.stage,
+    step = find(at);
+  return {
+    step,
+    /** through every step there is */
+    done: path.length > 0 && !at,
+    // what the client says, or what's sent, anyone here can see to
+    mine: !!step && [here().person, "client", "send"].includes(step.by),
+    next: at ? find(path[path.indexOf(at) + 1]) : undefined,
+    asked: asks.find((a) => !a.answer),
+  };
+};
 /** The agent's work on a project: what it's doing, or what it last did. */
 export const workOn = (space: string, project: string) =>
   here().jobs.find((j) => j.space === space && j.project === project && j.args[0] === "work");

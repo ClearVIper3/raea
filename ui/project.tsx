@@ -12,6 +12,7 @@ import {
   here,
   load,
   newest,
+  placed,
   RATE,
   type Space,
   set,
@@ -32,6 +33,7 @@ import {
   within,
 } from "./arrange.ts";
 import { Comment } from "./comment.tsx";
+import { Whose } from "./flow.tsx";
 import { logo } from "./main.tsx";
 import { Marks, Markup } from "./marks.tsx";
 import { type Group, Matrix } from "./matrix.tsx";
@@ -56,9 +58,13 @@ import {
   tell,
   Thumb,
   Top,
+  Words,
+  person,
   yes,
 } from "./parts.tsx";
 import { type Handle, type Part, Player } from "./player.tsx";
+import { onward } from "./space.tsx";
+import { before as sentBy } from "./tree.ts";
 
 /* what's open beside the video stays as you left it, from project to project */
 const [panes, setPanes] = createSignal({ grid: true, talk: innerWidth >= 1024 });
@@ -146,7 +152,7 @@ export function Project(p: {
       setShown();
       p.onVideo(id);
     },
-    step = (by: number) => {
+    turn = (by: number) => {
       const l = seen(),
         to = l[l.indexOf(video()) + by];
       if (to) open(to.id);
@@ -248,7 +254,16 @@ export function Project(p: {
       if (name.trim() && name.trim() !== card().title)
         void act(set("name", name, p.space.name, p.name, "brief.md"));
     },
-    work = () => act(change(p.space.name, "work", { project: p.name }));
+    place = () => placed(loaded()),
+    /** the steps it goes through, if it's one of the workspace's products */
+    way = () => loaded().stage.path.flatMap((n) => here().steps.find((s) => s.name === n) ?? []),
+    step = (to?: string) => act(change(p.space.name, "step", of({ args: to ? [to] : [] }))),
+    /** Has raea see to what was said: at a person's step, it goes back to whoever made it. */
+    work = () => {
+      const { step: at } = place(),
+        back = at && at.by !== "raea" && sentBy(here(), loaded().stage.path, { ...at, by: "" });
+      return back ? step(back.name) : act(change(p.space.name, "work", { project: p.name }));
+    };
 
   const videoMenu = (e: MouseEvent, l: Video[], g: Group) => {
       const can = l.filter((v) => newest(v)),
@@ -365,8 +380,8 @@ export function Project(p: {
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     if (document.querySelector("dialog[open], .menu:popover-open")) return;
     if (t.closest("input, textarea, select, [popover]")) return;
-    if (e.key === "ArrowRight") step(1);
-    else if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") turn(1);
+    else if (e.key === "ArrowLeft") turn(-1);
     else if (e.key === " " && !t.closest("button")) player?.toggle();
     else if (e.key === "a") void approve(picked());
     else if (e.key === "c") speak();
@@ -471,14 +486,49 @@ export function Project(p: {
           </Show>
         }
         by={
-          <Show when={!one()}>
-            <IconButton
-              icon={grid() ? "fold" : "unfold"}
-              name={grid() ? "Hide the matrix" : "Show the matrix"}
-              class="wide"
-              onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
-            />
-          </Show>
+          <>
+            <Show when={way().length}>
+              <Pop
+                class="way"
+                button={(id) => (
+                  <button type="button" class="versions" popovertarget={id}>
+                    {place().step?.says ?? "Done"}
+                    <Icon name="chevron" />
+                  </button>
+                )}
+              >
+                <ol>
+                  <For each={way()}>
+                    {(s) => (
+                      <li
+                        class={{
+                          now: s === place().step,
+                          past: place().done || way().indexOf(s) < way().indexOf(place().step!),
+                        }}
+                      >
+                        <button
+                          type="button"
+                          disabled={working()}
+                          onClick={() => void step(s.name)}
+                        >
+                          <Whose step={s} />
+                          {s.title}
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ol>
+              </Pop>
+            </Show>
+            <Show when={!one()}>
+              <IconButton
+                icon={grid() ? "fold" : "unfold"}
+                name={grid() ? "Hide the matrix" : "Show the matrix"}
+                class="wide"
+                onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
+              />
+            </Show>
+          </>
         }
       >
         <Show when={ready().length}>
@@ -540,24 +590,70 @@ export function Project(p: {
         <Show
           when={working()}
           fallback={
-            <Button
-              kind={waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"}
-              icon="send"
-              tip={
-                waiting().length ? undefined : anyMade() ? "Comment first, then send it" : undefined
-              }
-              onClick={() =>
-                waiting().length || !anyMade() || job()?.state === "failed" ? void work() : speak()
+            <Show
+              when={!waiting().length && place().mine && job()?.state !== "failed"}
+              fallback={
+                <Show
+                  when={
+                    waiting().length ||
+                    job()?.state === "failed" ||
+                    (!place().done &&
+                      !place().asked &&
+                      (!place().step || place().step!.by === "raea"))
+                  }
+                  fallback={
+                    <Show when={!place().asked && place().step}>
+                      {(s) => (
+                        <Button off>
+                          <Whose step={s()} />
+                          Waiting for {person(s().by).name}
+                        </Button>
+                      )}
+                    </Show>
+                  }
+                >
+                  <Button
+                    kind={
+                      waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"
+                    }
+                    icon="send"
+                    tip={
+                      waiting().length
+                        ? undefined
+                        : anyMade()
+                          ? "Comment first, then send it"
+                          : undefined
+                    }
+                    onClick={() =>
+                      waiting().length || !anyMade() || job()?.state === "failed"
+                        ? void work()
+                        : speak()
+                    }
+                  >
+                    {job()?.state === "failed"
+                      ? "Try again"
+                      : waiting().length
+                        ? `Send ${many(waiting().length, "comment")}`
+                        : anyMade()
+                          ? "Send"
+                          : "Start"}
+                  </Button>
+                </Show>
               }
             >
-              {job()?.state === "failed"
-                ? "Try again"
-                : waiting().length
-                  ? `Send ${many(waiting().length, "comment")}`
-                  : anyMade()
-                    ? "Send"
-                    : "Start"}
-            </Button>
+              <Button
+                kind="main"
+                icon="check"
+                tip={
+                  videos().some((v) => v.standing === "review")
+                    ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
+                    : undefined
+                }
+                onClick={() => void step()}
+              >
+                {onward(loaded())}
+              </Button>
+            </Show>
           }
         >
           <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
@@ -618,7 +714,7 @@ export function Project(p: {
                   icon="prev"
                   name="Previous"
                   off={seen().indexOf(video()) < 1}
-                  onClick={() => step(-1)}
+                  onClick={() => turn(-1)}
                 />
               </Show>
               <h2>Cut {number(video())}</h2>
@@ -627,7 +723,7 @@ export function Project(p: {
                   icon="next"
                   name="Next"
                   off={seen().indexOf(video()) === seen().length - 1}
-                  onClick={() => step(1)}
+                  onClick={() => turn(1)}
                 />
               </Show>
               <Show when={made().length > 1}>
@@ -740,6 +836,24 @@ export function Project(p: {
             makes={[grid() ? "video" : undefined, "talk"]}
           />
           <section class="talk" aria-label="Comments" data-size="talk">
+            <For each={loaded().stage.asks.filter((a) => !a.answer)} keyed={(a) => a.id}>
+              {(a) => (
+                <div class="question">
+                  <Cat of={`${p.space.name}/${p.name}`} />
+                  <div>
+                    <b>{agent().name} needs to know</b>
+                    <Words of={a().text} />
+                    <Say
+                      name="Your answer"
+                      does="Answer"
+                      onSay={(text) =>
+                        act(change(p.space.name, "answer", of({ args: [`${a().id}`, text] })))
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </For>
             <Show when={said().length > here1().length || every()}>
               <Seg
                 name="Which comments"

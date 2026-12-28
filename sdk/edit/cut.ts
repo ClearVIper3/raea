@@ -36,6 +36,10 @@ export type Op =
   | { op: "say"; word: number; text?: string; from?: number; to?: number }
   | { op: "use"; name: string; options: Record<string, unknown>; for?: Factors }
   | { op: "undo"; edit: number }
+  /** where a project goes on its way through a workflow; "" is the end */
+  | { op: "step"; to: string }
+  /** something only a person can say, which the work waits for */
+  | { op: "ask"; text: string }
   | { op: "back"; to: number /** the scene as it was before */; files: Files }
   | {
       op: "render";
@@ -94,7 +98,7 @@ export const named = (f: Factors) =>
 export const usedAs = (e: { name: string; for?: Factors }) =>
   e.for ? `${e.name} in ${named(e.for)}` : e.name;
 /** What happened, which going back to an earlier cut doesn't change. */
-const HAPPENED = ["note", "render", "approve"];
+const HAPPENED = ["step", "ask", "note", "render", "approve"];
 export const fits = (want: Factors | undefined, have: Factors) =>
   Object.entries(want ?? {}).every(([k, v]) => have[k] === v);
 export type Pick = Range & {

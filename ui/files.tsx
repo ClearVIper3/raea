@@ -19,19 +19,7 @@ import {
 import { axes, called, many, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
-import {
-  None,
-  act,
-  Button,
-  clock,
-  Find,
-  Icon,
-  IconButton,
-  Row,
-  Sheet,
-  tell,
-  yes,
-} from "./parts.tsx";
+import { None, act, Button, clock, Find, Icon, IconButton, Row, Sheet, yes } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
 type Item = {
@@ -49,6 +37,23 @@ type Item = {
 const PIC = /\.(png|jpe?g|webp|gif|svg|avif)$/i,
   FILM = /\.(mp4|mov|webm|mkv|m4v)$/i;
 
+/** Puts files in a space, and has raea read the ones with something to see or hear. */
+export async function bring(space: string, files: File[], left: (n: number) => void = () => {}) {
+  const clips: string[] = [];
+  try {
+    for (const [i, f] of files.entries()) {
+      left(files.length - i);
+      const film = /^(video|audio)/.test(f.type),
+        to = film ? "clips" : "files";
+      if ((await list(space, to)).includes(f.name))
+        throw new Error(`There’s a file called ${f.name} already.`);
+      await write(f, space, to, f.name);
+      if (film) clips.push(`clips/${f.name}`);
+    }
+  } finally {
+    if (clips.length) await ask(space, "add", { args: clips });
+  }
+}
 export function Files(p: { space: Space }) {
   const [q, setQ] = createSignal(""),
     [at, setAt] = createSignal<Item["folder"]>(),
@@ -142,21 +147,7 @@ export function Files(p: { space: Space }) {
     };
   const reading = () => here().jobs.find((j) => j.space === p.space.name && j.args[0] === "add");
   const add = async (files: File[]) => {
-    const clips: string[] = [];
-    try {
-      for (const [i, f] of files.entries()) {
-        setSending(files.length - i);
-        const film = /^(video|audio)/.test(f.type),
-          to = film ? "clips" : "files";
-        if ((await list(p.space.name, to)).includes(f.name))
-          throw new Error(`There’s a file called ${f.name} already.`);
-        await write(f, p.space.name, to, f.name);
-        if (film) clips.push(`clips/${f.name}`);
-      }
-    } catch (e) {
-      tell((e as Error).message, { wrong: true });
-    }
-    if (clips.length) await act(ask(p.space.name, "add", { args: clips }));
+    await act(bring(p.space.name, files, setSending));
     setSending(0);
   };
   return (
