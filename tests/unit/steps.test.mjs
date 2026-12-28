@@ -363,9 +363,26 @@ test("a report is handed in, commented on and approved like a video", async () =
       return v.standing;
     };
   assert.equal(stands(), "review");
+  const { undone } = await import("../../sdk/edit/steps.ts"),
+    not = () => {
+      const p = open(join(root, "hand", "raea.db"), dir);
+      try {
+        return undone(p, 0);
+      } finally {
+        p.close();
+      }
+    };
+  assert.equal(not(), undefined);
+  writeFileSync(join(dir, "report.md"), "# It works well\n");
+  assert.match(not(), /handed in as it is now/);
+  await command("ask", ["For whom?"], {}, dir);
+  assert.equal(not(), undefined, "a question is an end too");
+  await command("undo", [`${(await command("log", [], {}, dir)).at(-1).id}`], sam, dir);
+  writeFileSync(join(dir, "report.md"), "# It works\n");
   await command("approve", [`r${id}`], sam, dir);
   assert.equal(stands(), "approved");
   await command("note", ["0", "Say which posts"], { ...sam, on: `r${id}` }, dir);
   assert.equal(stands(), "changes");
+  assert.equal(not(), "1 note isn't answered");
   await assert.rejects(command("made", ["cut.mp4"], {}, dir), /rendered/);
 });

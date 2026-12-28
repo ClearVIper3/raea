@@ -183,6 +183,7 @@ export async function work(
     may = "change",
     made = 0,
     reports = false,
+    undone = () => undefined,
   }: {
     /** what it may use, in dollars, of what the folder's had so far */
     most?: number;
@@ -193,6 +194,8 @@ export async function work(
     made?: number;
     /** what it makes is a report on what others run */
     reports?: boolean;
+    /** what isn't done yet, when it says it is */
+    undone?: () => string | undefined;
   } = {},
 ) {
   const uses = meter(dir, most);
@@ -318,7 +321,8 @@ export async function work(
     if (!modes?.availableModes.some((m: any) => m.id === a.asks))
       throw new Refused(`${name} can't be made to ask before it does something`);
     await request("session/set_mode", { sessionId, modeId: a.asks });
-    let stopReason = "";
+    let stopReason = "",
+      sent = 0;
     for (let next = what, tries = 0; next && tries < 20; tries++) {
       refused = "";
       ({ stopReason } = await request("session/prompt", {
@@ -331,6 +335,9 @@ export async function work(
       // Codex takes a refusal as an end to everything, so it's told to go on without
       next =
         stopReason === "cancelled" && refused ? read("refused.md").replace("{it}", refused) : "";
+      const not = stopReason === "end_turn" && undone();
+      if (not && sent++ < 2) next = read("undone.md").replace("{it}", not);
+      else if (not) tell(`It stopped before this was done: ${not}`);
     }
     if (stopReason !== "end_turn") throw new Refused(`${name} stopped early: ${stopReason}`);
   } finally {

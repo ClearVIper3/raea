@@ -2,6 +2,7 @@
 // something that's done to it, by raea, a person or whoever it's for. A product lists the steps it goes through, so two that
 // name the same step share it, and nobody draws the whole. A step says itself when it goes another way than on (ways.ts).
 // Where a project is follows from its log.
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Edit, standing } from "./cut.ts";
 import type { Question } from "./form.ts";
@@ -205,6 +206,18 @@ export function left(p: Project, log = p.log()): string | undefined {
   if (stage(p, log).asks.some((a) => !a.answer)) return "a question isn't answered";
   if (n) return `${n} ${n === 1 ? "note isn't" : "notes aren't"} answered`;
   if (not.length) return `${not.map((v) => v.id).join("; ")} isn't made`;
+}
+/** What raea's work leaves undone if it ends now, unless it asked somebody, or sent it another way than it stood at `from`. */
+export function undone(p: Project, from: number): string | undefined {
+  const report = join(p.dir, "report.md"),
+    shown = videosOf(p).some((v) => v.versions.some((x) => x.file === "report.md" && x.there));
+  if (moved(p) !== from || stage(p).asks.some((a) => !a.answer)) return;
+  return (
+    left(p) ??
+    (existsSync(report) && !shown
+      ? "report.md isn't handed in as it is now: raea made report.md"
+      : undefined)
+  );
 }
 /** The other ways a project can go from where it is, and the step each is to. */
 export const others = (s: ReturnType<typeof stage>) => {

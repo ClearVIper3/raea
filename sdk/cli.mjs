@@ -118,7 +118,7 @@ if (command === "work") {
   const { work } = await import("./agent.ts"),
     { budget, letMake, Spent } = await import("./budget.ts");
   try {
-    const { carry, moved, now, stage } = await import("./edit/steps.ts"),
+    const { carry, moved, now, stage, undone } = await import("./edit/steps.ts"),
       say = (what) => console.log(`${what}\n\n`);
     // one agent carries it as far as the next person
     for (let on = true; on; ) {
@@ -142,6 +142,14 @@ if (command === "work") {
           apps,
           made,
           reports: ready.includes("research"),
+          undone: () => {
+            const p = its();
+            try {
+              return undone(p, was);
+            } finally {
+              p.close();
+            }
+          },
         });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
