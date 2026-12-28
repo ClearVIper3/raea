@@ -6,8 +6,19 @@ import {
   spawnSync,
   type StdioOptions,
 } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
+
+/** The part of an Intel or AMD chip that reads and writes video, on Linux. RAEA_VIDEO_DEVICE= goes without it. */
+export const DEVICE =
+  process.env.RAEA_VIDEO_DEVICE ??
+  ["/dev/dri/renderD128"].find((d) => {
+    try {
+      accessSync(d, constants.R_OK | constants.W_OK);
+      return true;
+    } catch {}
+  });
 
 const BIG = { maxBuffer: 2 ** 31 - 1, encoding: "buffer" as const },
   quiet = (args: string[]) => ["-v", "error", "-y", ...args];
@@ -41,6 +52,8 @@ export type Probed = {
     codec: string;
     format: string;
     range?: string;
+    /** how its colours are written, if it says */
+    space?: string;
   };
 };
 export async function probe(file: string): Promise<Probed> {
@@ -48,7 +61,7 @@ export async function probe(file: string): Promise<Probed> {
       "-v",
       "error",
       "-show_entries",
-      "stream=codec_type,codec_name,width,height,pix_fmt,color_range,avg_frame_rate,duration:stream_side_data=rotation:format=duration",
+      "stream=codec_type,codec_name,width,height,pix_fmt,color_range,color_space,avg_frame_rate,duration:stream_side_data=rotation:format=duration",
       "-of",
       "json",
       file,
@@ -69,6 +82,7 @@ export async function probe(file: string): Promise<Probed> {
         codec: v.codec_name,
         format: v.pix_fmt,
         range: v.color_range,
+        space: v.color_space,
       },
     }),
   };

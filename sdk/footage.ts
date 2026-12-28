@@ -1,7 +1,7 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
 import type { ChildProcess } from "node:child_process";
-import { ffmpegPipe, probe, type Probed } from "./ffmpeg.ts";
+import { DEVICE, ffmpegPipe, probe, type Probed } from "./ffmpeg.ts";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
@@ -29,7 +29,6 @@ type Reader = {
 };
 type Info = NonNullable<Probed["video"]>;
 
-const DEVICE = process.env.RAEA_VIDEO_DEVICE;
 const plane = (format: any) => {
   const t = new THREE.DataTexture(new Uint8Array(format === THREE.RGFormat ? 2 : 1), 1, 1, format);
   t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -156,13 +155,19 @@ function open(
   [w, h]: [number, number],
   frames?: number,
 ): Reader {
-  const chip =
+  // one that doesn't say how its colours are written is as players take it: by its size. Left to guess, each machine
+  // shows other colours
+  const space = i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709"),
+    // the chip hands colours on as they're written, so it has only those that need nothing done
+    chip =
       DEVICE &&
       !i.turned &&
       i.range !== "pc" &&
+      space === "bt709" &&
       /^yuv420p/.test(i.format) &&
       /^(h264|hevc)$/.test(i.codec),
-    crop = `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
+    says = i.format.startsWith("yuv") ? `setparams=colorspace=${space},` : "",
+    crop = `${says}crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
   const scale = chip
     ? `${crop},scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12`
     : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
@@ -207,25 +212,34 @@ function open(
   child.on("exit", () => reading.delete(child));
   const size = (w * h * 3) / 2,
     chunks = child.stdout![Symbol.asyncIterator]();
-  let rest: Buffer = Buffer.alloc(0);
+  let rest: Buffer = Buffer.alloc(0),
+    any = false;
   const read = async () => {
     const whole = Buffer.allocUnsafe(size);
     let have = rest.copy(whole);
     rest = rest.subarray(have);
     while (have < size) {
       const { value, done } = await chunks.next();
-      if (done) return;
+      if (done) {
+        if (!any) throw new Error(`${p.src} can't be read from ${p.start ?? 0} s`);
+        return;
+      }
       const n = value.copy(whole, have);
       have += n;
       rest = value.subarray(n);
     }
+    any = true;
     return whole;
   };
   // a few frames ahead, so reading and drawing overlap
   const ahead: Promise<Buffer | undefined>[] = [];
   let last = Promise.resolve<Buffer | undefined>(undefined);
   const fill = () => {
-    while (ahead.length < 6) ahead.push((last = last.then(read)));
+    while (ahead.length < 6) {
+      ahead.push((last = last.then(read)));
+      // whoever asks for the frame hears of it
+      last.catch(() => {});
+    }
   };
   fill();
   return {

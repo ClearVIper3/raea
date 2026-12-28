@@ -1,6 +1,6 @@
 // A film to a file: rehearsed once for its cuts and sounds, then drawn frame by frame while FFmpeg writes. A game is drawn
 // from a recording of someone playing it.
-import { ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
+import { DEVICE, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
@@ -88,16 +88,13 @@ export async function write(
     );
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
-  const DEVICE = process.env.RAEA_VIDEO_DEVICE,
-    silent = `${out}.silent.mp4`;
+  const silent = `${out}.silent.mp4`;
   const codec = DEVICE
-    ? ["-c:v", "h264_qsv", "-low_power", "1", "-preset", "veryslow", "-g", "60"]
+    ? ["-vf", "hwupload", "-c:v", "h264_vaapi", "-compression_level", "1", "-g", "60"]
     : process.platform === "darwin"
       ? ["-c:v", "h264_videotoolbox"]
       : ["-c:v", "libx264"];
-  const hw = DEVICE
-    ? ["-init_hw_device", `vaapi=va:${DEVICE}`, "-init_hw_device", "qsv=qs@va"]
-    : [];
+  const hw = DEVICE ? ["-vaapi_device", DEVICE] : [];
   const file = ffmpegPipe(
     [
       "-v",
@@ -133,6 +130,9 @@ export async function write(
     ],
     ["pipe", "inherit", "inherit"],
   );
+  // it may stop before the end, and then nothing would ever take the next frame
+  const closed = once(file, "close").then(([code]) => code as number);
+  file.stdin!.on("error", () => {});
   let way: ReturnType<typeof video> | undefined;
   lap("start");
   for (let f = 0; f < frames; f++) {
@@ -142,14 +142,17 @@ export async function write(
     lap("draw");
     way ??= video(target, async (planes) => {
       if (prints) seen.push(md5(planes));
-      if (!file.stdin!.write(planes)) await once(file.stdin!, "drain");
+      if (file.stdin!.write(planes)) return;
+      const drained = new Promise<void>((go) => file.stdin!.once("drain", go));
+      if ((await Promise.race([drained, closed])) !== undefined)
+        throw new Error("the video could not be written");
     });
     await way.frame();
     lap("out");
   }
   await way!.done();
   file.stdin!.end();
-  const [code] = await once(file, "close");
+  const code = await closed;
   lap("finish");
   if (code) throw new Error("the video could not be written");
   if (!known && world.heard.length) sound = mix(world.heard, fps, frames, film.lufs, true);
