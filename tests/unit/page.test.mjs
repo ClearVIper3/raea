@@ -14,7 +14,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 test("the page builds, and is for a browser", async () => {
   const js = await (await page("app.js")).text();
-  assert.ok(js.length > 20000 && js.length < 200000, `${js.length} letters`);
+  assert.ok(js.length > 20000 && js.length < 250000, `${js.length} letters`);
   assert.ok(!/node:fs|bun:sqlite/.test(js), "nothing of the server's is in it");
   assert.match(await (await page("")).text(), /app\.js/);
 });

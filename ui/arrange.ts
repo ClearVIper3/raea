@@ -13,7 +13,8 @@ export type Head = {
   size: number;
 };
 
-export const axes = (videos: Video[]): Axis[] =>
+type Has = { factors: Record<string, string> };
+export const axes = (videos: Has[]): Axis[] =>
   [...new Set(videos.flatMap((v) => Object.keys(v.factors)))]
     .map((name) => ({
       name,
@@ -21,17 +22,26 @@ export const axes = (videos: Video[]): Axis[] =>
     }))
     .filter((a) => a.values.length > 1);
 
-export function arrange(videos: Video[], view: View) {
+/** `whole` leaves out what has no value for something that's on, instead of giving it a place without a name. */
+export function arrange<T extends Has>(videos: T[], view: View, whole = false) {
   const all = axes(videos),
-    seen = videos.filter((v) =>
-      Object.entries(view.hidden).every(([k, l]) => !l.includes(v.factors[k])),
+    on = all.filter((a) => !view.off.includes(a.name)),
+    seen = videos.filter(
+      (v) =>
+        Object.entries(view.hidden).every(([k, l]) => !l.includes(v.factors[k])) &&
+        !(whole && on.some((a) => v.factors[a.name] === undefined)),
     ),
-    [column, ...down] = all
-      .filter((a) => !view.off.includes(a.name))
-      .map((a) => ({ ...a, values: a.values.filter((x) => !view.hidden[a.name]?.includes(x)) })),
-    columns = column?.values ?? [],
-    key = (v: Video) => JSON.stringify(down.map((a) => v.factors[a.name])),
-    order = (v: Video) => down.map((a) => a.values.indexOf(v.factors[a.name])),
+    [column, ...down] = on.map((a) => ({
+      ...a,
+      values: a.values.filter((x) => !view.hidden[a.name]?.includes(x)),
+    })),
+    // what has none of its values comes last, with no name
+    columns: string[] =
+      column && seen.some((v) => v.factors[column.name] === undefined)
+        ? [...column.values, ""]
+        : (column?.values ?? []),
+    key = (v: Has) => JSON.stringify(down.map((a) => v.factors[a.name])),
+    order = (v: Has) => down.map((a) => a.values.indexOf(v.factors[a.name])),
     rows = [...new Map(seen.map((v) => [key(v), v])).values()].sort((a, b) => {
       const x = order(a),
         y = order(b),
@@ -59,11 +69,11 @@ export function arrange(videos: Video[], view: View) {
     return out;
   });
   const cells = rows.flatMap((r, row) =>
-    (columns.length ? columns : [undefined]).map((value, col) => ({
+    (column ? columns : [undefined]).map((value, col) => ({
       row,
       col,
       videos: seen.filter(
-        (v) => key(v) === key(r) && (value === undefined || v.factors[column.name] === value),
+        (v) => key(v) === key(r) && (!column || (v.factors[column.name] ?? "") === value),
       ),
     })),
   );

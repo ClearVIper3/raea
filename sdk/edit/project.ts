@@ -1,5 +1,6 @@
 // A space's memory, raea.db: its library, what was read from it, its projects, and a log of every edit, which is only ever
 // added to. SQLite keeps it whole through crashes and several agents at once. A cut is never stored: cut.ts works it out.
+import { COUNTS, type Learned, type Research } from "./learned.ts";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join as path, relative, resolve as full } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -234,6 +235,61 @@ export function job({ dir, space }: { dir: string; space: string }) {
   };
 }
 
+/** A table by its first line's names, or nothing if there isn't one. */
+const table = (file: string) => {
+  const [names, ...rows] = existsSync(file) ? cells(readFileSync(file, "utf8")) : [[]];
+  return rows.map((r) => Object.fromEntries(names.map((n, i) => [n.trim(), r[i] ?? ""])));
+};
+/** What a space has learned from: research.csv is what others ran and what it is, results.csv how its own did, and
+ *  own.csv what the videos made here are beyond what their briefs say, and factors/NAME.csv what each value means. */
+export function learned(space: string): Learned {
+  const { factors, lists } = page(path(space, "space.md")),
+    from = path(space, "research"),
+    posts = new Map<string, Omit<Research, "factors">>();
+  for (const dir of folders(from)) {
+    const file = path(from, dir, "found.json");
+    if (!existsSync(file)) continue;
+    const who = page(path(from, dir, "identity.md")).title;
+    for (const { id, url, text, picture, says, score } of JSON.parse(readFileSync(file, "utf8"))
+      .posts)
+      posts.set(id, { id, who, from: dir, url, text, picture, says, score });
+  }
+  const has = (row: Record<string, string>, not: readonly string[]) =>
+      Object.fromEntries(Object.entries(row).filter(([k, v]) => k && v && !not.includes(k))),
+    given = path(space, "factors");
+  return {
+    goal: factors.goal,
+    watch: lists.watch ?? [],
+    meanings: Object.fromEntries(
+      (existsSync(given) ? readdirSync(given) : [])
+        .filter((f) => f.endsWith(".csv"))
+        .map((f) => {
+          const name = basename(f, ".csv");
+          return [
+            name,
+            Object.fromEntries(
+              table(path(given, f)).map((r) => [
+                Object.values(r)[0],
+                { means: r.means || undefined, also: r.also || undefined },
+              ]),
+            ),
+          ];
+        }),
+    ),
+    research: table(path(space, "research.csv")).flatMap((r) => {
+      const post = posts.get(r.id);
+      return post ? { ...post, factors: has(r, ["id"]) } : [];
+    }),
+    own: Object.fromEntries(table(path(space, "own.csv")).map((r) => [r.video, has(r, ["video"])])),
+    results: table(path(space, "results.csv")).map((r) => ({
+      name: r.name || r.video,
+      video: r.video || undefined,
+      ...Object.fromEntries(COUNTS.flatMap((c) => (r[c] ? [[c, +r[c].replace(/[$,]/g, "")]] : []))),
+      factors: has(r, ["name", "video", ...COUNTS]),
+    })),
+  };
+}
+
 // A workspace is a folder: each space is a folder in it with a space.md, and identities/ has one for each identity.
 const folders = (d: string) =>
   existsSync(d)
@@ -265,15 +321,19 @@ export function identity(root: string, name: string): Identity | undefined {
   const dir = path(root, "identities", name),
     file = (v: string) => (existsSync(path(dir, v)) ? path(dir, v) : v);
   if (basename(dir) !== name || !existsSync(path(dir, "identity.md"))) return;
-  const { title, text, factors, lists } = page(path(dir, "identity.md"));
+  const { title, text, factors, lists, archived } = page(path(dir, "identity.md"));
   return {
     ...Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, file(v)])),
     ...Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.map(file)])),
+    ...(archived && { archived: "yes" }),
     name,
     title,
     about: text,
   };
 }
+/** What raea identity found about it, as its agent wrote it down. */
+export const found = (root: string, name: string) =>
+  page(path(root, "identities", name, "found.md")).text;
 export const identities = (root: string) =>
   folders(path(root, "identities")).flatMap((name) => identity(root, name) ?? []);
 /** What a workspace has written down in a folder of pages: people/sam.md, with a photo beside it, or skills/captions.md,
@@ -285,9 +345,9 @@ export const pages = (root: string, folder: "people" | "skills") => {
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((f) => {
-      const { title, text, factors } = page(path(at, f)),
+      const { title, text, factors, archived } = page(path(at, f)),
         name = basename(f, ".md");
-      return { name, title: title === folder ? name : title, text, photo: factors.photo };
+      return { name, title: title === folder ? name : title, text, photo: factors.photo, archived };
     });
 };
 

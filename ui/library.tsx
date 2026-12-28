@@ -3,7 +3,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Identity } from "../sdk/edit/project.ts";
 import {
-  changed,
   face,
   file,
   folder,
@@ -17,13 +16,14 @@ import {
   type Written,
   write,
 } from "./api.ts";
-import { Comment } from "./comment.tsx";
+import { Findings, Kit, Looking, More, NewIdentity } from "./identity.tsx";
 import { go, logo } from "./main.tsx";
-import { act, Ask, Icon, IconButton, Logo, Picture, Sheet, tell, Top } from "./parts.tsx";
-import { Head } from "./space.tsx";
+import { act, Icon, IconButton, Logo, Picture, Sheet, tell, Top } from "./parts.tsx";
 
 const KINDS = { identities: "Identities", files: "Files", skills: "Skills" } as const;
 type Kind = keyof typeof KINDS;
+/** The identities there are, less those put away. */
+export const known = () => here().identities.filter((i) => !i.archived);
 export const mark = (i: Identity) => (typeof i.logo === "string" ? file(i.logo) : undefined);
 /** Writes a picture beside a page, and names it there. */
 const picture = async (f: File, as: string, ...page: string[]) => {
@@ -43,7 +43,7 @@ export function Library(p: { kind?: Kind }) {
     );
   const Identities = () => (
     <For
-      each={here().identities.filter((i) => has(i.title))}
+      each={known().filter((i) => has(i.title))}
       keyed={(i) => i.name}
       fallback={<p class="none">Nobody yet. An identity is who the work is for.</p>}
     >
@@ -123,12 +123,12 @@ export function Library(p: { kind?: Kind }) {
             <div class="cards kinds">
               <button type="button" onClick={() => go("~library", "identities")}>
                 <span class="art logos">
-                  <For each={here().identities.slice(0, 8)} fallback={<Icon name="user" />}>
+                  <For each={known().slice(0, 8)} fallback={<Icon name="user" />}>
                     {(i) => <Logo src={mark(i)} name={i.title} />}
                   </For>
                 </span>
                 <b>
-                  Identities <small>{here().identities.length}</small>
+                  Identities <small>{known().length}</small>
                 </b>
               </button>
               <button type="button" onClick={() => go("~library", "files")}>
@@ -154,7 +154,7 @@ export function Library(p: { kind?: Kind }) {
         >
           <div class="cards">
             <Show when={!p.kind || p.kind === "identities"}>
-              <Show when={p.kind || here().identities.some((i) => has(i.title))}>
+              <Show when={p.kind || known().some((i) => has(i.title))}>
                 <Identities />
               </Show>
             </Show>
@@ -240,45 +240,6 @@ function Kept(p: { space: Space }) {
     </button>
   );
 }
-export const NewIdentity = (p: { onClose: () => void }) => (
-  <Ask
-    title="New identity"
-    does="Save"
-    onClose={p.onClose}
-    onDo={async ({ name, about }, { picture: f }) => {
-      const at = folder(name);
-      if (here().identities.some((i) => i.name === at))
-        throw new Error("There’s an identity by that name already.");
-      await write(
-        `---\nname: ${name.trim()}\n---\n${about.trim()}\n`,
-        "identities",
-        at,
-        "identity.md",
-      );
-      if (f?.size) await picture(f, "logo", "identities", at, "identity.md");
-      go("~library", "identities", at);
-    }}
-  >
-    <div class="named">
-      <Picture name="Logo" />
-      <input
-        name="name"
-        autofocus
-        required
-        aria-label="Name"
-        placeholder="Name"
-        autocomplete="off"
-      />
-    </div>
-    <textarea
-      name="about"
-      rows="3"
-      aria-label="What they do"
-      placeholder="What they do, in a sentence"
-    />
-  </Ask>
-);
-
 /** Who an identity or a space is: its logo, its colours, what raea should know of it, and its work. */
 export function About(p: { space?: Space; identity?: Identity }) {
   const at = () =>
@@ -317,7 +278,9 @@ export function About(p: { space?: Space; identity?: Identity }) {
       <Top
         title={p.space ? "Space" : "Identity"}
         onBack={() => (p.space ? go(p.space.name) : go("~library", "identities"))}
-      />
+      >
+        <Show when={p.identity}>{(i) => <More identity={i()} />}</Show>
+      </Top>
       <div class="page about">
         <header>
           <Picture
@@ -373,6 +336,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
             </Show>
           </div>
         </header>
+        <Show when={p.identity}>{(i) => <Looking identity={i()} />}</Show>
         <section>
           <h2>What raea should know about {is().title}</h2>
           <form
@@ -429,70 +393,14 @@ export function About(p: { space?: Space; identity?: Identity }) {
             </div>
           </section>
         </Show>
-      </div>
-    </div>
-  );
-}
-
-/** What people asked for in a space and what was done about it, which every new project there starts from. */
-export function Learning(p: { space: Space }) {
-  const all = createMemo(async () => {
-    changed(p.space.name);
-    const { examples } = await of(p.space.name, "brief");
-    return [...examples].sort((a, b) => b.times - a.times || b.id - a.id);
-  });
-  const pic = (e: { id: number; project: string; pictures: string[] }, w: "before" | "after") =>
-    e.pictures.some((f) => f.endsWith(`-${w}.jpg`)) &&
-    file(
-      p.space.name,
-      ...(e.project === p.space.name ? [] : [e.project]),
-      "notes",
-      `${e.id}-${w}.jpg`,
-    );
-  return (
-    <div class="scroll">
-      <Head space={p.space} tab="~learning" />
-      <div class="page learned">
-        <For
-          each={all()}
-          keyed={(e) => e.id}
-          fallback={
-            <p class="none">
-              Nothing yet. Every comment that’s answered is kept here, and new projects start from
-              it.
-            </p>
-          }
-        >
-          {(e) => (
-            <article>
-              <span class="shots">
-                <For each={["before", "after"] as const}>
-                  {(w) => (
-                    <Show when={pic(e(), w)}>
-                      <figure>
-                        <img src={pic(e(), w) || ""} alt="" />
-                        <figcaption>{w === "before" ? "Before" : "After"}</figcaption>
-                      </figure>
-                    </Show>
-                  )}
-                </For>
-              </span>
-              <div>
-                <Comment who={e().who} text={e().text} />
-                <p>{e().did.at(-1)}</p>
-                <small>
-                  {[
-                    p.space.projects.find((x) => x.name === e().project)?.title,
-                    e().times > 1 && `Said ${e().times} times`,
-                    e().approved && "Then approved",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </div>
-            </article>
+        <Show when={p.identity}>
+          {(i) => (
+            <>
+              <Findings identity={i()} />
+              <Kit identity={i()} />
+            </>
           )}
-        </For>
+        </Show>
       </div>
     </div>
   );

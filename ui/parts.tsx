@@ -285,6 +285,7 @@ export const clock = (seconds: number) =>
 export type Item = {
   name: string;
   icon?: IconName;
+  logo?: { src?: string; name: string };
   hint?: string;
   danger?: boolean;
   run: () => void;
@@ -369,6 +370,9 @@ export const Said = () => (
                         i.run();
                       }}
                     >
+                      <Show when={i.logo}>
+                        <Logo src={i.logo!.src} name={i.logo!.name} />
+                      </Show>
                       <Show when={i.icon}>
                         <Icon name={i.icon!} />
                       </Show>

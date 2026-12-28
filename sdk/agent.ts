@@ -125,12 +125,22 @@ export function allowed(call: any, dir: string, held = false): boolean {
   return files.length > 0 && files.every(inside);
 }
 
+/** Has an agent write down who an identity is, from what was found. */
+export const study = (dir: string, name: string | undefined, tell: (what: string) => void) =>
+  work(dir, name, tell, read("identity.md"), dir);
+
+/** Has an agent sort what others run by a space's factors. */
+export const sort = (space: string, name: string | undefined, tell: (what: string) => void) =>
+  work(space, name, tell, read("research.md"), space);
+
 /** Has an agent do the work there is, telling what it says as it goes. */
 export async function work(
   dir: string,
   name: string | undefined,
   tell: (what: string) => void,
   what = `${read("work.md")}\n# raea\n${read("SKILL.md").replace(/^---[^]*?---\n/, "")}`,
+  /** all it may write in */
+  space = dirname(start(dir)),
 ) {
   name ??= agents()[0];
   if (!name)
@@ -212,7 +222,7 @@ export async function work(
     const { sessionId, modes } = await request("session/new", {
       cwd: dir,
       mcpServers: [],
-      ...(a.meta && { _meta: a.meta(dirname(start(dir))) }),
+      ...(a.meta && { _meta: a.meta(space) }),
     });
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
     if (!modes?.availableModes.some((m: any) => m.id === a.asks))

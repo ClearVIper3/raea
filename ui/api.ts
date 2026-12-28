@@ -21,14 +21,31 @@ export type Page = {
 };
 export type Space = Page & { projects: Page[] };
 /** Something written down for the whole workspace: a person, or a skill. */
-export type Written = { name: string; title: string; text: string; photo?: string };
+export type Written = {
+  name: string;
+  title: string;
+  text: string;
+  photo?: string;
+  archived?: boolean;
+};
 export type Workspace = {
   name: string;
+  /** every one there is here, if there's more than this */
+  workspaces: { at: string; name: string; logo?: string; here: boolean }[];
   logo?: string;
   person: string;
   /** who does the work, of the agents there are */
   agent: string;
   agents: string[];
+  /** the ones signed in, and as whom */
+  accounts: Record<string, string>;
+  /** nothing new starts */
+  paused: boolean;
+  /** dollars a month, and what's been spent of them by what it was for */
+  limit?: number;
+  spent: Record<string, number>;
+  /** whether brands, posts and ads can be looked up */
+  lookups: boolean;
   spaces: Space[];
   identities: Identity[];
   people: Written[];
@@ -36,40 +53,68 @@ export type Workspace = {
   jobs: Job[];
 };
 /** What takes long enough to be a job. */
-type Heavy = { add: Job; render: Job; work: Job };
+type Heavy = Record<"add" | "render" | "work" | "identity" | "research", Job>;
 type All = Answers & Heavy;
 /** A second, in samples. */
 export const RATE = 48000;
 
+/** Where this workspace is: / by itself, or /@name/ beside others. */
+const HOME = location.pathname;
 const answer = async (r: Response) => {
   const is = await r.json();
   if (!r.ok) throw new Error(is.error);
   return is;
 };
-export const workspace = (): Promise<Workspace> => fetch("/api").then(answer);
+export const workspace = (): Promise<Workspace> => fetch(`${HOME}api`).then(answer);
 let held: () => Workspace;
 /** The workspace as it is now. The page's first part reads it, and everything else asks for it here. */
 export const here = () => held();
 export const hold = (w: () => Workspace) => {
   held = w;
 };
-export const stop = (job: number) => fetch(`/api/stop/${job}`, { method: "POST" }).then(answer);
+export const stop = (job: number) =>
+  fetch(`${HOME}api/stop/${job}`, { method: "POST" }).then(answer);
+/** Starts signing an agent in, or gives it the code its page showed. */
+export const signIn = (agent: string, code?: string): Promise<{ link: string; code?: string }> =>
+  fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ code }) }).then(
+    answer,
+  );
 export const ask = <K extends keyof All>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
 ): Promise<All[K]> =>
-  fetch(`/api/${encodeURIComponent(space)}/${command}`, {
+  fetch(`${HOME}api/${encodeURIComponent(space)}/${command}`, {
     method: "POST",
     body: JSON.stringify(body),
   }).then(answer);
+/** Does what changes a space, and has it read again at once, before the server says that it changed. */
+export const act = async <K extends keyof All>(
+  space: string,
+  command: K,
+  body: { project?: string; args?: string[] } & Record<string, unknown> = {},
+) => {
+  const is = await ask(space, command, body);
+  bump(space);
+  return is;
+};
 export const file = (...parts: string[]) =>
-  `/files/${parts
+  `${HOME}files/${parts
     .flatMap((p) => p.split("/"))
     .map(encodeURIComponent)
     .join("/")}`;
 export const write = (body: BodyInit, ...parts: string[]) =>
-  fetch(file(...parts), { method: "PUT", body }).then(answer);
+  fetch(file(...parts), { method: "PUT", body })
+    .then(answer)
+    .then((is) => (bump(parts[0]), is));
+/** Makes another workspace beside this one, and goes there. */
+export const newWorkspace = async (name: string) => {
+  location.href = (
+    await fetch(`${HOME}api/workspace`, { method: "POST", body: JSON.stringify({ name }) }).then(
+      answer,
+    )
+  ).at;
+};
 /** What's in a folder, or nothing if there's no such folder. */
 export const list = (...parts: string[]): Promise<string[]> =>
   fetch(file(...parts)).then((r) => (r.ok ? r.json() : []));
@@ -114,8 +159,14 @@ const bump = (space?: string) =>
     "": (c[""] ?? 0) + 1,
     ...(space && { [space]: (c[space] ?? 0) + 1 }),
   }));
-const events = new EventSource("/api/events");
-events.onmessage = (e) => bump(JSON.parse(e.data).changed);
+const events = new EventSource(`${HOME}api/events`);
+/** The sign-in that didn't work, and why. */
+export const [unsigned, setUnsigned] = createSignal<{ signin: string; wrong: string }>();
+events.onmessage = (e) => {
+  const is = JSON.parse(e.data);
+  if (is.signin) setUnsigned(is);
+  else bump(is.changed);
+};
 let was = false;
 events.onopen = () => {
   // back after being cut off: anything may have happened

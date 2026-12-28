@@ -56,8 +56,8 @@ export function Matrix(p: {
     <div
       class="matrix"
       style={{
-        "grid-template-columns": `repeat(${deep()}, minmax(76px, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(62px, 1fr))`,
-        "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(40px, 1fr))`,
+        "grid-template-columns": `repeat(${deep()}, minmax(${deep() > 1 ? 76 : 148}px, auto)) repeat(${Math.max(1, m().columns.length)}, minmax(62px, 1fr))`,
+        "grid-template-rows": `auto repeat(${Math.max(1, m().rows)}, minmax(40px, 112px))`,
       }}
     >
       <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
@@ -74,9 +74,11 @@ export function Matrix(p: {
             <Show when={looks(m().column.name, value)}>
               <img src={looks(m().column.name, value)} alt="" />
             </Show>
-            <Heading name={m().column.name} where={{ [m().column.name]: value }}>
-              {spoken(value)}
-            </Heading>
+            <Show when={value}>
+              <Heading name={m().column.name} where={{ [m().column.name]: value }}>
+                {spoken(value)}
+              </Heading>
+            </Show>
           </div>
         )}
       </For>
@@ -84,15 +86,17 @@ export function Matrix(p: {
         {(level, l) => (
           <For each={level}>
             {(h) => (
-              <Heading
-                name={h.name}
-                where={h.where}
-                style={{
-                  "grid-area": `${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`,
-                }}
-              >
-                {spoken(h.value)}
-              </Heading>
+              <Show when={h.value}>
+                <Heading
+                  name={h.name}
+                  where={h.where}
+                  style={{
+                    "grid-area": `${h.at + 2} / ${l() + 1} / ${h.at + 2 + h.size} / ${l() + 2}`,
+                  }}
+                >
+                  {spoken(h.value)}
+                </Heading>
+              </Show>
             )}
           </For>
         )}
@@ -141,7 +145,7 @@ const Faces = (p: { who: string[] }) => (
   </Show>
 );
 
-function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void }) {
+export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void }) {
   const less = () => p.view.off.length > 0 || Object.values(p.view.hidden).some((l) => l.length),
     flip = (l: string[] = [], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   return (

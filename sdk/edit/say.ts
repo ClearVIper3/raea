@@ -228,6 +228,12 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       : `${d.id}  noted${d.on ? ` on r${d.on}` : " on the cut as it is"}${d.kept ? `, as it looked: notes/${d.id}-before.jpg` : ""}`,
   answer: first,
   approve: first,
+  learn: (d) =>
+    [
+      `the goal: ${d.goal ?? "none yet: write it in space.md, as goal: cost per purchase 28"}`,
+      `${d.research.length} posts and ads of others, ${d.results.length} results of its own`,
+      ...d.known,
+    ].join("\n"),
   brief: (d) => {
     const part = (name: string, s: string) => (s ? [`## ${name}\n${s}`] : []),
       lists = Object.entries(d.lists).map(([k, l]) => `${k}: ${l.join(" or ")}`);
@@ -236,6 +242,7 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
         ...part("The space", d.about),
         ...part("The job", [named(d.factors), ...lists, d.brief].filter(Boolean).join("\n")),
         ...d.skills.flatMap((s) => part(s.title, s.text)),
+        ...part("What works here, by its results", d.known.join("\n")),
         ...part("Notes to answer", notes(d.notes)),
         ...part(
           "What people said before",

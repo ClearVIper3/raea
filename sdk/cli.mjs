@@ -46,6 +46,8 @@ raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
 raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
+raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
+raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
 On the project this folder is in, in its space (raea.db):
@@ -99,6 +101,44 @@ if (command === "work") {
   const { Refused } = await import("./edit/project.ts");
   try {
     await work(process.cwd(), file, (what) => console.log(`${what}\n\n`));
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
+}
+if (command === "identity") {
+  const { begin, look, cited } = await import("./identity.ts"),
+    { study } = await import("./agent.ts");
+  try {
+    // in an identity's own folder it looks again
+    let dir = process.cwd(),
+      agent = file;
+    if (!existsSync("identity.md")) {
+      if (!file) throw new Refused(`raea identity LINK`);
+      dir = resolve("identities", begin(process.cwd(), file));
+      agent = out;
+    }
+    const say = (what) => console.log(`${what}\n\n`);
+    const { posts, pages } = await look(dir, say);
+    if (posts.length + pages.length) {
+      await study(dir, agent, say);
+      cited(dir);
+    }
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
+}
+if (command === "research") {
+  const { research } = await import("./identity.ts"),
+    { sort } = await import("./agent.ts"),
+    say = (what) => console.log(`${what}\n\n`);
+  try {
+    if (!existsSync("space.md")) throw new Refused("this isn't a space: there's no space.md");
+    await research(process.cwd(), say);
+    await sort(process.cwd(), file, say);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     fail(e.message);

@@ -1,0 +1,86 @@
+// The workspace's sign-ins: each agent keeps its own, wherever it runs, and everyone here works on the same ones. Its own
+// program signs it in, with no terminal: it gives a page to open, and either wants the code that page shows or gives one
+// to type there.
+import { spawn } from "node:child_process";
+import { Refused } from "./edit/project.ts";
+
+const HOW: Record<
+  string,
+  { asks: string[]; link: RegExp; code?: RegExp; status: string[]; who: (said: string) => string }
+> = {
+  claude: {
+    asks: ["claude", "auth", "login"],
+    link: /https:\/\/claude\.(?:ai|com)\/[^\s\x07\x1b]*oauth\/authorize\?[^\s\x07\x1b]+/,
+    status: ["claude", "auth", "status"],
+    who: (said) => JSON.parse(said).email ?? "",
+  },
+  codex: {
+    asks: ["codex", "login", "--device-auth"],
+    link: /https:\/\/auth\.openai\.com\/[^\s\x07\x1b]*device[^\s\x07\x1b]*/,
+    code: /\b[A-Z0-9]{4}-[A-Z0-9]{4,8}\b/,
+    status: ["codex", "login", "status"],
+    who: () => "",
+  },
+};
+/** Who an agent is signed in as, "" if it doesn't say, or nothing if it isn't signed in. */
+export async function signedIn(agent: string): Promise<string | undefined> {
+  const { status, who } = HOW[agent],
+    p = Bun.spawn(status, { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
+    said = await new Response(p.stdout).text();
+  if (await p.exited) return;
+  try {
+    return who(said);
+  } catch {
+    return "";
+  }
+}
+
+export type SignIn = { link: string; code?: string };
+const open = new Map<string, { say: (code: string) => void; stop: () => void }>();
+/** Starts signing an agent in. `ended` is called when it's over, with what went wrong if it did. */
+export function signIn(agent: string, ended: (wrong?: string) => void): Promise<SignIn> {
+  if (!Object.hasOwn(HOW, agent)) throw new Refused(`there's no signing in to ${agent}`);
+  open.get(agent)?.stop();
+  const { asks, link, code } = HOW[agent],
+    child = spawn(asks[0], asks.slice(1), {
+      // the page is opened by whoever is signing in, on their own computer
+      env: { ...process.env, BROWSER: "true", NO_COLOR: "1" },
+      timeout: 15 * 60e3,
+    });
+  let said = "";
+  const mine = {
+    say: (c: string) => child.stdin.write(`${c}\n`),
+    stop: () => {
+      open.delete(agent);
+      child.kill();
+    },
+  };
+  open.set(agent, mine);
+  return new Promise((yes, no) => {
+    const hear = (d: Buffer) => {
+      said = `${said}${d}`.replace(/\x1b\[[\d;]*m/g, "");
+      const at = link.exec(said)?.[0],
+        c = code?.exec(said)?.[0];
+      if (at && (c || !code)) yes({ link: at, code: c });
+    };
+    child.stdout.on("data", hear);
+    child.stderr.on("data", hear);
+    child.on("error", (e) => no(new Refused(`${agent} can't sign in here: ${e.message}`)));
+    child.on("close", (wrong) => {
+      no(new Refused(`${agent} gave no page to sign in on`));
+      if (open.get(agent) !== mine) return; // it was stopped, or started over
+      open.delete(agent);
+      ended(wrong === 0 ? undefined : said.trim().split("\n").at(-1) || "It didn’t sign in");
+    });
+  });
+}
+/** Gives the sign-in that's waiting the code its page showed. */
+export function signInCode(agent: string, code: string) {
+  const s = open.get(agent);
+  if (!s) throw new Refused("that sign-in has ended: start again");
+  if (!/^[\w#.~-]{10,600}$/.test(code)) throw new Refused("that isn't the code the page shows");
+  s.say(code);
+}
+export const stopSignIns = () => {
+  for (const s of open.values()) s.stop();
+};

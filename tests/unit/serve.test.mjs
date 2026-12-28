@@ -181,3 +181,29 @@ test("nothing outside the workspace is read or written, and no other site can as
   assert.equal((await ends(hid.id)).state, "failed");
   rmSync(join(root, "..", "raea-secret"));
 });
+
+test("while work is paused, or this month's limit is spent, nothing new starts", async () => {
+  const add = () => ok("api/cedar/add", { args: ["clip.mp4"] }),
+    state = async (id) => (await ok("api")).jobs.find((j) => j.id === id).state;
+  await put("workspace.md", "---\npaused: yes\n---\n");
+  const { id } = await add();
+  assert.equal(await state(id), "waiting");
+  await put("spent.csv", `${new Date().toISOString()},acme,a page,2\n`);
+  await put("workspace.md", "---\nlimit: 1\n---\n");
+  assert.equal(await state((await add()).id), "waiting");
+  await put("workspace.md", "---\nlimit: 3\n---\n");
+  assert.equal((await ends(id)).state, "done", "it starts by itself once it may");
+});
+
+test("an identity is made from a link, and only from a real one", async () => {
+  await put("workspace.md", "---\npaused: yes\n---\n");
+  assert.equal((await ask("api/identities/identity", { link: "nowhere" })).status, 400);
+  assert.equal((await ask("api/identities/add", { args: ["x"] })).status, 400);
+  assert.equal((await ask("api/identities/identity", { project: "nobody" })).status, 400);
+  const job = await ok("api/identities/identity", { link: "birch.com" });
+  assert.equal(job.project, "birch");
+  assert.equal((await ok("api/identities/identity", { project: "birch" })).id, job.id, "once");
+  assert.ok((await ok("api")).identities.some((i) => i.name === "birch"));
+  await put("identities/birch/identity.md", "---\narchived: yes\n---\n");
+  assert.equal((await ok("api")).identities.find((i) => i.name === "birch").archived, "yes");
+});

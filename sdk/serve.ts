@@ -1,5 +1,5 @@
 // raea serve: a workspace over HTTP, the same in the cloud and on a computer of your own. A workspace is a folder of
-// spaces, and what's asked of a space is a raea command, so there's nothing here that the command line doesn't have.
+// spaces, or there may be a folder of workspaces, each at an address of its own: /@acme/. And what's asked of a space is a raea command, so there's nothing here that the command line doesn't have.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, watch } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -19,12 +19,18 @@ import {
 } from "./edit/project.ts";
 import { PAGE, page } from "../ui/page.ts";
 import { ffmpeg } from "./ffmpeg.ts";
+import { begin, spent } from "./identity.ts";
+import { signedIn, signIn, signInCode, stopSignIns } from "./signin.ts";
 import { AT_ONCE } from "./turns.ts";
 
 /** What takes long enough to wait for: it's a job, done by a raea of its own, one after another. */
 const HEAVY = ["add", "render"];
 /** An agent doing a project's work is a job too. It mostly thinks, so several fit, but only one to a project. */
 const WORK = "work",
+  /** Finding out who an identity is, which is mostly waiting and an agent's thinking as well. */
+  IDENTITY = "identity",
+  /** Looking at what others run, for a whole space. */
+  RESEARCH = "research",
   AGENTS = 4;
 /** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
 const stills = new Map<string, Promise<Buffer>>();
@@ -46,6 +52,7 @@ function still(file: string, at: number) {
   if (stills.size > 2000) stills.delete(stills.keys().next().value!);
   return made;
 }
+const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export type Job = {
   id: number;
@@ -57,8 +64,7 @@ export type Job = {
   said: string;
 };
 
-export function serve(root: string, { port = 4100, person = process.env.USER ?? "you" } = {}) {
-  root = realpathSync(root);
+function workspace(root: string, person: string, all: () => object[]) {
   const db = new DatabaseSync(join(root, "jobs.db"), { timeout: 10000 });
   db.exec(
     `CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY, space TEXT NOT NULL, project TEXT NOT NULL, who TEXT NOT NULL, args TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', said TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0) STRICT;
@@ -96,10 +102,12 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
   };
 
   function next() {
+    const { paused, limit = Number.POSITIVE_INFINITY } = settings();
+    if (paused || Object.values(spent(root)).reduce((a, b) => a + b, 0) >= limit) return;
     for (;;) {
       const all = jobs(),
         on = all.filter((j) => j.state === "running"),
-        works = (j: Job) => j.args[0] === WORK,
+        works = (j: Job) => [WORK, IDENTITY, RESEARCH].includes(j.args[0]),
         j = all.findLast(
           (j) =>
             j.state === "waiting" &&
@@ -148,23 +156,29 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
 
   /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
   async function ask(space: string, name: string, body: any) {
-    const job = HEAVY.includes(name) || name === WORK;
-    if (!Object.hasOwn(COMMANDS, name) && !job) throw new Refused(`there's no command ${name}`);
+    const about = space === "identities",
+      agent = about ? IDENTITY : name === RESEARCH ? RESEARCH : WORK,
+      job = name === agent || (HEAVY.includes(name) && !about);
+    if ((about || !Object.hasOwn(COMMANDS, name)) && !job)
+      throw new Refused(`there's no command ${name}`);
+    // a link is who somebody is before there's a folder for them
+    if (about && name === agent && body.link) body = { project: begin(root, body.link) };
     const { project = "", args = [], ...options } = body,
-      from = inside(spaceAt(space), project);
-    if (!existsSync(from)) throw new Refused(`there's no project ${project} in ${space}`);
+      from = inside(about ? space : spaceAt(space), project);
+    if (!existsSync(about ? join(from, "identity.md") : from))
+      throw new Refused(`there's no project ${project} in ${space}`);
     const files = [HEAVY.includes(name) || name === "check" ? args : [], options.set ?? []].flat();
     for (const f of [...files, ...["words", "input", "prints"].flatMap((k) => options[k] ?? [])])
       inside(from, `${f}`.replace(/^\w+=/, ""));
     const typed = Object.entries(options).flatMap(([k, v]) =>
         v === true ? [`--${k}`] : [v].flat().flatMap((x) => [`--${k}=${x}`]),
       ),
-      line = name === WORK ? [WORK, settings().agent] : [name, ...typed, "--", ...args];
+      line = name === agent ? [agent, settings().agent] : [name, ...typed, "--", ...args];
     if (job) {
       const same =
-        name === WORK &&
+        name === agent &&
         jobs(space).find(
-          (j) => j.args[0] === WORK && j.project === project && j.state === "waiting",
+          (j) => j.args[0] === agent && j.project === project && j.state === "waiting",
         );
       if (same) return same;
       const { lastInsertRowid } = db
@@ -189,22 +203,49 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
     if (!existsSync(join(root, space, "raea.db"))) open(start(from), from).close();
     return command(name as any, args, { ...options, person }, from);
   }
+  /** The agents signed in here, and as whom. */
+  const accounts = new Map<string, string>(),
+    look = async (agent: string) => {
+      const who = await signedIn(agent);
+      who === undefined ? accounts.delete(agent) : accounts.set(agent, who);
+      tell({ changed: "workspace.md" });
+    };
+  for (const a of agents()) void look(a);
+  async function signing(agent: string, { code }: { code?: string }) {
+    if (code) return signInCode(agent, code.trim());
+    return signIn(agent, (wrong) => {
+      if (wrong) tell({ signin: agent, wrong });
+      void look(agent);
+    });
+  }
   /** What the workspace is called, and which agent works in it: workspace.md. */
   const settings = () => {
     const { title, factors } = told(join(root, "workspace.md")),
       all = agents();
-    return { name: title, logo: factors.logo, agent: factors.agent ?? all[0] ?? "", agents: all };
+    return {
+      name: title,
+      logo: factors.logo,
+      agent: factors.agent ?? all.find((a) => accounts.has(a)) ?? all[0] ?? "",
+      agents: all,
+      paused: factors.paused === "yes",
+      limit: +factors.limit || undefined,
+    };
   };
   /** A file by where it is in the workspace, for the page to ask for. */
   const at = (f?: string | string[]) =>
     typeof f === "string" && f.startsWith(root + sep) ? relative(root, f) : undefined;
   const everything = () => ({
     ...settings(),
+    workspaces: all(),
     person,
     spaces: spacesIn(root).map((name) => projectsIn(join(root, name))),
     identities: identities(root).map((i) => ({ ...i, logo: at(i.logo) })),
     people: pages(root, "people").map((p) => ({ ...p, photo: p.photo && `people/${p.photo}` })),
     skills: pages(root, "skills"),
+    accounts: Object.fromEntries(accounts),
+    spent: spent(root),
+    /** whether brands, posts and ads can be looked up */
+    lookups: !!process.env.MONID_API_KEY,
     jobs: jobs(),
   });
 
@@ -213,6 +254,7 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
     watcher = watch(root, { recursive: true }, (_, file) => {
       const [space] = `${file ?? ""}`.split(sep);
       if (!space || /^jobs\.db/.test(space) || /-(journal|wal|shm)$/.test(`${file}`)) return;
+      if (space === "workspace.md") next(); // it may not be paused any more
       clearTimeout(later.get(space));
       later.set(
         space,
@@ -220,7 +262,97 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
       );
     });
 
-  const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
+  async function answer(req: Request, url: URL, [what, space, ...rest]: string[]) {
+    try {
+      if (what === "files") {
+        const at = inside(space, ...rest);
+        if (/^(raea|jobs)\.db/.test(basename(at))) throw new Refused("ask for that by a command");
+        if (req.method === "PUT") {
+          mkdirSync(dirname(at), { recursive: true });
+          await Bun.write(at, req);
+          return json({ file: relative(root, at) });
+        }
+        if (url.searchParams.has("still") && existsSync(at))
+          return new Response(new Uint8Array(await still(at, +url.searchParams.get("still")!)), {
+            headers: { "content-type": "image/jpeg", "cache-control": "max-age=31536000" },
+          });
+        if (existsSync(at) && statSync(at).isDirectory())
+          return json(readdirSync(at).filter((f) => !f.startsWith(".")));
+        const file = Bun.file(at);
+        return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
+      }
+      if (req.method === "GET" && PAGE.includes(what)) return page(what);
+      if (what !== "api") return json({ error: "there's nothing here" }, 404);
+      if (!space) return json(everything());
+      if (space === "events") {
+        let mine: (what: string) => void;
+        return new Response(
+          new ReadableStream({
+            start(c) {
+              mine = (w) => c.enqueue(w);
+              listeners.add(mine);
+              mine(": here\n\n");
+            },
+            cancel() {
+              listeners.delete(mine);
+            },
+          }),
+          { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
+        );
+      }
+      if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
+      if (space === "stop") return json(stop(+rest[0]));
+      if (space === "signin") return json(await signing(rest[0], await req.json()));
+      return json(await ask(space, rest[0], await req.json()));
+    } catch (e: any) {
+      if (e instanceof Refused || e instanceof SyntaxError) return json({ error: e.message }, 400);
+      console.error(e);
+      return json({ error: "raea went wrong: its own log says how" }, 500);
+    }
+  }
+  next();
+  return {
+    answer,
+    stop() {
+      watcher.close();
+      stopSignIns();
+      for (const child of running.values()) halt(child);
+      running.clear();
+      db.close();
+    },
+  };
+}
+export function serve(root: string, { port = 4100, person = process.env.USER ?? "you" } = {}) {
+  root = realpathSync(root);
+  const open = new Map<string, ReturnType<typeof workspace>>(),
+    is = (d: string) => existsSync(join(root, d, "workspace.md")),
+    // the folder is one workspace, unless there are workspaces in it
+    names = () =>
+      readdirSync(root)
+        .filter((d) => !d.startsWith(".") && is(d))
+        .sort(),
+    several = names().length > 0,
+    get = (name: string) => {
+      if (several && !names().includes(name)) return;
+      const had = open.get(name);
+      if (had) return had;
+      const all = () =>
+          (several ? names() : [""]).map((d) => {
+            const { title, factors } = told(join(root, d, "workspace.md")),
+              at = d ? `/@${encodeURIComponent(d)}/` : "/";
+            return {
+              at,
+              name: title,
+              logo: factors.logo && `${at}files/${factors.logo}`,
+              here: d === name,
+            };
+          }),
+        w = workspace(join(root, name), person, all);
+      open.set(name, w);
+      return w;
+    };
+  // each does the work it still has, whether or not anyone's looking
+  for (const name of several ? names() : [""]) get(name);
   const server = Bun.serve({
     port,
     hostname: "127.0.0.1",
@@ -228,68 +360,38 @@ export function serve(root: string, { port = 4100, person = process.env.USER ?? 
     maxRequestBodySize: 64e9,
     async fetch(req) {
       const url = new URL(req.url),
-        [, what, space, ...rest] = url.pathname.split("/").map(decodeURIComponent),
+        path = url.pathname.split("/").slice(1).map(decodeURIComponent),
         origin = req.headers.get("origin");
       // another site open in the same browser can't reach in, by its own name or by one it points here
       if (!/^(localhost|127\.0\.0\.1)$/.test(url.hostname) || (origin && origin !== url.origin))
         return json({ error: "this only answers its own page" }, 403);
-      try {
-        if (what === "files") {
-          const at = inside(space, ...rest);
-          if (/^(raea|jobs)\.db/.test(basename(at))) throw new Refused("ask for that by a command");
-          if (req.method === "PUT") {
-            mkdirSync(dirname(at), { recursive: true });
-            await Bun.write(at, req);
-            return json({ file: relative(root, at) });
-          }
-          if (url.searchParams.has("still") && existsSync(at))
-            return new Response(new Uint8Array(await still(at, +url.searchParams.get("still")!)), {
-              headers: { "content-type": "image/jpeg", "cache-control": "max-age=31536000" },
-            });
-          if (existsSync(at) && statSync(at).isDirectory())
-            return json(readdirSync(at).filter((f) => !f.startsWith(".")));
-          const file = Bun.file(at);
-          return (await file.exists()) ? new Response(file) : json({ error: "no such file" }, 404);
-        }
-        if (req.method === "GET" && PAGE.includes(what)) return page(what);
-        if (what !== "api") return json({ error: "there's nothing here" }, 404);
-        if (!space) return json(everything());
-        if (space === "events") {
-          let mine: (what: string) => void;
-          return new Response(
-            new ReadableStream({
-              start(c) {
-                mine = (w) => c.enqueue(w);
-                listeners.add(mine);
-                mine(": here\n\n");
-              },
-              cancel() {
-                listeners.delete(mine);
-              },
-            }),
-            { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
-          );
-        }
-        if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
-        if (space === "stop") return json(stop(+rest[0]));
-        return json(await ask(space, rest[0], await req.json()));
-      } catch (e: any) {
-        if (e instanceof Refused || e instanceof SyntaxError)
-          return json({ error: e.message }, 400);
-        console.error(e);
-        return json({ error: "raea went wrong: its own log says how" }, 500);
+      if (!several) return get("")!.answer(req, url, path);
+      const [at, ...rest] = path,
+        w = at.startsWith("@") && rest.length ? get(at.slice(1)) : undefined;
+      if (!w) return Response.redirect(`/@${encodeURIComponent(names()[0])}/`, 302);
+      if (req.method === "POST" && rest.join("/") === "api/workspace") {
+        const { name = "" } = (await req.json()) as { name?: string },
+          folder = name
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, "-")
+            .replace(/^-|-$/g, "");
+        if (!folder || existsSync(join(root, folder)))
+          return json({ error: folder ? `there's a ${folder} already` : "it needs a name" }, 400);
+        mkdirSync(join(root, folder));
+        await Bun.write(
+          join(root, folder, "workspace.md"),
+          `---\nname: ${name.replace(/\s+/g, " ").trim()}\n---\n`,
+        );
+        return json({ at: `/@${encodeURIComponent(folder)}/` });
       }
+      return w.answer(req, url, rest);
     },
   });
-  next();
   return {
     url: `${server.url}`,
     stop() {
-      watcher.close();
-      for (const child of running.values()) halt(child);
-      running.clear();
+      for (const w of open.values()) w.stop();
       server.stop(true);
-      db.close();
     },
   };
 }

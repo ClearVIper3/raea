@@ -2,11 +2,33 @@
 // name begins with ~. The rail is always there.
 import { render } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, Match, Show, Switch } from "solid-js";
-import { anything, file, folder, here, hold, type Space, set, workspace, write } from "./api.ts";
+import {
+  anything,
+  file,
+  folder,
+  here,
+  hold,
+  newWorkspace,
+  type Space,
+  set,
+  workspace,
+  write,
+} from "./api.ts";
 import { Files } from "./files.tsx";
-import { About, Learning, Library } from "./library.tsx";
+import { Learning } from "./learning.tsx";
+import { About, Library } from "./library.tsx";
 import { New } from "./new.tsx";
-import { Ask, Icon, IconButton, type IconName, Logo, Picture, Said, Tips } from "./parts.tsx";
+import {
+  Ask,
+  choices,
+  Icon,
+  IconButton,
+  type IconName,
+  Logo,
+  Picture,
+  Said,
+  Tips,
+} from "./parts.tsx";
 import { Project } from "./project.tsx";
 import { Search } from "./search.tsx";
 import { Settings } from "./settings.tsx";
@@ -25,7 +47,7 @@ export const logo = (s: Space) => {
   return typeof whose === "string" ? file(whose) : undefined;
 };
 
-function Rail(p: { onFind: () => void; onSpace: () => void }) {
+function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => void }) {
   const inside = () => !!at()[1] && !at()[1].startsWith("~") && !at()[0].startsWith("~"),
     [wide, setWide] = createSignal<boolean>(),
     // folded inside a project, which wants the room, until it's opened there
@@ -47,12 +69,36 @@ function Rail(p: { onFind: () => void; onSpace: () => void }) {
   return (
     <nav class={["rail", { open: open() }]} aria-label="Workspace">
       <header>
-        <button type="button" aria-label={here().name} onClick={() => go("")}>
+        <button
+          type="button"
+          class="workspace"
+          aria-label={`Workspace: ${here().name}`}
+          onClick={(e) =>
+            choices(e, [
+              here().workspaces.map((w) => ({
+                name: w.name,
+                logo: { src: w.logo, name: w.name },
+                hint: w.here ? "✓" : undefined,
+                run: () => {
+                  if (!w.here) location.href = w.at;
+                },
+              })),
+              [
+                here().workspaces[0].at !== "/" && {
+                  name: "New workspace",
+                  icon: "plus",
+                  run: p.onWorkspace,
+                },
+              ],
+            ])
+          }
+        >
           <Logo src={here().logo && file(here().logo!)} name={here().name} />
           <b>{here().name}</b>
+          <Icon name="chevron" />
         </button>
         <IconButton
-          icon="panel"
+          icon={open() ? "fold" : "unfold"}
           name={open() ? "Close the sidebar" : "Open the sidebar"}
           onClick={() => setWide(!open())}
         />
@@ -97,7 +143,7 @@ function App() {
     return workspace();
   });
   hold(work);
-  const [making, setMaking] = createSignal<"space" | "search">(),
+  const [making, setMaking] = createSignal<"space" | "search" | "workspace">(),
     space = () => here().spaces.find((s) => s.name === at()[0]),
     project = () => space()?.projects.find((x) => x.name === at()[1])?.name,
     identity = () =>
@@ -111,7 +157,11 @@ function App() {
   });
   return (
     <>
-      <Rail onFind={() => setMaking("search")} onSpace={() => setMaking("space")} />
+      <Rail
+        onFind={() => setMaking("search")}
+        onSpace={() => setMaking("space")}
+        onWorkspace={() => setMaking("workspace")}
+      />
       <main>
         <Loading>
           <Switch fallback={<Projects spaces={here().spaces} />}>
@@ -155,6 +205,23 @@ function App() {
       </main>
       <Show when={making() === "search"}>
         <Search onOpen={go} onClose={() => setMaking()} />
+      </Show>
+      <Show when={making() === "workspace"}>
+        <Ask
+          title="New workspace"
+          does="Create"
+          onClose={() => setMaking()}
+          onDo={({ name }) => newWorkspace(name)}
+        >
+          <input
+            name="name"
+            autofocus
+            required
+            aria-label="Name"
+            placeholder="Name"
+            autocomplete="off"
+          />
+        </Ask>
       </Show>
       <Show when={making() === "space"}>
         <Ask

@@ -1,0 +1,190 @@
+// What a space has learned, in one matrix of its factors with three layers: what others run (research), what was made here
+// (creative), and how that did (results). Only results say something works: what others do is a reason to try it.
+import type { Factors } from "./cut.ts";
+
+/** What an ad account counts of an ad, as a column of results.csv. */
+export const COUNTS = [
+  "spend",
+  "value",
+  "signups",
+  "sales",
+  "installs",
+  "clicks",
+  "seen",
+  "held",
+  "ended",
+] as const;
+type Count = (typeof COUNTS)[number];
+export type Result = { factors: Factors; name: string; video?: string } & Partial<
+  Record<Count, number>
+>;
+/** Somebody else's post or ad. */
+export type Research = {
+  factors: Factors;
+  id: string;
+  who: string;
+  /** the folder its picture and its account are in */
+  from: string;
+  url: string;
+  text: string;
+  picture?: string;
+  says?: string;
+  score?: number;
+};
+/** A factor as it's told apart: what each value means, so two people would sort a video the same way. */
+export type Meaning = Record<string, { means?: string; also?: string }>;
+export type Learned = {
+  goal?: string;
+  /** who's watched, as links */
+  watch: string[];
+  meanings: Record<string, Meaning>;
+  research: Research[];
+  /** what a video made here is, by its file, as PROJECT/FILE */
+  own: Record<string, Factors>;
+  results: Result[];
+};
+
+/** What a space can go by: its name, one count over another, and whether less is better. */
+const GOALS: [name: string, top: Count, under: Count, says: string][] = [
+  ["cost per purchase", "spend", "sales", "a purchase"],
+  ["cost per signup", "spend", "signups", "a signup"],
+  ["cost per install", "spend", "installs", "an install"],
+  ["cost per click", "spend", "clicks", "a click"],
+  ["return on spend", "value", "spend", "back for each dollar"],
+  ["click rate", "clicks", "seen", "clicked"],
+  ["hook rate", "held", "seen", "watched past 3 seconds"],
+  ["hold rate", "ended", "seen", "watched to the end"],
+];
+export const goals = GOALS.map(([name]) => name);
+export type Goal = {
+  name: string;
+  at: number;
+  low: boolean;
+  short: string;
+  say: (n: number) => string;
+  /** what happened, out of what, and how often it did: more of them is more to go on */
+  of: (r: Result) => [got: number, from: number, times: number] | undefined;
+};
+/** A goal as it's written: cost per purchase 28, or click rate 1.2%. */
+export function goalOf(text?: string): Goal | undefined {
+  const [, name, n, pc] =
+      /^(.*?)\s*\$?([\d.]+)\s*(%?)\s*$/.exec(text?.trim().toLowerCase() ?? "") ?? [],
+    g = GOALS.find((x) => x[0] === name);
+  if (!g || !+n) return;
+  const [, top, under, short] = g,
+    low = top === "spend",
+    rate = !low && top !== "value";
+  return {
+    name: g[0],
+    at: rate && (pc || +n >= 1) ? +n / 100 : +n,
+    low,
+    short,
+    say: (x) =>
+      rate
+        ? `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`
+        : low
+          ? `$${x < 10 ? x.toFixed(2) : Math.round(x).toLocaleString("en")}`
+          : `${x.toFixed(1)}×`,
+    of: (r) => {
+      const a = r[low ? under : top],
+        b = r[low ? top : under];
+      return a === undefined || !b ? undefined : [a, b, top === "value" ? (r.sales ?? 0) : a];
+    },
+  };
+}
+
+/* How sure it is. Each ad says something of its square, and more when more people answered. A square with little of its own
+   leans on its row and its column, and lets go of them as its own ads come in. */
+export type Guess = {
+  ads: number;
+  /** the middle guess, as the goal is counted */
+  at: number;
+  /** 0 to 1: that it meets the goal */
+  sure: number;
+  call: "works" | "not" | "early";
+};
+const phi = (z: number) => {
+  const t = 1 / (1 + (0.3275911 * Math.abs(z)) / Math.SQRT2),
+    y =
+      1 -
+      ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+        t *
+        Math.exp((-z * z) / 2);
+  return (1 + Math.sign(z) * y) / 2;
+};
+/** How much ads differ in the same square, rows and columns from each other, and squares from what their two would say. */
+const AD = 0.3,
+  LINE = 0.25,
+  PAIR = 0.18;
+const pool = (l: { x: number; v: number }[], mean: number, sd: number) => {
+  const w = l.reduce((a, o) => a + 1 / o.v, 1 / sd ** 2);
+  return { m: (mean / sd ** 2 + l.reduce((a, o) => a + o.x / o.v, 0)) / w, v: 1 / w };
+};
+const fits = (at: Factors, want: Factors) => Object.entries(want).every(([k, v]) => at[k] === v);
+export function judge(results: Result[], goal: Goal) {
+  const l = results.flatMap((r) => {
+      const n = goal.of(r);
+      if (!n) return [];
+      const [got, from, times] = n;
+      return {
+        at: r.factors,
+        x: Math.log(Math.max(got, 0.5) / from),
+        v: 1 / (times + 0.5) + AD ** 2,
+      };
+    }),
+    want = Math.log(goal.low ? 1 / goal.at : goal.at),
+    middle = pool(l, want, 1).m;
+  return (at: Factors): Guess => {
+    const mine = l.filter((o) => fits(o.at, at)),
+      lines = Object.entries(at).map(([k, v]) =>
+        pool(
+          l.filter((o) => o.at[k] === v),
+          middle,
+          LINE,
+        ),
+      ),
+      g =
+        lines.length < 2
+          ? (lines[0] ?? pool(l, want, 1))
+          : pool(
+              mine,
+              middle + lines.reduce((a, x) => a + x.m - middle, 0),
+              Math.sqrt(PAIR ** 2 + lines.reduce((a, x) => a + x.v, 0) / 2),
+            ),
+      sure = phi((g.m - want) / Math.sqrt(g.v));
+    return {
+      ads: mine.length,
+      at: Math.exp(goal.low ? -g.m : g.m),
+      sure,
+      call: mine.length < 3 ? "early" : sure > 0.9 ? "works" : sure < 0.1 ? "not" : "early",
+    };
+  };
+}
+/** What's known for sure, a line each: what an agent is told before it makes something. */
+export function known({ results, goal: text }: Learned): string[] {
+  const goal = goalOf(text);
+  if (!goal) return [];
+  const guess = judge(results, goal),
+    all = new Map<string, Factors>();
+  for (const { factors } of results) {
+    const l = Object.entries(factors);
+    for (const [i, a] of l.entries())
+      for (const b of [a, ...l.slice(i + 1)]) {
+        const at = Object.fromEntries([a, b]);
+        all.set(JSON.stringify(at), at);
+      }
+  }
+  return [...all.values()]
+    .map((at) => ({ at, g: guess(at) }))
+    .filter(({ g }) => g.call !== "early")
+    .sort((a, b) => Math.abs(b.g.sure - 0.5) - Math.abs(a.g.sure - 0.5) || b.g.ads - a.g.ads)
+    .slice(0, 12)
+    .map(
+      ({ at, g }) =>
+        `${Object.entries(at)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(
+            " with ",
+          )} ${g.call === "works" ? "works" : "doesn't work"}: ${goal.say(g.at)} ${goal.short}, from ${g.ads} ads, for a goal of ${goal.say(goal.at)}`,
+    );
+}

@@ -3,9 +3,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Noted } from "../sdk/edit/commands.ts";
 import type { Ink } from "../sdk/edit/cut.ts";
-import type { Video } from "../sdk/edit/review.ts";
+import type { Standing, Video } from "../sdk/edit/review.ts";
 import {
-  ask,
+  act as change,
   busy,
   download,
   file,
@@ -68,7 +68,11 @@ export function Project(p: {
     of = <T extends object>(what: T) => ({ project: p.name, ...what }),
     at = { ...p.space, projects: [] as never[] },
     loaded = createMemo(async () => (await load([{ ...p.space, projects: [card()] }]))[0]),
-    videos = () => loaded().videos,
+    /** where videos stand once what was just decided is written down */
+    [hoped, hope] = createSignal<Record<string, Standing>>({}),
+    videos = createMemo(() =>
+      loaded().videos.map((v) => (hoped()[v.id] ? { ...v, standing: hoped()[v.id] } : v)),
+    ),
     notes = () => loaded().notes,
     one = () => videos().length < 2,
     all = createMemo(() => axes(videos()));
@@ -84,7 +88,7 @@ export function Project(p: {
     [every, setEvery] = createSignal(false),
     [clocked, setClocked] = createSignal<boolean>(),
     [naming, setNaming] = createSignal(false),
-    [reply, setReply] = createSignal<{ to: number; fix?: string }>();
+    [reply, setReply] = createSignal<{ to: number; fix?: string; back?: boolean }>();
   let player: Handle | undefined, field: HTMLInputElement | undefined;
   const grid = () => panes().grid && !one(),
     seen = () => videos().filter((v) => within(v.factors, group() ?? {})),
@@ -118,6 +122,7 @@ export function Project(p: {
         .filter((n) => within({ ...own(), ...video()?.factors }, n.for))
         .sort((a, b) => when(a) - when(b)),
     ),
+    anyMade = () => videos().some((v) => v.versions.length),
     waiting = () => notes().filter((n) => !n.answers.length),
     listed = () => (every() ? said() : here1()),
     withTime = () => clocked() ?? (!wide() && now() > 0.3);
@@ -171,23 +176,28 @@ export function Project(p: {
       setPanes((x) => ({ ...x, talk: true }));
       setTimeout(() => field?.focus(), 60);
     };
-  const undo = (id: number) => ask(p.space.name, "undo", of({ args: [`${id}`] })),
+  // it's written down by now, or somebody else changed something
+  createEffect(loaded, () => {
+    hope({});
+  });
+  const undo = (id: number) => change(p.space.name, "undo", of({ args: [`${id}`] })),
     approve = async (l: Video[]) => {
       const can = l.filter((v) => newest(v));
       if (!can.length) return tell("There’s nothing made to approve yet.");
-      if (can.every((v) => v.standing === "approved")) {
-        for (const v of can) await act(undo(v.yes!));
-        return;
-      }
-      const go = can.filter((v) => v.standing !== "approved"),
+      const back = can.every((v) => v.standing === "approved"),
+        go = back ? can : can.filter((v) => v.standing !== "approved"),
         after = seen(),
         i = after.indexOf(video()),
         next = [...after.slice(i + 1), ...after.slice(0, i)].find((v) => v.standing === "review");
+      hope(Object.fromEntries(go.map((v) => [v.id, back ? "review" : "approved"])));
       const ok = await act(
-        ask(p.space.name, "approve", of({ args: go.map((v) => `r${newest(v)!.id}`) })),
+        back
+          ? Promise.all(go.map((v) => undo(v.yes!)))
+          : change(p.space.name, "approve", of({ args: go.map((v) => `r${newest(v)!.id}`) })),
       );
+      if (!ok) return hope({});
       // on to the next one that's waiting, when it was only this one
-      if (ok && go.length === 1 && l.length === 1 && next && next !== go[0]) open(next.id);
+      if (!back && go.length === 1 && l.length === 1 && next && next.id !== go[0].id) open(next.id);
     },
     note = (
       text: string,
@@ -204,7 +214,7 @@ export function Project(p: {
       const { from = 0, until, ink } = more,
         whose = more.for ?? more.all;
       return act(
-        ask(
+        change(
           p.space.name,
           "note",
           of({
@@ -228,7 +238,7 @@ export function Project(p: {
       if (name.trim() && name.trim() !== card().title)
         void act(set("name", name, p.space.name, p.name, "brief.md"));
     },
-    work = () => act(ask(p.space.name, "work", { project: p.name }));
+    work = () => act(change(p.space.name, "work", { project: p.name }));
 
   const videoMenu = (e: MouseEvent, l: Video[], g: Group) => {
       const can = l.filter((v) => newest(v)),
@@ -324,7 +334,7 @@ export function Project(p: {
         ],
       ]);
     },
-    finish = (n: Noted) => act(ask(p.space.name, "answer", of({ args: [`${n.id}`, "Done"] }))),
+    finish = (n: Noted) => act(change(p.space.name, "answer", of({ args: [`${n.id}`, "Done"] }))),
     // a comment somebody marked as done can be opened again; what the agent did about one can't be
     reopen = (n: Noted) => n.answers.find((a) => a.op === "answer" && a.by === "person"),
     projectMenu = (e: MouseEvent) =>
@@ -374,6 +384,12 @@ export function Project(p: {
     },
   );
 
+  /** what the group is, each value in its factor's colour */
+  const Whole = () => (
+    <Show when={Object.keys(group() ?? {}).length} fallback="Everything">
+      <Names of={called(group()!, all())} all={all()} />
+    </Show>
+  );
   const About = () => (
     <Show
       when={group()}
@@ -384,7 +400,7 @@ export function Project(p: {
         at={wide() ? "all" : "one"}
         onPick={(v) => setSolo(v === "one")}
         of={[
-          { is: "all", says: whole(), n: seen().length },
+          { is: "all", says: <Whole />, n: seen().length },
           { is: "one", says: `Cut ${number(video())}` },
         ]}
       />
@@ -443,14 +459,20 @@ export function Project(p: {
         </Show>
         <Show when={!one()}>
           <IconButton
-            icon="grid"
+            icon={grid() ? "fold" : "unfold"}
             name={grid() ? "Hide the matrix" : "Show the matrix"}
             class="wide"
-            on={grid()}
             onClick={() => setPanes((x) => ({ ...x, grid: !x.grid }))}
           />
         </Show>
         <span class="gap" />
+        <Show when={ready().length}>
+          <IconButton
+            icon="download"
+            name={ready().length > 1 ? `Download ${ready().length}` : "Download"}
+            onClick={() => download({ space: at, project: card() }, ready())}
+          />
+        </Show>
         <Due
           due={card()?.due}
           onDue={(d) => void act(set("due", d, p.space.name, p.name, "brief.md"))}
@@ -500,42 +522,28 @@ export function Project(p: {
             </For>
           </ol>
         </Pop>
-        <IconButton
-          icon="comments"
-          name={panes().talk ? "Hide comments" : "Show comments"}
-          class="wide"
-          on={panes().talk}
-          onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
-        >
-          <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
-            <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
-          </Show>
-        </IconButton>
-        <Show when={ready().length}>
-          <IconButton
-            icon="download"
-            name={ready().length > 1 ? `Download ${ready().length}` : "Download"}
-            onClick={() => download({ space: at, project: card() }, ready())}
-          />
-        </Show>
         <Show
           when={working()}
           fallback={
-            <Show
-              when={
-                waiting().length ||
-                !videos().some((v) => v.versions.length) ||
-                job()?.state === "failed"
+            <button
+              type="button"
+              class={waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"}
+              data-tip={
+                waiting().length ? undefined : anyMade() ? "Comment first, then send it" : undefined
+              }
+              onClick={() =>
+                waiting().length || !anyMade() || job()?.state === "failed" ? void work() : speak()
               }
             >
-              <button type="button" class="main" onClick={() => void work()}>
-                {job()?.state === "failed"
-                  ? "Try again"
-                  : waiting().length
-                    ? `Make ${waiting().length > 1 ? `${waiting().length} changes` : "the change"}`
+              <Icon name="send" />
+              {job()?.state === "failed"
+                ? "Try again"
+                : waiting().length
+                  ? `Send ${many(waiting().length, "comment")}`
+                  : anyMade()
+                    ? "Send"
                     : "Start"}
-              </button>
-            </Show>
+            </button>
           }
         >
           <button type="button" class="solid" onClick={() => void act(stop(job()!.id), "Stopped")}>
@@ -543,6 +551,16 @@ export function Project(p: {
             Stop
           </button>
         </Show>
+        <IconButton
+          icon={panes().talk ? "fold" : "unfold"}
+          name={panes().talk ? "Hide comments" : "Show comments"}
+          class="wide turned"
+          onClick={() => setPanes((x) => ({ ...x, talk: !x.talk }))}
+        >
+          <Show when={!panes().talk && here1().some((n) => !n.answers.length)}>
+            <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
+          </Show>
+        </IconButton>
       </header>
       <div class="columns">
         <Show when={grid()}>
@@ -767,7 +785,16 @@ export function Project(p: {
                           />
                         }
                       >
-                        <Show when={reopen(n())}>
+                        <Show
+                          when={reopen(n())}
+                          fallback={
+                            <IconButton
+                              icon="undo"
+                              name={`Send back to ${agent().name}`}
+                              onClick={() => setReply({ to: n().id, back: true })}
+                            />
+                          }
+                        >
                           <IconButton
                             icon="undo"
                             name="Open again"
@@ -813,7 +840,13 @@ export function Project(p: {
                           name="text"
                           autocomplete="off"
                           aria-label={reply()!.fix ? "Your comment" : "Reply"}
-                          placeholder={reply()!.fix ? "Your comment" : "Reply"}
+                          placeholder={
+                            reply()!.fix
+                              ? "Your comment"
+                              : reply()!.back
+                                ? "What’s still not right?"
+                                : "Reply"
+                          }
                           value={reply()!.fix ?? ""}
                           ref={(f) => queueMicrotask(() => f.focus())}
                           onKeyDown={(e) => {
@@ -899,11 +932,21 @@ export function Project(p: {
                 <Icon name="clock" />
                 <Show when={withTime()}>{clock(now())}</Show>
               </button>
+              <span class="whom">
+                <Show when={wide()} fallback={<span class="tone">Cut {number(video())}</span>}>
+                  <Show
+                    when={Object.keys(group()!).length}
+                    fallback={<span class="tone">Everything</span>}
+                  >
+                    <Whole />
+                  </Show>
+                </Show>
+              </span>
               <input
                 name="text"
                 autocomplete="off"
-                aria-label="Comment"
-                placeholder={`Comment on ${wide() ? whole().replace(/^E/, "e") : `Cut ${number(video())}`}`}
+                aria-label={`Comment on ${wide() ? whole() : `Cut ${number(video())}`}`}
+                placeholder="Comment"
                 ref={(f) => (field = f)}
                 onInput={() => withTime() && player?.pause()}
               />

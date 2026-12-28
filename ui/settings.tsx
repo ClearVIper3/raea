@@ -1,8 +1,19 @@
 // You first, then the workspace: each line says how things stand, and opens where it is to be changed.
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
-import { file, folder, here, set, write } from "./api.ts";
-import { act, Face, Icon, type IconName, Logo, person, Picture, Top, yes } from "./parts.tsx";
+import { file, folder, here, set, setUnsigned, signIn, unsigned, write } from "./api.ts";
+import {
+  act,
+  Face,
+  Icon,
+  IconButton,
+  type IconName,
+  Logo,
+  person,
+  Picture,
+  Top,
+  yes,
+} from "./parts.tsx";
 
 /* what the page looks like is kept in the browser: as the computer has it, until it's chosen here */
 const root = document.documentElement;
@@ -70,12 +81,118 @@ const Who = (p: { who: string }) => {
     </div>
   );
 };
+const dollars = (n: number) => `$${n.toFixed(n && n < 1 ? 2 : 0)}`;
+/** Which agents there are to work with, each on the sign-in everyone here shares. */
+function Ai() {
+  const [open, setOpen] = createSignal<{ agent: string; link: string; code?: string }>(),
+    signed = () => Object.keys(here().accounts),
+    begin = (agent: string) =>
+      act(
+        (async () => {
+          setUnsigned();
+          setOpen({ agent, ...(await signIn(agent)) });
+        })(),
+      );
+  return (
+    <Line
+      icon="start"
+      name="AI"
+      says={
+        signed().length
+          ? `Works with ${BIG(signed().includes(here().agent) ? here().agent : signed()[0])}`
+          : "Not signed in, so nothing can start"
+      }
+    >
+      <For
+        each={here().agents}
+        fallback={<p>There’s no agent on this computer: install Claude Code or Codex.</p>}
+      >
+        {(a) => (
+          <div class="row agent">
+            <span>
+              <b>{BIG(a)}</b>
+              <small>
+                {a in here().accounts ? here().accounts[a] || "Signed in" : "Not signed in"}
+              </small>
+            </span>
+            <Show
+              when={a in here().accounts}
+              fallback={
+                <button type="button" class="solid" onClick={() => void begin(a)}>
+                  Sign in
+                </button>
+              }
+            >
+              <Show when={signed().length > 1}>
+                <button
+                  type="button"
+                  class="chip"
+                  aria-pressed={yes(a === here().agent)}
+                  onClick={() => void act(set("agent", a, "workspace.md"))}
+                >
+                  {a === here().agent ? "In use" : "Use"}
+                </button>
+              </Show>
+            </Show>
+            <Show when={!(a in here().accounts) && open()?.agent === a && open()}>
+              {(o) => (
+                <form
+                  class="signin"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const code = `${new FormData(e.currentTarget as HTMLFormElement).get("code")}`;
+                    void act(signIn(a, code), "Signing in");
+                  }}
+                >
+                  <a class="solid" href={o().link} target="_blank" rel="noreferrer">
+                    Open {BIG(a)}’s page
+                    <Icon name="arrow" />
+                  </a>
+                  <Show
+                    when={o().code}
+                    fallback={
+                      <span class="field">
+                        <input
+                          name="code"
+                          required
+                          autocomplete="off"
+                          aria-label="The code it shows"
+                          placeholder="Then paste the code it shows"
+                        />
+                        <button type="submit" class="go" aria-label="Sign in">
+                          <Icon name="check" />
+                        </button>
+                      </span>
+                    }
+                  >
+                    <p>
+                      Then type <code>{o().code}</code> there.
+                    </p>
+                  </Show>
+                </form>
+              )}
+            </Show>
+            <Show when={unsigned()?.signin === a && !(a in here().accounts) && unsigned()}>
+              {(u) => <p role="alert">{u().wrong}</p>}
+            </Show>
+          </div>
+        )}
+      </For>
+      <Show when={signed().length}>
+        <p>Everyone in the workspace works with the same sign-in.</p>
+      </Show>
+    </Line>
+  );
+}
 export function Settings() {
+  const total = () => Object.values(here().spent).reduce((a, b) => a + b, 0),
+    waiting = () => here().jobs.filter((j) => j.state === "waiting").length;
   const [dark, setDark] = createSignal(
     (localStorage.getItem("look") ?? "") === "dark" ||
       (!localStorage.getItem("look") && matchMedia("(prefers-color-scheme: dark)").matches),
   );
-  const others = () => here().people.filter((x) => ![x.name, x.title].includes(here().person));
+  const others = () =>
+    here().people.filter((x) => !x.archived && ![x.name, x.title].includes(here().person));
   return (
     <div class="scroll">
       <Top title="Settings" />
@@ -141,7 +258,21 @@ export function Settings() {
             .join(", ")}
         >
           <For each={others()} keyed={(x) => x.name}>
-            {(x) => <Who who={x().name} />}
+            {(x) => (
+              <div class="row">
+                <Who who={x().name} />
+                <IconButton
+                  icon="close"
+                  name={`Remove ${x().title}`}
+                  onClick={() => {
+                    const { name, title } = x(),
+                      away = (is: boolean) =>
+                        set("archived", is ? "yes" : undefined, "people", `${name}.md`);
+                    void act(away(true), `${title} was removed`, () => void act(away(false)));
+                  }}
+                />
+              </div>
+            )}
           </For>
           <form
             class="field"
@@ -164,32 +295,62 @@ export function Settings() {
             </button>
           </form>
         </Line>
+        <Ai />
         <Line
-          icon="start"
-          name="AI"
-          says={
-            here().agent ? `Works with ${BIG(here().agent)}` : "Not signed in, so nothing can start"
-          }
+          icon="money"
+          name="Spending"
+          says={`${dollars(total())} this month${here().limit ? `. Stops at $${here().limit}.` : ", with no limit"}`}
         >
-          <Show
-            when={here().agents.length}
-            fallback={<p>There’s no agent on this computer: install Claude Code or Codex.</p>}
-          >
-            <div class="chips">
-              <For each={here().agents}>
-                {(a) => (
-                  <button
-                    type="button"
-                    class="chip"
-                    aria-pressed={yes(a === here().agent)}
-                    onClick={() => void act(set("agent", a, "workspace.md"))}
-                  >
-                    {BIG(a)}
-                  </button>
-                )}
-              </For>
-            </div>
-            <p>Everyone in the workspace works with the same sign-in.</p>
+          <label class="stop">
+            Stop everything each month at
+            <span>
+              $
+              <input
+                inputmode="numeric"
+                placeholder="No limit"
+                value={here().limit ?? ""}
+                onChange={(e) =>
+                  void act(
+                    set("limit", e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"),
+                  )
+                }
+              />
+            </span>
+          </label>
+          <ul class="spent">
+            <For each={Object.entries(here().spent).sort((a, b) => b[1] - a[1])}>
+              {([who, usd]) => (
+                <li>
+                  <span>{here().identities.find((i) => i.name === who)?.title ?? who}</span>
+                  {dollars(usd)}
+                </li>
+              )}
+            </For>
+          </ul>
+          <p>
+            {here().lookups
+              ? "Looking up brands, posts and ads costs a few cents each time. Claude and Codex are on their own subscriptions."
+              : "Nothing here costs anything yet. With a Monid key, raea can also look up brands, posts and ads."}
+          </p>
+        </Line>
+        <Line
+          icon={here().paused ? "pause" : "play"}
+          name="Work"
+          says={here().paused ? "Paused. Nothing new starts." : "Running"}
+        >
+          <label class="stop">
+            Start new work
+            <input
+              type="checkbox"
+              role="switch"
+              checked={!here().paused}
+              onChange={(e) =>
+                void act(set("paused", e.currentTarget.checked ? undefined : "yes", "workspace.md"))
+              }
+            />
+          </label>
+          <Show when={waiting()}>
+            <p>{waiting() === 1 ? "One thing is" : `${waiting()} things are`} waiting to start.</p>
           </Show>
         </Line>
       </div>

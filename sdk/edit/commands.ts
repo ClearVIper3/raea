@@ -21,15 +21,19 @@ import {
   type By,
   type Finding,
   find,
+  found,
   identity,
   job,
+  learned,
   named,
   open,
   pages,
   type Project,
+  projectsIn,
   Refused,
   start,
 } from "./project.ts";
+import { known, type Learned } from "./learned.ts";
 import { entry, type Example, examples, note, type Video, videosOf, where } from "./review.ts";
 import { clock, type Span, stretch, talk } from "./say.ts";
 
@@ -112,10 +116,13 @@ export type Answers = {
   log: (Logged & { stands: boolean })[];
   back: Done & { files: string[] };
   note: { notes: Noted[] } | { id: number; on?: number; kept: boolean };
+  learn: Learned & { known: string[] };
   brief: ReturnType<typeof job> & {
     skills: { title: string; text: string }[];
     notes: Noted[];
     examples: Example[];
+    /** what results say for sure */
+    known: string[];
   };
   check: Finding[];
 } & Record<
@@ -215,6 +222,28 @@ function sightings(p: Project, one?: number, want = "") {
 }
 
 /** Every command here: how it's used, how many words it needs, and what it does. */
+/** What a space has learned, each result with the factors of the video it's of. */
+function ownResults(p: Project): Learned {
+  const all = learned(p.space),
+    made = new Map(
+      all.results.some((r) => r.video)
+        ? projectsIn(p.space).projects.flatMap(({ name }) =>
+            open(join(p.space, "raea.db"), join(p.space, name))
+              .log()
+              .flatMap((e) =>
+                e.op === "render" ? [[`${name}/${e.file}`, e.for] as [string, Factors]] : [],
+              ),
+          )
+        : [],
+    );
+  return {
+    ...all,
+    results: all.results.map((r) => ({
+      ...r,
+      factors: { ...all.own[r.video ?? ""], ...made.get(r.video ?? ""), ...r.factors },
+    })),
+  };
+}
 const LIST: {
   [K in keyof Answers]: [
     usage: string,
@@ -683,10 +712,27 @@ const LIST: {
         who = the.factors.identity && identity(root, the.factors.identity);
       return {
         ...the,
-        skills: [...(who ? [{ title: who.title, text: who.about }] : []), ...pages(root, "skills")],
+        skills: [
+          ...(who
+            ? [
+                { title: who.title, text: who.about },
+                { title: `What was found about ${who.title}`, text: found(root, who.name) },
+              ].filter((s) => s.text)
+            : []),
+          ...pages(root, "skills"),
+        ],
         notes: notes(p, text, one()).filter((n) => !n.answers.length),
         examples: examples(p, text),
+        known: known(ownResults(p)),
       };
+    },
+  ],
+  learn: [
+    "learn                                  what this space has learned: what others run, how its own did, and what's sure",
+    0,
+    ({ p }) => {
+      const all = ownResults(p);
+      return { ...all, known: known(all) };
     },
   ],
   check: [

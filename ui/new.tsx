@@ -2,6 +2,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { ask, folder, here, type Space, write } from "./api.ts";
 import { spoken } from "./arrange.ts";
+import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { act, Icon, IconButton, Logo, tell, Top, yes } from "./parts.tsx";
 
@@ -10,13 +11,22 @@ let carried: string[] = [];
 export const carry = (names: string[]) => {
   carried = names;
 };
+/** What the next project would be, from what a space has learned: a value of each factor, and what it means. */
+let suggested: { name: string; value: string; means?: string }[] = [];
+export const suggest = (l: typeof suggested) => {
+  suggested = l;
+};
 const SIZES = ["1080x1920", "1080x1350", "1080x1080", "1920x1080"];
 export function New(p: { space: Space }) {
   const [clips, setClips] = createSignal(carried),
     [sizes, setSizes] = createSignal<string[]>([]),
-    [differs, setDiffers] = createSignal<{ name: string; values: string }[]>([]),
+    [differs, setDiffers] = createSignal<{ name: string; values: string }[]>(
+      suggested.map(({ name, value }) => ({ name, values: value })),
+    ),
+    means = suggested.flatMap((s) => s.means ?? []).join("\n"),
     [making, setMaking] = createSignal(false);
   carried = [];
+  suggested = [];
   const list = (s: string) =>
       s
         .split(",")
@@ -87,6 +97,7 @@ export function New(p: { space: Space }) {
             name="brief"
             required
             rows="7"
+            value={means}
             ref={(f) => queueMicrotask(() => f.focus())}
             placeholder="Who it’s for, what it should say, and how it should feel"
           />
@@ -122,10 +133,10 @@ export function New(p: { space: Space }) {
             <input name="due" type="date" />
           </label>
         </div>
-        <Show when={here().identities.length}>
+        <Show when={known().length}>
           <fieldset class="chips">
             <legend>Who it’s for</legend>
-            <For each={here().identities}>
+            <For each={known()}>
               {(i) => (
                 <label class="chip">
                   <input
