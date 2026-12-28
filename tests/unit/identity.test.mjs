@@ -226,26 +226,31 @@ test("a space's own videos are pictured for sorting, and a report beside them is
 test("a post's video is kept as it was found, and cleared away a month later unless it was added", async () => {
   const space = join(root, "kept"),
     dir = join(space, "research", "acme"),
-    film = join(root, "film.mp4");
+    film = join(root, "film.mp4"),
+    song = join(root, "song.mp4");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(space, "space.md"), "---\nname: Kept\n---\n");
   await ffmpeg([..."-f lavfi -i testsrc=s=90x160:d=1 -c:v mpeg4".split(" "), film]);
+  await ffmpeg([..."-f lavfi -i sine=d=1 -c:a aac".split(" "), song]);
   const real = globalThis.fetch;
   globalThis.fetch = async (u) =>
     `${u}`.endsWith("gone")
       ? new Response("", { status: 403 })
-      : new Response(readFileSync(film), { headers: { "content-type": "video/mp4" } });
-  const [a, b, c] = postsOf("tiktok", {
+      : new Response(readFileSync(`${u}`.endsWith("song") ? song : film), {
+          headers: { "content-type": "video/mp4" },
+        });
+  const [a, b, c, d] = postsOf("tiktok", {
     data: {
       videos: [
         { id: 1, videoUrl: "https://a.example/1" },
         { id: 2, videoUrl: "https://a.example/2" },
         { id: 3, videoUrl: "https://a.example/gone" },
+        { id: 4, videoUrl: "https://a.example/song" },
       ],
     },
   });
   try {
-    await Promise.all([a, b, c].map((p) => store(dir, p)));
+    await Promise.all([a, b, c, d].map((p) => store(dir, p)));
   } finally {
     globalThis.fetch = real;
   }
@@ -253,6 +258,7 @@ test("a post's video is kept as it was found, and cleared away a month later unl
   assert.equal(a.picture, "posts/tiktok-1.jpg", "one with no cover gets its first picture");
   assert.equal((await probe(join(dir, a.files[0]))).video.codec, "h264", "in a kind a page plays");
   assert.equal(c.kept, undefined, "one that couldn't be had is tried again");
+  assert.equal(d.files, undefined, "a song isn't a video");
   assert.deepEqual(
     readdirSync(join(dir, "posts")).sort(),
     ["tiktok-1.jpg", "tiktok-1.mp4", "tiktok-2.jpg", "tiktok-2.mp4"],

@@ -360,11 +360,13 @@ export async function store(dir: string, p: Post) {
       const r = await fetch(film, { signal: AbortSignal.timeout(120e3) });
       if (!r.ok) throw new Error(`${r.status}`);
       await Bun.write(half, r);
-      const { video } = await probe(half),
-        as =
-          video?.codec === "h264"
-            ? ["-c", "copy"]
-            : "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac".split(" ");
+      // pictures set to a song come as the song
+      const { video } = await probe(half);
+      if (!video) throw new Error("only sound");
+      const as =
+        video.codec === "h264"
+          ? ["-c", "copy"]
+          : "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac".split(" ");
       await ffmpeg(["-i", half, ...as, "-movflags", "+faststart", to]);
       p.files = [`${at}.mp4`];
       if (!p.picture) {
