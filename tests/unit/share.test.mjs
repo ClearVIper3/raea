@@ -378,6 +378,20 @@ test("a report that's sent shows the posts it names, and nothing else that's kno
   await command("read", ["r1"], { person: "ann" }, week);
   assert.deepEqual(told(), [], "until they've read it");
 
+  // what raea did for ann is news to her, and what she did herself isn't
+  put(`${at}/lane/brief.md`, "---\nname: Lane\nproduct: still\nby: ann\n---\n");
+  const { open } = await import("../../sdk/edit/project.ts"),
+    lane = open(join(root, at, "raea.db"), join(root, at, "lane")),
+    steps = () => news(join(root, "oak")).filter((n) => n.key.startsWith("birch/lane step")).length;
+  for (const [by, n] of [
+    ["agent", 1],
+    ["person", 0],
+  ]) {
+    await lane.edit({ by, who: "ann" }, () => [{ op: "step", to: "check" }]);
+    assert.equal(steps(), n, by);
+  }
+  lane.close();
+
   const to = (await ask("api/birch/share", { project: "week" })).is.link.replace(/.*@oak\//, ""),
     { is: page } = await ask(`${to}api`),
     { is: known } = await ask(`${to}api/birch/learn`, {});

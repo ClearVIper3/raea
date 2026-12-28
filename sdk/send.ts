@@ -243,7 +243,9 @@ export function news(
                 link: `${at}#/${encodeURIComponent(name)}/${encodeURIComponent(x.name)}`,
               },
             });
-        if (here && step && !["raea", "client", "send"].includes(here.by) && step.who !== here.by)
+        // what raea did for somebody goes by their name too, and that's just what they're waiting to hear of
+        const own = step?.by === "person" && step.who === here?.by;
+        if (here && step && !["raea", "client", "send"].includes(here.by) && !own)
           add(
             `step ${step.id}`,
             here.by,
