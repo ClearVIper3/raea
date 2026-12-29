@@ -871,6 +871,7 @@ function workspace(root: string, socket = false) {
         left: { research: [], meanings: {}, factors: [] },
         meanings: {},
         liked: [],
+        passed: [],
         loose: [],
       });
     }

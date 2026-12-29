@@ -104,7 +104,7 @@ export type Done = {
 export type Noted = Entry<"note"> & {
   /** where its moment is now, if it's still in the cut */
   now?: number;
-  render?: { id: number; for: Factors };
+  render?: { id: number; for: Factors; file: string };
   /** the moment as it was, and as it is since it was answered */
   picture?: string;
   after?: string;
@@ -968,13 +968,14 @@ const LIST: {
     },
   ],
   learn: [
-    "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, a factor, or all; learn like idea PROJECT TITLE, like pattern PROJECT TITLE or like reference POST... stars it",
+    "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, a factor, or all; learn like idea PROJECT TITLE, like pattern PROJECT TITLE or like reference POST... stars it, pass says it isn't for them, and unlike takes either back",
     0,
     ({ p, args: [does, ...what], by }) => {
       if (does) {
         if (by.by !== "person")
           throw new Refused("only a person says what's added: what's found waits for them");
-        if (does === "like" || does === "unlike") star(p.space, what, does === "like", by.who);
+        if (does === "like" || does === "unlike" || does === "pass")
+          star(p.space, what, does, by.who);
         else if (does === "add" || does === "leave" || does === "back")
           decide(p.space, does, what, by.who);
         else throw new Refused(`learn doesn't know what ${does} is`);
@@ -1039,7 +1040,7 @@ function notes(p: Project, text: (e: Edit) => string, factors: Factors): Noted[]
       return {
         ...n,
         now: where(p.cut(r ? r.for : factors), n),
-        ...(r && { render: { id: r.id, for: r.for } }),
+        ...(r && { render: { id: r.id, for: r.for, file: r.file } }),
         ...(existsSync(join(p.dir, picture)) && { picture }),
         ...(existsSync(join(p.dir, after)) && { after }),
         answers: answers(log, n.id, on).map((e) => ({ ...e, did: text(e) })),

@@ -113,6 +113,8 @@ export function Project(p: {
     [part, setPart] = createSignal<Part>(),
     [shown, setShown] = createSignal<number>(),
     [every, setEvery] = createSignal(false),
+    /** the slide a report is on */
+    [slide, setSlide] = createSignal(0),
     [clocked, setClocked] = createSignal<boolean>(),
     [naming, setNaming] = createSignal(false),
     [reply, setReply] = createSignal<{ to: number; fix?: string; back?: boolean }>();
@@ -165,7 +167,12 @@ export function Project(p: {
     is = () => kind(version()?.file ?? ""),
     /** a report has what's decided about it beside it */
     reads = () => is() === "report" && !guest() && !grid(),
-    withTime = () => is() === "video" && (clocked() ?? (!wide() && now() > 0.3));
+    withTime = () => is() === "video" && (clocked() ?? (!wide() && now() > 0.3)),
+    /** a report has slides where a video has moments */
+    moment = (n: Noted) =>
+      n.render?.file.endsWith(".md")
+        ? `Slide ${Math.round(when(n)) + 1}`
+        : `${clock(when(n))}${n.until ? `–${clock(when(n) + (n.until - n.shown) / RATE)}` : ""}`;
   const job = () => workOn(p.space.name, p.name),
     working = () => busy(job()),
     agent = () => agentOf(`${p.space.name}/${p.name}`);
@@ -211,6 +218,7 @@ export function Project(p: {
       if (timed(n)) {
         player?.pause();
         player?.seek(when(n));
+        if (is() === "report") setSlide(Math.round(when(n)));
       }
     },
     speak = () => {
@@ -509,8 +517,10 @@ export function Project(p: {
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     if (document.querySelector("dialog[open], .menu:popover-open")) return;
     if (t.closest("input, textarea, select, [popover]")) return;
-    if (e.key === "ArrowRight") turn(1);
-    else if (e.key === "ArrowLeft") turn(-1);
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (is() === "report" && (by || (e.key === " " && !t.closest("button"))))
+      setSlide(Math.max(0, slide() + (by ?? 1)));
+    else if (by) turn(by);
     else if (e.key === " " && !t.closest("button")) player?.toggle();
     else if (e.key === "a") void approve(picked());
     else if (e.key === "c") speak();
@@ -535,6 +545,7 @@ export function Project(p: {
       setShown();
       setPart();
       setOld();
+      setSlide(0);
     },
   );
 
@@ -821,7 +832,7 @@ export function Project(p: {
               </Show>
             }
           >
-            <div class="which">
+            <div class="which" hidden={reads() && made().length < 2}>
               <Show when={!one()}>
                 <IconButton
                   icon="prev"
@@ -920,6 +931,8 @@ export function Project(p: {
                         : undefined
                     }
                     kind={is()}
+                    slide={slide()}
+                    onSlide={setSlide}
                     src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
                     wide={size()}
                   />
@@ -1046,12 +1059,7 @@ export function Project(p: {
                       tags={
                         <>
                           <Show when={timed(n())}>
-                            <time>
-                              {clock(when(n()))}
-                              {n().until
-                                ? `–${clock(when(n()) + (n().until! - n().shown) / RATE)}`
-                                : ""}
-                            </time>
+                            <time>{moment(n())}</time>
                           </Show>
                           {/* what it's about, if that's more than this video */}
                           <Show when={called(n().for, all()).length < all().length}>
@@ -1191,23 +1199,35 @@ export function Project(p: {
               ref={(f) => (field = f)}
               onText={() => withTime() && player?.pause()}
               onSay={(text) =>
-                note(text, { from: withTime() ? now() : 0, ...(wide() && { all: group() }) })
+                note(text, {
+                  from: is() === "report" ? slide() : withTime() ? now() : 0,
+                  ...(wide() && { all: group() }),
+                })
               }
               lead={
                 <>
-                  <button
-                    type="button"
-                    class={["when", { on: withTime() }]}
-                    aria-pressed={yes(withTime())}
-                    data-tip={withTime() ? "Leave the time out" : "Add the time"}
-                    aria-label={withTime() ? "Leave the time out" : "Add the time"}
-                    onClick={() => setClocked(!withTime())}
-                  >
-                    <Icon name="clock" />
-                    <Show when={withTime()}>{clock(now())}</Show>
-                  </button>
+                  <Show when={is() === "video"}>
+                    <button
+                      type="button"
+                      class={["when", { on: withTime() }]}
+                      aria-pressed={yes(withTime())}
+                      data-tip={withTime() ? "Leave the time out" : "Add the time"}
+                      aria-label={withTime() ? "Leave the time out" : "Add the time"}
+                      onClick={() => setClocked(!withTime())}
+                    >
+                      <Icon name="clock" />
+                      <Show when={withTime()}>{clock(now())}</Show>
+                    </button>
+                  </Show>
                   <span class={["whom", { lots: wide() }]}>
-                    <Show when={wide()} fallback={<span class="tone">Cut {number(video())}</span>}>
+                    <Show
+                      when={wide()}
+                      fallback={
+                        <span class="tone">
+                          {is() === "report" ? `Slide ${slide() + 1}` : `Cut ${number(video())}`}
+                        </span>
+                      }
+                    >
                       <Show
                         when={Object.keys(group()!).length}
                         fallback={<span class="tone">Everything</span>}
@@ -1281,6 +1301,8 @@ function Piece(p: {
   project: string;
   review?: Review;
   kind: string;
+  slide: number;
+  onSlide: (at: number) => void;
   src: string;
   wide: number;
 }) {
@@ -1292,9 +1314,14 @@ function Piece(p: {
   return (
     <div class="piece">
       {p.kind === "report" ? (
-        <article>
-          <Report space={p.space} project={p.project} review={p.review} text={text()} />
-        </article>
+        <Report
+          space={p.space}
+          project={p.project}
+          review={p.review}
+          text={text()}
+          at={p.slide}
+          onAt={p.onSlide}
+        />
       ) : p.kind === "picture" ? (
         <img src={p.src} alt="" />
       ) : (

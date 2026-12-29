@@ -1,20 +1,45 @@
-// A report as it's shown: its words, and the posts and videos it's about where it speaks of them, with all that was found
-// after it. The posts are the ones that were looked up, so their pictures and numbers are theirs and not the writer's.
+// A report as it's shown: a deck, a finding to a slide, with the posts and videos it's about beside what's said of them. An
+// idea, a pattern and a reference are there to be decided on, and at its end is what was picked and all that was found. The
+// posts are the ones that were looked up, so their pictures and numbers are theirs and not the writer's.
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
-import { type Block, finder, fitting, heardOn, type Inline, tally } from "../sdk/edit/report.ts";
-import { Chart, Large } from "./evidence.tsx";
+import {
+  type Block,
+  finder,
+  fitting,
+  heardOn,
+  type Inline,
+  type Slide,
+  slides,
+  tally,
+} from "../sdk/edit/report.ts";
 import { Everything, Keep, type Review } from "./adds.tsx";
 import { file, here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
-import { Kinds, Star } from "./kinds.tsx";
+import { Chart, Large } from "./evidence.tsx";
+import { type Kind, KINDS, Star, stars } from "./kinds.tsx";
 import { go } from "./main.tsx";
-import { Icon, Names, Words } from "./parts.tsx";
-import { everyone, isOut, onPost, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
+import { suggest } from "./new.tsx";
+import { Button, Icon, IconButton, Words } from "./parts.tsx";
+import { everyone, isOut, onPost, found, pic, place, Post, Said, Stat, Viewer } from "./posts.tsx";
 
-export function Report(p: { space: Space; project: string; text: string; review?: Review }) {
-  let rest!: HTMLElement;
+/** What's at the end, after what was written. */
+type End = { title: string; end: "picks" | "found" };
+/** As many posts as a slide has room for. The rest are a press away. */
+const ROOM = 8,
+  up = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
+export function Report(p: {
+  space: Space;
+  project: string;
+  text: string;
+  review?: Review;
+  /** the slide it's on, from none */
+  at: number;
+  onAt: (at: number) => void;
+}) {
+  let deck!: HTMLElement, track!: HTMLDivElement, strip!: HTMLElement;
   const known = found(p.space),
     all = createMemo(() => everyone(known())),
     find = createMemo(() => finder([...known().loose, ...known().left.research, ...all()])),
@@ -35,83 +60,189 @@ export function Report(p: { space: Space; project: string; text: string; review?
       if (of.length) setOpen({ of, at: first.url ? first : of[0] });
     },
     out = (r: Research) => isOut(known(), r),
+    menu = onPost(p.space, known);
+
+  const written = createMemo(() => slides(p.text)),
+    /** what a slide asks for a yes or a no to, as it's starred */
+    asks = (s: Slide) => {
+      const b = s.shows;
+      if (b?.is === "idea" || b?.is === "pattern")
+        return {
+          is: b.is,
+          what: [p.project, b.title],
+          where: b.where,
+          text: b.is === "idea" ? b.text : "",
+        };
+      if (b?.is === "reference") {
+        const what = named(b.of).map((r) => r.id);
+        return what.length ? { is: b.is, what, where: {}, text: "" } : undefined;
+      }
+    },
+    asked = createMemo(() =>
+      written().flatMap((s, at) => {
+        const is = asks(s);
+        return is ? [{ ...is, s, at }] : [];
+      }),
+    ),
     /** one about videos made here has nothing to look through that others posted */
     ours = () => /^<Videos>/m.test(p.text),
-    Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
-      <Group
-        space={p.space}
-        title={x.title}
-        of={x.of}
-        all={all()}
-        wall={x.wall}
-        out={out}
-        onOpen={(at) => show(x.of, at)}
-      />
+    ends = (): End[] =>
+      here().guest || ours()
+        ? []
+        : [
+            ...(asked().length ? [{ title: "Your picks", end: "picks" as const }] : []),
+            ...(all().length || p.review
+              ? [{ title: "Everything it found", end: "found" as const }]
+              : []),
+          ],
+    cards = createMemo((): (Slide | End)[] => [...written(), ...ends()]),
+    chose = (x: { is: "idea" | "pattern" | "reference"; what: string[] }) =>
+      stars(known().liked, x.is, x.what).includes(here().person)
+        ? "yes"
+        : stars(known().passed, x.is, x.what).includes(here().person)
+          ? "no"
+          : undefined,
+    /** the posts behind a slide, for its picture in the strip */
+    behind = (s: Slide): Research[] => {
+      const b = s.shows;
+      if (!b) return [];
+      if (b.is === "lines") return named(b.items.map((x) => x.of));
+      if (b.is === "columns") return b.in.flat().flatMap((x) => behind({ ...s, shows: x }));
+      const its = "of" in b ? named(b.of) : [];
+      return its.length || !("where" in b) ? its : fitting(all(), b.where);
+    },
+    /** a wall for the cover, of what the deck is about */
+    wall = createMemo(() =>
+      [
+        ...new Map(
+          written()
+            .flatMap(behind)
+            .map((r) => [r.id, r]),
+        ).values(),
+      ]
+        .filter(pic)
+        .slice(0, 12),
     );
-  const menu = onPost(p.space, known);
-  const piece = (b: Block) => {
+
+  /** each slide's picture in the strip: one that isn't on an earlier one, where it has any */
+  const faces = createMemo(() => {
+    const had = new Set<string>();
+    return written().map((s, i) => {
+      const its = (i ? behind(s) : wall()).filter(pic),
+        r = its.find((x) => !had.has(x.id)) ?? its[0];
+      if (r) had.add(r.id);
+      return r;
+    });
+  });
+  // the slides go along by hand as well, so where they come to rest is where it is
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches,
+    to = (at: number) => p.onAt(Math.max(0, Math.min(cards().length - 1, at))),
+    // one along goes by; further than that it's there at once
+    along = (of: HTMLElement, left: number) => {
+      const far = Math.abs(of.scrollLeft - left) > of.clientWidth * 1.5;
+      if (Math.abs(of.scrollLeft - left) > 2)
+        of.scrollTo({ left, behavior: still || far ? "instant" : "smooth" });
+    };
+  let rest: ReturnType<typeof setTimeout>;
+  const settle = () => {
+    clearTimeout(rest);
+    rest = setTimeout(() => {
+      const [a, b] = track.children as unknown as HTMLElement[];
+      if (b) to(Math.round(track.scrollLeft / (b.offsetLeft - a.offsetLeft)));
+    }, 120);
+  };
+  onCleanup(() => clearTimeout(rest));
+  createEffect(
+    () => [p.at, cards().length] as const,
+    ([at, n]) => {
+      if (at >= n) return void p.onAt(n - 1);
+      const one = track.children[at] as HTMLElement | undefined,
+        its = strip.children[at] as HTMLElement | undefined;
+      if (one) along(track, one.offsetLeft);
+      if (its) along(strip, its.offsetLeft - (strip.clientWidth - its.clientWidth) / 2);
+    },
+  );
+
+  /** Posts as large as there's room for. */
+  const Shots = (x: { of: Research[]; wall?: boolean }) => (
+    <div class={["shots", { many: !!x.wall }]} data-n={Math.min(x.of.length, ROOM)}>
+      <For each={x.of.slice(0, x.wall ? 40 : ROOM)} keyed={(r) => r.id}>
+        {(r) => (
+          <Post
+            space={p.space}
+            of={r()}
+            all={all()}
+            out={out(r())}
+            onOpen={() => show(x.of, r())}
+          />
+        )}
+      </For>
+      <Show when={x.of.length > ROOM && !x.wall}>
+        <Button kind="ghost" onClick={() => show(x.of)}>
+          Go through all {x.of.length}
+        </Button>
+      </Show>
+    </div>
+  );
+  /** What a piece shows, without what's said of it. */
+  const evidence = (b: Block): JSX.Element => {
+    if (b.is === "reference")
+      return <Large space={p.space} of={named(b.of)} out={out} onOpen={show} />;
+    if (b.is === "idea") return <Shots of={named(b.of)} />;
+    if (b.is === "pattern")
+      return <Shots of={b.of.length ? named(b.of) : fitting(all(), b.where)} />;
     if (b.is === "posts")
       return (
-        <Posts
-          title={b.title}
+        <Shots
           wall={b.wall}
           of={b.of.length ? named(b.of) : fitting(all(), b.where).slice(0, b.most)}
         />
       );
     if (b.is === "compare") return <Compare space={p.space} all={all()} by={b.by} onOpen={show} />;
-    if (b.is === "reference") {
-      const of = named(b.of);
+    if (b.is === "chart")
       return (
-        <Kinds
-          is="reference"
-          note={[
-            brands(of),
-            of.length > 1 && many(of.length, "post"),
-            of.length === 1 ? tally(of).slice(2) : tally(of),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          star={
-            <Show when={of.length}>
-              <Star space={p.space} known={known()} is="reference" what={of.map((r) => r.id)} />
-            </Show>
-          }
-        >
-          <div class={["beside", { flip: b.flip }]}>
-            <Large space={p.space} of={of} out={out} onOpen={show} />
-            <Text of={b.in} />
-          </div>
-        </Kinds>
+        <Chart
+          by={b.by}
+          title={b.title}
+          of={named(b.of)}
+          all={[...known().loose, ...all()]}
+          onOpen={show}
+        />
+      );
+    if (b.is === "comments") {
+      const on = named(b.of);
+      return (
+        <div class="talked">
+          <Large space={p.space} of={on} out={out} onOpen={show} />
+          <Said
+            of={heardOn(
+              known().heard,
+              on.map((r) => r.id),
+              b.picked,
+              b.most,
+            ).flatMap((h) => h ?? [])}
+            under={(h) => (
+              <Show when={on.length > 1 && on.find((r) => r.id === h.on)}>
+                {(r) => link(r().id, r().who)}
+              </Show>
+            )}
+          />
+        </div>
       );
     }
-    if (b.is === "pattern") {
-      // with its factor turned off, those it names are still what it's about
-      const fit = fitting(all(), b.where),
-        its = fit.length ? fit : named(b.of);
+    // one by itself has room to be seen
+    if (b.is === "lines" && b.items.length === 1) {
+      const [{ of, name, says }] = b.items;
       return (
-        <Kinds
-          is="pattern"
-          note={
-            its.length
-              ? [
-                  `${many(its.length, "post")} from ${many(new Set(its.map((r) => r.who)).size, "brand")}`,
-                  tally(its),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : ""
-          }
-          star={<Star space={p.space} known={known()} is="pattern" what={[p.project, b.title]} />}
-        >
-          <h3>{b.title}</h3>
-          <span class="mix">
-            {Object.entries(b.where).map(([name, value]) => mark({ is: "factor", name, value }))}
-          </span>
-          <Text of={b.in} />
-          <Show when={its.length}>
-            <Posts of={b.of.length ? named(b.of) : its.slice(0, 12)} />
-          </Show>
-        </Kinds>
+        <div class="only">
+          <Shots of={named([of])} />
+          <Text
+            of={[
+              { is: "head", level: 3, text: name },
+              ...(says ? [{ is: "text" as const, text: up(says) }] : []),
+            ]}
+          />
+        </div>
       );
     }
     if (b.is === "lines")
@@ -144,7 +275,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
                   </button>
                   <span>{marks.map(mark)}</span>
                   <Show when={x.says}>
-                    <Text of={x.says.replace(/^./, (c) => c.toUpperCase())} />
+                    <Text of={up(x.says)} />
                   </Show>
                 </li>
               );
@@ -174,63 +305,24 @@ export function Report(p: { space: Space; project: string; text: string; review?
           <For each={b.in}>{(x) => <Text of={x} />}</For>
         </section>
       );
-    if (b.is === "more")
-      return (
-        <details class="more-of-it">
-          <summary>
-            <Icon name="chevron" />
-            {b.title}
-          </summary>
-          <Text of={b.in} />
-        </details>
-      );
-    if (b.is === "chart")
-      return (
-        <Chart
-          by={b.by}
-          title={b.title}
-          of={named(b.of)}
-          all={[...known().loose, ...all()]}
-          onOpen={show}
-        />
-      );
-    if (b.is === "comments") {
-      const on = named(b.of);
-      return (
-        <Kinds is="comments" note={b.title || brands(on)}>
-          <Said
-            of={heardOn(
-              known().heard,
-              on.map((r) => r.id),
-              b.picked,
-              b.most,
-            ).flatMap((h) => h ?? [])}
-            under={(h) => (
-              <Show when={on.length > 1 && on.find((r) => r.id === h.on)}>
-                {(r) => link(r().id, r().who)}
-              </Show>
-            )}
-          />
-        </Kinds>
-      );
-    }
-    if (b.is === "idea")
-      return (
-        <Kinds
-          is="idea"
-          note={named(b.of).length ? `from ${brands(named(b.of))}` : ""}
-          star={<Star space={p.space} known={known()} is="idea" what={[p.project, b.title]} />}
-        >
-          <h3>{b.title}</h3>
-          <Text of={b.text} />
-          <span class="mix">
-            <Names of={called(b.where, axes(all()))} all={axes(all())} />
-          </span>
-          <Show when={named(b.of).length}>
-            <Posts of={named(b.of)} />
-          </Show>
-        </Kinds>
-      );
+    if (b.is === "more") return <Text of={b.in} />;
+    return <Text of={[b]} />;
+  };
+  /** A piece among the words of a slide, or in one of its columns. */
+  const piece = (b: Block) => {
+    const title = "title" in b && b.is !== "chart" ? b.title : "",
+      says = b.is === "idea" ? b.text : b.is === "reference" || b.is === "pattern" ? b.in : "";
+    return (
+      <>
+        <Show when={title}>
+          <h3>{title}</h3>
+        </Show>
+        <Show when={says}>
+          <Text of={says} />
+        </Show>
+        {evidence(b)}
+      </>
+    );
   };
   const link = (to: string, says?: string) => {
     const r = find()(to);
@@ -279,39 +371,204 @@ export function Report(p: { space: Space; project: string; text: string; review?
   const Text = (x: { of: string | Block[] }): JSX.Element => (
     <Words of={x.of} link={link} piece={piece} mark={mark} />
   );
-  return (
-    <>
-      <div class="report" onContextMenu={menu}>
-        <Text of={p.text} />
-        <Show when={!here().guest && !ours() && all().length}>
-          <button
-            type="button"
-            class="jump"
-            onClick={() => rest.scrollIntoView({ behavior: "smooth", block: "start" })}
-          >
-            <Icon name="search" />
-            <span>
-              Look through all {all().length}
-              <Show when={known().research.length && known().proposed.research.length}>
-                <small>{known().proposed.research.length} new</small>
+
+  const Written = (x: { of: Slide; first: boolean }) => {
+    const s = x.of,
+      b = s.shows,
+      ask = asks(s),
+      kind = b && b.is in KINDS ? KINDS[b.is as Kind] : undefined,
+      its = behind(s),
+      mix = b?.is === "idea" || b?.is === "pattern" ? b.where : {},
+      fits = b?.is === "pattern" ? fitting(all(), b.where) : [],
+      note =
+        b?.is === "idea" || b?.is === "comments"
+          ? its.length > 0 && `from ${brands(its)}`
+          : b?.is === "reference"
+            ? [brands(its), its.length === 1 ? tally(its).slice(2) : tally(its)]
+                .filter(Boolean)
+                .join(" · ")
+            : fits.length > 0 &&
+              [
+                `${many(fits.length, "post")} from ${many(new Set(fits.map((r) => r.who)).size, "brand")}`,
+                tally(fits),
+              ]
+                .filter(Boolean)
+                .join(" · ");
+    return (
+      <div>
+        <div class="tells">
+          <Show when={kind || s.part}>
+            <p class="kind-of">
+              <Show when={kind} fallback={s.part}>
+                <Icon name={kind![1]} />
+                <b>{kind![0]}</b>
+                <small>{note}</small>
               </Show>
+            </p>
+          </Show>
+          <Text of={[{ is: "head", level: x.first ? 1 : 2, text: s.title }, ...s.says]} />
+          <Show when={b?.is === "idea" && b.text}>{(t) => <Text of={t()} />}</Show>
+          <Show when={(b?.is === "pattern" || b?.is === "reference") && b.in}>
+            {(l) => <Text of={l()} />}
+          </Show>
+          <Show when={Object.keys(mix).length}>
+            <span class="mix">
+              {Object.entries(mix).map(([name, value]) => mark({ is: "factor", name, value }))}
             </span>
-            <Icon name="chevron" />
-          </button>
+          </Show>
+          <Show when={ask}>
+            {(a) => <Star space={p.space} known={known()} is={a().is} what={a().what} decide />}
+          </Show>
+        </div>
+        <Show
+          when={b}
+          fallback={
+            <Show when={x.first && wall().length > 2}>
+              <div class="cover" aria-hidden="true">
+                <For each={wall()}>{(r) => <img src={pic(r)} alt="" />}</For>
+              </div>
+            </Show>
+          }
+        >
+          {(b) => <div class="shows">{evidence(b())}</div>}
         </Show>
       </div>
-      <Show when={!here().guest && !ours()}>
+    );
+  };
+  /** What was starred and what wasn't, and what can be done with it. */
+  const Picks = () => (
+    <div>
+      <div class="tells">
+        <div class="words">
+          <h2>Your picks</h2>
+          <p>raea looks for more like what you star, and won’t suggest what isn’t for you again.</p>
+        </div>
+      </div>
+      <ul class="chosen">
+        <For each={asked()} keyed={(x) => `${x.is}/${x.what}`}>
+          {(x) => (
+            <li class={{ no: chose(x()) === "no" }}>
+              <button
+                type="button"
+                class="over"
+                aria-label={x().s.title}
+                onClick={() => to(x().at)}
+              />
+              <Show when={faces()[x().at]} fallback={<i />}>
+                {(r) => <img src={pic(r())} alt="" loading="lazy" />}
+              </Show>
+              <span>
+                <small>{KINDS[x().is][0]}</small>
+                <b>{x().s.title}</b>
+              </span>
+              <Show when={x().is === "idea" && chose(x()) === "yes"}>
+                <Button
+                  onClick={() => {
+                    suggest(
+                      Object.entries(x().where).map(([name, value]) => ({
+                        name,
+                        value,
+                        means: `${x().s.title}. ${x().text}`,
+                      })),
+                    );
+                    go(p.space.name, "~new", "~ideate");
+                  }}
+                >
+                  Ideate
+                </Button>
+              </Show>
+              <Star space={p.space} known={known()} is={x().is} what={x().what} decide />
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  );
+  const Card = (x: { of: Slide | End; i: number }) => {
+    const s = x.of;
+    if (!("end" in s)) return <Written of={s} first={x.i === 0} />;
+    if (s.end === "picks") return <Picks />;
+    return (
+      <div class="with-keep">
+        <Show when={all().length}>
+          <Everything onMenu={menu} space={p.space} known={known()} onOpen={show} />
+        </Show>
         <Keep space={p.space} known={known()} review={p.review} />
-      </Show>
-      <Show when={!here().guest && !ours() && all().length}>
-        <Everything
-          onMenu={menu}
-          ref={(e) => (rest = e)}
-          space={p.space}
-          known={known()}
-          onOpen={show}
+      </div>
+    );
+  };
+  return (
+    <article class="deck" ref={(e) => (deck = e)}>
+      <div class="along" ref={(e) => (track = e)} onScroll={settle} onContextMenu={menu}>
+        <For each={cards()}>
+          {(s, i) => (
+            <section
+              class={[
+                "slide",
+                { flip: !("end" in s) && s.shows?.is === "reference" && s.shows.flip },
+              ]}
+              data-is={"end" in s ? s.end : (s.shows?.is ?? "words")}
+              aria-label={`${i() + 1} of ${cards().length}: ${s.title}`}
+            >
+              <Card of={s} i={i()} />
+            </section>
+          )}
+        </For>
+      </div>
+      <footer>
+        <IconButton icon="prev" name="Previous slide" off={p.at < 1} onClick={() => to(p.at - 1)} />
+        <IconButton
+          icon="next"
+          name="Next slide"
+          off={p.at >= cards().length - 1}
+          onClick={() => to(p.at + 1)}
         />
-      </Show>
+        <small>
+          {p.at + 1} of {cards().length}
+        </small>
+        <nav aria-label="Slides" ref={(e) => (strip = e)}>
+          <For each={cards()}>
+            {(s, i) => {
+              const ask = "end" in s ? undefined : asks(s),
+                r = faces()[i()];
+              return (
+                <button
+                  type="button"
+                  aria-label={`Slide ${i() + 1}: ${s.title}`}
+                  aria-current={i() === p.at ? "true" : undefined}
+                  data-tip={s.title.replace(/<[^>]*>|\[|\]\([^)]*\)/g, "")}
+                  onClick={() => to(i())}
+                >
+                  <Show
+                    when={r && pic(r)}
+                    fallback={
+                      <Icon name={"end" in s ? (s.end === "picks" ? "star" : "search") : "file"} />
+                    }
+                  >
+                    {(src) => <img src={src()} alt="" loading="lazy" />}
+                  </Show>
+                  <Show when={ask && chose(ask)}>
+                    {(is) => (
+                      <i class={is()}>
+                        <Icon name={is() === "yes" ? "star" : "close"} />
+                      </i>
+                    )}
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+        </nav>
+        <IconButton
+          icon="whole"
+          name="Full screen"
+          onClick={() =>
+            void (document.fullscreenElement
+              ? document.exitFullscreen()
+              : deck.requestFullscreen?.())
+          }
+        />
+      </footer>
       <Show when={open()}>
         <Viewer
           space={p.space}
@@ -323,7 +580,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
           onClose={() => setOpen()}
         />
       </Show>
-    </>
+    </article>
   );
 }
 /** What each value of a factor does against each account's own usual, which is the line it starts from. */
@@ -346,39 +603,38 @@ function Compare(p: {
         .slice(0, 3);
   return (
     <Show when={rows().length}>
-      <Kinds is="chart" note="How its middle post did, against each account’s own usual">
-        <figure class={["compare", tone(axes(p.all), p.by)]}>
-          <h3>{spoken(p.by)}</h3>
-          <For each={rows()}>
-            {(x) => (
-              <div class={{ dim: few(x) }}>
-                <span>{spoken(x.value)}</span>
-                <span class="far">
-                  <i style={{ width: `${far(x.times) * 100}%` }} />
-                </span>
-                <b>{x.times < 10 ? x.times.toFixed(1) : Math.round(x.times)}×</b>
-                <small>
-                  {many(x.posts, "post")}, {many(x.who, "brand")}
-                </small>
-                <span class="few">
-                  <For each={best(x.value)}>
-                    {(r) => (
-                      <button
-                        type="button"
-                        aria-label={r.who}
-                        data-tip={r.says ?? r.who}
-                        onClick={() => p.onOpen(best(x.value), r)}
-                      >
-                        <img src={pic(r)} alt="" loading="lazy" />
-                      </button>
-                    )}
-                  </For>
-                </span>
-              </div>
-            )}
-          </For>
-        </figure>
-      </Kinds>
+      <figure class={["compare", tone(axes(p.all), p.by)]}>
+        <h3>{spoken(p.by)}</h3>
+        <For each={rows()}>
+          {(x) => (
+            <div class={{ dim: few(x) }}>
+              <span>{spoken(x.value)}</span>
+              <span class="far">
+                <i style={{ width: `${far(x.times) * 100}%` }} />
+              </span>
+              <b>{x.times < 10 ? x.times.toFixed(1) : Math.round(x.times)}×</b>
+              <small>
+                {many(x.posts, "post")}, {many(x.who, "brand")}
+              </small>
+              <span class="few">
+                <For each={best(x.value)}>
+                  {(r) => (
+                    <button
+                      type="button"
+                      aria-label={r.who}
+                      data-tip={r.says ?? r.who}
+                      onClick={() => p.onOpen(best(x.value), r)}
+                    >
+                      <img src={pic(r)} alt="" loading="lazy" />
+                    </button>
+                  )}
+                </For>
+              </span>
+            </div>
+          )}
+        </For>
+        <figcaption>How its middle post did, against each account’s own usual</figcaption>
+      </figure>
     </Show>
   );
 }

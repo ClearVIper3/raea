@@ -203,6 +203,105 @@ export function report(text: string): Block[] {
 export const pieces = (l: Block[]): Block[] =>
   l.flatMap((b) => ("in" in b ? [b, ...pieces(b.in.flat())] : b));
 
+/** One finding at a time: what it's called, what's said of it, and the one thing that shows it. */
+export type Slide = {
+  title: string;
+  /** the part it's in, when that isn't its own title */
+  part: string;
+  says: Block[];
+  shows?: Block;
+};
+/** What a slide is given to, so there's one to a slide. */
+const SHOWN = new Set<Block["is"]>(
+  "reference idea pattern chart compare comments columns posts lines videos table more".split(
+    " ",
+  ) as Block["is"][],
+);
+/** A report as slides. A heading starts one, and so does each large piece after the first; what's said before a piece goes
+ *  with it, and what's said after the last one stays there. The first is the cover, which is words. */
+export function slides(text: string): Slide[] {
+  const out: (Slide & { after: Block[]; cover?: boolean })[] = [];
+  let part = "";
+  const begin = (title: string, says: Block[] = []) =>
+    out.push({ title, part: title === part ? "" : part, says, after: [] });
+  for (const b of report(text)) {
+    if (b.is === "head" && b.level < 3) {
+      if (b.level === 2) part = b.text;
+      begin(b.text);
+      if (b.level === 1) out.at(-1)!.cover = out.length === 1;
+      continue;
+    }
+    if (!out.length) begin("");
+    let at = out.at(-1)!;
+    if (!SHOWN.has(b.is)) (at.shows ? at.after : at.says).push(b);
+    else {
+      // what's there for whoever wants it goes with nothing else
+      if (b.is === "more") begin("");
+      else if (at.shows || (at.cover && b.is !== "videos")) begin("", at.after.splice(0));
+      at = out.at(-1)!;
+      at.shows = b;
+    }
+  }
+  return out.map(({ after, cover, ...s }) => titled({ ...s, says: [...s.says, ...after] }));
+}
+/** What a slide is called: what its idea or pattern is, or its heading, or what it opens by saying. */
+function titled(s: Slide): Slide {
+  const { shows: b } = s,
+    /** its own name comes before that of the part it opens */
+    named = (title: string, shows: Block | undefined = b, says = s.says) => ({
+      title,
+      part: s.title && s.title !== title ? s.title : s.part,
+      says,
+      shows,
+    });
+  if (b?.is === "idea" || b?.is === "pattern") return named(b.title);
+  if (b?.is === "more") return { ...s, title: b.title, part: "" };
+  if (b?.is === "reference") {
+    const [first, ...rest] = b.in;
+    if (first?.is === "head") return named(first.text, { ...b, in: rest });
+    const [title, then] = s.title ? [] : opening(b.in);
+    if (title) return named(title, { ...b, in: then! });
+  }
+  if (s.title) return s;
+  if (b && "title" in b && b.title) return named(b.title, { ...b, title: "" });
+  const [title, then] = opening(s.says);
+  return named(title ?? s.part, b, then);
+}
+/** What it opens by saying, when that's short enough to be a title, and what's left. */
+function opening([first, ...rest]: Block[]): [title: string, then: Block[]] | [] {
+  const [, bold, plain, then] =
+    (first?.is === "text" &&
+      /^(?:\*\*(.+?)[.:]?\*\*|(.+?[.!?:])(?=\s|$))\s*(.*)$/s.exec(first.text)) ||
+    [];
+  const title = (bold ?? plain)?.replace(/[.:]$/, "");
+  if (!title || title.length > 80) return [];
+  return [title, [...(then ? [{ is: "text" as const, text: then }] : []), ...rest]];
+}
+/** How much is read on a slide: its words, without its numbers and where its links go. What's folded away isn't counted. */
+const read = (l: Block[]): number =>
+  l
+    .flatMap((b): string[] =>
+      b.is === "text" || b.is === "quote" || b.is === "head"
+        ? [b.text]
+        : b.is === "idea"
+          ? [b.text]
+          : b.is === "list"
+            ? b.items.flatMap((x) => [x.text, ...x.items.map((y) => y.text)])
+            : b.is === "lines"
+              ? b.items.map((x) => x.says)
+              : [],
+    )
+    .concat(
+      l.flatMap((b) => ("in" in b && b.is !== "more" ? `${"w ".repeat(read(b.in.flat()))}` : [])),
+    )
+    .join(" ")
+    .replace(MARKS, "")
+    .replace(/\]\([^)]*\)/g, "")
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+/** The most words on a slide. Past that it's a page. */
+const ROOM = 80;
+
 /** A post's address as it's told apart: however it was copied, it's the same post. */
 const plain = (url: string) => {
   const to = url
@@ -471,6 +570,17 @@ export function amiss(text: string, known: Learned): string[] {
       `it shows nothing that did badly, and ${bad.length} posts did. Show one or two beside what did well, and say what's different`,
     ),
     ...pieces(report(text)).flatMap(check),
+    ...slides(text).flatMap((s, i) => {
+      const n = read([...s.says, ...(s.shows ? [s.shows] : [])]),
+        is = `slide ${i + 1}, “${s.title}”`;
+      return [
+        ...lacks(s.title, `slide ${i + 1} has no title: say what it shows, as a ## heading`),
+        ...lacks(
+          n <= ROOM,
+          `${is}, has ${n} words, and ${ROOM} is the most: make it two, or leave out what its picture says`,
+        ),
+      ];
+    }),
     ...(text.match(MARKS) ?? []).flatMap((x) => marked(x).flatMap(mark)),
     ...[...text.replace(MARKS, "").matchAll(/<(Stat|Factor)\b[^>]*>?/g)].map(
       ([x]) => `${x} has to end in />`,

@@ -1767,7 +1767,7 @@ dialog.seen[open] {
   flex-wrap: wrap;
   gap: 8px;
 }
-.words :is(p, .mix) > .factor {
+:is(.words p, .mix) > .factor {
   gap: 6px;
   min-height: 24px;
   padding: 0 8px;
@@ -1852,24 +1852,7 @@ dialog.seen[open] {
     }
   }
 }
-/* one post, large, and what's said of it */
-.beside {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 32px;
-  align-items: center;
-  /* a stack of them leans out on both sides */
-  padding: 12px 16px;
-  &.flip {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    > .large {
-      order: 1;
-    }
-  }
-  > .words > :first-child {
-    margin-top: 0;
-  }
-}
+
 .large {
   display: grid;
   > button {
@@ -2001,20 +1984,6 @@ dialog.seen[open] {
   }
   > :is(.words, p) {
     padding: 0 16px 16px;
-  }
-}
-.group.wall {
-  > div {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-    gap: 8px;
-    overflow: visible;
-  }
-  .post {
-    width: auto;
-    figcaption {
-      display: none;
-    }
   }
 }
 /* where posts stand, and how long ads have been up. Only a named post's number says whether that's good */
@@ -2174,15 +2143,6 @@ dialog.seen[open] {
   }
 }
 @media (width < 640px) {
-  .beside,
-  .beside.flip {
-    grid-template-columns: minmax(0, 1fr);
-    > .large {
-      order: 0;
-      width: 208px;
-      margin: 0 auto;
-    }
-  }
   .chart .days > button {
     grid-template-columns: 28px 88px minmax(24px, 1fr) 56px;
   }
@@ -2411,37 +2371,386 @@ dialog.seen[open] {
     }
   }
 }
-.report {
-  position: relative;
-}
-/* the way down to all that was found, which goes away once you're there */
-.jump {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
+/* a report: a finding to a slide, side by side in a track that goes along by hand, and a strip of them under it */
+.deck {
+  --title: 600 clamp(24px, 3cqi, 44px) / 1.12 var(--face);
+  --figure: 600 clamp(28px, 2.6cqi, 40px) / 1.15 var(--face);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  width: max-content;
-  max-width: 100%;
-  height: 40px;
-  margin: 32px auto 0;
-  padding: 0 16px;
-  border-radius: var(--round);
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  container-type: inline-size;
+  &:fullscreen {
+    padding: 16px;
+    background: var(--frame);
+  }
+  > .along {
+    display: flex;
+    flex: 1;
+    gap: 16px;
+    min-height: 0;
+    /* room for the slides' own edges, which would be cut off */
+    margin: 0 -2px;
+    padding: 2px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding: 2px;
+    scroll-snap-type: x mandatory;
+  }
+  > footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    > small {
+      min-width: 56px;
+      margin: 0 8px;
+      white-space: nowrap;
+    }
+  }
+  nav {
+    position: relative;
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px;
+    overflow-x: auto;
+    > button {
+      position: relative;
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 56px;
+      height: 36px;
+      border-radius: var(--small);
+      background: var(--fill);
+      color: var(--soft);
+      opacity: 0.55;
+      transition: opacity var(--quick);
+      &:hover {
+        opacity: 1;
+      }
+      &[aria-current] {
+        box-shadow: var(--picked);
+        opacity: 1;
+      }
+      > .icon {
+        width: 16px;
+      }
+      img {
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        object-fit: cover;
+        object-position: 50% 25%;
+      }
+      /* what was said of it */
+      i {
+        position: absolute;
+        right: -4px;
+        bottom: -4px;
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: var(--round);
+        background: var(--raised);
+        box-shadow: var(--rise);
+        .icon {
+          width: 11px;
+        }
+        &.yes .icon {
+          fill: var(--soon);
+          color: var(--soon);
+        }
+      }
+    }
+  }
+}
+.slide {
+  container-type: size;
+  > .with-keep {
+    padding: 24px;
+  }
+  flex: none;
+  width: 100%;
+  overflow-y: auto;
+  border-radius: var(--large);
   background: var(--raised);
-  box-shadow: var(--float);
-  font-weight: 500;
-  transition: translate var(--slow);
-  &:hover {
-    translate: 0 -1px;
+  box-shadow: var(--rise);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  /* what's said on one side, what shows it on the other */
+  > div:not(.with-keep) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 48px;
+    align-items: center;
+    min-height: 100%;
+    padding: 32px 48px;
   }
-  small {
-    margin-left: 8px;
-    color: var(--soft);
+  &[data-is="words"] > div:not(:has(.cover)) {
+    grid-template-columns: minmax(0, 880px);
+    justify-content: center;
   }
-  .icon {
-    width: 16px;
+  &[data-is="reference"] > div {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  &.flip > div {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    > .shows {
+      order: -1;
+    }
+  }
+  &:is([data-is="columns"], [data-is="picks"]) > div {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 24px;
+  }
+  .tells {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: flex-start;
+    min-width: 0;
+    > .words {
+      gap: 12px;
+      --text: 400 clamp(15px, 1.25cqi, 18px) / 1.55 var(--face);
+      width: 100%;
+      font: var(--text);
+    }
+    :is(h1, h2) {
+      display: block;
+      margin: 0;
+      font: var(--title);
+      letter-spacing: -0.03em;
+      text-wrap: balance;
+      white-space: normal;
+    }
+  }
+  &:has(.cover) > div {
+    overflow: clip;
+  }
+  .kind-of {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
     color: var(--soft);
+    b {
+      color: var(--ink);
+    }
+    .icon {
+      flex: none;
+      width: 16px;
+    }
+    small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  .shows {
+    min-width: 0;
+  }
+  figcaption {
+    margin-top: 4px;
+  }
+  .lines {
+    --wide: 60px;
+    > li {
+      grid-template-columns: var(--wide) minmax(0, 1fr) auto;
+      gap: 4px 16px;
+      padding: 16px 0;
+    }
+    :is(img, i) {
+      width: var(--wide);
+      height: 80px;
+      border-radius: var(--small);
+    }
+  }
+  .large {
+    width: min(100%, calc((100cqh - 88px) * 9 / 14), 380px);
+    margin: 0 auto;
+  }
+}
+/* what people said, beside what they said it of */
+.talked {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  gap: 48px;
+  align-items: center;
+  /* inside a slide's words there's only room for what was said */
+  .words & {
+    grid-template-columns: minmax(0, 1fr);
+    > .large {
+      display: none;
+    }
+  }
+  .shows > & .said {
+    columns: 1;
+  }
+}
+/* the cover's wall, of what the deck is about */
+.cover {
+  display: grid;
+  align-content: center;
+  /* as tall as the slide, whatever is in it */
+  height: 0;
+  min-height: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  rotate: 4deg;
+  mask-image: linear-gradient(to right, transparent, #000 24%);
+  img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    border-radius: var(--mid);
+    box-shadow: var(--rise);
+    object-fit: cover;
+    &:nth-child(4n + 2) {
+      translate: 0 24px;
+    }
+    &:nth-child(4n + 4) {
+      translate: 0 12px;
+    }
+  }
+}
+/* the posts of a slide, as large as there's room for: a row of them, or two */
+.shots {
+  --n: 4;
+  --rows: 1;
+  /* as wide as leaves every row, and the words under it, inside the slide */
+  --most: calc(((100cqh - 80px) / var(--rows) - 72px) * 0.75);
+  display: grid;
+  width: min(100%, var(--most) * var(--n) + 12px * (var(--n) - 1));
+  margin: 0 auto;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 16px 12px;
+  &[data-n="1"] {
+    --n: 1;
+    width: min(100%, 340px, var(--most));
+  }
+  &[data-n="2"] {
+    --n: 2;
+    width: min(100%, 560px, var(--most) * 2);
+  }
+  &:is([data-n="3"], [data-n="5"], [data-n="6"]) {
+    --n: 3;
+  }
+  &:is([data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"]) {
+    --rows: 2;
+  }
+  > .ghost {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  &.many {
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px;
+    figcaption {
+      display: none;
+    }
+  }
+}
+/* one post and what's said of it, where there's only one */
+.only {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) minmax(120px, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+/* what was decided, a line each */
+.chosen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--mid);
+    box-shadow: var(--rise);
+    transition: opacity var(--quick);
+    &.no {
+      opacity: 0.55;
+    }
+    > :is(img, i) {
+      flex: none;
+      width: 40px;
+      height: 52px;
+      border-radius: var(--small);
+      background: var(--fill);
+      object-fit: cover;
+    }
+    > span:not(.picks) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+    > :is(.solid, .picks) {
+      position: relative;
+      z-index: 1;
+    }
+  }
+}
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@container (width < 820px) {
+  .slide {
+    > div:not(.with-keep),
+    &:is([data-is="reference"], .flip) > div {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: center;
+      gap: 24px;
+      padding: 24px 16px;
+    }
+    .cover {
+      order: -1;
+      height: 200px;
+      min-height: 0;
+      overflow: hidden;
+      mask-image: linear-gradient(#000 40%, transparent);
+    }
+    .large {
+      width: 208px;
+    }
+    /* here it's gone down, so its height is no limit */
+    .shots {
+      --most: 320px;
+    }
+    .talked {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+  }
+  .chosen {
+    grid-template-columns: minmax(0, 1fr);
+    li {
+      flex-wrap: wrap;
+      > span:not(.picks) {
+        flex-basis: calc(100% - 52px);
+      }
+    }
+  }
+  .deck nav {
+    > button {
+      width: 32px;
+    }
   }
 }
 .everything {
@@ -2671,9 +2980,6 @@ dialog.seen[open] {
 }
 /* what was made, when it isn't a video */
 .piece {
-  &:has(.keep) {
-    container-type: size;
-  }
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2696,74 +3002,6 @@ dialog.seen[open] {
     border-radius: var(--large);
     background: #000;
     box-shadow: var(--rise);
-  }
-  article {
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-    padding: 24px max(16px, calc(50% - 368px)) 16px;
-    overflow-y: auto;
-    /* what's kept of it stays beside it, where there's room */
-    &:has(.keep) {
-      display: grid;
-      /* the column stands out at the edge, and what's left over goes evenly on both sides of the report */
-      grid-template-columns:
-        minmax(0, 1fr) minmax(0, 736px) minmax(32px, 1fr)
-        clamp(280px, 20cqw, 360px);
-      grid-template-rows: auto 1fr;
-      align-items: start;
-      justify-content: center;
-      padding: 24px var(--edge) 16px;
-      > .keep {
-        position: sticky;
-        top: 0;
-        grid-row: 1 / span 2;
-        grid-column: 4;
-        max-height: calc(100cqh - 40px);
-      }
-      > :not(.keep) {
-        grid-column: 2;
-        min-width: 0;
-      }
-      @media (width < 1120px) {
-        display: block;
-        > * {
-          max-width: 736px;
-          margin-inline: auto;
-        }
-        > .keep {
-          position: static;
-          max-height: none;
-          margin-top: 32px;
-        }
-      }
-    }
-    > .everything {
-      margin-top: 48px;
-      padding-top: 24px;
-      border-top: 1px solid var(--line);
-      scroll-margin-top: -24px;
-    }
-    .words {
-      gap: 16px;
-      h1 {
-        font: var(--title);
-        white-space: normal;
-      }
-      h2 {
-        margin-top: 24px;
-        font: var(--head);
-      }
-      h3 {
-        margin-top: 8px;
-      }
-      li {
-        line-height: 24px;
-      }
-      p {
-        line-height: 24px;
-      }
-    }
   }
 }
 .question {
@@ -4135,7 +4373,10 @@ section.watch {
   flex-direction: column;
   gap: 8px;
 }
-.which {
+.which[hidden] {
+  display: none;
+}
+.which:not([hidden]) {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -6635,7 +6876,7 @@ dialog {
       min-height: 360px;
     }
     /* a report has the page to itself */
-    &:has(.report):not(.talk) {
+    &:has(.deck):not(.talk) {
       > .columns:not(footer) {
         flex: 1;
         min-height: 0;

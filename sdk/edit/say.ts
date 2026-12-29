@@ -116,8 +116,12 @@ const notes = (all: Noted[]) =>
         n.render && Object.keys(n.render.for).some((k) => n.for[k] !== n.render!.for[k])
           ? `, about every video${named(n.for) && ` with ${named(n.for)}`}`
           : "";
+      // a report has slides where a video has moments
+      const at = n.render?.file.endsWith(".md")
+        ? `on slide ${Math.round(n.shown / RATE) + 1}${of}`
+        : `at ${clock(n.shown)}${of ?? ""}${moved}`;
       return [
-        `${`${n.id}`.padStart(4)} ${n.who} at ${clock(n.shown)}${of ?? ""}${moved}${about}: "${n.text}"${n.picture ? `  ${n.picture}` : ""}`,
+        `${`${n.id}`.padStart(4)} ${n.who} ${at}${about}: "${n.text}"${n.picture ? `  ${n.picture}` : ""}`,
         ...n.answers.map((e) => `       ${e.id} ${e.did}`),
         ...(n.answers.length ? [] : ["       not answered yet"]),
       ].join("\n");
@@ -274,6 +278,10 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
       ...d.liked.map(
         (x) =>
           `${x.who.length} starred the ${x.kind} ${x.kind === "reference" ? x.of[0] : x.project && `“${x.title}”`}${named(x.factors) && ` (${named(x.factors)})`}${x.text && `: ${x.text}`}`,
+      ),
+      ...d.passed.map(
+        (x) =>
+          `${x.who.length} said the ${x.kind} “${x.kind === "reference" ? x.of[0] : x.title}” isn't for them`,
       ),
       ...(d.ads?.error ? [d.ads.error] : []),
       ...(d.ads?.others.length

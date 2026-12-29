@@ -377,7 +377,7 @@ test("a report that's sent shows the posts it names, and nothing else that's kno
   put(`${at}/week/brief.md`, "---\nname: Week\nby: ann\n---\n");
   put(
     `${at}/week/report.md`,
-    `# Jokes\n\nLook at [this one](${site}/video/1).\n\n<Compare by="opening" />\n`,
+    `# Jokes\n\nLook at [this one](${site}/video/1).\n\n## By opening\n\n<Compare by="opening" />\n`,
   );
   const week = join(root, at, "week");
   await command("made", ["report.md"], {}, week);

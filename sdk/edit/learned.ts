@@ -84,28 +84,33 @@ export function sorted(
 export function chosen(was: Learned, does: string, what: string[], who: string): Learned {
   const is = structuredClone(was),
     { proposed, left } = is;
-  if (does === "like" || does === "unlike") {
+  if (does === "like" || does === "unlike" || does === "pass") {
     const [kind, ...named] = what,
       each = kind === "reference" ? named.map((id) => ["", id]) : [named];
-    for (const [project, title] of each) {
-      let one = is.liked.find((x) => x.kind === kind && x.project === project && x.title === title);
-      if (!one) {
-        one = {
-          kind: kind as Liked["kind"],
-          project,
-          title,
-          text: "",
-          factors: {},
-          of: [],
-          who: [],
-        };
-        if (kind === "pattern" && !project)
-          one.factors = Object.fromEntries(title.split("; ").map((x) => x.split("=")));
-        is.liked.push(one);
+    for (const [list, on] of [
+      [is.liked, does === "like"],
+      [is.passed, does === "pass"],
+    ] as const)
+      for (const [project, title] of each) {
+        let one = list.find((x) => x.kind === kind && x.project === project && x.title === title);
+        if (!one) {
+          one = {
+            kind: kind as Liked["kind"],
+            project,
+            title,
+            text: "",
+            factors: {},
+            of: [],
+            who: [],
+          };
+          if (kind === "pattern" && !project)
+            one.factors = Object.fromEntries(title.split("; ").map((x) => x.split("=")));
+          list.push(one);
+        }
+        one.who = [...one.who.filter((w) => w !== who), ...(on ? [who] : [])];
       }
-      one.who = [...one.who.filter((w) => w !== who), ...(does === "like" ? [who] : [])];
-    }
     is.liked = is.liked.filter((x) => x.who.length);
+    is.passed = is.passed.filter((x) => x.who.length);
     return is;
   }
   const move = (from: Learned["meanings"], to: Learned["meanings"], k: string, v: string) => {
@@ -267,6 +272,8 @@ export type Learned = {
   left: { research: Research[]; meanings: Record<string, Meaning>; factors: string[] };
   /** what somebody starred, the most starred first */
   liked: Liked[];
+  /** and what they said isn't for them, each with who said so */
+  passed: Liked[];
   /** what was looked up and never sorted, and what the space's own identity posted: to be shown, not learned from */
   loose: Research[];
   /** what people said under any of them, the most liked first */

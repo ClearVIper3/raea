@@ -1,6 +1,6 @@
 // A report: what it's written in, and that nothing in it is shown that isn't so.
 import { expect, test } from "bun:test";
-import { fared, amiss, finder, marked, report, stat } from "../../sdk/edit/report.ts";
+import { fared, amiss, finder, marked, report, slides, stat } from "../../sdk/edit/report.ts";
 
 test("a report is words, and pieces on lines of their own", () => {
   expect(
@@ -138,7 +138,7 @@ test("a post is found however its address was copied, and what isn't there is sa
   };
   expect(
     amiss(
-      '<Posts of="ads-7 instagram-1" />\n<Compare by="opening" />\n<Posts opening="joke" />',
+      '## Two\n<Posts of="ads-7 instagram-1" />\n## How\n<Compare by="opening" />\n## Jokes\n<Posts opening="joke" />',
       known,
     ),
   ).toEqual([]);
@@ -156,7 +156,7 @@ test("a post is found however its address was copied, and what isn't there is sa
     amiss(
       '<Posts of="https://a.example/x" />\n<Compare by="mood" />\n<Idea opening="sad">\n</Idea>\n<Chart />',
       known,
-    ),
+    ).filter((x) => !/has no title/.test(x)),
   ).toHaveLength(7);
 });
 
@@ -207,6 +207,7 @@ test("numbers and what people said come from what was looked up, and pieces hold
 </Comments>
 </Reference>
 
+## Two of them
 <Columns>
 One
 ---
@@ -214,7 +215,7 @@ One
 </Columns>
 
 <Chart is="days" title="Up" of="ads-3" />`;
-  const [first, beside, columns] = report(text);
+  const [first, beside, , columns] = report(text);
   expect(first.is).toBe("text");
   expect(beside.flip).toBe(true);
   expect(beside.in.map((x) => x.is)).toEqual(["head", "comments"]);
@@ -231,4 +232,75 @@ One
     ['<More title="How">\n<Posts of="tiktok-9" />\n</More>', "wasn't looked up|isn't a post"],
   ])
     expect(amiss(wrong, known).join()).toMatch(new RegExp(says));
+});
+
+test("a report is a deck: a finding to a slide, and one thing on each that shows it", () => {
+  const is = (text) =>
+    slides(text).map((s) => [s.shows?.is, s.part, s.title, s.says.map((b) => b.text).join(" ")]);
+  expect(
+    is(`# The barista
+
+People came to correct him.
+
+<Reference of="a">
+## He never says its name
+A minute of it.
+</Reference>
+
+They stayed.
+
+## What they said
+
+<Comments of="a" />
+
+So make it worse.
+
+<Idea title="Our worst cup" of="a">
+Say nothing.
+</Idea>
+
+## What it's like
+
+A last word.
+
+<More title="How sure is this?">
+Not very.
+</More>`),
+  ).toEqual([
+    [undefined, "", "The barista", "People came to correct him."],
+    ["reference", "", "He never says its name", "They stayed."],
+    ["comments", "", "What they said", ""],
+    ["idea", "What they said", "Our worst cup", "So make it worse."],
+    [undefined, "", "What it's like", "A last word."],
+    ["more", "", "How sure is this?", ""],
+  ]);
+  // one that was written to be read down the page still has a title on every slide
+  expect(
+    is(
+      `# Week\n\n<Reference of="a">\n**It got everything.** And more.\n</Reference>\n\nThey loved it. Truly.\n\n<Comments of="a" />\n\n<Chart title="Up" of="a" />`,
+    ),
+  ).toEqual([
+    [undefined, "", "Week", ""],
+    ["reference", "", "It got everything", ""],
+    ["comments", "", "They loved it", "Truly."],
+    ["chart", "", "Up", ""],
+  ]);
+  // what came of a test keeps its videos on the cover
+  expect(is("# Dog won\n\nBy far.\n\n<Videos>\n- a/b.mp4: Dog\n</Videos>")).toEqual([
+    ["videos", "", "Dog won", "By far."],
+  ]);
+  const none = {
+    ...{
+      research: [],
+      proposed: { research: [], meanings: {} },
+      loose: [],
+      heard: [],
+      meanings: {},
+    },
+    left: { research: [], meanings: {}, factors: [] },
+  };
+  expect(amiss(`# Long\n\n${"word ".repeat(81)}`, none)).toEqual([
+    "slide 1, “Long”, has 81 words, and 80 is the most: make it two, or leave out what its picture says",
+  ]);
+  expect(amiss(`# Fine\n\n<More title="All">\n${"word ".repeat(300)}\n</More>`, none)).toEqual([]);
 });

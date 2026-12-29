@@ -206,7 +206,12 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await like("like", "ann");
     await like("like", "ann");
     rmSync(join(space, "week/report.md"));
+    await like("pass", "sam");
+    expect((await learn([])).passed.map((x) => [x.title, x.who])).toEqual([
+      ["A dog, voting", ["sam"]],
+    ]);
     await like("unlike", "sam");
+    expect((await learn([])).passed).toEqual([]);
     expect((await learn([])).liked).toEqual([
       {
         kind: "idea",
@@ -252,7 +257,7 @@ test("what's shown before the server has heard is what it says then", () => {
   const post = (id, opening) => ({ post: { id, who: "Oak", text: "" }, as: { opening } }),
     rows = [post("tiktok-1", "dog"), post("tiktok-2", "price"), post("tiktok-3", "dog")],
     known = { opening: { dog: {}, price: {} } },
-    at = (picks) => ({ liked: [], ...sorted(rows, known, new Map(picks)) }),
+    at = (picks) => ({ liked: [], passed: [], ...sorted(rows, known, new Map(picks)) }),
     flat = (x) =>
       JSON.parse(
         JSON.stringify([x.research, x.proposed, x.left], (_, v) =>
@@ -278,6 +283,11 @@ test("what's shown before the server has heard is what it says then", () => {
   ]);
   expect(like(like(was, "like"), "unlike").liked).toEqual([]);
   expect(was.liked).toEqual([]);
+  // saying it isn't for them takes the star back, and a star takes that back
+  const not = like(like(was, "like"), "pass");
+  expect([not.liked.length, not.passed[0].who]).toEqual([0, ["sam"]]);
+  expect(like(not, "like").passed).toEqual([]);
+  expect(like(not, "unlike").passed).toEqual([]);
 });
 
 test("a report is new to each person until they've read it, version by version", async () => {

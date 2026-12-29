@@ -5,7 +5,6 @@ import { type Research, SOURCES } from "../sdk/edit/learned.ts";
 import { days, fared, times } from "../sdk/edit/report.ts";
 import type { Space } from "./api.ts";
 import { many } from "./arrange.ts";
-import { Kinds } from "./kinds.tsx";
 import { Icon } from "./parts.tsx";
 import { beside, film, pic, Who } from "./posts.tsx";
 
@@ -59,19 +58,17 @@ export function Chart(p: {
   onOpen: (of: Research[], at: Research) => void;
 }) {
   return (
-    <Kinds
-      is="chart"
-      note={
-        p.by === "days"
-          ? "Days each ad has been up"
-          : "Each dot is a post, by how many times its account’s usual it got"
-      }
-    >
-      <figure class="chart">
+    <figure class="chart">
+      <Show when={p.title}>
         <h3>{p.title}</h3>
-        {p.by === "days" ? <Days of={p.of} onOpen={p.onOpen} /> : <Usual {...p} />}
-      </figure>
-    </Kinds>
+      </Show>
+      {p.by === "days" ? <Days of={p.of} onOpen={p.onOpen} /> : <Usual {...p} />}
+      <figcaption>
+        {p.by === "days"
+          ? "Days each ad has been up"
+          : "Each dot is a post, by how many times its account’s usual it got"}
+      </figcaption>
+    </figure>
   );
 }
 function Usual(p: {

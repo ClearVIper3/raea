@@ -358,20 +358,30 @@ export function learned(space: string): Learned {
     given,
     new Map(table(path(space, "picks.csv")).map((r) => [as(r.what), r.is])),
   );
-  const liked = new Map<string, Liked>();
+  const starred = new Map<string, Liked & { not: string[] }>();
   for (const r of table(path(space, "stars.csv"))) {
     const key = `${r.kind}/${r.project}/${r.title}`,
-      who = (liked.get(key)?.who ?? []).filter((w) => w !== r.who);
-    liked.set(key, {
+      { who = [], not = [] } = starred.get(key) ?? {},
+      others = (l: string[], is: string) => [
+        ...l.filter((w) => w !== r.who),
+        ...(r.is === is ? [r.who] : []),
+      ];
+    starred.set(key, {
       kind: r.kind as Liked["kind"],
       project: r.project,
       title: r.title,
       text: r.text,
       factors: JSON.parse(r.factors),
       of: r.of.split(" ").filter(Boolean),
-      who: r.is === "yes" ? [...who, r.who] : who,
+      who: others(who, "yes"),
+      not: others(not, "never"),
     });
   }
+  const chosen = (by: "who" | "not") =>
+    [...starred.values()]
+      .filter((x) => x[by].length)
+      .map(({ not, ...x }) => ({ ...x, who: by === "who" ? x.who : not }))
+      .sort((a, b) => b.who.length - a.who.length);
   return {
     goal: factors.goal,
     watch: lists.watch ?? [],
@@ -379,9 +389,8 @@ export function learned(space: string): Learned {
     research,
     proposed,
     left,
-    liked: [...liked.values()]
-      .filter((x) => x.who.length)
-      .sort((a, b) => b.who.length - a.who.length),
+    liked: chosen("who"),
+    passed: chosen("not"),
     heard: heard.sort((a, b) => b.likes - a.likes),
     loose: [...posts.values()].map((p) => ({ ...p, factors: {} })),
     own: Object.fromEntries(table(path(space, "own.csv")).map((r) => [r.video, has(r, ["video"])])),
@@ -445,10 +454,15 @@ export function decide(space: string, does: "add" | "leave" | "back", what: stri
       [...said].map((w) => [w, does === "leave" ? "no" : is(w), who]),
     );
 }
-/** Stars something, or takes that back: `idea PROJECT TITLE` or `pattern PROJECT TITLE` from a report, or `reference ID...`
+/** Stars something, says it isn't for them, or takes either back: `idea PROJECT TITLE` or `pattern PROJECT TITLE` from a report, or `reference ID...`
  *  for posts. A pattern somebody put together is in no project, and its title is its factors: `opening=price; face=dog`. It's kept as it was, since a report is written over. */
-export function star(space: string, [kind, ...what]: string[], on: boolean, who: string) {
-  const { liked, research, proposed, left, loose } = learned(space),
+export function star(
+  space: string,
+  [kind, ...what]: string[],
+  is: "like" | "unlike" | "pass",
+  who: string,
+) {
+  const { liked, passed, research, proposed, left, loose } = learned(space),
     posts = [...research, ...proposed.research, ...left.research, ...loose],
     asReference = (id: string) => {
       const r = posts.find((x) => x.id === id);
@@ -467,14 +481,16 @@ export function star(space: string, [kind, ...what]: string[], on: boolean, who:
     },
     each = kind === "reference" ? what.map((id) => ["", id]) : [[what[0] ?? "", what[1] ?? ""]];
   const rows = each.map(([project, title]) => {
-    const is =
+    const it =
       (kind === "reference" ? asReference(title) : inReport(project, title)) ??
-      liked.find((x) => x.kind === kind && x.project === project && x.title === title);
-    if (!is) throw new Refused(`there's no ${kind} “${title}” to star`);
-    const { text, factors, of } = is;
+      [...liked, ...passed].find(
+        (x) => x.kind === kind && x.project === project && x.title === title,
+      );
+    if (!it) throw new Refused(`there's no ${kind} “${title}” to star`);
+    const { text, factors, of } = it;
     return [
       ...[kind, project, title, text, JSON.stringify(factors), of.join(" "), who],
-      on ? "yes" : "no",
+      { like: "yes", unlike: "no", pass: "never" }[is],
     ];
   });
   write(path(space, "stars.csv"), "kind,project,title,text,factors,of,who,is", rows);

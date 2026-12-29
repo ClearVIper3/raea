@@ -23,13 +23,14 @@ import { Whom } from "./subject.tsx";
 
 export type Found = Pick<
   Learned,
-  "research" | "proposed" | "left" | "liked" | "loose" | "heard" | "meanings"
+  "research" | "proposed" | "left" | "liked" | "passed" | "loose" | "heard" | "meanings"
 >;
 const NONE: Found = {
   research: [],
   proposed: { research: [], meanings: {} },
   left: { research: [], meanings: {}, factors: [] },
   liked: [],
+  passed: [],
   loose: [],
   heard: [],
   meanings: {},
@@ -46,7 +47,7 @@ export const found = (space: Space) =>
 export const everyone = (f: Found) => [...f.proposed.research, ...f.research];
 export const decide = (
   space: Space,
-  does: "add" | "leave" | "back" | "like" | "unlike",
+  does: "add" | "leave" | "back" | "like" | "unlike" | "pass",
   what: string[],
 ) =>
   change(
@@ -71,7 +72,7 @@ export const onPost = (space: Space, known: () => Found) => (e: MouseEvent) => {
     { research, proposed, left, loose } = known(),
     r = [...research, ...proposed.research, ...left.research, ...loose].find((x) => x.id === id);
   if (!r || here().guest) return;
-  const mine = stars(known(), "reference", [r.id]).includes(here().person),
+  const mine = stars(known().liked, "reference", [r.id]).includes(here().person),
     out = isOut(known(), r);
   choices(
     e,

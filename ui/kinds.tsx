@@ -1,5 +1,5 @@
-// The kinds of thing a report shows, each named on a strip across its top, so what's under it is never in doubt. An idea,
-// a pattern and a reference can be starred as what they are; the rest is evidence.
+// The kinds of thing a report shows, each named as what it is. An idea, a pattern and a reference are there to be decided
+// on: starred, or not for them. The rest is evidence.
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import type { Liked } from "../sdk/edit/learned.ts";
@@ -7,7 +7,7 @@ import { here, type Space } from "./api.ts";
 import { act, Icon, type IconName, person, yes } from "./parts.tsx";
 import { decide, type Found } from "./posts.tsx";
 
-const KINDS = {
+export const KINDS = {
   idea: ["Idea", "clapper"],
   pattern: ["Pattern", "layers"],
   reference: ["Reference", "clip"],
@@ -34,13 +34,12 @@ export const Kinds = (p: {
   </section>
 );
 
-/** Who starred something; of several posts together, whoever starred every one of them. */
-export const stars = (known: Found, is: Liked["kind"], what: string[]) =>
+/** Who starred something, or said it isn't for them; of several posts together, whoever starred every one of them. */
+export const stars = (starred: Liked[], is: Liked["kind"], what: string[]) =>
   (is === "reference" ? what.map((id) => ["", id]) : [what])
     .map(
       ([project, title]) =>
-        known.liked.find((x) => x.kind === is && x.project === project && x.title === title)?.who ??
-        [],
+        starred.find((x) => x.kind === is && x.project === project && x.title === title)?.who ?? [],
     )
     .reduce((a, b) => a.filter((w) => b.includes(w)));
 /** What a group of factors is starred as: a pattern somebody put together, instead of a report. */
@@ -51,29 +50,50 @@ export const mix = (factors: Record<string, string>) => [
     .map((x) => x.join("="))
     .join("; "),
 ];
-/** Stars an idea or a pattern by its project and title, or posts as references by their ids; with how many people have. */
-export const Star = (p: { space: Space; known: Found; is: Liked["kind"]; what: string[] }) => {
-  const who = () => stars(p.known, p.is, p.what),
-    mine = () => who().includes(here().person);
+/** Stars an idea or a pattern by its project and title, or posts as references by their ids; with how many people have.
+ *  Where it's to be decided on, it can be said not to be for them too. */
+export const Star = (p: {
+  space: Space;
+  known: Found;
+  is: Liked["kind"];
+  what: string[];
+  decide?: boolean;
+}) => {
+  const who = () => stars(p.known.liked, p.is, p.what),
+    not = () => stars(p.known.passed, p.is, p.what),
+    mine = (l: string[]) => l.includes(here().person),
+    say = (does: "like" | "pass", l: string[]) =>
+      void act(decide(p.space, mine(l) ? "unlike" : does, [p.is, ...p.what])),
+    names = (l: string[]) => l.map((w) => person(w).name).join(", ");
   return (
     <Show when={!here().guest}>
-      <button
-        type="button"
-        class="star"
-        aria-pressed={yes(mine())}
-        data-tip={
-          who()
-            .map((w) => person(w).name)
-            .join(", ") || `You like this ${p.is}, and want more like it`
-        }
-        onClick={() => void act(decide(p.space, mine() ? "unlike" : "like", [p.is, ...p.what]))}
-      >
-        <Icon name="star" />
-        {mine() ? "Starred" : `Star ${p.is}`}
-        <Show when={who().length}>
-          <small>{who().length}</small>
+      <span class="picks">
+        <button
+          type="button"
+          class="star"
+          aria-pressed={yes(mine(who()))}
+          data-tip={names(who()) || `You like this ${p.is}, and want more like it`}
+          onClick={() => say("like", who())}
+        >
+          <Icon name="star" />
+          {mine(who()) ? "Starred" : `Star ${p.is}`}
+          <Show when={who().length}>
+            <small>{who().length}</small>
+          </Show>
+        </button>
+        <Show when={p.decide}>
+          <button
+            type="button"
+            class="star no"
+            aria-pressed={yes(mine(not()))}
+            data-tip={names(not()) || "raea won’t suggest it again"}
+            onClick={() => say("pass", not())}
+          >
+            <Icon name="close" />
+            Not for us
+          </button>
         </Show>
-      </button>
+      </span>
     </Show>
   );
 };
