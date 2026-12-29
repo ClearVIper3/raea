@@ -226,7 +226,12 @@ export default film({ width: 96, height: 160, frames: 300, view: () => <div styl
     /** Waits for something of the page to be so. */
     const until = async (what, is) => {
       for (let i = 0; !(await c.run(is).catch(() => false)); i++) {
-        assert.ok(i < 600, `${what}: ${await c.run("document.body.innerText")} ${c.said}`);
+        if (i > 600) {
+          const { jobs } = await (await fetch(`${s.url}api`)).json();
+          assert.fail(
+            `${what}: ${await c.run("document.body.innerText")} ${c.said} ${JSON.stringify(jobs)}`,
+          );
+        }
         await new Promise((go) => setTimeout(go, 50));
       }
     };

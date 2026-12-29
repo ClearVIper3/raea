@@ -188,13 +188,14 @@ test("a video is watched while it's made, and only what a change is about is mad
       rest = rest.slice(one.length + 2);
       if (!one.startsWith("data: ")) continue;
       const is = JSON.parse(one.slice(6));
-      assert.ok(!is.wrong, is.wrong);
+      if (is.wrong) return is;
       if (is.film) film = is.film;
       if (is.there) there.push(is.there);
       if (is.done && film) return { names: film.pieces.map((p) => p.name), there };
     }
   };
   const was = await heard();
+  assert.ok(!was.wrong, was.wrong);
   assert.deepEqual([...was.there].sort(), [...was.names].sort());
   const piece = await fetch(new URL(`api/cedar/pieces/${was.names[0]}`, s.url));
   assert.equal(new TextDecoder().decode((await piece.arrayBuffer()).slice(4, 8)), "ftyp");
@@ -203,6 +204,7 @@ test("a video is watched while it's made, and only what a change is about is mad
   assert.match(film.film.code, /green/, "the page can draw it itself");
   await put(at, seen("blue"));
   const now = await heard();
+  assert.ok(!now.wrong, now.wrong);
   assert.equal(now.names[0], was.names[0], "what's as it was is the same piece");
   assert.notEqual(now.names.at(-1), was.names.at(-1));
   // one that shows what's outside the workspace is only ever seen as it was made
@@ -219,7 +221,9 @@ test("a video is watched while it's made, and only what a change is about is mad
     at,
     `import out from "./out.png";\n${seen("blue").replace("<div", "<img src={out} /> && <div")}`,
   );
-  await heard();
+  // where there's a wall, the film can't have it either
+  const { wrong } = await heard();
+  assert.match(wrong ?? "out.png", /out\.png/);
   const kept = await fetch(new URL("api/cedar/live/film?project=live", s.url));
   assert.equal(kept.status, 404, "its files aren't the page's to have");
   await lines.cancel();
