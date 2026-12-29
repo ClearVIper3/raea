@@ -127,6 +127,12 @@ test("a bundle is a film's own code, and says nothing of this computer", async (
   );
 });
 
+test("the engine is the same wherever raea was started", () => {
+  const from = (cwd) =>
+    `${execFileSync(process.execPath, ["-e", `const { engineFor } = await import(${JSON.stringify(here("../../sdk/player/build.ts"))}); console.log((await engineFor(true)).at, (await engineFor(false)).at)`], { cwd })}`;
+  assert.equal(from(dir), from(here("..")));
+});
+
 describe("in Chrome", { skip: !CHROME && "there's no Chrome" }, () => {
   /** A film in the player, and what can be asked of it. */
   const playing = async (film, options, use) => {

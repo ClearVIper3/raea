@@ -101,9 +101,12 @@ const built = async (options: BuildConfig) => {
   );
 };
 
-/** The engine for a browser, as files by name, with a list of the names a film's code takes it by. */
-export async function engine(flat = false) {
-  const names = Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three")),
+/** The names a film's code takes the engine by. */
+const namesOf = (flat: boolean) =>
+  Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three"));
+/** The engine for a browser, as files by name. */
+async function engine(flat: boolean) {
+  const names = namesOf(flat),
     /** there are no such files: `files` has them */
     named = Object.fromEntries(
       names.map((n) => [join(here, `${n.replace("/", "-")}.ts`), NAMES[n]]),
@@ -133,24 +136,41 @@ export async function engine(flat = false) {
   ]);
   const files = new Map<string, Uint8Array>([...all, ...thread]);
   files.set("takumi.wasm", readFileSync(join(modules, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm")));
-  return { files, names };
+  return files;
 }
 
+type Engine = { files: Map<string, Uint8Array>; names: string[]; at: string };
 const engines = new Map<boolean, Promise<Engine>>();
-type Engine = Awaited<ReturnType<typeof engine>> & { at: string };
+/** Bun's names for the parts say where the program was started, and the door and a workspace differ in that: a program of its
+ *  own, always started here, makes them. */
+async function made(flat: boolean): Promise<Engine> {
+  const by = Bun.spawn([process.execPath, fileURLToPath(import.meta.url), `${flat}`], {
+      cwd: dirname(sdk),
+      stderr: "inherit",
+    }),
+    text = await new Response(by.stdout).text();
+  if (await by.exited) throw new Error("the engine for a browser couldn't be made");
+  const files = new Map<string, Uint8Array>(
+      Object.entries<string>(JSON.parse(text)).map(([name, b]) => [name, Buffer.from(b, "base64")]),
+    ),
+    sum = createHash("md5").update(text).digest("hex").slice(0, 12);
+  return { files, names: namesOf(flat), at: `engine/${flat ? "flat" : "whole"}-${sum}/` };
+}
+if (import.meta.main)
+  await Bun.write(
+    Bun.stdout,
+    JSON.stringify(
+      Object.fromEntries(
+        [...(await engine(process.argv[2] === "true"))].map(([name, b]) => [
+          name,
+          Buffer.from(b).toString("base64"),
+        ]),
+      ),
+    ),
+  );
 /** The engine a film needs, made once, and the folder it's in: another engine has another name, so any copy of it is good. */
 export const engineFor = (flat: boolean) =>
-  engines.get(flat) ??
-  engines
-    .set(
-      flat,
-      engine(flat).then((e) => {
-        const sum = createHash("md5");
-        for (const [name, b] of e.files) sum.update(name).update(b);
-        return { ...e, at: `engine/${flat ? "flat" : "whole"}-${sum.digest("hex").slice(0, 12)}/` };
-      }),
-    )
-    .get(flat)!;
+  engines.get(flat) ?? engines.set(flat, made(flat)).get(flat)!;
 /** One of the engine's files, for anybody: a film's frame is nobody to the server, and there's nothing in it but raea. */
 export async function served(path: string) {
   const [, folder, kind, name] = /^\/?(engine\/(flat|whole)-\w+\/)([\w.-]+)$/.exec(path) ?? [];
