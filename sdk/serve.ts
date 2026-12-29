@@ -198,14 +198,27 @@ function workspace(root: string, socket = false) {
         );
       if (!j) return;
       db.prepare("UPDATE job SET tries = tries + 1 WHERE id = ?").run(j.id);
-      const cwd = inside(j.space, j.project),
-        child = spawn(process.execPath, [CLI, ...j.args], {
-          cwd,
-          env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
-          stdio: ["ignore", "pipe", "pipe"],
-          // with whatever it starts, so all of it can be stopped; on Windows that would open a window
-          detached: process.platform !== "win32",
-        });
+      const missed = (why: string) => {
+        mark(j.id, "failed", why);
+        const says = why.split("\n").filter(Boolean).at(-1) ?? "";
+        failed.push({ ...j, when: new Date().toISOString(), says });
+      };
+      // it may have waited long, and its folder is somebody's to move or to change for a link
+      let cwd: string;
+      try {
+        cwd = inside(j.space, j.project);
+        if (!existsSync(cwd)) throw new Refused("its folder isn’t there any more");
+      } catch (e: any) {
+        missed(e.message);
+        continue;
+      }
+      const child = spawn(process.execPath, [CLI, ...j.args], {
+        cwd,
+        env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
+        stdio: ["ignore", "pipe", "pipe"],
+        // with whatever it starts, so all of it can be stopped; on Windows that would open a window
+        detached: process.platform !== "win32",
+      });
       running.set(j.id, child);
       mark(j.id, "running", "");
       let said = "";
@@ -219,14 +232,9 @@ function workspace(root: string, socket = false) {
       const ended = (code: number | null) => {
         if (!running.delete(j.id)) return; // the server itself is stopping, or this was said already
         if (job(j.id)?.state === "running") {
-          mark(j.id, code ? "failed" : "done", plain(said));
-          if (code)
-            failed.push({
-              ...j,
-              when: new Date().toISOString(),
-              says: plain(said).split("\n").filter(Boolean).at(-1) ?? "",
-            });
+          if (code) missed(plain(said));
           else {
+            mark(j.id, "done", plain(said));
             if ([WORK, SEND].includes(j.args[0])) settle(j.space, j.project);
             if ([WORK, ...HEAVY].includes(j.args[0])) gathers(j.space);
           }
@@ -235,7 +243,7 @@ function workspace(root: string, socket = false) {
       };
       child.on("close", ended);
       child.on("error", (e) => {
-        said = existsSync(cwd) ? e.message : "its folder isn’t there any more";
+        said = e.message;
         ended(1);
       });
     }

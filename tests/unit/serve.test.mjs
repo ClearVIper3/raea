@@ -204,12 +204,19 @@ test("while work is paused, or this month's limit is spent, nothing new starts",
 
 test("a job whose project has gone away fails, and the server goes on", async () => {
   await put("workspace.md", "---\npaused: yes\n---\n");
-  await put("cedar/june/brief.md", "Gone tomorrow.");
-  const { id } = await ok("api/cedar/render", { project: "june", args: ["s.tsx", "o.png"] });
-  rmSync(join(root, "cedar/june"), { recursive: true });
+  const jobs = [];
+  for (const project of ["june", "july"]) {
+    await put(`cedar/${project}/brief.md`, "Gone tomorrow.");
+    jobs.push((await ok("api/cedar/render", { project, args: ["s.tsx", "o.png"] })).id);
+    rmSync(join(root, "cedar", project), { recursive: true });
+  }
+  symlinkSync(homedir(), join(root, "cedar/july"));
   await put("workspace.md", "---\nname: Oak\n---\n");
-  const j = await ends(id);
-  assert.deepEqual([j.state, j.said], ["failed", "its folder isn’t there any more"]);
+  const said = (await Promise.all(jobs.map(ends))).map((j) => `${j.state}: ${j.said}`);
+  assert.deepEqual(said, [
+    "failed: its folder isn’t there any more",
+    "failed: that's outside the workspace",
+  ]);
 });
 
 test("an identity is made from a link, and only from a real one", async () => {

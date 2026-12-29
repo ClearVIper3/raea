@@ -38,6 +38,13 @@ const PIC = Buffer.from(
 for (const n of ["one", "two", "three"]) put(`oak/cedar/may/${n}.png`, PIC);
 
 const film = Buffer.alloc(150_000, "footage "),
+  signed = (id, user_id, created_at, slug = id) => ({
+    id,
+    user_id,
+    status: "ACTIVE",
+    created_at,
+    toolkit: { slug },
+  }),
   asked = [],
   others = Bun.serve({
     port: 0,
@@ -66,27 +73,9 @@ const film = Buffer.alloc(150_000, "footage "),
       if (at === "/apps/connected_accounts")
         return Response.json({
           items: [
-            {
-              id: "ours",
-              user_id: "oak",
-              status: "ACTIVE",
-              created_at: "2",
-              toolkit: { slug: "googledrive" },
-            },
-            {
-              id: "slack",
-              user_id: "oak",
-              status: "ACTIVE",
-              created_at: "1",
-              toolkit: { slug: "slack" },
-            },
-            {
-              id: "elms",
-              user_id: "elm",
-              status: "ACTIVE",
-              created_at: "3",
-              toolkit: { slug: "dropbox" },
-            },
+            signed("ours", "oak", "2", "googledrive"),
+            signed("slack", "oak", "1"),
+            signed("elms", "elm", "3", "dropbox"),
           ].filter((a) => q.get("user_ids")),
         });
       if (at.endsWith("GET_FILE_METADATA"))

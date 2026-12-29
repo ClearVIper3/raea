@@ -251,7 +251,6 @@ async function think(
 ) {
   const r = await outside("brain/chat/completions", {
     method: "POST",
-    headers: { "content-type": "application/json" },
     body: JSON.stringify({
       models: BRAINS,
       messages,
@@ -306,7 +305,7 @@ export async function voice(
   money.check();
   const r = await outside("voice/access-token", {
     method: "POST",
-    headers: { "content-type": "application/json", "cartesia-version": VOICE.version },
+    headers: { "cartesia-version": VOICE.version },
     body: JSON.stringify({ grants: { stt: true, tts: true }, expires_in: 60 }),
   });
   if (r.status === 402) throw new Refused(((await r.json()) as { error: string }).error);

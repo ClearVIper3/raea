@@ -44,13 +44,15 @@ export const has = (kind: Kind, workspace = process.env.RAEA_WORKSPACE ?? "mine"
       ? phones().includes(workspace)
       : !!process.env[TO[kind][0]];
 let own: ReturnType<typeof gate>;
-/** Asks one of them something: `outside("groq/models")`. */
-export const outside = (path: string, init: RequestInit = {}): Promise<Response> =>
-  process.env.RAEA_DOOR
-    ? fetch(`http://door/${path}`, { ...init, unix: process.env.RAEA_DOOR } as RequestInit)
-    : (own ??= gate(process.env.RAEA_WORKSPACE ?? "mine"))(
-        new Request(`http://door/${path}`, init),
-      );
+/** Asks one of them something: `outside("groq/models")`. Words that are sent are JSON. */
+export function outside(path: string, init: RequestInit = {}): Promise<Response> {
+  const req = new Request(`http://door/${path}`, init),
+    unix = process.env.RAEA_DOOR;
+  if (typeof init.body === "string") req.headers.set("content-type", "application/json");
+  return unix
+    ? fetch(req, { unix } as RequestInit)
+    : (own ??= gate(process.env.RAEA_WORKSPACE ?? "mine"))(req);
+}
 
 /** The most mail a workspace sends in a day. One that has more to say than that has something wrong with it. */
 const MAIL = 300;

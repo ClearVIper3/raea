@@ -7,6 +7,7 @@
 import { Glob } from "bun";
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { used } from "../sdk/budget.ts";
 import { RATE, standing } from "../sdk/edit/cut.ts";
 import { groq } from "../sdk/edit/listen.ts";
 import { find, learned, named, open } from "../sdk/edit/project.ts";
@@ -229,18 +230,11 @@ async function again(job: string) {
   if (existsSync(clips))
     took.add = await run("add", ...readdirSync(clips).map((f) => join(clips, f)));
   took.work = await run("work");
-  const book = join(at, "agents.csv");
   writeFileSync(
     join(at, "took.json"),
     JSON.stringify({
       ...took,
-      usd: existsSync(book)
-        ? sum(
-            readFileSync(book, "utf8")
-              .split("\n")
-              .map((l) => +(l.split(",")[2] ?? 0)),
-          )
-        : 0,
+      usd: sum(Object.values(used(at).by)),
     }),
   );
 }
