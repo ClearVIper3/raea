@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::{env, fs, net::TcpListener};
 
-use tauri::webview::{NewWindowResponse, PermissionKind, PermissionResponse};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -52,6 +52,8 @@ fn programs() -> String {
 /// Starts raea, and gives the address of its page.
 fn start(app: &AppHandle) -> Went<String> {
     let raea = app.path().resource_dir()?.join("raea");
+    // Windows gives it as \\?\C:\..., which nothing started from there understands
+    let raea = raea.to_str().and_then(|p| p.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(raea);
     // the page keeps what it remembers by its address, so that's the same each time if it can be
     let port = TcpListener::bind("127.0.0.1:47232").map_or(0, |_| 47232);
     let mut paths = vec![raea.join("bin")];
@@ -92,13 +94,20 @@ fn stop(app: &AppHandle) {
 }
 
 fn show(app: &AppHandle, url: &str) -> Went<()> {
-    let (home, opener, downloads) = (url.to_string(), app.clone(), app.path().download_dir()?);
+    let (home, opener) = (url.to_string(), app.clone());
+    // not every Linux says where downloads go
+    let downloads = app.path().download_dir().or_else(|_| app.path().home_dir())?;
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
         .title("raea")
         .inner_size(1440.0, 900.0)
         .min_inner_size(420.0, 480.0)
         .visible(env::var_os("RAEA_APP_HIDDEN").is_none())
         .disable_drag_drop_handler() // the page takes files dropped on it
+        .on_page_load(|_, page| {
+            if page.event() == PageLoadEvent::Finished {
+                println!("open"); // for a check: deploy/app/try.mjs
+            }
+        })
         .on_navigation(move |to| to.as_str().starts_with(&home))
         .on_new_window(move |to, _| {
             if matches!(to.scheme(), "http" | "https" | "mailto") {
@@ -202,6 +211,7 @@ fn main() {
                 let main = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Err(e) = url.and_then(|u| show(&main, &u).map_err(|e| e.to_string())) {
+                        eprintln!("{e}");
                         let end = main.clone();
                         let said = main.dialog().message(e).title("raea couldn't start");
                         said.kind(MessageDialogKind::Error).show(move |_| end.exit(1));

@@ -14,8 +14,9 @@ const run = promisify(execFile),
   dir = mkdtempSync(join(tmpdir(), "raea-test-")),
   at = (n) => join(dir, n),
   here = (n) => fileURLToPath(new URL(n, import.meta.url)),
-  big = { maxBuffer: 1 << 29, encoding: "buffer" };
-const ffmpeg = async (...a) => (await run("ffmpeg", ["-v", "error", "-y", ...a], big)).stdout;
+  big = { maxBuffer: 1 << 29, encoding: "buffer", timeout: 100e3 };
+const ffmpeg = async (...a) =>
+  (await run("ffmpeg", ["-nostdin", "-v", "error", "-y", ...a], big)).stdout;
 const raea = (args, env) =>
   run(process.execPath, [here("../../sdk/cli.mjs"), ...args], {
     env: { ...process.env, SDL_AUDIODRIVER: "dummy", MEDIA: dir, ...env },

@@ -83,16 +83,17 @@ function photograph() {
 }
 
 async function used(program) {
-  const app = spawn(program, [], { stdio: "inherit" }),
+  const app = spawn(program, [], { stdio: ["ignore", "pipe", "pipe"] }),
+    said = { stdout: "", stderr: "" },
     ended = new Promise((r) => app.once("exit", r)),
     open = join(home, "open.json");
+  for (const to of Object.keys(said)) app[to].on("data", (d) => (said[to] += d));
   try {
     const { url } = await within("it opens", 120, () => {
       if (app.exitCode !== null) throw new Error(`it ended, with ${app.exitCode}`);
       return existsSync(open) && JSON.parse(readFileSync(open, "utf8"));
     });
-    const page = await fetch(url);
-    assert(page.ok && (await page.text()).includes("<script"), "its page doesn't answer");
+    await within("its window shows its page", 60, () => /^open/m.test(said.stdout));
     const at = mkdtempSync(join(tmpdir(), "raea-try-")),
       raea = join(home, "raea-2", system === "win32" ? "raea.cmd" : "raea");
     writeFileSync(
@@ -104,7 +105,9 @@ export default film({ width: 640, height: 360, frames: 60, view: () => <div styl
     const t = performance.now();
     run(raea, ["render", "hello.tsx", "hello.mp4"], { cwd: at, shell: system === "win32" });
     assert(existsSync(join(at, "hello.mp4")), "it made no film");
-    console.log(`it opened, and made a film in ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    console.log(
+      `it opened its window, and made a film in ${((performance.now() - t) / 1000).toFixed(1)} s`,
+    );
     photograph();
     app.kill();
     await ended;
@@ -115,6 +118,16 @@ export default film({ width: 640, height: 360, frames: 60, view: () => <div styl
       ),
     );
     console.log("it closed, and left nothing running");
+  } catch (e) {
+    photograph();
+    const logs = {
+      darwin: "Library/Logs/io.raea.app",
+      linux: ".local/share/io.raea.app/logs",
+      win32: "AppData/Local/io.raea.app/logs",
+    }[system];
+    const log = join(homedir(), logs, "raea.log");
+    const its = existsSync(log) ? readFileSync(log, "utf8") : "it has no log";
+    throw new Error(`${e.message}\n${said.stderr}\n${its}`);
   } finally {
     app.kill("SIGKILL");
   }
