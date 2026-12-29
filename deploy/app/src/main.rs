@@ -193,6 +193,14 @@ async fn look(app: AppHandle) {
 }
 
 fn main() {
+    // raea 1 starts this one in its place once it has updated, and hands on its own settings, which point into this app
+    if env::var_os("RAEA_APP_BUNDLE").is_some() {
+        for (name, _) in env::vars_os() {
+            if name.to_string_lossy().starts_with("RAEA_") && name != "RAEA_APP_HIDDEN" {
+                unsafe { env::remove_var(name) }
+            }
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
