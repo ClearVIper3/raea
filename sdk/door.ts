@@ -245,11 +245,11 @@ export function door(
     headers.set("x-raea-person", encodeURIComponent(who?.name ?? ""));
     headers.set("x-raea-admin", who?.admin ? "yes" : "no");
     if (who?.email) headers.set("x-raea-email", who.email);
-    // it may only just have been started
+    // it may only just have been started, on a computer with a lot to do
     for (let tries = 0; ; tries++) {
       const w = running.get(name);
       if (w && existsSync(w.at)) break;
-      if (tries > 200)
+      if (tries > 600)
         return json({ error: "this workspace isn’t up: try again in a minute" }, 503);
       await new Promise((r) => setTimeout(r, 100));
     }

@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "./path.ts";
+import { dirname, join, relative, resolve, sep } from "./path.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { command as onProject, COMMANDS, factorsOf, loaded, moment } from "./edit/commands.ts";
@@ -434,6 +434,22 @@ const made = async (scene, run) => {
     .filter((f) => !ours.some((d) => f.startsWith(d)));
 };
 
+/** A mistake, with the part of whose scene it's in: raea's own insides say nothing to whoever wrote it. */
+function placed(e) {
+  const built = join(dir, "film.mjs"),
+    lines = existsSync(built) ? readFileSync(built, "utf8").split("\n") : [];
+  for (const [, , name, at] of `${e.stack}`.matchAll(
+    /at (async )?(?:(\S+) \()?\S*film\.mjs:(\d+)/g,
+  )) {
+    // each file that went in begins with its name
+    const from = lines.slice(0, +at).findLast((l) => /^\/\/ \S.*\.[jt]sx?$/.test(l)),
+      file = from && resolve(from.slice(3));
+    if (file && existsSync(file) && !file.startsWith(join(sdk, "..") + sep))
+      return `${relative(process.cwd(), file)}${name && name !== "<anonymous>" ? `, in ${name}` : ""}: ${e.message}`;
+  }
+  return e.stack ?? e;
+}
+
 try {
   if (COMMANDS[command]) {
     if (command === "add") {
@@ -569,7 +585,9 @@ try {
     );
   };
   globalThis.raea = { beats: beatsOf, sounds, models, project, factors, all: all(p), done };
+  // Solid says a mistake before it throws it, and once is enough
+  globalThis.reportError = () => {};
   await import(pathToFileURL(join(dir, "film.mjs")).href);
 } catch (e) {
-  fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e));
+  fail(e instanceof Refused || e.name === "Lost" ? e.message : placed(e));
 }

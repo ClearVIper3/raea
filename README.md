@@ -1,81 +1,110 @@
-# raea 2
+<p align="center">
+  <a href="https://renderanything.ai"><img src=".github/readme/banner.webp" width="100%" alt="Make more. Learn faster. Videos, graphics and games, with your AI agent."></a>
+</p>
 
-Films, ads and games written in Solid and Three.js, drawn without a browser. One file describes a whole film: page, footage, 3D and sound are all in one scene.
+<p align="center">
+  <a href="https://renderanything.ai">renderanything.ai</a> ·
+  <a href="#get-it">Download</a> ·
+  <a href="#why-raea-2">Why raea 2</a> ·
+  <a href="skills/raea/SKILL.md">What an agent reads</a> ·
+  <a href="https://github.com/shinyobjectz/raea/releases">Releases</a>
+</p>
+
+**raea** is the Render Anything Engine: an app where your AI agent makes videos, ads, motion graphics and games, and you say what to change. It runs on your own computer, with the Claude, ChatGPT or Gemini you already pay for, or a free model.
+
+The picture above is a film raea drew, 180 frames in 0.8 seconds. [This is all of its code](.github/readme/banner.tsx).
+
+## Get it
+
+| | Download | |
+|---|---|---|
+| **Mac**, Apple silicon | [raea for Mac](https://raea.io/download/mac) | 88 MB |
+| **Windows** 10 and 11 | [raea for Windows](https://raea.io/download/windows) | 78 MB |
+| **Linux**, x86_64 | [raea for Linux](https://raea.io/download/linux) | 155 MB, or 84 MB as a `.deb` |
+
+Open it, choose an AI, and say what you want to make. The app is free and needs no account.
+
+Coming from raea 0.1? The app moves you to this one, and [your projects stay as they are](#raea-1).
+
+## What you do with it
+
+<p align="center"><img src=".github/readme/app.webp" width="100%" alt="A project in raea: its videos side by side, each ready to play, comment on and approve"></p>
+
+- **Give it footage, and cut by the words.** raea hears who says what, and your agent cuts by picking lines, not timecodes. No word is cut in half, and captions and pictures follow the words when the cut changes.
+- **Make every version at once.** An opening, an offer or a size is a factor. Ten versions share one cut, so a change to it reaches all ten.
+- **Comment on the picture.** Pause, point, and write. The agent answers each note with what it was and what it is now.
+- **See what works.** Watch what others in your field post, find what their best ones have in common, and use that in the next brief.
+- **Set up a workflow.** Do the research, make the draft and stop for your approval, every Monday if you like.
+
+## A film is code
+
+One file has the words, the footage, the 3D and the sound, all in the same scene:
 
 ```tsx
-import { film, ramp, useFrame } from "raea";
-import clip from "./clip.mp4";
+import { film, spring, useFrame } from "raea";
 
-function Ad() {
+function Oranges() {
   const frame = useFrame();
+  const up = () => spring(frame() / 30);
   return (
     <>
-      <video src={clip} zoom={1.1} />
-      <div style={{ position: "absolute", top: 200, left: 80, fontSize: 90, color: "white", opacity: ramp(frame(), 0, 10) }}>Hello</div>
+      <div style={{ position: "absolute", inset: 0, background: "#ffe3c2" }} />
+      <perspectiveCamera position={[0, 0.4, 6]} lookAt={[0, 0, 0]} args={[40]} />
+      <ambientLight intensity={1.2} />
+      <directionalLight position={[3, 5, 4]} intensity={3} />
+      <mesh scale={up()}>
+        <sphereGeometry args={[1.2, 64, 64]} />
+        <meshStandardMaterial color="#ff7a1a" roughness={0.45} />
+      </mesh>
+      <div style={{ position: "absolute", top: 90, width: 1080, textAlign: "center", fontSize: 100, opacity: up() }}>
+        Fresh on Monday
+      </div>
     </>
   );
 }
-export default film({ width: 1080, height: 1920, frames: 90, view: Ad });
+
+export default film({ width: 1080, height: 1080, fps: 30, frames: 90, view: Oranges });
 ```
 
-Footage is cut by its words. `raea add` reads a file once into the space's library; `raea keep 212-240` and the other commands add edits to a log that is never rewritten; and where everything falls in the finished video is worked out from those two each time, so nothing stores it and nothing can drift. `<Cut>` plays the result, and `<Captions>` and `<During of="230-240">` follow its words. `skills/raea/SKILL.md` is all an agent needs to use it.
+It's [Solid](https://www.solidjs.com) and [Three.js](https://threejs.org), which agents already write well. A game is the same thing with no length.
 
-Everything in the log may be for some videos only, by factors people name (`opening=price`, `size=1080x1080`). A video is what's for it and what's for all of them, so ten videos are one list of picks. A note takes the factors of the video it was left on, and one said again keeps only what the two have in common. That is how it reaches other work in the same space.
+## With your own agent
 
-A space is a folder with a `raea.db`, and a `space.md` that says who it's for. Its footage is there for all its projects, and a word put right is right for all of them. Each folder in it with a `brief.md` is a project, with a cut of its own; with none, the space is one project. A factor is any name with any value, and there's no list of them: the brief may name some (`type: interview`) or give a choice (`opening: [price, vet]`), and the rest are there because someone used them.
+raea's window has Claude Code, Codex, OpenCode, Gemini, Kimi and Qwen in it. To work from one of them outside it instead, open **Settings**, then **Work on it from elsewhere**. That adds raea to Claude Code or Codex, or gives you the lines for anything else that speaks MCP. The agent makes and changes things while you watch in the window. Approving, sharing and sending stay with you.
 
-A game is the same thing with no length: `game({ width, height, view })`. `onFrame` moves it, `useKey`, `usePointer`, `onKey` and `onClick` hear the player, and `<model>` shows a `.glb`. Music and effects are files or Tone.js code: `music(8, (Tone) => …)`. `tests/unit/films/crates.tsx` has all of it.
+## Why raea 2
 
+raea 1 drew with React and [Bevy](https://bevyengine.org), a game engine in Rust. It could do a great deal, and most of it was in the way: two scenes to keep in step, a very large download, and a long manual that an agent had to read before it could start.
+
+raea 2 starts again with one scene. Solid runs a component once and then changes only what moved, so a frame costs very little. React runs components again on every frame. Three.js draws it all, through your graphics chip, with no browser.
+
+| | raea 1 | raea 2 |
+|---|---|---|
+| The same 10-second ad, start to finish | 5.3 s | **2.1 s** |
+| Mac download | 600 MB | **88 MB** |
+| Windows download | 512 MB | **78 MB** |
+
+<sub>The ad is 1080 × 1920 at 30 frames a second: footage with a slow zoom, a caption for each word and a card. Each is the middle of three runs of the whole command on an M5 Pro, raea 0.2.0 against 2.0.0. Downloads are the app, 0.1.16 against 2.0.0.</sub>
+
+## raea 1
+
+Everything raea 1 was is on the [`raea-1`](https://github.com/shinyobjectz/raea/tree/raea-1) branch, and its releases can still be downloaded. raea 2 can't open a raea 1 project, because those are written in React. It lists them in Settings and plays the videos you made, and never changes them.
+
+Some things are only in raea 1: moving parts of a 3D scene by hand, the drag-and-drop timeline, Bevy plugins and Blender, playable ad exports, and searching your own folders and Apple Photos by picture.
+
+## Plans
+
+The app is free, with everything it makes on your own computer. [Pro and Studio](https://raea.io/pricing/) add review links for clients, backup, publishing and research, at the same prices as before. Teams who want to work in one place in the cloud can [ask for access](https://renderanything.ai).
+
+## Work on raea
+
+```sh
+bun install
+bun run check          # the format, the types and every test
+bun sdk/cli.mjs help   # the raea command
+bun sdk/cli.mjs serve ~/Movies/raea
 ```
-raea render FILE.tsx OUT.mp4               a film to a video
-raea render FILE.tsx OUT.png --at 0:14     one moment of it
-raea play FILE.tsx --record KEYS           a film or a game in a window, keeping what the player did
-raea render GAME.tsx OUT.mp4 --input KEYS  the game as it was played
-raea help                                  everything that edits a cut
-```
 
-`raea serve` answers for a workspace, in the cloud and on a computer of your own alike. A workspace is a folder: each space is a folder in it, and `identities/NAME/identity.md` is a brand, a product or whatever else work is for, put on it in any space as the factor `identity=NAME` and read in a scene with `useIdentity()`. An identity only carries what it's given; spaces are what learn.
+It needs [Bun](https://bun.sh) and FFmpeg. [How raea is made](sdk/README.md) says what's in each folder. Found something wrong? [Tell us](https://github.com/shinyobjectz/raea/issues).
 
-| Asked | What it gives |
-|---|---|
-| `GET /api` | The spaces and their projects, the identities, the jobs |
-| `POST /api/SPACE/COMMAND` | Any raea command: `{ "project": "may", "args": ["212-240"], "in": "opening=price" }` |
-| `POST /api/stop/N` | Stops a job |
-| `GET /api/events` | What changed, as it changes |
-| `GET`, `PUT` `/files/SPACE/...` | A file. Writing `space.md`, `brief.md` or `identity.md` is what makes a space, a project or an identity |
-
-`add` and `render` are jobs: each runs in a process of its own, so one that fails takes nothing with it, and they wait their turn. Turns are the computer's, so a render typed in a terminal waits in the same line. `RAEA_AT_ONCE` says how many go at once. For now it only answers the computer it's on.
-
-| Folder | What it holds |
-|---|---|
-| `sdk/` | The engine, what films are written with, and the `raea` command |
-| `skills/` | What an agent reads: `skills/raea/SKILL.md` |
-| `zoo/` | Every model, where it comes from and how it's run |
-| `ui/` | The one interface, for the cloud and for a computer of your own |
-| `deploy/` | What goes where: `cloud/` and `local/` |
-| `tests/` | `unit/`, `evals/` (a real job, done by an agent that has only the skill), and `scratch/`, which is never committed |
-
-A folder is made when there's something to go in it.
-
-| Part | What it does |
-|---|---|
-| `sdk/scene.ts` | Solid to one Three.js scene |
-| `sdk/paint.ts` | Boxes, text and pictures to pixels, by Takumi |
-| `sdk/footage.ts`, `sdk/model.ts` | Video and models in |
-| `sdk/serve.ts`, `sdk/turns.ts` | `raea serve`, and the turns heavy work waits for |
-| `sdk/ffmpeg.ts` | The only place FFmpeg is called: every file read or written goes through it |
-| `sdk/sound.ts`, `sdk/music.ts` | The mixer and its loudness, and Tone.js without a browser |
-| `sdk/edit/cut.ts` | Sources and edits to a timeline: a calculation, with no files |
-| `sdk/edit/project.ts`, `sdk/edit/read.ts` | `raea.db`, and what is read into it |
-| `sdk/edit/{look,things}.ts` | Shot changes, people and their joints, things, writing and places, seen once per file; `<Cut>` frames on people, checks can ask for all of it |
-| `sdk/edit/{listen,beats}.ts` | Words (Groq where there's a key, Parakeet where there isn't), whose voice says them, and what else is heard; a song's beats when they're asked for |
-| `sdk/edit/automate.ts`, `sdk/automations/` | Small files that take things out, or say what to look at |
-| `sdk/edit/review.ts` | What was made and said about it: renders, notes with their before and after, and what they teach the space's next job |
-| `sdk/shader.ts` | Shaders written in TSL, on the footage alone or on everything, and what grading is made of |
-| `sdk/layout.ts` | Where words land: off the picture, over a face, wrapped unlike the rest |
-| `sdk/edit/commands.ts`, `sdk/edit/timeline.tsx` | The same cut for the command line, and for a scene |
-| `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
-| `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |
-| `sdk/gpu.ts` | The graphics chip |
-
-raea runs on [Bun](https://bun.sh). `bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks the format, the types and every test, and `bun run format` puts the format right. A server needs no screen or speaker; `RAEA_VIDEO_DEVICE=/dev/dri/renderD128` reads and writes video on an Intel chip, with `intel-media-va-driver-non-free` and `libmfx-gen1.2` installed. This branch is an experiment and isn't released.
+raea is under [FSL-1.1-ALv2](LICENSE): use it for anything but a competing product, and each version becomes Apache 2.0 after two years.

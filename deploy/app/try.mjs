@@ -67,7 +67,10 @@ function installed() {
     assert.equal(readFileSync(join(home, "local-cloud/kept"), "utf8"), "a project of theirs");
     console.log("it took raea 1's place, and left what was made in it");
   }
-  return join(local, "raea/raea-app.exe");
+  // over raea 1 it goes in the folder that had, and alone in one of its own
+  const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\raea";
+  const [, at] = /REG_SZ\s+"?([^"\r\n]+)/.exec(run("reg", ["query", key, "/v", "InstallLocation"]));
+  return join(at, "raea-app.exe");
 }
 
 function photograph() {
@@ -108,6 +111,7 @@ export default film({ width: 640, height: 360, frames: 60, view: () => <div styl
     console.log(
       `it opened its window, and made a film in ${((performance.now() - t) / 1000).toFixed(1)} s`,
     );
+    await Bun.sleep(5000); // its page is drawn by then
     photograph();
     app.kill();
     await ended;
