@@ -3634,6 +3634,11 @@ dialog.seen[open] {
     animation: breathe 4s ease-in-out infinite;
   }
 }
+@keyframes waits {
+  50% {
+    opacity: 0.3;
+  }
+}
 @keyframes breathe {
   50% {
     translate: 0 1px;
@@ -4509,6 +4514,36 @@ section.watch {
     color: #fff;
     text-align: center;
   }
+  /* a video that's made while it's watched */
+  .now {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: var(--round);
+    background: rgb(20 20 20 / 0.6);
+    backdrop-filter: blur(14px);
+    color: #fff;
+    font: var(--note);
+    pointer-events: none;
+    &::before {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--round);
+      background: var(--good);
+      content: "";
+    }
+    &.busy::before {
+      background: var(--mark);
+      animation: waits 1.2s ease-in-out infinite;
+    }
+    &.stuck {
+      padding: 8px 12px;
+    }
+  }
   .say {
     position: absolute;
     right: 12px;
@@ -4636,9 +4671,13 @@ section.watch {
     border-radius: var(--round);
     background: color-mix(in oklab, var(--ink) 15%, transparent);
     i {
-      display: block;
-      height: 100%;
+      position: absolute;
+      height: 4px;
+      border-radius: var(--round);
       background: var(--ink);
+    }
+    .there {
+      background: color-mix(in oklab, var(--ink) 25%, transparent);
     }
   }
   .span {

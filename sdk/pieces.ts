@@ -12,11 +12,10 @@ import {
 } from "node:fs";
 import type { Info, Planned } from "./footage";
 import type { Film } from "./index";
+import type { Piece } from "./live";
 import { join } from "./path.ts";
 import { type El, type Heard, sharp, world } from "./scene";
 
-/** Frames from one on, up to another, and the name of what they show. */
-export type Piece = { from: number; to: number; name: string };
 /** One frame, before it's known what of each clip is read: its pages in words, and which frame of which clips it has. */
 type Look = { pages: string; clips: [clip: number, frame: number][]; plain: boolean };
 
@@ -129,7 +128,11 @@ export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boole
     while (to < looks.length && to - from < fps * 2 && !looks[to].clips.some(([, k]) => k === 0))
       to++;
     const plain = looks.slice(from, to).every((l) => l.plain);
-    out.push({ from, to, name: hash(all, plain ? "" : [whole, from], ...names.slice(from, to)) });
+    out.push({
+      from,
+      to,
+      name: `${hash(all, plain ? "" : [whole, from], ...names.slice(from, to))}.mp4`,
+    });
   }
   return out;
 }

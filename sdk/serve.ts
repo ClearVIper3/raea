@@ -36,6 +36,7 @@ import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
+import { lives } from "./live.ts";
 import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
@@ -518,16 +519,20 @@ function workspace(root: string, socket = false) {
     jobs: jobs(),
   });
 
+  const live = lives(halt);
   // whatever changes a space, here or on the command line, says so to every page that's open
   const later = new Map<string, ReturnType<typeof setTimeout>>(),
     watcher = watch(root, { recursive: true }, (_, file) => {
       const [space] = `${file ?? ""}`.split(sep);
-      if (!space || /^jobs\.db/.test(space) || /-(journal|wal|shm)$/.test(`${file}`)) return;
+      if (!space || /^jobs\.db|(^|[\\/])\.|-(journal|wal|shm)$/.test(`${file}`)) return;
       if (space === "workspace.md") next(); // it may not be paused any more
       clearTimeout(later.get(space));
       later.set(
         space,
-        setTimeout(() => tell({ changed: space }), 100),
+        setTimeout(() => {
+          tell({ changed: space });
+          live.changed(space);
+        }, 100),
       );
     });
 
@@ -943,26 +948,30 @@ function workspace(root: string, socket = false) {
     );
     if (done) await ask(space, "step", { project }, who);
   }
-  /** What happens here, as it does, to a page that's open. */
-  const hearing = (of: (what: any) => object | false = (w) => w) => {
-    let mine: (what: object) => void;
+  /** What a page is told for as long as it's open. `hears` says how to stop. */
+  const streaming = (hears: (page: (what: object) => void) => () => void) => {
+    let stop: () => void;
     return new Response(
       new ReadableStream({
         start(c) {
-          mine = (w) => {
-            const is = of(w);
-            if (is) c.enqueue(`data: ${JSON.stringify(is)}\n\n`);
-          };
-          listeners.add(mine);
           c.enqueue(": here\n\n");
+          stop = hears((what) => c.enqueue(`data: ${JSON.stringify(what)}\n\n`));
         },
-        cancel() {
-          listeners.delete(mine);
-        },
+        cancel: () => stop(),
       }),
       { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
     );
   };
+  /** What happens here, as it does. */
+  const hearing = (of: (what: any) => object | false = (w) => w) =>
+    streaming((page) => {
+      const mine = (w: object) => {
+        const is = of(w);
+        if (is) page(is);
+      };
+      listeners.add(mine);
+      return () => listeners.delete(mine);
+    });
   async function answer(
     req: Request,
     url: URL,
@@ -1021,6 +1030,21 @@ function workspace(root: string, socket = false) {
         runs(who, "do that");
         return await phone(rest[0], req.method === "POST" ? await req.json() : undefined);
       }
+      // a video as it is now, while somebody watches it
+      if (rest[0] === "live") {
+        const dir = inside(spaceAt(space), url.searchParams.get("project") ?? "");
+        if (dirname(dir) !== inside(space) || !existsSync(join(dir, "brief.md"))) return nothing();
+        return streaming((page) => live.watch(dir, url.searchParams.get("in") ?? "", page));
+      }
+      if (rest[0] === "pieces" && req.method === "GET") {
+        if (!/^[0-9a-f]{32}\.(mp4|m4a)$/.test(rest[1] ?? "")) return nothing();
+        const piece = Bun.file(join(spaceAt(space), ".pieces", rest[1]));
+        return (await piece.exists())
+          ? new Response(piece, {
+              headers: { "cache-control": "private, max-age=31536000, immutable" },
+            })
+          : nothing();
+      }
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
       if (space === "stop") return json(stop(+rest[0]));
       // for the agents outside raea, on somebody's own computer
@@ -1061,6 +1085,7 @@ function workspace(root: string, socket = false) {
       clearInterval(telling);
       clearInterval(starter);
       stopSignIns();
+      live.stop();
       for (const child of running.values()) halt(child);
       running.clear();
       db.close();

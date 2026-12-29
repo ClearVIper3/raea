@@ -11,7 +11,8 @@ import { chip, still, video } from "./gpu";
 import type { Film } from "./index";
 import type { Event } from "./input";
 import { layout } from "./layout";
-import { joined, type Piece, shelf, soundName } from "./pieces";
+import type { Told } from "./live";
+import { joined, shelf, soundName } from "./pieces";
 import { type Heard, world } from "./scene";
 import { mix, wav } from "./sound";
 import { Lost, prepare, rehearse, stage } from "./stage";
@@ -92,10 +93,6 @@ function writer(to: string, W: number, H: number, fps: number) {
     },
   };
 }
-/** What's told while a video is made: how it's put together, and then each piece and the sound as they're there. */
-export type Told =
-  | { film: { width: number; height: number; fps: number; pieces: Piece[]; sound?: string } }
-  | { there: string };
 export type How = {
   frame?: number;
   seconds?: number;
@@ -143,7 +140,7 @@ export async function write(film: Film, out: string, how: How) {
 
   const kept = shelf(how.pieces),
     // a game is another each time it's played
-    all = known?.pieces ?? [{ from: 0, to: frames, name: randomUUID() }],
+    all = known?.pieces ?? [{ from: 0, to: frames, name: `${randomUUID()}.mp4` }],
     /** The sound as the video has it, kept as its pieces are. */
     encode = async (name: string, heard: Heard[]) => {
       if (kept.has(name) && !prints) return;
@@ -162,8 +159,7 @@ export async function write(film: Film, out: string, how: How) {
   sound?.then(() => tell?.({ there: name! })).catch(() => {});
   // the same picture for a while is one piece, however often it comes
   const todo = all.filter(
-      (p, i) =>
-        prints || (!kept.has(`${p.name}.mp4`) && all.findIndex((q) => q.name === p.name) === i),
+      (p, i) => prints || (!kept.has(p.name) && all.findIndex((q) => q.name === p.name) === i),
     ),
     seen: string[] = [],
     cost = { step: 0, draw: 0, out: 0 };
@@ -172,7 +168,7 @@ export async function write(film: Film, out: string, how: How) {
     const { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, todo),
       writers = todo.map((p) => {
         let w: ReturnType<typeof writer> | undefined;
-        return () => (w ??= writer(kept.at(`${p.name}.mp4`), W, H, fps));
+        return () => (w ??= writer(kept.at(p.name), W, H, fps));
       }),
       ends: Promise<void>[] = [];
     let last = performance.now(),
@@ -226,14 +222,13 @@ export async function write(film: Film, out: string, how: How) {
         ],
         ["pipe", "inherit", "inherit"],
       ),
-      pieces = all.map((p) => kept.at(`${p.name}.mp4`));
+      pieces = all.map((p) => kept.at(p.name));
     await Promise.all([
       pipeline(Readable.from(joined(pieces, fps), { objectMode: false }), file.stdin!),
       done(file),
     ]);
   }
-  if (!known)
-    for (const f of [`${all[0].name}.mp4`, name]) if (f) rmSync(kept.at(f), { force: true });
+  if (!known) for (const f of [all[0].name, name]) if (f) rmSync(kept.at(f), { force: true });
   kept.tidy();
   const drawn = todo.reduce((sum, p) => sum + p.to - p.from, 0);
   return `${frames} frames in ${seconds()} on ${chip} (${drawn} drawn: ${Object.entries(cost)

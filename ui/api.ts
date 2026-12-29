@@ -98,7 +98,7 @@ type All = Answers & Heavy;
 export const RATE = 48000;
 
 /** Where this workspace is: / by itself, or /@name/ beside others. */
-const HOME = location.pathname;
+export const HOME = location.pathname;
 const answer = async (r: Response) => {
   // their time here is up, or somebody took them out
   if (r.status === 401) location.reload();

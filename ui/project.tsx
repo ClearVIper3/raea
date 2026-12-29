@@ -2,7 +2,7 @@
 // picked, what's decided of it, and what's said next.
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Noted } from "../sdk/edit/commands.ts";
-import type { Ink } from "../sdk/edit/cut.ts";
+import { type Ink, named as factorsSaid } from "../sdk/edit/cut.ts";
 import type { Standing, Video } from "../sdk/edit/review.ts";
 import {
   act as change,
@@ -78,6 +78,8 @@ import { onward } from "./space.tsx";
 import { aim, maker } from "../sdk/edit/ways.ts";
 
 /* what's open beside the video stays as you left it, from project to project */
+/** The video as it is now, among its versions. */
+const NOW = 0;
 const [panes, setPanes] = createSignal({ grid: true, talk: innerWidth >= 1024 });
 let before = { grid: true, talk: true };
 
@@ -124,6 +126,11 @@ export function Project(p: {
     video = createMemo(() => videos().find((v) => v.id === p.video) ?? seen()[0] ?? videos()[0]),
     made = () => video()?.versions.filter((r) => r.there) ?? [],
     version = () => made().find((r) => r.id === old()) ?? made().at(-1),
+    /** the video as it is now, made while it's watched: for while an agent works on it, and when it's picked */
+    live = () =>
+      !guest() &&
+      kind(version()?.file ?? ".mp4") === "video" &&
+      (old() === NOW || (old() === undefined && working())),
     number = (v?: Video) => videos().indexOf(v!) + 1,
     wide = () => !!group() && !solo(),
     /** what's approved, or sent back, by the buttons */
@@ -164,7 +171,7 @@ export function Project(p: {
     waiting = () => notes().filter((n) => !n.answers.length),
     listed = () => (every() ? said() : here1()),
     /** a video, a picture, something to play, or a report */
-    is = () => kind(version()?.file ?? ""),
+    is = () => (live() ? "video" : kind(version()?.file ?? "")),
     /** a report has what's decided about it beside it */
     reads = () => is() === "report" && !guest() && !grid(),
     withTime = () => is() === "video" && (clocked() ?? (!wide() && now() > 0.3)),
@@ -817,7 +824,7 @@ export function Project(p: {
         </Show>
         <section class="watch" aria-label="Video" data-size="video">
           <Show
-            when={version()}
+            when={version() || live()}
             fallback={
               <Show
                 when={!video()?.versions.length}
@@ -853,27 +860,37 @@ export function Project(p: {
                   onClick={() => turn(1)}
                 />
               </Show>
-              <Show when={made().length > 1}>
+              <Show when={made().length > 1 || (is() === "video" && made().length && !guest())}>
                 <button
                   type="button"
                   class="versions"
                   onClick={(e) =>
                     choices(e, [
+                      (is() === "video" && !guest() ? [NOW] : []).map(
+                        (): Item => ({
+                          name: "As it is now",
+                          icon: live() ? "check" : "play",
+                          run: () => setOld(NOW),
+                        }),
+                      ),
                       made()
                         .map(
                           (r, i): Item => ({
                             name: i + 1 === made().length ? "Newest" : `Version ${i + 1}`,
-                            icon: r === version() ? "check" : "clip",
-                            run: () => setOld(i + 1 === made().length ? undefined : r.id),
+                            icon: r === version() && !live() ? "check" : "clip",
+                            run: () =>
+                              setOld(i + 1 === made().length && !working() ? undefined : r.id),
                           }),
                         )
                         .toReversed(),
                     ])
                   }
                 >
-                  {version() === made().at(-1)
-                    ? "Newest"
-                    : `Version ${made().indexOf(version()!) + 1}`}
+                  {live()
+                    ? "As it is now"
+                    : version() === made().at(-1)
+                      ? "Newest"
+                      : `Version ${made().indexOf(version()!) + 1}`}
                   <Icon name="chevron" />
                 </button>
               </Show>
@@ -940,8 +957,23 @@ export function Project(p: {
               >
                 <Player
                   ref={(h) => (player = h)}
-                  src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
-                  poster={`${file(p.space.name, p.name, version()!.file)}?still=0&r=${version()!.id}`}
+                  src={
+                    version() && `${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`
+                  }
+                  poster={
+                    version() &&
+                    `${file(p.space.name, p.name, version()!.file)}?still=0&r=${version()!.id}`
+                  }
+                  live={
+                    live()
+                      ? {
+                          space: p.space.name,
+                          project: p.name,
+                          of: factorsSaid(video()?.factors ?? {}),
+                        }
+                      : undefined
+                  }
+                  before={<Before l={loaded()} guest={guest()} onStart={() => void work()} />}
                   wide={size()}
                   marks={here1()
                     .filter((n) => !n.answers.length && timed(n))
