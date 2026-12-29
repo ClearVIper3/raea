@@ -67,6 +67,8 @@ test("nobody goes in without signing in, and then only where there's a page for 
   assert.equal((await get("@oak/api")).status, 401);
   assert.match((await get("@oak/")).headers.get("location"), /^\/sign-in\?to=/);
   assert.equal((await get("@oak/api", "raea=e30.x")).status, 401, "a seal somebody made up");
+  const odd = await get("@%E0%A4%A/for/x/api", "");
+  assert.deepEqual([odd.status, await odd.json()], [400, { error: "that isn't an address" }]);
   assert.equal((await signIn("nonsense")).status, 403);
   assert.equal(
     (await signIn("new@oak.example")).status,
@@ -98,6 +100,11 @@ test("only somebody who runs it says who's in it, and somebody taken out is out"
   assert.equal(
     await write(bo, "people/bo.md", person("Bo", "bo@oak.example", "role: admin\n")),
     400,
+  );
+  assert.equal(
+    await write(bo, "people/bo.md", person("Bo", "Bo@oak.example", " role : admin\n")),
+    400,
+    "however it's written",
   );
   assert.equal(await write(bo, "people/dee.md", person("Dee", "dee@oak.example")), 400);
   assert.equal(await write(bo, "workspace.md", "---\nlimit: 9000\n---\n"), 400);

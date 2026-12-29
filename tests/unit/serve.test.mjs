@@ -171,7 +171,13 @@ test("nothing outside the workspace is read or written, and no other site can as
   await no(/command/, "files/cedar/raea.db", "x", "PUT");
   await no(/outside/, "api/cedar/add", { args: ["/etc/hosts"] });
   await no(/outside/, "api/cedar/render", { project: "may", args: ["s.tsx", "../../../x.mp4"] });
+  await no(/outside/, "api/cedar/render", {
+    project: "may",
+    args: ["s.tsx"],
+    out: "../../../x.mp4",
+  });
   await no(/outside/, "api/cedar/cut", { project: "../.." });
+  await no(/address/, "files/%E0%A4%A");
   await no(/no space/, "api/nowhere/cut", {});
   await no(/no command/, "api/cedar/toString", {});
   await no(/its own page/, "api", undefined, "GET", { origin: "https://elsewhere.example" });
@@ -194,6 +200,16 @@ test("while work is paused, or this month's limit is spent, nothing new starts",
   assert.equal(await state((await add()).id), "waiting");
   await put("workspace.md", "---\nlimit: 3\n---\n");
   assert.equal((await ends(id)).state, "done", "it starts by itself once it may");
+});
+
+test("a job whose project has gone away fails, and the server goes on", async () => {
+  await put("workspace.md", "---\npaused: yes\n---\n");
+  await put("cedar/june/brief.md", "Gone tomorrow.");
+  const { id } = await ok("api/cedar/render", { project: "june", args: ["s.tsx", "o.png"] });
+  rmSync(join(root, "cedar/june"), { recursive: true });
+  await put("workspace.md", "---\nname: Oak\n---\n");
+  const j = await ends(id);
+  assert.deepEqual([j.state, j.said], ["failed", "its folder isn’t there any more"]);
 });
 
 test("an identity is made from a link, and only from a real one", async () => {
