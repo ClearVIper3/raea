@@ -1,7 +1,7 @@
 // Pictures, film, voices, music and sounds that a model makes: raea generate. made.app has the models, behind a key that's
 // raea's own, so a workspace has nothing to connect: what it used is a line in its spent.csv, at the price made.app asked.
 // Each is priced before it's made, and never costs more than that.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, real, resolve, sep } from "./path.ts";
 import { Spent } from "./budget.ts";
 import { Refused } from "./edit/project.ts";
@@ -62,8 +62,16 @@ const ask = async (path: string, body?: object, method = body ? "POST" : "GET") 
 export const own = (dir: string, f: string) => {
   const at = resolve(dir, f),
     folder = dirname(at),
-    truly = existsSync(at) ? real(at) : existsSync(folder) ? join(real(folder), basename(at)) : "";
-  if (!truly.startsWith(real(dir) + sep)) throw new Refused(`${f} isn't in this project`);
+    inside = (x: string) => x.startsWith(real(dir) + sep),
+    link = lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink();
+  // where it is and where it leads, both: a link outside that comes back in isn't the project's, and one that leads to
+  // nothing yet would have what's written land there
+  if (
+    !existsSync(folder) ||
+    !inside(join(real(folder), basename(at))) ||
+    (existsSync(at) ? !inside(real(at)) : link)
+  )
+    throw new Refused(`${f} isn't in this project`);
   return at;
 };
 /** Hands a file over for a model to go by. */

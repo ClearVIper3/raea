@@ -123,8 +123,15 @@ test("a dear one isn't made, nor one past what the project or the month may spen
 test("nothing outside the project goes in or out", async () => {
   writeFileSync(join(root, "theirs.png"), "x");
   symlinkSync(join(root, "theirs.png"), join(dir, "link.png"));
+  symlinkSync(join(root, "not-yet.png"), join(dir, "nowhere.png"));
+  symlinkSync(dir, join(root, "back"));
+  symlinkSync(join(dir, "face.png"), join(root, "back.png"));
   for (const w of [
     { out: "../a.png" },
+    // a link that leads to nothing yet, and links outside that come back in
+    { out: "nowhere.png" },
+    { out: "../../back" },
+    { out: "c.png", with: ["../../back.png"] },
     { out: "/tmp/a.png" },
     { out: "c.png", with: ["link.png"] },
   ])

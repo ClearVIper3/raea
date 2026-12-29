@@ -462,8 +462,9 @@ function voiced(id: number, looks: Person[], voice: string, voices: Heard["voice
   const under: number[] = [],
     not: number[] = [];
   for (const p of looks) {
+    if (p.id !== id || p.talks === undefined) continue;
     const v = voices.find((v) => v.from <= p.at && v.to > p.at);
-    if (v && p.id === id && p.talks !== undefined) (v.who === voice ? under : not).push(p.talks);
+    if (v) (v.who === voice ? under : not).push(p.talks);
   }
   if (under.length < 3 || not.length < 3) return 0;
   const mean = (l: number[]) => l.reduce((a, x) => a + x, 0) / l.length,

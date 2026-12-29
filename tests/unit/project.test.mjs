@@ -914,11 +914,10 @@ test("five things people do: openings, a late note, another take, going back, an
   assert.match(again("cut", "--in", "take=2,mood=dry"), /in all/);
   const wrong = raea(june, "cut", "--in", "take=3");
   assert.match(wrong.out, /there's no take=3: there's 1, 2/);
-  scene(
-    june,
-    "useFactors",
-    `width: 160, height: 90, frames: 2, view: () => { const f = useFactors(); if (f.size !== "96x96" || f.mood !== "dry" || f.take !== "2") throw new Error(JSON.stringify(f)); return <div />; }`,
-    "g.tsx",
+  // asked for as the film is read, before anything is drawn
+  writeFileSync(
+    join(june, "g.tsx"),
+    `import { film, useFactors } from "raea"; const f = useFactors(); if (f.size !== "96x96" || f.mood !== "dry" || f.take !== "2") throw new Error(JSON.stringify(f)); export default film({ width: 160, height: 90, frames: 2, view: () => <div /> });`,
   );
   again("render", "g.tsx", "g.png", "--in", "take=2,mood=dry,size=96x96");
   // the same things as data, for whatever isn't a person reading a terminal
