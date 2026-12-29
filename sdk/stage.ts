@@ -2,7 +2,7 @@
 import { createSignal, flush } from "solid-js";
 import * as THREE from "three/webgpu";
 import { convertToTexture, pass, screenUV, vec4 } from "three/tsl";
-import { advance, type Clip, openWhole, type Planned, plan } from "./footage";
+import { advance, type Clip, info, openWhole, type Planned, plan } from "./footage";
 import { canvas, device } from "./gpu";
 import { Clock, type Film } from "./index";
 import { type Event, forget, take } from "./input";
@@ -99,12 +99,11 @@ export async function rehearse(film: Film, each?: () => Promise<void>) {
     looks: ReturnType<typeof look>[] = [];
   for (let f = 0; f < film.frames!; f++) {
     dry.go(f);
-    for (const c of world.clips)
-      c.parts.push({
-        position: c.props.position,
-        zoom: c.props.zoom,
-        origin: c.props.origin,
-      } as any);
+    for (const { props, parts } of world.clips) {
+      parts.push({ position: props.position, zoom: props.zoom, origin: props.origin } as any);
+      // what the file is gets asked meanwhile, and what's wrong with it is said by `plan`
+      info(props.src).catch(() => {});
+    }
     looks.push(look(dry.scene));
     await each?.();
   }
@@ -117,6 +116,11 @@ export async function rehearse(film: Film, each?: () => Promise<void>) {
   return { cuts, heard, depth, pieces: pieces(film, looks, cuts, depth) };
 }
 
+/** Three.js finds how large a thing is when it might first draw it, and keeps to that however it moves its points later. */
+const measure = (o: any) => {
+  const of = o.boundingSphere === undefined ? o.geometry : o;
+  if (o.frustumCulled && of?.boundingSphere === null) of.computeBoundingSphere();
+};
 /** `cuts` are a film's clips as it was rehearsed, and `runs` the frames that will be drawn of it, from one up to another. */
 export async function stage(
   film: Film,
@@ -172,10 +176,17 @@ export async function stage(
         c.reader?.stop();
         clips.delete(c);
       }
+    const camera = (world.camera = (scene.children.find((o: any) => o.isPerspectiveCamera) ??
+      plain) as THREE.PerspectiveCamera);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+    return camera;
   };
-  /** A frame that's gone through and not drawn, for whatever comes of it later. */
+  /** A frame that's gone through as code alone, so every frame after it is as it would have been. */
   const skip = (f: number) => {
     run(f);
+    scene.updateMatrixWorld();
+    scene.traverseVisible(measure);
     world.surfaces.forEach(sharp);
     for (const c of clips.keys()) {
       c.reader?.stop();
@@ -184,7 +195,7 @@ export async function stage(
   };
   /** Everything a frame needs but the drawing: the scene moved, clips on their picture, pages painted and in place. */
   const step = async (f: number, events?: Event[]) => {
-    run(f, events);
+    const camera = run(f, events);
     while (reads[0]?.after <= drawn + fps * 2) {
       const { clip, from, to } = reads.shift()!;
       open.set(`${clip} ${from}`, cuts![clip].open(from - cuts![clip].from, to - from));
@@ -193,10 +204,6 @@ export async function stage(
     for (const [c, n] of clips) c.reader ??= cuts ? open.get(`${n} ${f}`) : await openWhole(c);
     await Promise.all([...world.clips].map(advance));
     await repaint();
-    const camera = (world.camera = (scene.children.find((o: any) => o.isPerspectiveCamera) ??
-      plain) as THREE.PerspectiveCamera);
-    camera.aspect = W / H;
-    camera.updateProjectionMatrix();
     place(scene, camera);
     scene.updateMatrixWorld();
   };

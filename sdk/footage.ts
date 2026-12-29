@@ -137,9 +137,17 @@ export async function plan(clips: Clip[]) {
         part,
         size,
         shown: all,
-        /** so many of its frames, from one on */
-        open: (first: number, frames: number) =>
-          open({ src, start: start + first / world.fps }, i, part, size, frames),
+        /** so many of its frames, from one on: past the file's end, that's its last picture, which stays up */
+        open: (first: number, frames: number) => {
+          const last = Math.max(start, i.times.at(-1) ?? Infinity);
+          return open(
+            { src, start: Math.min(start + first / world.fps, last) },
+            i,
+            part,
+            size,
+            frames,
+          );
+        },
       };
     }),
   );
