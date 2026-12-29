@@ -10,7 +10,9 @@ import {
   changed,
   file,
   here,
+  lately,
   list,
+  listed,
   load,
   newest,
   of,
@@ -22,7 +24,7 @@ import {
   whose,
   write,
 } from "./api.ts";
-import { axes, called, many, spoken } from "./arrange.ts";
+import { axes, called, flipped, many, seenAt, spoken } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { carry } from "./new.tsx";
 import type { Picked } from "../sdk/edit/form.ts";
@@ -192,8 +194,7 @@ function Shelf(p: {
       );
     },
     all = () => shown().every((i) => p.picks.includes(i.id)),
-    flip = (id: string) =>
-      p.onPicks(p.picks.includes(id) ? p.picks.filter((x) => x !== id) : [...p.picks, id]);
+    flip = (id: string) => p.onPicks(flipped(p.picks, id));
   return (
     <>
       <div class="bar">
@@ -227,11 +228,7 @@ function Shelf(p: {
           <For each={folders()}>
             {(f) => (
               <Row
-                lead={
-                  <Show when={from(f)?.app} fallback={<Icon name="folder" />}>
-                    <AppLogo of={from(f)!.app} />
-                  </Show>
-                }
+                lead={from(f)?.app ? <AppLogo of={from(f)!.app} /> : <Icon name="folder" />}
                 title={f}
                 says={
                   from(f)?.wrong ? (
@@ -243,7 +240,6 @@ function Shelf(p: {
                     )
                   )
                 }
-                opens={`Open ${f}`}
                 onOpen={() => setAt(f)}
               />
             )}
@@ -274,16 +270,16 @@ function Shelf(p: {
                 onClick={() => (p.picks.length || !p.onOpen ? flip(i().id) : p.onOpen(i().id))}
               >
                 <span>
-                  <Show when={i().pic} fallback={i().text ?? <Icon name="file" />}>
+                  {i().pic ? (
                     <img
                       src={i().pic}
                       alt=""
                       class={{ whole: i().folder === "Brand" || /\.svg$/i.test(i().name) }}
                     />
-                  </Show>
-                  <Show when={i().length}>
-                    <small>{clock(i().length!)}</small>
-                  </Show>
+                  ) : (
+                    (i().text ?? <Icon name="file" />)
+                  )}
+                  {!!i().length && <small>{clock(i().length!)}</small>}
                 </span>
                 {i().name}
               </button>
@@ -379,8 +375,7 @@ export function Files(p: { space: Space }) {
     await act(bring(p.space.name, files, setSending));
     setSending(0);
   };
-  const links = (l: string[]) =>
-      set("folders", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md"),
+  const links = (l: string[]) => set("folders", listed(l), p.space.name, "space.md"),
     look = (link: string) => apps("sync", { space: p.space.name, link });
   return (
     <div
@@ -425,7 +420,7 @@ export function Files(p: { space: Space }) {
           <p class="line" aria-live="polite">
             {sending()
               ? `Sending ${sending()} more`
-              : reading()?.said.split("\n\n\n").at(-1) || "Reading what’s said and seen"}
+              : lately(reading()) || "Reading what’s said and seen"}
           </p>
         </Show>
         <Show when={reading()?.state === "failed"}>
@@ -445,7 +440,7 @@ export function Files(p: { space: Space }) {
                 title={l.wrong ? <span class="wrong">{l.wrong}</span> : "Kept up with by itself"}
                 says={
                   l.when
-                    ? `Looked at ${new Date(l.when).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}. raea looks every 15 minutes, and what’s taken out there stays here.`
+                    ? `Looked at ${seenAt(l.when)}. raea looks every 15 minutes, and what’s taken out there stays here.`
                     : "Looking for the first time"
                 }
               >
@@ -487,26 +482,20 @@ export function Files(p: { space: Space }) {
               <Sheet name={i().name} onClose={() => setOpen()}>
                 <div class="seen">
                   <h2>{i().name}</h2>
-                  <Show when={i().src} fallback={<p>{i().text}</p>}>
-                    <Show
-                      when={PIC.test(i().src!)}
-                      fallback={
-                        <Show
-                          when={FILM.test(i().src!)}
-                          fallback={
-                            <a class="solid" href={i().src} download={i().name}>
-                              <Icon name="download" />
-                              Download
-                            </a>
-                          }
-                        >
-                          <video src={i().src} poster={i().pic} controls playsinline />
-                        </Show>
-                      }
-                    >
+                  {i().src ? (
+                    PIC.test(i().src!) ? (
                       <img src={i().src} alt="" />
-                    </Show>
-                  </Show>
+                    ) : FILM.test(i().src!) ? (
+                      <video src={i().src} poster={i().pic} controls playsinline />
+                    ) : (
+                      <a class="solid" href={i().src} download={i().name}>
+                        <Icon name="download" />
+                        Download
+                      </a>
+                    )
+                  ) : (
+                    <p>{i().text}</p>
+                  )}
                 </div>
               </Sheet>
             }
@@ -532,21 +521,21 @@ export function Clip(p: { space: string; clip: Said; from?: number; onClose: () 
   return (
     <Sheet name={p.clip.name} class="wide" onClose={p.onClose}>
       <div class="clip">
-        <Show when={p.clip.file} fallback={<p>This clip is somewhere the page can't reach.</p>}>
+        {p.clip.file ? (
           <video
             ref={video}
             src={`${file(p.space, p.clip.file!)}#t=${now()}`}
             controls
             onTimeUpdate={() => setNow(video.currentTime)}
           />
-        </Show>
+        ) : (
+          <p>This clip is somewhere the page can't reach.</p>
+        )}
         <p>
           <For each={p.clip.words} fallback="Nothing is said in it.">
             {(w, i) => (
               <>
-                <Show when={i() && w.voice !== p.clip.words[i() - 1].voice}>
-                  <br />
-                </Show>
+                {i() > 0 && w.voice !== p.clip.words[i() - 1].voice && <br />}
                 <button
                   type="button"
                   class={{ on: now() * RATE >= w.from && now() * RATE < w.to }}

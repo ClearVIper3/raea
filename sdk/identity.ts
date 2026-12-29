@@ -20,7 +20,7 @@ import { said } from "./edit/listen.ts";
 import { filesIn, json, learned, opened, page, type Project, Refused } from "./edit/project.ts";
 import { times } from "./edit/report.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
-import { ffmpeg, probe } from "./ffmpeg.ts";
+import { encoder, ffmpeg, probe } from "./ffmpeg.ts";
 import { has } from "./outside.ts";
 
 export type Post = {
@@ -409,9 +409,7 @@ export async function store(dir: string, p: Post) {
       const { video } = await probe(half);
       if (!video) throw new Error("only sound");
       const as =
-        video.codec === "h264"
-          ? ["-c", "copy"]
-          : "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac".split(" ");
+        video.codec === "h264" ? ["-c", "copy"] : [...encoder(), ..."-b:v 8M -c:a aac".split(" ")];
       await ffmpeg(["-i", half, ...as, "-movflags", "+faststart", to]);
       p.files = [`${at}.mp4`];
       if (!p.picture) {

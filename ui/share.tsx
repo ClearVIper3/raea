@@ -1,7 +1,7 @@
 // Work going out of a workspace, and footage coming in: the link a client has to a project and who it's sent to, and what's
 // behind a link to an app.
 import { createSignal, For, Show } from "solid-js";
-import { act as change, apps, type Behind, file, here, set, type Space, write } from "./api.ts";
+import { act as change, apps, type Behind, file, here, listed, type Space, write } from "./api.ts";
 import { many, named } from "./arrange.ts";
 import { go } from "./main.tsx";
 import {
@@ -13,6 +13,7 @@ import {
   Icon,
   IconButton,
   Pop,
+  put,
   Row,
   Say,
   tell,
@@ -26,8 +27,7 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
   const does = (off = false) =>
       change(p.space.name, "share", { project: p.project, args: off ? ["off"] : [] }),
     who = () => p.space.lists.clients ?? [],
-    write = (l: string[]) =>
-      act(set("clients", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md")),
+    write = (l: string[]) => put([p.space.name, "space.md"], "clients", listed(l)),
     /** what a step of this workspace needs to be told of a space */
     sends = (how: string) =>
       here().steps.some((s) => s.to.some((t) => t === how || t.startsWith(`${how} `)));
@@ -35,12 +35,9 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
     <Pop
       class="share"
       button={(id) => (
-        <button type="button" class="quiet" popovertarget={id} aria-label="Share" data-tip="Share">
-          <Icon name="share" />
-          <Show when={p.is?.newer}>
-            <i class="dot" />
-          </Show>
-        </button>
+        <IconButton icon="share" name="Share" opens={id}>
+          {p.is?.newer && <i class="dot" />}
+        </IconButton>
       )}
     >
       <header>
@@ -112,12 +109,12 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
           />
         </fieldset>
       </Show>
-      <Show when={sends("slack")}>
+      {sends("slack") && (
         <Put space={p.space} name="slack" says="Their Slack channel" like="#channel" />
-      </Show>
-      <Show when={["drive", "dropbox", "frame"].some(sends)}>
+      )}
+      {["drive", "dropbox", "frame"].some(sends) && (
         <Put space={p.space} name="folder" says="Finished files go in" like="A link to a folder" />
-      </Show>
+      )}
     </Pop>
   );
 }
@@ -145,10 +142,7 @@ export function Posting(p: {
       <header>
         <b>{many(p.is.files.length, "video")} to post</b>
       </header>
-      <Show
-        when={p.is.files.length}
-        fallback={<p>Approve a video first. Anybody can see it once it’s posted.</p>}
-      >
+      {p.is.files.length ? (
         <ul class="strip">
           <For each={p.is.files}>
             {(f) => (
@@ -158,7 +152,9 @@ export function Posting(p: {
             )}
           </For>
         </ul>
-      </Show>
+      ) : (
+        <p>Approve a video first. Anybody can see it once it’s posted.</p>
+      )}
       <For each={p.is.places}>
         {(x) => (
           <Row
@@ -207,9 +203,7 @@ const Put = (p: { space: Space; name: string; says: string; like: string }) => (
       autocomplete="off"
       placeholder={p.like}
       value={p.space.factors[p.name] ?? ""}
-      onChange={(e) =>
-        void act(set(p.name, e.currentTarget.value.trim() || undefined, p.space.name, "space.md"))
-      }
+      onChange={(e) => void put([p.space.name, "space.md"], p.name, e.currentTarget.value)}
     />
   </label>
 );

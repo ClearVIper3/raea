@@ -106,6 +106,9 @@ const answer = async (r: Response) => {
   if (!r.ok) throw new Error(is.error);
   return is;
 };
+/** Asks something of the server, or tells it to do something. */
+const post = (to: string, body?: object, more: RequestInit = {}) =>
+  fetch(`${HOME}api/${to}`, { method: "POST", body: body && JSON.stringify(body), ...more });
 export const workspace = async (): Promise<Workspace> => {
   // the door knows which others there are, where there is one
   const [is, workspaces] = await Promise.all(
@@ -150,7 +153,6 @@ export const hold = (w: () => Workspace) => {
 };
 /** What somebody with a link said they're called, kept by their own browser. */
 export const [called, call] = createSignal(localStorage.getItem("called") ?? "");
-/** What's behind a link to an app, and what else is asked of the ones that are connected. */
 /** Everything a step can use: raea's own, and what's connected. */
 export const tools = () => [...here().own, ...(here().apps ?? [])];
 /** The phone's: how it stands, or something done on it. */
@@ -159,11 +161,11 @@ export const phone = (what: string, body?: object) =>
     answer,
   );
 export const SCREEN = `${HOME}api/phone/see`;
+/** What's behind a link to an app, and what else is asked of the ones that are connected. */
 export const apps = <T = unknown>(
   what: "look" | "connect" | "forget" | "found" | "all" | "sync",
   body: object = {},
-): Promise<T> =>
-  fetch(`${HOME}api/apps/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
+): Promise<T> => post(`apps/${what}`, body).then(answer);
 export type Behind = { name: string; app: string; size: number; files: string[] };
 /** Where an app's own picture is. */
 export const picture = (app: string) => `${HOME}api/logos/${app}`;
@@ -175,34 +177,22 @@ export const synced = async (space: Space): Promise<Record<string, Folder>> => {
 };
 /** Who a space is for: an identity, or several. */
 export const whose = (s: Page) => s.lists.identity ?? [s.factors.identity].filter((x) => !!x);
-export const stop = (job: number) =>
-  fetch(`${HOME}api/stop/${job}`, { method: "POST" }).then(answer);
-/** Starts signing an agent in, or gives it the code its page showed. */
-export const signIn = (agent: string, code?: string): Promise<{ link: string; code?: string }> =>
-  fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ code }) }).then(
-    answer,
-  );
-/** Has an agent that isn't on this computer fetched. */
-export const fetchAgent = (agent: string) =>
-  fetch(`${HOME}api/signin/${agent}`, {
-    method: "POST",
-    body: JSON.stringify({ fetch: true }),
-  }).then(answer);
-export const signOut = (agent: string) =>
-  fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
-    answer,
-  );
+export const stop = (job: number) => post(`stop/${job}`).then(answer);
+/** Starts signing an agent in, or gives it the code its page showed. Signs it out, or has one that isn't on this computer
+ *  fetched. */
+export const signIn = (
+  agent: string,
+  how: { code?: string; out?: true; fetch?: true } = {},
+): Promise<{ link: string; code?: string }> => post(`signin/${agent}`, how).then(answer);
 export const ask = <K extends keyof All>(
   space: string,
   command: K,
   body: { project?: string; args?: string[] } & Record<string, unknown> = {},
   signal?: AbortSignal,
 ): Promise<All[K]> =>
-  fetch(`${HOME}api/${encodeURIComponent(space)}/${command}`, {
-    method: "POST",
+  post(`${encodeURIComponent(space)}/${command}`, body, {
     signal,
     headers: { "x-raea-guest": encodeURIComponent(called()) },
-    body: JSON.stringify(body),
   }).then(answer);
 /** Something that's only read is asked for again when no answer comes. One can get lost while the server starts over, and the
  *  whole page would wait for it. */
@@ -213,20 +203,13 @@ const surely = <T>(reads: (signal: AbortSignal) => Promise<T>): Promise<T> =>
   });
 /** Asks for something to be made, and says which project it is. */
 export const begin = async (space: string, f: Filled): Promise<string> => {
-  const { project } = await fetch(`${HOME}api/${encodeURIComponent(space)}/new`, {
-    method: "POST",
-    body: JSON.stringify(f),
-  }).then(answer);
+  const { project } = await post(`${encodeURIComponent(space)}/new`, f).then(answer);
   bump(space);
   return project;
 };
 /** Says something to Ideate, and tells what it does about it as it does it. */
 export async function* talk(space: string, body: Asked, signal: AbortSignal): AsyncGenerator<Told> {
-  const r = await fetch(`${HOME}api/${encodeURIComponent(space)}/ideate`, {
-    method: "POST",
-    body: JSON.stringify(body),
-    signal,
-  });
+  const r = await post(`${encodeURIComponent(space)}/ideate`, body, { signal });
   if (!r.ok) await answer(r);
   const from = r.body!.pipeThrough(new TextDecoderStream()).getReader();
   for (let left = ""; ; ) {
@@ -239,11 +222,7 @@ export async function* talk(space: string, body: Asked, signal: AbortSignal): As
 }
 /** A way to the voice that's good for one minute, or, with how long it listened, the count of that. */
 export const ears = (space: string, body: { heard?: number } = {}): Promise<Ears> =>
-  fetch(`${HOME}api/${encodeURIComponent(space)}/ideate/voice`, {
-    method: "POST",
-    body: JSON.stringify(body),
-    keepalive: true,
-  }).then(answer);
+  post(`${encodeURIComponent(space)}/ideate/voice`, body, { keepalive: true }).then(answer);
 /** Where one of its ways in is, for somebody who isn't here. */
 export const address = (link: string) => `${location.origin}${HOME}for/${link}/`;
 /** Does what changes a space, and has it read again at once, before the server says that it changed. The server may be an
@@ -313,11 +292,7 @@ export async function write(body: string | Blob, ...parts: string[]) {
 export const leave = () => fetch("/sign-out", { method: "POST" }).then(() => location.reload());
 /** Makes another workspace beside this one, and goes there. */
 export const newWorkspace = async (name: string) => {
-  location.href = (
-    await fetch(`${HOME}api/workspace`, { method: "POST", body: JSON.stringify({ name }) }).then(
-      answer,
-    )
-  ).at;
+  location.href = (await post("workspace", { name }).then(answer)).at;
 };
 /** What's in a folder, or nothing if there's no such folder. */
 export const list = (...parts: string[]): Promise<string[]> =>
@@ -327,13 +302,40 @@ export const list = (...parts: string[]): Promise<string[]> =>
 export async function set(name: string, value: string | undefined, ...parts: string[]) {
   const { head, rest } = await split(...parts),
     lines = head.filter((l) => !l.startsWith(`${name}:`));
-  if (value) lines.push(`${name}: ${value.replaceAll("\n", " ").trim()}`);
-  return write(`${lines.length ? `---\n${lines.join("\n")}\n---\n` : ""}${rest}`, ...parts);
+  if (value?.trim()) lines.push(`${name}: ${value.replaceAll("\n", " ").trim()}`);
+  return write(paged(lines, rest), ...parts);
 }
+/** Several as one value of a page: [a, b]. None takes the line away. And several as somebody types them. */
+export const listed = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined);
+export const typed = (text: string) =>
+  text
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+/** What a new page or folder can go by, where these are already. */
+export const free = (title: string, there: { name: string }[]) => {
+  const first = folder(title);
+  let name = first;
+  for (let i = 2; there.some((x) => x.name === name); i++) name = `${first}-${i}`;
+  return name;
+};
+/** Keeps a picture beside a page, and names it there. */
+export const setPicture = async (
+  is: "logo" | "photo",
+  f: File,
+  name: string,
+  ...page: string[]
+) => {
+  const to = `${name}${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
+  await write(f, ...page.slice(0, -1), to);
+  await set(is, to, ...page);
+};
+const paged = (head: string[], rest: string) =>
+  `${head.length ? `---\n${head.join("\n")}\n---\n` : ""}${rest}`;
 /** Writes what a page says, and leaves its first lines. */
 export async function say(text: string, ...parts: string[]) {
   const { head } = await split(...parts);
-  return write(`${head.length ? `---\n${head.join("\n")}\n---\n` : ""}${text.trim()}\n`, ...parts);
+  return write(paged(head, `${text.trim()}\n`), ...parts);
 }
 async function split(...parts: string[]) {
   const r = await fetch(file(...parts)),
@@ -448,6 +450,11 @@ export const workOn = (space: string, project: string) =>
   here().jobs.find(
     (j) => j.space === space && j.project === project && ["work", "send"].includes(j.args[0]),
   );
+/** Those that aren't put away. */
+export const there = <T extends object>(l: T[]) =>
+  l.filter((x) => !(x as { archived?: unknown }).archived);
+/** The last thing an agent said it's doing. */
+export const lately = (j?: Job) => j?.said.split("\n\n\n").at(-1)?.replaceAll("**", "");
 export const busy = (j?: Job) => ["waiting", "running"].includes(j?.state ?? "");
 /** The newest of a video there's a file of, and pictures of it. */
 export const newest = (v?: Video) => v?.versions.findLast((r) => r.there);

@@ -170,7 +170,7 @@ function set(node: any, name: string, value: any, was?: any) {
   else node[name] = value;
 }
 
-const under = new Map<any, any>();
+const under = new WeakMap<any, any>();
 const kids = (n: any): any[] => (n.el ? n.children : ((n.userData ??= {}).kids ??= []));
 /** Enters the film with everything it holds, from this frame. */
 function enter(node: any) {

@@ -13,6 +13,7 @@ import {
   hold,
   newWorkspace,
   type Space,
+  there,
   whose,
   workspace,
 } from "./api.ts";
@@ -31,6 +32,7 @@ import {
   type IconName,
   Logo,
   None,
+  onKeys,
   Said,
   Tips,
 } from "./parts.tsx";
@@ -66,12 +68,12 @@ export const logo = (s: Space) => {
   return is && mark(is);
 };
 
-function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => void }) {
+function Rail() {
   const inside = () => !!at()[1] && !at()[1].startsWith("~") && !at()[0].startsWith("~"),
     [wide, setWide] = createSignal<boolean>(),
     // folded inside a project, which wants the room, until it's opened there
     open = () => wide() ?? !inside(),
-    Line = (l: { name: string; icon: IconName; on?: boolean; go: () => void }) => (
+    Line = (l: { name: string; icon?: IconName; space?: Space; on?: boolean; go: () => void }) => (
       <button
         type="button"
         aria-label={l.name}
@@ -80,9 +82,10 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
         onClick={() => l.go()}
       >
         <span>
-          <Icon name={l.icon} />
+          {l.space ? <Logo src={logo(l.space)} name={l.name} /> : <Icon name={l.icon!} />}
         </span>
         <b>{l.name}</b>
+        {l.space && <Waits space={l.space} />}
       </button>
     );
   return (
@@ -106,7 +109,7 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
                 here().workspaces.length > 0 && {
                   name: "New workspace",
                   icon: "plus",
-                  run: p.onWorkspace,
+                  run: () => setMaking("workspace"),
                 },
               ],
             ])
@@ -122,27 +125,15 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
           onClick={() => setWide(!open())}
         />
       </header>
-      <Line name="Search" icon="search" go={p.onFind} />
+      <Line name="Search" icon="search" go={() => setMaking("search")} />
       <Line name="All projects" icon="layers" on={!at()[0]} go={() => go("")} />
       <div>
-        <For each={here().spaces.filter((s) => !s.archived)} keyed={(s) => s.name}>
+        <For each={there(here().spaces)} keyed={(s) => s.name}>
           {(s) => (
-            <button
-              type="button"
-              aria-label={s().title}
-              aria-current={s().name === at()[0] ? "page" : undefined}
-              data-tip={open() ? undefined : s().title}
-              onClick={() => go(s().name)}
-            >
-              <span>
-                <Logo src={logo(s())} name={s().title} />
-              </span>
-              <b>{s().title}</b>
-              <Waits space={s()} />
-            </button>
+            <Line name={s().title} space={s()} on={s().name === at()[0]} go={() => go(s().name)} />
           )}
         </For>
-        <Line name="New space" icon="plus" go={p.onSpace} />
+        <Line name="New space" icon="plus" go={newSpace} />
       </div>
       <Line name="Engine" icon="engine" on={at()[0] === "~engine"} go={() => go("~engine")} />
       <Line name="Library" icon="library" on={at()[0] === "~library"} go={() => go("~library")} />
@@ -164,12 +155,16 @@ function App() {
   });
   hold(work);
   return (
-    <Switch fallback={<Inside />}>
-      <Match when={here().form}>{(f) => <Asked title={f().title} />}</Match>
-      <Match when={here().guest}>
-        <Guest />
-      </Match>
-    </Switch>
+    <>
+      <Switch fallback={<Inside />}>
+        <Match when={here().form}>{(f) => <Asked title={f().title} />}</Match>
+        <Match when={here().guest}>
+          <Guest />
+        </Match>
+      </Switch>
+      <Said />
+      <Tips />
+    </>
   );
 }
 /** A form, for somebody who has the link to it. */
@@ -177,27 +172,20 @@ function Asked(p: { title: string }) {
   const [sent, setSent] = createSignal(false);
   document.title = p.title;
   return (
-    <>
-      <main class="guest">
-        <Show
-          when={!sent()}
-          fallback={
-            <None does={<Button onClick={() => setSent(false)}>Send another</Button>}>
-              Sent. {here().name} has it, and will be in touch if anything’s missing.
-            </None>
-          }
-        >
-          <Fill
-            space={here().spaces[0]}
-            product={here().products[0]}
-            title={p.title}
-            onDone={() => setSent(true)}
-          />
-        </Show>
-      </main>
-      <Said />
-      <Tips />
-    </>
+    <main class="guest">
+      {sent() ? (
+        <None does={<Button onClick={() => setSent(false)}>Send another</Button>}>
+          Sent. {here().name} has it, and will be in touch if anything’s missing.
+        </None>
+      ) : (
+        <Fill
+          space={here().spaces[0]}
+          product={here().products[0]}
+          title={p.title}
+          onDone={() => setSent(true)}
+        />
+      )}
+    </main>
   );
 }
 /** One project, for whoever it was made for. */
@@ -240,8 +228,6 @@ function Guest() {
           />
         </Ask>
       </Show>
-      <Said />
-      <Tips />
     </>
   );
 }
@@ -252,18 +238,14 @@ function Inside() {
       at()[1] === "identities" ? here().identities.find((i) => i.name === at()[2]) : undefined,
     lastSpace = last(space),
     lastIdentity = last(identity);
-  addEventListener("keydown", (e: KeyboardEvent) => {
+  onKeys((e) => {
     if (e.key !== "k" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
     setMaking("search");
   });
   return (
     <>
-      <Rail
-        onFind={() => setMaking("search")}
-        onSpace={() => setMaking("space")}
-        onWorkspace={() => setMaking("workspace")}
-      />
+      <Rail />
       <main>
         <Loading>
           <Switch fallback={<Projects spaces={here().spaces} />}>
@@ -308,9 +290,7 @@ function Inside() {
           </Switch>
         </Loading>
       </main>
-      <Show when={making() === "search"}>
-        <Search onOpen={go} onClose={() => setMaking()} />
-      </Show>
+      {making() === "search" && <Search onClose={() => setMaking()} />}
       <Show when={making() === "workspace"}>
         <Ask
           title="New workspace"
@@ -328,11 +308,7 @@ function Inside() {
           />
         </Ask>
       </Show>
-      <Show when={making() === "space"}>
-        <NewSpace onClose={() => setMaking()} />
-      </Show>
-      <Said />
-      <Tips />
+      {making() === "space" && <NewSpace onClose={() => setMaking()} />}
     </>
   );
 }

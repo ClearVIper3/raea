@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
-import { file, here, picture, set, whose, write } from "./api.ts";
+import { file, here, picture, setPicture, there, whose } from "./api.ts";
 import { many } from "./arrange.ts";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -19,6 +19,7 @@ import {
   Part,
   person,
   Picture,
+  put,
   Row,
   Top,
 } from "./parts.tsx";
@@ -84,15 +85,7 @@ function Home() {
           <Picture
             name="Change the logo"
             src={here().logo && file(here().logo!)}
-            onPick={(f) =>
-              void act(
-                (async () => {
-                  const name = `logo${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
-                  await write(f, name);
-                  await set("logo", name, "workspace.md");
-                })(),
-              )
-            }
+            onPick={(f) => void act(setPicture("logo", f, "logo", "workspace.md"))}
           />
           <div>
             <input
@@ -102,11 +95,11 @@ function Home() {
               readonly={!here().admin}
               onChange={(e) =>
                 e.currentTarget.value.trim() &&
-                void act(set("name", e.currentTarget.value, "workspace.md"))
+                void put(["workspace.md"], "name", e.currentTarget.value)
               }
             />
             <small>
-              {many(here().spaces.filter((s) => !s.archived).length, "space")}
+              {many(there(here().spaces).length, "space")}
               {names().length === 1 ? ", one person" : `, ${names().length} people`}
             </small>
           </div>
@@ -192,9 +185,7 @@ function Home() {
           </Tile>
         </div>
       </div>
-      <Show when={phone()}>
-        <Screen onClose={() => setPhone(false)} />
-      </Show>
+      {phone() && <Screen onClose={() => setPhone(false)} />}
     </div>
   );
 }
@@ -207,12 +198,8 @@ const Meter = () => {
     wide = (n: number) => ({ width: `${Math.min(100, (n / of()) * 100)}%` });
   return (
     <span class="meter">
-      <Show when={here().generated}>
-        <i style={wide(here().generated)} />
-      </Show>
-      <Show when={total() > here().generated}>
-        <i class="looked" style={wide(total() - here().generated)} />
-      </Show>
+      {!!here().generated && <i style={wide(here().generated)} />}
+      {total() > here().generated && <i class="looked" style={wide(total() - here().generated)} />}
     </span>
   );
 };
@@ -230,7 +217,7 @@ const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
         readonly={!here().admin}
         value={p.is ?? ""}
         onChange={(e) =>
-          void act(set(p.key, e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"))
+          void put(["workspace.md"], p.key, e.currentTarget.value.replace(/[^\d.]/g, ""))
         }
       />
     </span>
@@ -260,7 +247,6 @@ function Spending() {
               <Row
                 lead={<Logo src={is.logo} name={is.title} />}
                 title={is.title}
-                opens={`Open ${is.title}`}
                 onOpen={is.onOpen}
               >
                 <span class="meter">
@@ -281,9 +267,9 @@ function Spending() {
           <span>{dollars(total())}</span>
           <Meter />
           <ul>
-            <Show when={here().own.some((x) => x.id === "generate")}>
+            {here().own.some((x) => x.id === "generate") && (
               <li>Generated {dollars(here().generated)}</li>
-            </Show>
+            )}
             <li>Lookups and Ideate {dollars(total() - here().generated)}</li>
           </ul>
         </header>
