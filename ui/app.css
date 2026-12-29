@@ -2306,37 +2306,6 @@ dialog.seen[open] {
     }
   }
 }
-/* what research found, waiting for a yes */
-.adds {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 12px;
-  margin: 4px var(--edge) 16px;
-  padding: 12px 12px 12px 16px;
-  border-radius: var(--large);
-  background: var(--raised);
-  box-shadow: var(--rise);
-  > .icon {
-    flex: none;
-    color: var(--soft);
-  }
-  p {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-    small {
-      color: var(--soft);
-    }
-  }
-  @media (width < 640px) {
-    flex-wrap: wrap;
-    p {
-      flex-basis: calc(100% - 48px);
-    }
-  }
-}
 /* posts that belong together, to go along */
 .group {
   --wide: 168px;
@@ -4998,31 +4967,57 @@ footer.columns {
       color: var(--ink);
     }
   }
+  /* what's on it is its picture; what shows through from the sheet beneath is only faint */
   .square {
-    &:not(.ours, .others, .early, .wins, .fails):not([aria-pressed="true"]) {
+    align-items: start;
+    justify-content: end;
+    padding: 8px;
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      transition: opacity var(--slow);
+    }
+    &:not(.ours, .early, .wins, .fails) {
       background: none;
-      box-shadow: none;
+      box-shadow: inset 0 0 0 1px var(--line);
       &:hover {
         background: var(--hover);
       }
     }
-    &:is(.ours, .early) {
+    &.through img {
+      opacity: 0.14;
+      filter: grayscale(1);
+    }
+    &.through:hover img {
+      opacity: 0.4;
+    }
+    &.ours img + small {
+      position: relative;
+      padding: 0 6px;
+      border-radius: var(--small);
+      background: rgb(0 0 0 / 0.62);
+      color: #fff;
+      font-weight: 500;
+    }
+    &:is(.early, .wins, .fails) {
+      align-items: center;
+      justify-content: center;
+      img {
+        display: none;
+      }
+    }
+    &.early {
       color: var(--ink);
     }
     b {
-      font: var(--head);
-    }
-    > i {
-      width: 4px;
-      height: 4px;
-      border-radius: var(--round);
-      background: var(--line);
+      font: var(--title);
     }
     em {
-      position: absolute;
-      top: -4px;
-      right: -4px;
-      padding: 0 8px;
+      position: relative;
+      padding: 2px 8px;
       border-radius: var(--round);
       background: var(--mark);
       color: #000;
@@ -5043,39 +5038,10 @@ footer.columns {
   &.open {
     grid-template-columns: minmax(0, 1fr) clamp(280px, var(--own-close, 360px), 60%);
   }
-  > section {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-    min-height: 0;
-    > header {
-      p {
-        margin-top: 2px;
-        color: var(--soft);
-      }
-      > button {
-        float: right;
-      }
-    }
-  }
   .matrix {
     flex: 1;
     height: auto;
-  }
-  .layers {
-    display: flex;
-    gap: 8px;
-    .chip {
-      &[aria-pressed="true"] {
-        box-shadow: var(--rise);
-      }
-      &[aria-pressed="false"] {
-        background: none;
-        box-shadow: inset 0 0 0 1px var(--line);
-        text-decoration: line-through;
-      }
-    }
+    min-height: 0;
   }
   aside {
     display: flex;
@@ -5093,6 +5059,22 @@ footer.columns {
     }
     > * {
       flex: none;
+    }
+    > header .mix .quiet {
+      --key-size: 24px;
+    }
+    /* what to do about it stays in reach, however much there is to read */
+    > .does {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      justify-content: start;
+      margin: auto 0 0;
+      padding: 12px 0;
+      background: var(--page);
+    }
+    .row {
+      min-height: 40px;
     }
     .works {
       --wide: 96px;
@@ -5187,6 +5169,210 @@ footer.columns {
       content: "";
     }
   }
+}
+
+/* the three sheets, one behind another: a sheet that's further back is smaller, dimmer, and only its top edge is seen */
+.sheets {
+  --edge-size: 52px;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  > section {
+    display: flex;
+    grid-area: 1 / 1;
+    flex-direction: column;
+    z-index: calc(3 - var(--back));
+    min-width: 0;
+    min-height: 0;
+    margin: calc((2 - var(--back)) * var(--edge-size)) calc(var(--back) * 20px)
+      calc(var(--back) * 24px);
+    overflow: hidden;
+    border-radius: var(--large);
+    background: color-mix(in oklab, var(--card), var(--frame) calc(var(--back) * 34%));
+    box-shadow: var(--rise);
+    transition: margin 0.5s var(--ease);
+    &.front {
+      box-shadow: var(--float);
+    }
+    > :is(header, button) {
+      display: flex;
+      flex: none;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      height: var(--edge-size);
+      padding: 0 16px;
+    }
+    > button {
+      color: var(--soft);
+      transition: color var(--quick);
+      &:hover {
+        color: var(--ink);
+      }
+      p {
+        flex: 1;
+      }
+    }
+    > header {
+      padding-right: 8px;
+      .does {
+        margin-left: auto;
+      }
+    }
+    h2 {
+      flex: none;
+    }
+    p {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--soft);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    > .matrix {
+      margin: 0;
+      padding: 4px 16px 16px;
+      animation: arrive 0.4s var(--ease);
+    }
+  }
+  .who .logo + .logo {
+    margin-left: -12px;
+    box-shadow: 0 0 0 2px var(--card);
+  }
+  /* on a phone, what it comes to has a line of its own */
+  @media (width < 640px) {
+    > .front > header {
+      flex-wrap: wrap;
+      gap: 0 12px;
+      height: auto;
+      padding: 8px 8px 8px 16px;
+      p {
+        flex: 1 0 100%;
+        order: 1;
+        white-space: normal;
+      }
+    }
+    > button .small {
+      display: none;
+    }
+  }
+  /* how much of the grid is filled */
+  .small {
+    display: grid;
+    flex: none;
+    grid-auto-rows: 3px;
+    gap: 1px;
+    i {
+      border-radius: 3px;
+      background: var(--line);
+      &.on {
+        background: var(--soft);
+      }
+    }
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+/* a sheet that's asking for what it needs, over the grid it'll be */
+.begin {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  animation: arrive 0.4s var(--ease);
+  > div:first-child {
+    position: absolute;
+    inset: 4px 16px 16px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 4px;
+    mask: radial-gradient(closest-side, transparent 30%, #000 130%);
+    i {
+      overflow: hidden;
+      border-radius: var(--mid);
+      background: var(--hover);
+    }
+    img {
+      width: 100%;
+      height: 100%;
+    }
+  }
+  &.moving > div:first-child i {
+    animation: wait 1.8s ease-in-out infinite;
+    &:nth-child(3n) {
+      animation-delay: 0.3s;
+    }
+    &:nth-child(5n + 2) {
+      animation-delay: 0.8s;
+    }
+  }
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: min(440px, 100%);
+    padding: 24px;
+    border-radius: var(--large);
+    background: var(--raised);
+    box-shadow: var(--float);
+    h2 {
+      font: var(--title);
+      letter-spacing: -0.02em;
+    }
+    p {
+      color: var(--soft);
+      white-space: normal;
+    }
+    h2 + p {
+      margin-top: -8px;
+    }
+    .does {
+      justify-content: start;
+      margin: 0;
+    }
+    > :is(.main, .solid) {
+      align-self: start;
+    }
+  }
+}
+@keyframes wait {
+  50% {
+    background: var(--fill);
+  }
+}
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  label {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font-weight: 500;
+    input {
+      width: 96px;
+    }
+    .main {
+      margin-left: auto;
+    }
+  }
+}
+.aiming {
+  width: 400px;
 }
 
 /* ---- what a workspace keeps ---- */
@@ -6943,9 +7129,11 @@ dialog {
     }
   }
   .learning.open {
+    grid-template-rows: auto minmax(560px, 1fr);
     grid-template-columns: minmax(0, 1fr);
     > aside {
       order: -1;
+      overflow: visible;
     }
   }
 }

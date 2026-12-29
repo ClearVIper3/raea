@@ -58,6 +58,8 @@ export const Star = (p: {
   is: Liked["kind"];
   what: string[];
   decide?: boolean;
+  /** only the star, where there's no room to say it */
+  bare?: boolean;
 }) => {
   const who = () => stars(p.known.liked, p.is, p.what),
     not = () => stars(p.known.passed, p.is, p.what),
@@ -76,7 +78,7 @@ export const Star = (p: {
           onClick={() => say("like", who())}
         >
           <Icon name="star" />
-          {mine(who()) ? "Starred" : `Star ${p.is}`}
+          <Show when={!p.bare}>{mine(who()) ? "Starred" : `Star ${p.is}`}</Show>
           <Show when={who().length}>
             <small>{who().length}</small>
           </Show>

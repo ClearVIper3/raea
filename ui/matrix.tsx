@@ -95,7 +95,7 @@ export function Frame(p: {
   /** the row, column or square that's picked */
   at?: Group;
   onPick: (g: Group) => void;
-  looks: (name: string, value: string) => string | undefined;
+  looks?: (name: string, value: string) => string | undefined;
   /** the least a heading, a column and a row may be */
   least: [number, number, number];
   n?: number;
@@ -142,8 +142,8 @@ export function Frame(p: {
       <For each={p.m.columns}>
         {(value, i) => (
           <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
-            <Show when={p.looks(p.m.column.name, value)}>
-              <img src={p.looks(p.m.column.name, value)} alt="" />
+            <Show when={p.looks?.(p.m.column.name, value)}>
+              {(src) => <img src={src()} alt="" />}
             </Show>
             <Show when={value}>
               <Heading name={p.m.column.name} value={value} where={{ [p.m.column.name]: value }} />

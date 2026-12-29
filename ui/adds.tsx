@@ -1,5 +1,6 @@
 // All that research found, to look through. All of it is for the space's matrix unless somebody leaves some out, and it's
 // there once a person has said so.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, onCleanup } from "solid-js";
 import { FACTS, type Meaning, type Research } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
@@ -17,8 +18,11 @@ import {
   Viewer,
 } from "./posts.tsx";
 
-/** What's waiting, where a space's matrix is. */
-export function Adds(p: { space: Space }) {
+/** What's waiting, said and opened by whatever shows it. */
+export function Adds(p: {
+  space: Space;
+  children: (says: string, look: () => void, all: () => void) => JSX.Element;
+}) {
   const known = found(p.space),
     values = () => Object.values(known().proposed.meanings).flatMap((l) => Object.keys(l)).length,
     [open, setOpen] = createSignal(false),
@@ -32,17 +36,11 @@ export function Adds(p: { space: Space }) {
         .join(" and ");
   return (
     <Show when={!here().guest && says()}>
-      <div class="adds">
-        <Icon name="learn" />
-        <p>
-          <b>{says()} to add</b>
-          <small>Added, they’re part of what {p.space.title} learns from</small>
-        </p>
-        <Button onClick={() => setOpen(true)}>Look through</Button>
-        <Button kind="main" onClick={() => void act(decide(p.space, "add", ["all"]), "All added")}>
-          Add all
-        </Button>
-      </div>
+      {p.children(
+        `${says()}`,
+        () => setOpen(true),
+        () => void act(decide(p.space, "add", ["all"]), "All added"),
+      )}
       <Show when={open()}>
         <Sheet name="What research found" class="archive" onClose={() => setOpen(false)}>
           <div class="with-keep">

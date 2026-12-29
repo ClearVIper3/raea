@@ -1,14 +1,13 @@
-// What a space has learned: one matrix of its factors, in three layers. A square says the strongest thing known of it, and
-// opening one, or a row, takes it apart: how it did, what was made, what people asked for, and what others run.
+// What a space has learned: one matrix of its factors on three sheets, one behind another. The first is what others run,
+// the next what's been made here, and the last what worked. They're all the same grid, so a square is in the same place on
+// each, and one that's empty shows what's on the sheet beneath. A sheet that has nothing yet asks for what it needs.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { Ads } from "../sdk/ads.ts";
+import type { JSX } from "@solidjs/web";
 import {
   FACTS,
   goalOf,
-  goals,
   judge,
   judgePosts,
-  money,
   type Goal,
   type Guess,
   type Research,
@@ -16,9 +15,6 @@ import {
 } from "../sdk/edit/learned.ts";
 import type { Video } from "../sdk/edit/review.ts";
 import {
-  act as change,
-  ask,
-  busy,
   changed,
   here,
   type Loaded,
@@ -27,46 +23,48 @@ import {
   newest,
   of,
   type Space,
-  set,
   steady,
   still,
 } from "./api.ts";
 import { arrange, axes, called, many, same, spoken, tone, type View, within } from "./arrange.ts";
 import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
-import { NETWORKS } from "../sdk/market.ts";
 import { Frame, type Group } from "./matrix.tsx";
+import { Accounts, Goal as Aim, looking, Watched } from "./setup.tsx";
+import { Whom } from "./subject.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
 import { everyone, Group as Posts, isOut, onPost, pic, Viewer } from "./posts.tsx";
 import { Kinds, mix, Star } from "./kinds.tsx";
 import {
-  None,
-  act,
   AppLogo,
   Button,
-  Chip,
   dragged,
   Edge,
-  Field,
   Icon,
   IconButton,
   Names,
   Part,
   Pop,
   Row,
-  Say,
   yes,
 } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
-const LAYERS = { research: "Research", creative: "Creative", results: "Results" } as const;
+/** The sheets, from the one everything starts on. */
+const LAYERS = {
+  research: "What others run",
+  creative: "What we’ve made",
+  results: "What worked",
+} as const;
+const ORDER = Object.keys(LAYERS) as Layer[];
 /** How a call looks. */
 const LOOKS = { works: "wins", not: "fails", early: "early" } as const;
 type Layer = keyof typeof LAYERS;
 type Made = { factors: Group; layer: "creative"; video: Video; from: Loaded };
 /* what's been filtered stays as it was left, for each space */
-const [views, setViews] = createSignal<Record<string, View>>({});
+const [views, setViews] = createSignal<Record<string, View>>({}),
+  [fronts, setFronts] = createSignal<Record<string, Layer>>({});
 
 export function Learning(p: { space: Space }) {
   const all = steady(
@@ -128,7 +126,6 @@ export function Learning(p: { space: Space }) {
       },
       () => p.space.name,
     ),
-    [off, setOff] = createSignal<Layer[]>([]),
     [at, open] = createSignal<Group>(),
     [liked, setLiked] = createSignal(false),
     /** one thing at a time is up close: a square, or what's starred */
@@ -136,8 +133,7 @@ export function Learning(p: { space: Space }) {
       setLiked(false);
       open(g);
     };
-  const on = (l: Layer) => !off().includes(l),
-    every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
+  const every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
     goal = () => goalOf(all().goal, all().ads?.accounts[0]?.currency),
     guess = createMemo(() => {
       const g = goal();
@@ -203,11 +199,7 @@ export function Learning(p: { space: Space }) {
     pick = (g: Group) => setAt(same(at(), g) ? undefined : g);
   const has = (l: Layer, g: Group) =>
       (all()[l] as { factors: Group }[]).filter((x) => within(x.factors, g)),
-    who = (g: Group) => new Set((has("research", g) as Research[]).map((r) => r.who)).size,
-    looks = (name: string, value: string) => {
-      const x = all().creative.find((c) => c.factors[name] === value);
-      return x && still(x.from, x.video);
-    };
+    who = (g: Group) => new Set((has("research", g) as Research[]).map((r) => r.who)).size;
   /** Takes a group of factors to Ideate, with what's been said of it or what each of them means. */
   const ideate = (g: Group, said?: string) => {
     suggest(
@@ -259,8 +251,8 @@ export function Learning(p: { space: Space }) {
       .sort((a, b) => who(b.where) - who(a.where))
       .slice(0, 2);
   });
-  const title = () => {
-    const best = [
+  const best = () => {
+    const x = [
       ...pairs().map((c) => c.where),
       ...m().axes.flatMap((a) => a.values.map((v): Group => ({ [a.name]: v }))),
     ]
@@ -269,52 +261,113 @@ export function Learning(p: { space: Space }) {
         return x?.g.call === "works" ? [{ where, ...x }] : [];
       })
       .sort((a, b) => b.g.sure - a.g.sure)[0];
-    if (best)
-      return `${Object.values(best.where).map(spoken).join(" with ")} works best, at ${best.says} ${best.from}`.replace(
+    return (
+      x &&
+      `${Object.values(x.where).map(spoken).join(" with ")} works best, at ${x.says} ${x.from}`.replace(
         /^./,
         (c) => c.toUpperCase(),
-      );
-    if (!all().results.length)
-      return all().posts?.length
-        ? "Too few posts yet to say what works"
-        : "No results yet, so nothing here is proven";
-    return goal() ? "Nothing beats the goal for certain yet" : "Set a goal to see what works";
+      )
+    );
+  };
+  const waiting = () => all().proposed.research.length,
+    /** whether a sheet has something to show */
+    any = (l: Layer) =>
+      l === "results" ? all().results.length + (all().posts?.length ?? 0) > 0 : all()[l].length > 0,
+    /** and whether what's on it can be told apart by anything yet */
+    laid = () => m().column !== undefined,
+    /** the furthest sheet with something on it that's worth looking at first */
+    front = (): Layer =>
+      fronts()[p.space.name] ??
+      (any("results") ? "results" : any("creative") && laid() ? "creative" : "research"),
+    behind = () => {
+      const l = front();
+      return l === "research"
+        ? ORDER
+        : l === "creative"
+          ? (["creative", "research", "results"] as Layer[])
+          : [...ORDER].reverse();
+    },
+    /** what a sheet comes to, in a line */
+    comes = (l: Layer): string => {
+      if (l === "research") {
+        if (looking(p.space)) return "Looking now";
+        const n = new Set(all().research.map((r) => r.who)).size;
+        return any(l)
+          ? `${many(all().research.length, "post")} from ${many(n, "brand")}`
+          : waiting()
+            ? `${many(waiting(), "post")} to look through`
+            : "Start here";
+      }
+      if (l === "creative")
+        return any(l)
+          ? laid()
+            ? `${tried()} of ${many(pairs().length, "square")} tried`
+            : many(all().creative.length, "video")
+          : "Opens with your first video";
+      if (any(l)) return best() ?? (goal() ? "Too early to call a winner" : "Say what counts");
+      return any("creative")
+        ? goal()
+          ? "Waiting for results"
+          : "Say what counts"
+        : "Opens once something runs";
+    },
+    shut = (l: Layer) =>
+      !any(l) && (l === "creative" ? !any("research") : l === "results" && !any("creative"));
+  /** The picture on a square of a sheet: the best post of others, or the newest video made here. */
+  const shows = (l: Layer, g: Group) => {
+    if (l === "research") {
+      const top = (has("research", g) as Research[])
+        .filter((r) => r.picture)
+        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+      return top && pic(top);
+    }
+    const x = (has("creative", g) as Made[]).at(-1);
+    return x && still(x.from, x.video);
   };
   const Square = (c: { where: Group; row: number; col: number }) => {
-    const x = () => (on("results") ? did(c.where) : undefined),
-      made = () => (on("creative") ? has("creative", c.where).length : 0),
-      others = () => (on("research") ? who(c.where) : 0),
-      known = (): [string, string, string] =>
+    const l = front(),
+      x = () => (l === "results" ? did(c.where) : undefined),
+      n = () => (l === "research" ? who(c.where) : has(l, c.where).length),
+      on = () => (l === "results" ? !!x() : n() > 0),
+      /** what's on it, or else what's on the sheet beneath, faintly */
+      picture = () =>
+        l !== "results" && on()
+          ? shows(l, c.where)
+          : l === "creative"
+            ? shows("research", c.where)
+            : l === "results"
+              ? shows("creative", c.where)
+              : undefined,
+      says = () =>
         x()
-          ? [
-              x()!.says,
-              { works: "Works", not: "Doesn’t", early: "Not sure yet" }[x()!.g.call],
-              LOOKS[x()!.g.call],
-            ]
-          : made()
-            ? [`${made()}`, "made", "ours"]
-            : others()
-              ? [`${others()}`, others() === 1 ? "company" : "companies", "others"]
-              : ["", "", ""];
+          ? { works: "Works", not: "Doesn’t", early: "Not sure yet" }[x()!.g.call]
+          : on()
+            ? many(n(), l === "research" ? "brand" : "video")
+            : "",
+      next = () => l === "creative" && tries().some((t) => same(t.where, c.where));
     return (
       <button
         type="button"
         class={[
           "square",
-          known()[2],
-          { lit: !!at() && Object.keys(at()!).length > 0 && within(c.where, at()!) },
+          x() ? LOOKS[x()!.g.call] : on() ? "ours" : "",
+          {
+            through: !on() && !!picture(),
+            lit: !!at() && Object.keys(at()!).length > 0 && within(c.where, at()!),
+          },
         ]}
         style={{ "grid-area": `${c.row + 2} / ${deep() + 1 + c.col}` }}
         aria-pressed={yes(same(at(), c.where))}
-        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${known()[0] ? known().slice(0, 2).join(" ") : "nothing yet"}`}
+        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${[x()?.says, says() || "nothing yet"].filter(Boolean).join(" ")}`}
         onClick={() => pick(c.where)}
       >
-        <Show when={known()[0]} fallback={<i />}>
-          <b>{known()[0]}</b>
-          <small>{known()[1]}</small>
+        <Show when={picture()}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
+        <Show when={x()}>{(d) => <b>{d().says}</b>}</Show>
+        <Show when={on()}>
+          <small>{says()}</small>
         </Show>
-        <Show when={tries().some((t) => same(t.where, c.where))}>
-          <em>Try</em>
+        <Show when={next()}>
+          <em>Try this</em>
         </Show>
       </button>
     );
@@ -328,28 +381,19 @@ export function Learning(p: { space: Space }) {
         (x) => (x.kind === "reference" && known.find((r) => r.id === x.title)) || [],
       );
     };
+  const names = () =>
+    all().creative.map((c): [string, string] => [
+      `${c.from.project.name}/${newest(c.video)!.file}`,
+      [
+        c.from.project.title,
+        ...Object.entries(c.video.factors)
+          .filter(([k]) => k !== "size")
+          .map(([, v]) => spoken(v)),
+      ].join(", "),
+    ]);
   return (
     <div class="scroll" onContextMenu={onPost(p.space, all)}>
-      <Head space={p.space} tab="~learning">
-        <Aim goal={all().goal} space={p.space} />
-        <Watch watch={all().watch} space={p.space} />
-        <Show when={here().apps}>
-          <Accounts
-            is={all().ads!}
-            space={p.space}
-            videos={all().creative.map((c) => [
-              `${c.from.project.name}/${newest(c.video)!.file}`,
-              [
-                c.from.project.title,
-                ...Object.entries(c.video.factors)
-                  .filter(([k]) => k !== "size")
-                  .map(([, v]) => spoken(v)),
-              ].join(", "),
-            ])}
-          />
-        </Show>
-      </Head>
-      <Adds space={p.space} />
+      <Head space={p.space} tab="~learning" />
       <Show when={seen()}>
         <Viewer
           space={p.space}
@@ -362,64 +406,58 @@ export function Learning(p: { space: Space }) {
         />
       </Show>
       <div class={["learning", { open: !!at() || liked() }]} style={dragged("close")}>
-        <Show
-          when={every().length}
-          fallback={
-            <None>
-              Nothing yet. What’s made here, how it did, and what others run all come together on
-              this page.
-              <Liking />
-            </None>
-          }
-        >
-          <section>
-            <header>
-              <Liking />
-              <h2>{title()}</h2>
-              <p>
-                Tried {tried()} of{" "}
-                {many(
-                  pairs().length,
-                  Object.keys(pairs()[0]?.where ?? {}).length > 1 ? "pair" : "value",
-                )}
-              </p>
-            </header>
-            <Frame
-              m={m()}
-              view={view()}
-              onView={(v) => {
-                setAt();
-                setViews((x) => ({ ...x, [p.space.name]: v }));
-              }}
-              at={at()}
-              onPick={pick}
-              looks={looks}
-              least={[104, 84, 60]}
-              means={(name, value) => all().meanings[name]?.[value]?.means}
-            >
-              <For each={pairs()}>{(c) => <Square where={c.where} row={c.row} col={c.col} />}</For>
-            </Frame>
-            <fieldset class="layers" aria-label="Show">
-              <For each={Object.keys(LAYERS) as Layer[]}>
-                {(l) => (
-                  <Chip
-                    on={on(l)}
-                    onPick={() =>
-                      setOff((o) =>
-                        o.includes(l) ? o.filter((x) => x !== l) : o.length < 2 ? [...o, l] : o,
-                      )
-                    }
+        <div class="sheets">
+          <For each={ORDER}>
+            {(l) => (
+              <section
+                class={{ front: front() === l, shut: shut(l) }}
+                style={{ "--back": behind().indexOf(l) }}
+                aria-label={LAYERS[l]}
+              >
+                <Show
+                  when={front() === l}
+                  fallback={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAt();
+                        setFronts((x) => ({ ...x, [p.space.name]: l }));
+                      }}
+                    >
+                      <Name of={l} />
+                    </button>
+                  }
+                >
+                  <header>
+                    <Name of={l} />
+                    <Tools of={l} />
+                  </header>
+                  <Show
+                    when={any(l) || l === "creative" ? laid() : false}
+                    fallback={<Begin of={l} />}
                   >
-                    {LAYERS[l]}{" "}
-                    <small>
-                      {all()[l].length + (l === "results" ? (all().posts?.length ?? 0) : 0)}
-                    </small>
-                  </Chip>
-                )}
-              </For>
-            </fieldset>
-          </section>
-        </Show>
+                    <Frame
+                      m={m()}
+                      view={view()}
+                      onView={(v) => {
+                        setAt();
+                        setViews((x) => ({ ...x, [p.space.name]: v }));
+                      }}
+                      at={at()}
+                      onPick={pick}
+                      least={[104, 96, 72]}
+                      means={(name, value) => all().meanings[name]?.[value]?.means}
+                    >
+                      <For each={pairs()}>
+                        {(c) => <Square where={c.where} row={c.row} col={c.col} />}
+                      </For>
+                    </Frame>
+                  </Show>
+                </Show>
+              </section>
+            )}
+          </For>
+        </div>
         <Show when={at() || liked()}>
           <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
         </Show>
@@ -431,20 +469,187 @@ export function Learning(p: { space: Space }) {
     </div>
   );
 
-  /** Opens what's starred. */
-  function Liking() {
+  /** A sheet's name, what it comes to, and how much of the grid is filled on it. */
+  function Name(n: { of: Layer }) {
+    const full = (g: Group) => (n.of === "results" ? !!did(g) : has(n.of, g).length > 0);
     return (
-      <Show when={!here().guest && !liked() && all().liked.length}>
-        <Button
-          icon="star"
-          onClick={() => {
-            setAt();
-            setLiked(true);
-          }}
-        >
-          Starred <small>{all().liked.length}</small>
-        </Button>
-      </Show>
+      <>
+        <Show when={shut(n.of)}>
+          <Icon name="lock" />
+        </Show>
+        <h2>{LAYERS[n.of]}</h2>
+        <p>{comes(n.of)}</p>
+        <Show when={laid() && front() !== n.of && m().rows < 12}>
+          <span
+            class="small"
+            aria-hidden="true"
+            style={{ "grid-template-columns": `repeat(${m().columns.length}, 6px)` }}
+          >
+            <For each={pairs()}>{(c) => <i class={{ on: full(c.where) }} />}</For>
+          </span>
+        </Show>
+      </>
+    );
+  }
+  /** What a sheet goes by, to look at or change. While it's still asked for on the sheet, it isn't here too. */
+  function Tools(t: { of: Layer }) {
+    return (
+      <span class="does">
+        <Show when={!here().guest}>
+          <Show when={t.of === "research" && any("research")}>
+            <Adds space={p.space}>
+              {(says, look) => <Button onClick={look}>{says} to add</Button>}
+            </Adds>
+            <Pop
+              class="watching"
+              button={(id) => (
+                <Button kind="ghost" class="who" opens={id} tip="Who’s watched">
+                  <For each={(p.space.watching ?? []).slice(0, 4)}>
+                    {(w) => <Whom space={p.space} of={w} />}
+                  </For>
+                  <Icon name="plus" />
+                </Button>
+              )}
+            >
+              <Watched watch={all().watch} space={p.space} />
+            </Pop>
+          </Show>
+          <Show when={t.of === "results" && any("results")}>
+            <Pop
+              class="aiming"
+              button={(id) => (
+                <Button kind="ghost" icon="target" opens={id}>
+                  {goal() ? `${goal()!.say(goal()!.at)} ${goal()!.short}` : "Say what counts"}
+                </Button>
+              )}
+            >
+              <Aim goal={all().goal} space={p.space} />
+            </Pop>
+            <Show when={here().apps}>
+              <Pop
+                class="watching"
+                button={(id) => <IconButton icon="plug" name="Where they run" opens={id} />}
+              >
+                <Accounts is={all().ads!} space={p.space} videos={names()} />
+              </Pop>
+            </Show>
+          </Show>
+          <Show when={all().liked.length}>
+            <IconButton
+              icon="star"
+              name={`Starred, ${all().liked.length}`}
+              on={liked()}
+              onClick={() => {
+                const was = liked();
+                setAt();
+                setLiked(!was);
+              }}
+            />
+          </Show>
+        </Show>
+      </span>
+    );
+  }
+  /** A sheet with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
+  function Begin(b: { of: Layer }) {
+    const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
+      <div class="card">
+        <h2>{c.title}</h2>
+        <Show when={c.says}>
+          <p>{c.says}</p>
+        </Show>
+        <Show when={!here().guest}>{c.children}</Show>
+      </div>
+    );
+    /** the grid as it'll be: with what's waiting to go on it, where there is any, or what's on the sheet beneath */
+    const ghosts = (): (string | undefined)[] => {
+      const from =
+        b.of === "research"
+          ? all().proposed.research.flatMap((r) => (r.picture ? [pic(r)] : []))
+          : all().creative.flatMap((x) => still(x.from, x.video) ?? []);
+      // a picture is there once, and the rest of the grid stays open
+      return Array.from({ length: 24 }, (_, i) => from[i]);
+    };
+    return (
+      <div class={["begin", { moving: b.of === "research" && looking(p.space) }]}>
+        <div aria-hidden="true">
+          <For each={ghosts()}>{(src) => <i>{src && <img src={src} alt="" />}</i>}</For>
+        </div>
+        <Show when={b.of === "research"}>
+          <Show
+            when={waiting() && !looking(p.space)}
+            fallback={
+              <Card
+                title={
+                  looking(p.space) ? "Reading what they run" : "Who do you want to learn from?"
+                }
+                says={
+                  looking(p.space)
+                    ? undefined
+                    : "Name a competitor, or anyone whose videos you admire. raea reads what they run and sorts it by what it has in common."
+                }
+              >
+                <Watched watch={all().watch} space={p.space} />
+              </Card>
+            }
+          >
+            <Adds space={p.space}>
+              {(says, look, every) => (
+                <Card
+                  title={`${many(waiting(), "post")} found`}
+                  says={`Keep the ones worth learning from. They come with ${says.split(" and ")[1] ?? "what they have in common"}, which become the rows and columns here.`}
+                >
+                  <span class="does">
+                    <Button kind="main" onClick={look}>
+                      Look through
+                    </Button>
+                    <Button kind="ghost" onClick={every}>
+                      Keep them all
+                    </Button>
+                  </span>
+                </Card>
+              )}
+            </Adds>
+          </Show>
+        </Show>
+        <Show when={b.of === "creative"}>
+          <Card
+            title={any("creative") ? "Make another version" : "Make the first one"}
+            says={
+              any("creative")
+                ? "Change one thing, like the opening or the offer. Each thing you change becomes a row or a column here."
+                : "Every version you make takes a square here, by what’s different about it."
+            }
+          >
+            <Button kind="main" onClick={() => go(p.space.name, "~new")}>
+              New project
+            </Button>
+          </Card>
+        </Show>
+        <Show when={b.of === "results"}>
+          <Card
+            title={goal() ? "Where do they run?" : "What does working mean here?"}
+            says={
+              goal()
+                ? `Then every square is judged by ${goal()!.say(goal()!.at)} ${goal()!.short}.`
+                : "Pick the one number that matters most. Every square is judged by it."
+            }
+          >
+            <Show when={goal()} fallback={<Aim goal={all().goal} space={p.space} />}>
+              <Show
+                when={here().apps}
+                fallback={
+                  <p>
+                    Put what your ads did in <b>results.csv</b>, in this space’s folder.
+                  </p>
+                }
+              >
+                <Accounts is={all().ads!} space={p.space} videos={names()} />
+              </Show>
+            </Show>
+          </Card>
+        </Show>
+      </div>
     );
   }
   /** What people here starred, to make more like it. */
@@ -493,6 +698,7 @@ export function Learning(p: { space: Space }) {
                     {x().project ? "See the report" : "See what’s known"}
                   </Button>
                   <Button
+                    kind="ghost"
                     onClick={() =>
                       ideate(
                         x().factors,
@@ -500,11 +706,8 @@ export function Learning(p: { space: Space }) {
                       )
                     }
                   >
-                    Ideate
+                    Talk it through
                   </Button>
-                  <Show when={Object.keys(x().factors).length}>
-                    <Button onClick={() => test(x().factors)}>Test this</Button>
-                  </Show>
                 </footer>
               </Kinds>
             )}
@@ -616,11 +819,11 @@ export function Learning(p: { space: Space }) {
               </Show>
             </span>
           </Show>
+          <Show when={names().length}>
+            <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} bare />
+          </Show>
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
-        <Show when={names().length}>
-          <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} />
-        </Show>
         <Show when={means()}>
           <p>{means()}</p>
         </Show>
@@ -633,6 +836,100 @@ export function Learning(p: { space: Space }) {
               </small>
             </Part>
           )}
+        </Show>
+        <Show when={goal() && has("results", c.where).length}>
+          <Part title="How each did" n={has("results", c.where).length}>
+            <For each={ads()}>
+              {(r) => (
+                <Row
+                  title={r.name}
+                  says={[r.runs && many(r.runs, "ad"), r.factors.network]
+                    .filter(Boolean)
+                    .join(" on ")}
+                >
+                  <span class="did">{r.says}</span>
+                </Row>
+              )}
+            </For>
+          </Part>
+        </Show>
+        <Show when={posted().length}>
+          <Part title="How each did as a post" n={posted().length}>
+            <Show when={!g()?.ads && did(c.where)}>
+              {(x) => (
+                <p>
+                  {x().says} {x().from}.{" "}
+                  {x().g.call === "early" ? "That’s too few to be sure." : ""}
+                </p>
+              )}
+            </Show>
+            <For each={posted().slice(0, 12)}>
+              {(x) => (
+                <Row
+                  lead={<AppLogo of={x.on} />}
+                  title={x.text || x.on}
+                  says={x.says}
+                  opens="Open the post"
+                  onOpen={() => window.open(x.url, "_blank", "noopener")}
+                />
+              )}
+            </For>
+          </Part>
+        </Show>
+        <Show when={made().length}>
+          <Part title="What we’ve made" n={made().length}>
+            <div class="works">
+              <For each={made()}>
+                {(x) => (
+                  <button
+                    type="button"
+                    data-tip={x.from.project.title}
+                    onClick={() => go(p.space.name, x.from.project.name, x.video.id)}
+                  >
+                    <img src={still(x.from, x.video)} alt="" />
+                    <Show when={x.video.standing === "approved"}>
+                      <Icon name="check" />
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Part>
+        </Show>
+        <Show when={asked().length}>
+          <Part title="What people asked for" n={asked().length}>
+            <For each={asked().slice(0, 6)}>
+              {(e) => (
+                <div class="asked">
+                  <Comment who={e.who} text={e.text} />
+                  <p>{e.did.at(-1)}</p>
+                </div>
+              )}
+            </For>
+          </Part>
+        </Show>
+        <Show when={others().length}>
+          <Part title="What others run" n={others().length}>
+            <div class="works">
+              <For each={others()}>
+                {(r) => (
+                  <figure>
+                    <button
+                      type="button"
+                      aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
+                      onClick={() => setShown(r)}
+                    >
+                      <img src={pic(r)} alt="" />
+                    </button>
+                    <figcaption>
+                      <b>{r.who}</b>
+                      {r.says}
+                    </figcaption>
+                  </figure>
+                )}
+              </For>
+            </div>
+          </Part>
         </Show>
         <For each={m().axes.filter((a) => !(a.name in c.where))}>
           {(a) => {
@@ -703,100 +1000,6 @@ export function Learning(p: { space: Space }) {
             );
           }}
         </For>
-        <Show when={made().length}>
-          <Part title="Made here" n={made().length}>
-            <div class="works">
-              <For each={made()}>
-                {(x) => (
-                  <button
-                    type="button"
-                    data-tip={x.from.project.title}
-                    onClick={() => go(p.space.name, x.from.project.name, x.video.id)}
-                  >
-                    <img src={still(x.from, x.video)} alt="" />
-                    <Show when={x.video.standing === "approved"}>
-                      <Icon name="check" />
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
-        <Show when={goal() && has("results", c.where).length}>
-          <Part title="How each did" n={has("results", c.where).length}>
-            <For each={ads()}>
-              {(r) => (
-                <Row
-                  title={r.name}
-                  says={[r.runs && many(r.runs, "ad"), r.factors.network]
-                    .filter(Boolean)
-                    .join(" on ")}
-                >
-                  <span class="did">{r.says}</span>
-                </Row>
-              )}
-            </For>
-          </Part>
-        </Show>
-        <Show when={posted().length}>
-          <Part title="How each did as a post" n={posted().length}>
-            <Show when={!g()?.ads && did(c.where)}>
-              {(x) => (
-                <p>
-                  {x().says} {x().from}.{" "}
-                  {x().g.call === "early" ? "That’s too few to be sure." : ""}
-                </p>
-              )}
-            </Show>
-            <For each={posted().slice(0, 12)}>
-              {(x) => (
-                <Row
-                  lead={<AppLogo of={x.on} />}
-                  title={x.text || x.on}
-                  says={x.says}
-                  opens="Open the post"
-                  onOpen={() => window.open(x.url, "_blank", "noopener")}
-                />
-              )}
-            </For>
-          </Part>
-        </Show>
-        <Show when={asked().length}>
-          <Part title="What people asked for" n={asked().length}>
-            <For each={asked().slice(0, 6)}>
-              {(e) => (
-                <div class="asked">
-                  <Comment who={e.who} text={e.text} />
-                  <p>{e.did.at(-1)}</p>
-                </div>
-              )}
-            </For>
-          </Part>
-        </Show>
-        <Show when={others().length}>
-          <Part title="Others" n={others().length}>
-            <div class="works">
-              <For each={others()}>
-                {(r) => (
-                  <figure>
-                    <button
-                      type="button"
-                      aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
-                      onClick={() => setShown(r)}
-                    >
-                      <img src={pic(r)} alt="" />
-                    </button>
-                    <figcaption>
-                      <b>{r.who}</b>
-                      {r.says}
-                    </figcaption>
-                  </figure>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
         <Show when={shown()}>
           <Viewer
             space={p.space}
@@ -810,8 +1013,12 @@ export function Learning(p: { space: Space }) {
         </Show>
         <Show when={names().length}>
           <span class="does">
-            <Button onClick={() => ideate(c.where)}>Ideate</Button>
-            <Button onClick={() => test(c.where)}>Test this</Button>
+            <Button kind="main" onClick={() => test(c.where)}>
+              Make this
+            </Button>
+            <Button kind="ghost" onClick={() => ideate(c.where)}>
+              Talk it through
+            </Button>
           </span>
         </Show>
       </aside>
@@ -828,224 +1035,5 @@ const Bar = (p: { goal: Goal; guess: Guess; most: number }) => {
     <span class={["bar", LOOKS[p.guess.call]]} aria-hidden="true">
       <i style={{ left: `${50 + Math.min(0, far())}%`, width: `${Math.abs(far())}%` }} />
     </span>
-  );
-};
-/** What counts as working here, which every result is judged by. */
-const Aim = (p: { goal?: string; space: Space }) => {
-  const is = () => goalOf(p.goal);
-  return (
-    <Pop
-      button={(id) => (
-        <Button opens={id}>{is() ? `${is()!.say(is()!.at)} ${is()!.short}` : "Set a goal"}</Button>
-      )}
-    >
-      <form
-        class="ask"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget as HTMLFormElement),
-            goal = `${f.get("name")} ${f.get("at")}`;
-          (e.currentTarget as HTMLElement).closest<HTMLElement>("[popover]")?.hidePopover();
-          void act(set("goal", goalOf(goal) ? goal : undefined, p.space.name, "space.md"));
-        }}
-      >
-        <Field name="What counts">
-          <select name="name">
-            <For each={goals}>
-              {(g) => (
-                <option value={g} selected={g === is()?.name}>
-                  {g[0].toUpperCase() + g.slice(1)}
-                </option>
-              )}
-            </For>
-          </select>
-        </Field>
-        <Field name="The goal">
-          <input
-            name="at"
-            autocomplete="off"
-            placeholder="28, or 1.2%"
-            value={/[\d.]+%?$/.exec(p.goal ?? "")?.[0] ?? ""}
-          />
-        </Field>
-        <Button kind="main" submit>
-          Save
-        </Button>
-      </form>
-    </Pop>
-  );
-};
-/** The accounts this space's videos run on and are posted from, and which video each ad or post is, where nothing says. */
-const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says: string][] }) => {
-  const [choices, setChoices] = createSignal<Ads["accounts"]>(),
-    networks = () => here().apps!.filter((a) => Object.hasOwn(NETWORKS, a.id)),
-    picked = () => p.space.lists.ads ?? [],
-    name = (id: string) =>
-      [...p.is.accounts, ...(choices() ?? [])].find((a) => a.id === id)?.name ?? id,
-    left = () => (choices() ?? []).filter((a) => !picked().includes(a.id)),
-    again = () => change(p.space.name, "ads", { args: ["read"] }),
-    put = (l: string[]) =>
-      act(
-        set("ads", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md").then(
-          again,
-        ),
-      );
-  return (
-    <Pop
-      class="watching"
-      button={(id) => (
-        <Button icon="money" opens={id} tip="Where videos are posted, and results come from">
-          {picked().length ? many(picked().length, "account") : "Accounts"}
-        </Button>
-      )}
-    >
-      <Show when={p.is.error}>
-        <p role="alert">{p.is.error}</p>
-      </Show>
-      <For each={picked()}>
-        {(a) => (
-          <Row
-            title={name(a)}
-            says={
-              p.is.read
-                ? `Read ${new Date(p.is.read).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`
-                : "Not read yet"
-            }
-          >
-            <IconButton
-              icon="close"
-              name={`Stop using ${name(a)}`}
-              onClick={() => void put(picked().filter((x) => x !== a))}
-            />
-          </Row>
-        )}
-      </For>
-      <Show
-        when={networks().length}
-        fallback={
-          <>
-            <p>
-              Videos are posted to TikTok, Instagram and others, and results come from there and
-              from Meta Ads, TikTok Ads or Google Ads, once one is connected.
-            </p>
-            <Button icon="plug" onClick={() => go("~settings", "apps")}>
-              Open apps
-            </Button>
-          </>
-        }
-      >
-        <Show
-          when={choices()}
-          fallback={
-            <Button
-              onClick={() =>
-                void act(ask(p.space.name, "ads").then((r) => void setChoices(r.choices)))
-              }
-            >
-              {picked().length ? "Add another" : "Choose this space’s accounts"}
-            </Button>
-          }
-        >
-          <For each={left()} fallback={<p>There are no others to choose.</p>}>
-            {(a) => (
-              <Row
-                title={a.name}
-                says={here().apps!.find((x) => a.id.startsWith(`${x.id}/`))?.name}
-              >
-                <Button
-                  onClick={() => {
-                    void put([...picked(), a.id]);
-                    setChoices();
-                  }}
-                >
-                  Use
-                </Button>
-              </Row>
-            )}
-          </For>
-        </Show>
-      </Show>
-      <Show when={p.is.others.length}>
-        <Part title="Which video is it?" n={p.is.others.length}>
-          <For each={p.is.others.slice(0, 5)}>
-            {(o) => (
-              <Field
-                name={`${o.name || o.id}, ${
-                  o.spend === undefined
-                    ? `${many(o.views ?? 0, "view")} on ${here().apps!.find((a) => a.id === o.on)?.name ?? o.on}`
-                    : `${money(o.spend, p.is.accounts[0]?.currency)} spent`
-                }`}
-              >
-                <select
-                  onChange={(e) => {
-                    const v = e.currentTarget.value;
-                    if (v)
-                      void act(
-                        change(p.space.name, "ads", {
-                          args: ["is", o.id, ...(v === "none" ? [] : [v])],
-                        }),
-                      );
-                  }}
-                >
-                  <option value="">Choose</option>
-                  <option value="none">None of these</option>
-                  <For each={p.videos}>
-                    {([file, says]) => <option value={file}>{says}</option>}
-                  </For>
-                </select>
-              </Field>
-            )}
-          </For>
-        </Part>
-      </Show>
-      <Show when={picked().length}>
-        <Button onClick={() => void act(again())}>Read again</Button>
-      </Show>
-    </Pop>
-  );
-};
-/** Whose posts and ads are the research. */
-const Watch = (p: { watch: string[]; space: Space }) => {
-  const job = () => here().jobs.find((j) => j.space === p.space.name && j.args[0] === "research"),
-    put = (l: string[]) =>
-      set("watch", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md"),
-    start = () => ask(p.space.name, "research");
-  return (
-    <Pop
-      class="watching"
-      button={(id) => (
-        <Button icon="eye" opens={id} tip="Whose ads are the research">
-          {busy(job())
-            ? "Researching"
-            : p.watch.length
-              ? `Watching ${p.watch.length}`
-              : "Watch others"}
-        </Button>
-      )}
-    >
-      <Show when={job()?.state === "failed" || busy(job())}>
-        <p role="status">{job()!.said.split("\n\n").at(-1) || "Starting"}</p>
-      </Show>
-      <For each={p.watch}>
-        {(w) => (
-          <Row title={w.replace(/^https?:\/\/(www\.)?/, "")}>
-            <IconButton
-              icon="close"
-              name={`Stop watching ${w}`}
-              onClick={() => void act(put(p.watch.filter((x) => x !== w)))}
-            />
-          </Row>
-        )}
-      </For>
-      <Say
-        name="A competitor’s site or channel"
-        does="Watch"
-        icon="plus"
-        onSay={async (link) => act(put([...new Set([...p.watch, link])]).then(start))}
-      />
-      <Show when={p.watch.length && !busy(job())}>
-        <Button onClick={() => void act(start())}>Look again</Button>
-      </Show>
-    </Pop>
   );
 };
