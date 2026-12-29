@@ -723,11 +723,11 @@ select {
   height: 18px;
   border-radius: var(--round);
   color: #fff;
+  background: var(--bad);
   .icon {
     width: 10px;
     stroke-width: 3;
   }
-  background: var(--bad);
 }
 /* a number or a dot on a corner: something's here for you */
 .count,
@@ -904,11 +904,11 @@ button.tone {
     > header {
       display: flex;
       margin-bottom: 8px;
+      gap: 0;
       button:not(.quiet) {
         flex: 1;
         min-width: 0;
       }
-      gap: 0;
     }
     .dot {
       position: static;
@@ -3457,14 +3457,14 @@ dialog.seen[open] {
     gap: 12px;
     color: var(--ink);
     font-weight: 500;
+    background: var(--sunk);
+    box-shadow: var(--sink);
     &::after {
       content: none;
     }
     &:hover {
       background: var(--fill);
     }
-    background: var(--sunk);
-    box-shadow: var(--sink);
   }
   &.new {
     > img {
@@ -3625,6 +3625,7 @@ dialog.seen[open] {
     position: relative;
     display: flex;
     gap: 16px;
+    padding: 0 16px 16px;
     &:not(:last-child)::before {
       position: absolute;
       top: 60px;
@@ -3650,7 +3651,6 @@ dialog.seen[open] {
         text-underline-offset: 3px;
       }
     }
-    padding: 0 16px 16px;
   }
   p .face {
     --size: 20px;
@@ -3701,12 +3701,12 @@ dialog.seen[open] {
     box-shadow: var(--rise);
     opacity: 0;
     transition: opacity var(--quick);
+    gap: 16px;
     .quiet {
       width: 32px;
       height: 32px;
       color: var(--soft);
     }
-    gap: 16px;
   }
   &:hover .more,
   .more:focus-within {
@@ -5283,6 +5283,7 @@ footer.columns {
   flex-direction: column;
   padding: 32px;
   gap: 16px;
+  align-items: stretch;
   > span:first-child {
     color: var(--ink);
     font: var(--title);
@@ -5304,7 +5305,6 @@ footer.columns {
   li:last-child:not(:first-child)::before {
     background: var(--soft);
   }
-  align-items: stretch;
 }
 .agents,
 .people {
@@ -5432,6 +5432,7 @@ footer.columns {
 .banner {
   position: relative;
   overflow: hidden;
+  align-items: center;
   &:not(.sum) {
     flex-direction: column;
     gap: 12px;
@@ -5444,7 +5445,6 @@ footer.columns {
   small {
     position: relative;
   }
-  align-items: center;
 }
 .settings {
   max-width: 688px;
@@ -6005,6 +6005,7 @@ dialog {
     max-width: 536px;
     padding: 0 var(--edge) 64px;
     gap: 32px;
+    margin-block: 0 auto;
     /* the words have their place before there are any, so nothing moves when they come */
     .last {
       min-height: 16px;
@@ -6024,7 +6025,6 @@ dialog {
         height: 24px;
       }
     }
-    margin-block: 0 auto;
   }
   .page .pop {
     width: 336px;
@@ -6214,11 +6214,11 @@ dialog {
   .top.tabbed {
     grid-template-columns: minmax(0, 1fr) auto;
     height: auto;
+    padding-block: 12px;
     .seg {
       grid-row: 2;
       grid-column: 1 / -1;
     }
-    padding-block: 12px;
   }
   .learning.open {
     grid-template-rows: auto minmax(560px, 1fr);
@@ -6278,10 +6278,10 @@ dialog {
   .project:not(.bare) > .top {
     flex-wrap: wrap;
     height: auto;
+    padding-block: 12px 8px;
     > .does {
       flex: 1 0 100%;
     }
-    padding-block: 12px 8px;
   }
   .project > .top {
     .versions {
