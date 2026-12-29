@@ -1,0 +1,31 @@
+name: try-raea-1
+on:
+  push:
+    branches: [try-raea-1]
+permissions:
+  contents: read
+jobs:
+  agents:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        agent: [claude, codex]
+        held: ["", "yes"]
+        exclude:
+          - { os: windows-2025, held: "yes" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun install --frozen-lockfile
+      - if: matrix.held
+        run: |
+          sudo apt-get install -qqy bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir bin && cp "$(which bun)" bin/bun.exe && rustc -O deploy/app/raea.rs -o sdk/bin/raea.exe
+      - run: bun tests/agents/agents.mjs ${{ matrix.agent }}
