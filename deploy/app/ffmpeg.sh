@@ -28,7 +28,7 @@ Darwin)
   curl -fsSL --retry 5 -O "https://github.com/shinyobjectz/raea/releases/download/tools-ffmpeg-$v-lgpl/$name.zip"
   curl -fsSL --retry 5 -O "https://github.com/shinyobjectz/raea/releases/download/tools-ffmpeg-$v-lgpl/$name.zip.sha256"
   sha256sum -c "$name.zip.sha256"
-  unzip -q "$name.zip"
+  "$SYSTEMROOT/System32/tar.exe" -xf "$name.zip"
   cp "$name"/bin/* "$to/"
   ;;
 esac

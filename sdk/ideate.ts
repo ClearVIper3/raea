@@ -2,6 +2,7 @@
 // that's said, so nothing is kept here, and what somebody changed by hand is what's read. A quick model answers in a
 // sentence or two and writes the brief with a few tools, and skills/raea/ideate.md is all it's told. When it's out loud
 // the page talks to Cartesia itself, by a pass that's good for a minute: Ink says when somebody has finished, Sonic speaks.
+import { own } from "./account.ts";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "./path.ts";
 import { ANYTHING, chosen, type Draft, filled, lacks, rewritten, wordsOf } from "./edit/form.ts";
@@ -300,6 +301,9 @@ export async function voice(
   const money = purse(root, space);
   if (heard !== undefined) {
     money.pay("ideate", heard * PRICE.second);
+    // an account's minutes are counted where the account is
+    if (own())
+      await outside("voice/heard", { method: "POST", body: JSON.stringify({ seconds: heard }) });
     return null;
   }
   if (!has("voice")) throw new Refused("The voice isn’t set up here");
@@ -309,6 +313,7 @@ export async function voice(
     headers: { "content-type": "application/json", "cartesia-version": VOICE.version },
     body: JSON.stringify({ grants: { stt: true, tts: true }, expires_in: 60 }),
   });
+  if (r.status === 402) throw new Refused(((await r.json()) as { error: string }).error);
   if (!r.ok) throw new Refused("The voice can’t be had right now");
   return { ...VOICE, token: ((await r.json()) as { token: string }).token };
 }

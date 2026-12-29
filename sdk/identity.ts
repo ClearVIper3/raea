@@ -167,8 +167,9 @@ function lookups(root: string, whose: string, tell: (what: string) => void) {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(60e3),
     });
-    if (!r.ok) throw new Error(`${r.status}`);
-    return r.json();
+    const is: any = await r.json();
+    if (!r.ok) throw new Error(is.error?.message ?? is.error ?? r.status);
+    return is;
   };
   /** An answer, or nothing if there isn't one: one source that's down doesn't stop the others. */
   return async (what: string, provider: string, endpoint: string, input: object) => {
@@ -824,7 +825,7 @@ const momentsOf = (p: Project): Parameters<typeof learn>[1] =>
   });
 /** Looks at whatever is new of a space's own, so it's found by what's meant as others' posts are. */
 export async function gather(space: string) {
-  if (!has("brain") || !existsSync(join(space, "raea.db"))) return;
+  if (!has("seen") || !existsSync(join(space, "raea.db"))) return;
   const pay = purse(dirname(space), basename(space)),
     dirs = Object.fromEntries(Object.entries(OURS).map(([k, d]) => [k, join(space, d)])),
     made: Parameters<typeof learn>[1] = [],

@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "./path.ts";
 import { postsTo } from "./ads.ts";
 import { put } from "./apps.ts";
-import { linkOf, newToken } from "./edit/commands.ts";
+import { mine } from "./account.ts";
+import { linkOf, shows } from "./edit/commands.ts";
 import { type Edit, standing } from "./edit/cut.ts";
 import {
   open,
@@ -18,7 +19,7 @@ import {
   start,
 } from "./edit/project.ts";
 import { answers } from "./edit/project.ts";
-import { CLIENT, caption, shared, toPost, videosOf } from "./edit/review.ts";
+import { CLIENT, caption, toPost, videosOf } from "./edit/review.ts";
 import { now, stage } from "./edit/steps.ts";
 import { posts } from "./market.ts";
 import { app, outside } from "./outside.ts";
@@ -124,17 +125,18 @@ export async function send(dir: string, say: (what: string) => void) {
       if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
     });
-    if (!reached())
+    if (!reached() && !mine())
       throw new Refused(
-        "others can't open a link to this computer: send the files yourself, then mark it as sent",
+        "others can't open a link to this computer: sign in to raea under Settings, or send the files yourself and mark it as sent",
       );
     // what went before something went wrong isn't sent twice
     const log = p.log(),
       on = standing(log),
       last = log.findLast((e) => e.op === "step" && on.has(e.id))?.id ?? 0,
       went = log.flatMap((e) => (e.op === "share" && e.id > last && e.to ? [e.to] : [])),
-      token = shared(log)?.token ?? newToken();
-    await p.edit(by, () => [{ op: "share", token }]);
+      is = await shows(p),
+      { token } = is;
+    await p.edit(by, () => [is]);
     const link = linkOf(token),
       fileOf = (v: (typeof given)[number]) => v.versions.at(-1)!.file,
       had = (v: (typeof given)[number]) =>
@@ -183,7 +185,7 @@ export async function send(dir: string, say: (what: string) => void) {
           const { id } = await app<{ id: string }>("post", {
             app: place.all[0],
             account: place.all[1],
-            url: had(v),
+            url: reached() ? had(v) : join(p.dir, fileOf(v)),
             title,
             text: caption(p),
           }).catch((e) => {

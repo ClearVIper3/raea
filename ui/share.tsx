@@ -83,33 +83,35 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
           </>
         )}
       </Show>
-      <fieldset class="chips">
-        <legend>{p.space.title} gets it by email at</legend>
-        <For each={who()}>
-          {(e) => (
-            <span class="chip">
-              {e}
-              <IconButton
-                icon="close"
-                name={`Take ${e} out`}
-                onClick={() => void write(who().filter((x) => x !== e))}
-              />
-            </span>
-          )}
-        </For>
-        <Say
-          name={`Add an email for ${p.space.title}`}
-          placeholder="name@company.com"
-          does="Add"
-          icon="plus"
-          onSay={(said) => {
-            const e = said.toLowerCase();
-            if (!/^[^\s@,[\]]+@[^\s@,[\]]+\.[^\s@,[\]]+$/.test(e))
-              return tell("That isn’t an email.", { wrong: true });
-            return write([...new Set([...who(), e])]);
-          }}
-        />
-      </fieldset>
+      <Show when={here().mails}>
+        <fieldset class="chips">
+          <legend>{p.space.title} gets it by email at</legend>
+          <For each={who()}>
+            {(e) => (
+              <span class="chip">
+                {e}
+                <IconButton
+                  icon="close"
+                  name={`Take ${e} out`}
+                  onClick={() => void write(who().filter((x) => x !== e))}
+                />
+              </span>
+            )}
+          </For>
+          <Say
+            name={`Add an email for ${p.space.title}`}
+            placeholder="name@company.com"
+            does="Add"
+            icon="plus"
+            onSay={(said) => {
+              const e = said.toLowerCase();
+              if (!/^[^\s@,[\]]+@[^\s@,[\]]+\.[^\s@,[\]]+$/.test(e))
+                return tell("That isn’t an email.", { wrong: true });
+              return write([...new Set([...who(), e])]);
+            }}
+          />
+        </fieldset>
+      </Show>
       <Show when={sends("slack")}>
         <Put space={p.space} name="slack" says="Their Slack channel" like="#channel" />
       </Show>

@@ -81,6 +81,25 @@ export type Workspace = Flow & {
   /** what raea has of its own for a step to use, and what generating came to this month */
   own: { id: string; name: string }[];
   generated: number;
+  /** whether raea can write to somebody by itself */
+  mails: boolean;
+  /** in the app: the account signed in here, what its plan has, and the copy it keeps */
+  account?: {
+    user?: { email: string };
+    has?: {
+      plan: string;
+      voice: number;
+      lookups: boolean;
+      posts: boolean;
+      links: boolean;
+      bytes: number;
+      used: number;
+    };
+    copied: { at?: number; wrong?: string };
+    copying: boolean;
+    plans: string;
+  };
+  copies?: boolean;
   spaces: Space[];
   identities: Identity[];
   people: Written[];
@@ -178,6 +197,9 @@ export const signIn = (agent: string, code?: string): Promise<{ link: string; co
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ code }) }).then(
     answer,
   );
+/** Asks something of the account at raea: begin, leave, look, copy, computers or restore. */
+export const account = <T = null>(what: string, body: object = {}): Promise<T> =>
+  fetch(`${HOME}api/account/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
 export const signOut = (agent: string) =>
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
     answer,

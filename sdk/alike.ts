@@ -25,7 +25,7 @@ const unit = (v: number[]) => {
 };
 async function ask(parts: object[], pay: Pay): Promise<number[][]> {
   pay.check();
-  const r = await outside("brain/embeddings", {
+  const r = await outside("seen/embeddings", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -36,7 +36,8 @@ async function ask(parts: object[], pay: Pay): Promise<number[][]> {
       signal: AbortSignal.timeout(60e3),
     }),
     is: any = await r.json();
-  if (!r.ok || is.data?.length !== parts.length) throw new Error(is.error?.message ?? r.status);
+  if (!r.ok || is.data?.length !== parts.length)
+    throw new Error(is.error?.message ?? is.error ?? r.status);
   pay.pay("alike", is.usage?.cost ?? 0);
   return is.data.map((x: any) => unit(x.embedding));
 }
@@ -118,7 +119,7 @@ export async function learn(
   /** how many at once */
   many = 8,
 ) {
-  if (!has("brain")) return;
+  if (!has("seen")) return;
   const had = vectors(dir),
     left = all.flatMap(({ id, look, said }) => [
       ...(look && !had.has(id) ? [[id, async () => (await look()).map(shown)] as const] : []),
@@ -198,7 +199,7 @@ export async function like(what: string, dirs: string[], pay: Pay, most = 24): P
   const all = new Map(dirs.flatMap((d) => [...vectors(d)])),
     asked = all.has(what)
       ? undefined
-      : has("brain") && (await ask([{ type: "text", text: what }], pay))[0],
+      : has("seen") && (await ask([{ type: "text", text: what }], pay))[0],
     ranked = await Promise.all(
       ["", SAID].map(async (kind) => {
         const to = all.get(what + kind) ?? asked;
