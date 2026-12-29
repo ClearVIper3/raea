@@ -1,6 +1,6 @@
 // A project on one screen: its matrix, the video, and what's been said of it, with one row under all three for what's
 // picked, what's decided of it, and what's said next.
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { Noted } from "../sdk/edit/commands.ts";
 import { type Ink, named as factorsSaid } from "../sdk/edit/cut.ts";
 import type { Standing, Video } from "../sdk/edit/review.ts";
@@ -121,6 +121,8 @@ export function Project(p: {
     [now, setNow] = createSignal(0),
     /** an earlier version that's being looked at */
     [old, setOld] = createSignal<number>(),
+    /** the video an agent began on last, and which was its newest version then */
+    [begun, setBegun] = createSignal<string>(),
     [part, setPart] = createSignal<Part>(),
     [shown, setShown] = createSignal<number>(),
     [every, setEvery] = createSignal(false),
@@ -135,11 +137,14 @@ export function Project(p: {
     video = createMemo(() => videos().find((v) => v.id === p.video) ?? seen()[0] ?? videos()[0]),
     made = () => video()?.versions.filter((r) => r.there) ?? [],
     version = () => made().find((r) => r.id === old()) ?? made().at(-1),
-    /** the video as it is now, made while it's watched: for while an agent works on it, and when it's picked */
+    which = () => `${p.name} ${video()?.id}`,
+    stood = () => `${which()} ${made().at(-1)?.id}`,
+    /** the video as it is now, made while it's watched: from when an agent works on it until it's made a version of it,
+     *  and when it's picked */
     live = () =>
       !guest() &&
       kind(version()?.file ?? ".mp4") === "video" &&
-      (old() === NOW || (old() === undefined && working())),
+      (old() === NOW || (old() === undefined && begun() === stood())),
     aged = (r?: Video["versions"][number]) =>
       r === made().at(-1) ? "Newest" : `Version ${made().indexOf(r!) + 1}`,
     number = (v?: Video) => videos().indexOf(v!) + 1,
@@ -553,6 +558,12 @@ export function Project(p: {
   });
   // a video that was opened from somewhere else is the one the row below is about
   createEffect(
+    () => working() && which(),
+    (on) => {
+      if (on) setBegun(untrack(stood));
+    },
+  );
+  createEffect(
     () => p.name,
     () => {
       setGroup();
@@ -860,7 +871,7 @@ export function Project(p: {
                           (r, i): Item => ({
                             name: aged(r),
                             icon: r === version() && !live() ? "check" : "clip",
-                            run: () => setOld(r === made().at(-1) && !working() ? undefined : r.id),
+                            run: () => setOld(r === made().at(-1) && !live() ? undefined : r.id),
                           }),
                         )
                         .toReversed(),
@@ -904,6 +915,7 @@ export function Project(p: {
               {is() === "video" ? (
                 <Player
                   ref={(h) => (player = h)}
+                  of={which()}
                   src={version() && `${its(version()!.file)}?r=${version()!.id}`}
                   poster={version() && `${its(version()!.file)}?still=0&r=${version()!.id}`}
                   live={

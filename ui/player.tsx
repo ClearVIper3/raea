@@ -9,6 +9,8 @@ export type Part = [from: number, to: number];
 export type Handle = { seek: (s: number) => void; toggle: () => void; pause: () => void };
 export function Player(p: {
   src?: string;
+  /** which video it is: another version of the same one goes on from where the last was */
+  of?: string;
   /** a project's video as it is now instead, made while it's watched */
   live?: { space: string; project: string; of: string };
   /** what's here while there's neither */
@@ -31,7 +33,8 @@ export function Player(p: {
 }) {
   let video!: HTMLVideoElement,
     want = false,
-    from = 0;
+    from = 0,
+    place = { of: p.of, at: 0 };
   const [length, setLength] = createSignal(0),
     [shape, setShape] = createSignal<number>(),
     [playing, setPlaying] = createSignal(false),
@@ -44,7 +47,12 @@ export function Player(p: {
     /** where on the timeline is being pointed at */
     [peek, setPeek] = createSignal<number>();
   let glance!: HTMLVideoElement;
-  const seek = (s: number) => {
+  const stands = () => {
+      if (!video.readyState) return;
+      place = { of: p.of, at: video.currentTime };
+      p.onNow(place.at);
+    },
+    seek = (s: number) => {
       video.currentTime = Math.max(0, Math.min((video.duration || 1) - 0.01, s));
       p.onNow(video.currentTime);
     },
@@ -60,7 +68,7 @@ export function Player(p: {
     },
     tick = () => {
       if (!video.isConnected || video.paused) return;
-      p.onNow(video.currentTime);
+      stands();
       requestAnimationFrame(tick);
     };
   p.ref({ seek, toggle, pause });
@@ -102,6 +110,8 @@ export function Player(p: {
               onLoadedMetadata={() => {
                 setGone(false);
                 setShape(video.videoWidth / video.videoHeight || undefined);
+                if (place.at && place.of === p.of)
+                  video.currentTime = Math.min(place.at, (video.duration || Infinity) - 0.1);
                 if (want) play();
               }}
               onDurationChange={() => setLength(video.duration || 0)}
@@ -111,7 +121,7 @@ export function Player(p: {
               onError={() => setGone(!made()?.url)}
               onWaiting={() => setStuck(true)}
               onCanPlay={() => setStuck(false)}
-              onSeeked={() => p.onNow(video.currentTime)}
+              onSeeked={stands}
               onPlay={() => {
                 setPlaying(true);
                 tick();
