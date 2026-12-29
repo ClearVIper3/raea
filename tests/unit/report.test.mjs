@@ -2,6 +2,17 @@
 import { expect, test } from "bun:test";
 import { fared, amiss, finder, marked, report, slides, stat } from "../../sdk/edit/report.ts";
 
+/** All that's known of a space: nothing, but these. */
+const knows = (is) => ({
+  research: [],
+  proposed: { research: [], meanings: {} },
+  left: { research: [], meanings: {}, factors: [] },
+  loose: [],
+  heard: [],
+  meanings: {},
+  ...is,
+});
+
 test("a report is words, and pieces on lines of their own", () => {
   expect(
     report(`# What works
@@ -128,14 +139,10 @@ test("a post is found however its address was copied, and what isn't there is sa
   expect(find("https://www.instagram.com/reel/Ab1/")?.id).toBe("instagram-1");
   expect(find("https://www.facebook.com/ads/library/?id=7")?.id).toBe("ads-7");
   expect(find("https://www.facebook.com/ads/library/?id=8")).toBeUndefined();
-  const known = {
+  const known = knows({
     research: [posts[0]],
     proposed: { research: [posts[1]], meanings: {} },
-    left: { research: [], meanings: {}, factors: [] },
-    loose: [],
-    heard: [],
-    meanings: {},
-  };
+  });
   expect(
     amiss(
       '## Two\n<Posts of="ads-7 instagram-1" />\n## How\n<Compare by="opening" />\n## Jokes\n<Posts opening="joke" />',
@@ -172,17 +179,14 @@ test("numbers and what people said come from what was looked up, and pieces hold
     }),
     b = post("instagram-2", { likes: 100, comments: 11 }),
     ad = post("ads-3", { at: 1, until: 38 * 86400e3 }),
-    known = {
+    known = knows({
       research: [a, b, ad],
       proposed: { research: [], meanings: { opening: { joke: {} } } },
-      left: { research: [], meanings: {}, factors: [] },
-      loose: [],
-      meanings: {},
       heard: [
         { on: "tiktok-1", text: "Mine did this too!! \u{1F602}", likes: 4 },
         { on: "instagram-2", text: "What does it cost?", likes: 2 },
       ],
-    };
+    });
   expect(stat([a], "views")).toBe("42K views");
   expect(stat([a], "usual")).toBe("5.6× its usual");
   expect(stat([a], "comments")).toBe("1 comment");
@@ -289,18 +293,10 @@ Not very.
   expect(is("# Dog won\n\nBy far.\n\n<Videos>\n- a/b.mp4: Dog\n</Videos>")).toEqual([
     ["videos", "", "Dog won", "By far."],
   ]);
-  const none = {
-    ...{
-      research: [],
-      proposed: { research: [], meanings: {} },
-      loose: [],
-      heard: [],
-      meanings: {},
-    },
-    left: { research: [], meanings: {}, factors: [] },
-  };
-  expect(amiss(`# Long\n\n${"word ".repeat(81)}`, none)).toEqual([
+  expect(amiss(`# Long\n\n${"word ".repeat(81)}`, knows())).toEqual([
     "slide 1, “Long”, has 81 words, and 80 is the most: make it two, or leave out what its picture says",
   ]);
-  expect(amiss(`# Fine\n\n<More title="All">\n${"word ".repeat(300)}\n</More>`, none)).toEqual([]);
+  expect(amiss(`# Fine\n\n<More title="All">\n${"word ".repeat(300)}\n</More>`, knows())).toEqual(
+    [],
+  );
 });
