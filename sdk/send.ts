@@ -24,9 +24,7 @@ import { posts } from "./market.ts";
 import { app, outside } from "./outside.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-  safe = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`),
-  /** an address somebody else can open */
-  reached = () => /^https:/.test(process.env.RAEA_AT ?? "");
+  safe = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 type Line = { title: string; says: string; link: string };
 /** A letter with a line for each thing, and where it is. */
 async function mail(
@@ -147,7 +145,7 @@ export async function send(dir: string, say: (what: string) => void) {
         };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
     });
-    if (!reached())
+    if (!/^https:/.test(process.env.RAEA_AT ?? ""))
       throw new Refused(
         "others can't open a link to this computer: send the files yourself, then mark it as sent",
       );

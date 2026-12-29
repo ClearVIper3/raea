@@ -138,6 +138,11 @@ async function answer(
       apps: connected.map((a) => a.name).join(", "),
     },
     before = turns.slice(-TURNS),
+    // what was said is never cut off from what it did about it
+    whole = Math.max(
+      0,
+      before.findIndex((t) => t.role === "user"),
+    ),
     form = (name?: string) => {
       const f = products.find((x) => x.name === name)?.form;
       return f?.length ? f : ANYTHING;
@@ -153,18 +158,12 @@ async function answer(
       said,
     ].join("\n\n"),
     fresh: Turn[] = [{ role: "user", content: said }],
-    // what was said is never cut off from what it did about it
     asks = [
       {
         role: "system",
         content: words.replace(/\{(\w+)\}/g, (_, k) => knows[k] || say("nothing")),
       },
-      ...before.slice(
-        Math.max(
-          0,
-          before.findIndex((t) => t.role === "user"),
-        ),
-      ),
+      ...before.slice(whole),
       { role: "user", content: now },
     ];
   let draft = brief,
