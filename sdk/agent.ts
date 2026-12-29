@@ -22,6 +22,8 @@ type Agent = {
   bridge: string | string[];
   /** the way of working in which it asks first, for one that isn't told to by `env` */
   asks?: string;
+  /** the same where no sandbox can hold it, for one that would else fail to make its own */
+  unheld?: string;
   /** its sandbox holds whatever it runs, where there's one, and it only asks to be let out for raea render and check */
   held?: boolean;
   /** what tells the bridge where the program is */
@@ -76,7 +78,8 @@ export const AGENTS: Record<string, Agent> = {
     program: "codex",
     bridge: "@agentclientprotocol/codex-acp@2.18.0",
     asks: "workspace-write",
-    env: (p) => ({ CODEX_PATH: p }),
+    unheld: "external-sandbox",
+    env: (p) => ({ CODEX_PATH: p, CODEX_ACP_EXTERNAL_SANDBOX: "true" }),
   },
   // works with no account too, on models that are free
   opencode: {
@@ -402,10 +405,11 @@ export async function work(
     });
     model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
-    if (a.asks) {
-      if (!modes?.availableModes.some((m: any) => m.id === a.asks))
+    const asks = (!sandboxed() && a.unheld) || a.asks;
+    if (asks) {
+      if (!modes?.availableModes.some((m: any) => m.id === asks))
         throw new Refused(`${name} can't be made to ask before it does something`);
-      await request("session/set_mode", { sessionId, modeId: a.asks });
+      await request("session/set_mode", { sessionId, modeId: asks });
     }
     let stopReason = "",
       sent = 0;
