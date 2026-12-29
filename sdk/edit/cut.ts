@@ -95,7 +95,7 @@ export type Op =
 export type Files = Record<string, string>;
 /** Lines drawn on a picture, each from point to point, in shares of its width and height. */
 export type Ink = [x: number, y: number][][];
-export type Entry<K extends Op["op"]> = Extract<Edit, { op: K }>;
+export type Entry<K extends Op["op"]> = Edit & { op: K };
 export type Edit = Op & {
   id: number;
   /** when it was done, once it's in the log */
@@ -131,6 +131,9 @@ export type Part = Range & { pick: number; start: number };
 export type Said = Word & { pick: number; heard: number };
 /** Whether enough of a word is left for it to count as said. */
 export const plays = (w: Said) => w.heard >= 0.5;
+/** What's heard and what's seen, to tell whether two cuts play the same. */
+export const playing = (c: Omit<Cut, "picks" | "length" | "words" | "uses">) =>
+  JSON.stringify([c.parts, c.pictures]);
 export type Cut = {
   picks: Pick[] /** what's heard, which is what sets the length */;
   parts: Part[] /** what's seen */;
@@ -323,7 +326,7 @@ export function resolve(
   // automations first, in the order they were turned on, so whatever a person or an agent says goes over them
   const rank = new Map(uses.slice(0, automations).map((u, i) => [u.who, i]));
   const trims = log.filter(
-    (e): e is Edit & { op: "remove" | "restore" } =>
+    (e): e is Entry<"remove" | "restore"> =>
       (e.op === "remove" || e.op === "restore") &&
       on.has(e.id) &&
       (e.by !== "automation" || rank.has(e.who)),

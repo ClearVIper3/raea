@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "../path.ts";
 import type { Posting } from "../ads.ts";
-import { type Edit, standing } from "./cut.ts";
+import { type Edit, type Entry, standing, those } from "./cut.ts";
 import type { Question } from "./form.ts";
 import { answers, job, type Project, Refused, written } from "./project.ts";
 import { videosOf } from "./review.ts";
@@ -174,28 +174,17 @@ export function stage(p: Project, log: Edit[] = p.log()): Stage & { steps: Step[
     product = products.find((x) => x.name === job(p).factors.product),
     path = product?.path.filter((n) => steps.some((s) => s.name === n)) ?? [];
   const on = standing(log),
-    last = log.findLast((e) => e.op === "step" && on.has(e.id)),
-    to = last?.op === "step" ? last.to : path[0];
+    to = those(log, "step", on).at(-1)?.to ?? path[0];
   return {
     product: product?.name,
     path,
     // a step that has been taken out since sends it back to the start
     at: to === "" ? undefined : path.includes(to) ? to : path[0],
-    asks: log.flatMap((e) => {
-      if (e.op !== "ask" || !on.has(e.id)) return [];
+    asks: those(log, "ask", on).map(({ id, text, who, why, picks, accounts }) => {
       // said once, it stays said, whatever is put back
-      const a = log.findLast((x) => x.op === "answer" && x.note === e.id);
-      return [
-        {
-          id: e.id,
-          text: e.text,
-          who: e.who,
-          ...(e.why && { why: e.why }),
-          ...(e.picks && { picks: e.picks }),
-          ...(e.accounts && { accounts: true }),
-          ...(a?.op === "answer" && { answer: { who: a.who, text: a.text } }),
-        },
-      ];
+      const a = log.findLast((x): x is Entry<"answer"> => x.op === "answer" && x.note === id),
+        is = { id, text, who, why, picks, accounts };
+      return a ? { ...is, answer: { who: a.who, text: a.text } } : is;
     }),
     steps: path.map((n) => steps.find((s) => s.name === n)!),
   };
@@ -206,7 +195,7 @@ export const now = (s: Stage & { steps: Step[] }) => s.steps.find((x) => x.name 
 export function left(p: Project, log = p.log()): string | undefined {
   const on = standing(log),
     all = videosOf(p),
-    n = log.filter((e) => e.op === "note" && on.has(e.id) && !answers(log, e.id, on).length).length,
+    n = those(log, "note", on).filter((e) => !answers(log, e.id, on).length).length,
     not = all.some((v) => v.versions.length) ? all.filter((v) => !v.versions.length) : [];
   if (stage(p, log).asks.some((a) => !a.answer)) return "a question isn't answered";
   if (n) return `${n} ${n === 1 ? "note isn't" : "notes aren't"} answered`;
@@ -238,8 +227,6 @@ const ROUNDS = 2;
 export function onward(p: Project, by: "person" | "agent", who: string, name?: string): string {
   const s = stage(p),
     at = now(s);
-  if (!s)
-    throw new Refused("this project's product has no steps: brief.md says which, product: ugc");
   if (!s.path.length)
     throw new Refused(
       "it isn't one of the workspace's products: brief.md says which, product: ugc",

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "./path.ts";
+import { json } from "./edit/project.ts";
 import { has, outside } from "./outside.ts";
 import { ffmpeg, probe } from "./ffmpeg.ts";
 
@@ -23,21 +24,33 @@ const unit = (v: number[]) => {
   const long = Math.hypot(...v) || 1;
   return v.map((x) => x / long);
 };
-async function ask(parts: object[], pay: Pay): Promise<number[][]> {
-  pay.check();
-  const r = await outside("seen/embeddings", {
-      method: "POST",
+/** What a service that isn't raea's answers: to something it's sent, or only asked. */
+export async function answer(path: string, body?: object, wait = 60e3): Promise<any> {
+  const r = await outside(path, {
+      method: body ? "POST" : "GET",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        dimensions: 768,
-        input: parts.map((x) => ({ content: [x] })),
-      }),
-      signal: AbortSignal.timeout(60e3),
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(wait),
     }),
     is: any = await r.json();
-  if (!r.ok || is.data?.length !== parts.length)
-    throw new Error(is.error?.message ?? is.error ?? r.status);
+  if (!r.ok) throw new Error(is.error?.message ?? is.error ?? r.status);
+  return is;
+}
+/** Does something with each of these, only so many at once. */
+export async function each<T>(all: T[], many: number, does: (x: T) => Promise<unknown>) {
+  const left = all.values();
+  await Promise.all(
+    Array.from({ length: many }, async () => {
+      for (const x of left) await does(x);
+    }),
+  );
+}
+async function ask(parts: object[], pay: Pay): Promise<number[][]> {
+  pay.check();
+  const input = parts.map((x) => ({ content: [x] })),
+    is = await answer("seen/embeddings", { model: MODEL, dimensions: 768, input });
+  if (is.data?.length !== parts.length)
+    throw new Error(is.error?.message ?? is.error ?? "it left some out");
   pay.pay("alike", is.usage?.cost ?? 0);
   return is.data.map((x: any) => unit(x.embedding));
 }
@@ -61,17 +74,7 @@ async function moments(dir: string, p: Shown): Promise<Buffer[]> {
 }
 /** What a folder is called in the index: the end of where it is, which is the same wherever the workspaces are kept. */
 const called = (dir: string) => dir.split("/").slice(-3).join("/");
-async function index(what: "write" | "query", body: object) {
-  const r = await outside(`index/${what}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30e3),
-    }),
-    is: any = await r.json();
-  if (!r.ok) throw new Error(is.error ?? r.status);
-  return is;
-}
+const index = (what: "write" | "query", body: object) => answer(`index/${what}`, body, 30e3);
 /** Puts all that's known of a folder in the index. What's there already is written over with the same. */
 export async function keep(dir: string) {
   const all = [...vectors(dir)],
@@ -129,25 +132,19 @@ export async function learn(
     ]);
   if (!left.length) return;
   let not = "";
-  await Promise.all(
-    Array.from({ length: many }, async () => {
-      for (let p = left.shift(); p; p = left.shift())
-        try {
-          const all = await p[1]();
-          if (!all.length) continue;
-          const got = await ask(all, pay),
-            sum = unit(got[0].map((_, i) => got.reduce((a, v) => a + v[i], 0))),
-            most = Math.max(...sum.map(Math.abs)),
-            small = Int8Array.from(sum, (x) => Math.round((x / most) * 127));
-          appendFileSync(
-            join(dir, FILE),
-            `${p[0]},${Buffer.from(small.buffer).toString("base64")}\n`,
-          );
-        } catch (e: any) {
-          not = e.message;
-        }
-    }),
-  );
+  await each(left, many, async ([id, parts]) => {
+    try {
+      const all = await parts();
+      if (!all.length) return;
+      const got = await ask(all, pay),
+        sum = unit(got[0].map((_, i) => got.reduce((a, v) => a + v[i], 0))),
+        most = Math.max(...sum.map(Math.abs)),
+        small = Int8Array.from(sum, (x) => Math.round((x / most) * 127));
+      appendFileSync(join(dir, FILE), `${id},${Buffer.from(small.buffer).toString("base64")}\n`);
+    } catch (e: any) {
+      not = e.message;
+    }
+  });
   if (has("index")) await keep(dir).catch((e: Error) => (not ||= e.message));
   if (not) tell(`Some posts couldn't be compared with the others (${not})`);
 }
@@ -186,12 +183,10 @@ function verbatim(what: string, dirs: string[]): string[] {
         .trim()} `,
     want = bare(what);
   if (want.trim().split(" ").length < 2) return [];
-  return dirs.flatMap((d) => {
-    const file = join(d, "found.json");
-    if (!existsSync(file)) return [];
-    const { posts } = JSON.parse(readFileSync(file, "utf8")) as { posts: Shown[] };
-    return posts.filter((p) => bare(p.said).includes(want)).map((p) => p.id);
-  });
+  return dirs
+    .flatMap((d) => json<{ posts: Shown[] }>(join(d, "found.json"))?.posts ?? [])
+    .filter((p) => bare(p.said).includes(want))
+    .map((p) => p.id);
 }
 /** The posts most like one of them, or like what's said, the nearest first: those that say just that, then by how they look
  *  and by what's said in them, whichever puts them higher. */
@@ -229,11 +224,9 @@ export async function like(what: string, dirs: string[], pay: Pay, most = 24): P
     ),
     // a place in either list counts for more the higher it is, and one that's in both is likelier
     score = new Map<string, number>();
-  for (const l of ranked) {
-    l.filter((id: string) => id !== what).forEach((id: string, i: number) => {
+  for (const l of ranked)
+    for (const [i, id] of l.filter((id: string) => id !== what).entries())
       score.set(id, (score.get(id) ?? 0) + 1 / (i + 10));
-    });
-  }
   const like = [...score].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   return [...new Set([...verbatim(what, dirs), ...like])].slice(0, most);
 }

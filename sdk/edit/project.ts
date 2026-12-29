@@ -36,6 +36,7 @@ import {
   spoken,
   standing,
   named,
+  playing,
   plays,
   those,
   usedAs,
@@ -233,6 +234,9 @@ function given(dir: string): Given {
     }),
   );
 }
+/** What a file of JSON holds, or nothing if there isn't one. */
+export const json = <T>(file: string): T | undefined =>
+  existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 /** The files in a folder that end like this, by name. None, if there's no such folder. */
 export const filesIn = (dir: string, like = "") =>
   existsSync(dir)
@@ -515,6 +519,17 @@ export const projectsIn = (space: string) => ({
       : [],
   ),
 });
+/** Each project of a space, open for as long as it's looked at. */
+export function* opened(space: string): Generator<[name: string, Project]> {
+  for (const { name } of projectsIn(space).projects) {
+    const p = open(path(space, "raea.db"), path(space, name));
+    try {
+      yield [name, p];
+    } finally {
+      p.close();
+    }
+  }
+}
 export type Identity = { name: string; title: string; about: string } & Record<
   string,
   string | string[]
@@ -1436,8 +1451,8 @@ const ears = ({ voices, sounds }: Pick<Seen, "voices" | "sounds">): Fact[] => [
   ...facts("sound", sounds),
 ];
 const same = (a: Cut, b: Cut) =>
-  JSON.stringify([a.parts, a.pictures, a.picks.map((p) => p.for)]) ===
-  JSON.stringify([b.parts, b.pictures, b.picks.map((p) => p.for)]);
+  playing(a) === playing(b) &&
+  JSON.stringify(a.picks.map((p) => p.for)) === JSON.stringify(b.picks.map((p) => p.for));
 /** A pick, and those it was split from. */
 export function lineage(cut: Cut, id: number) {
   const out: number[] = [];
