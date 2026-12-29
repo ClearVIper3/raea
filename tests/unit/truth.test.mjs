@@ -186,6 +186,32 @@ for (const [i, fps] of [30, 24, 60].entries())
     );
   });
 
+test("only what a change shows in is drawn again, and the rest is as it was", async () => {
+  const dir = join(root, "kept");
+  mkdirSync(dir);
+  open(join(dir, "raea.db"), dir).close();
+  /** Renders it with such an end: how many frames were drawn, and what's in the middle of each half. */
+  const made = async (end) => {
+    put(
+      "kept/s.tsx",
+      `import { film, useFrame } from "raea"; export default film({ width: 64, height: 64, fps: 30, frames: 120, view: () => { const f = useFrame(); return <div style={{ width: 64, height: 64, background: f() < 60 ? "#ff0000" : "${end}" }} />; } });`,
+    );
+    const { stdout } = await run(process.execPath, [cli, "render", "s.tsx", "o.mp4"], { cwd: dir }),
+      rgb = await ffmpeg([
+        ..."-i o.mp4 -vf".split(" ").map((x) => (x === "o.mp4" ? join(dir, x) : x)),
+        "select=eq(n\\,30)+eq(n\\,90),scale=1:1",
+        ..."-fps_mode passthrough -pix_fmt rgb24 -f rawvideo -".split(" "),
+      ]);
+    return [
+      +stdout.match(/\((\d+) drawn/)[1],
+      ...[0, 3].map((at) => [0, 1, 2].map((c) => rgb[at + c] > 127)),
+    ];
+  };
+  const red = [true, false, false];
+  assert.deepEqual(await made("#00ff00"), [120, red, [false, true, false]]);
+  assert.deepEqual(await made("#00ff00"), [0, red, [false, true, false]]);
+  assert.deepEqual(await made("#0000ff"), [60, red, [false, false, true]]);
+});
 test("a clip held upright is upright, and its sound stays with it", async () => {
   // stored on its side with a note to turn it, as a phone does: red along what is the top when it's shown
   const flat = join(root, "flat.mp4"),

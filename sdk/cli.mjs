@@ -15,6 +15,7 @@ import { SAY } from "./edit/say.ts";
 import { turn, turnsAt } from "./turns.ts";
 
 const OPTIONS = {
+  help: { type: "boolean", short: "h" },
   at: { type: "string" },
   out: { type: "string", short: "o" },
   input: { type: "string" },
@@ -100,7 +101,7 @@ const {
     positionals: [command, ...args],
   } = given,
   [file, out = v.out] = args;
-if (!command || command === "help") {
+if (!command || command === "help" || v.help) {
   const show = (...f) =>
       f
         .map((n) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), n), "utf8"))
