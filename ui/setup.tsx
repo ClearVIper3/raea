@@ -63,7 +63,7 @@ export const Goal = (p: { goal?: string; space: Space; onSet?: () => void }) => 
     about = (g: string) => goalOf(`${g} 1`)!;
   return (
     <form
-      class="goal"
+      class="goal stack"
       onSubmit={(e) => {
         e.preventDefault();
         const at = `${new FormData(e.currentTarget as HTMLFormElement).get("at")}`,
@@ -83,7 +83,7 @@ export const Goal = (p: { goal?: string; space: Space; onSet?: () => void }) => 
       </div>
       <Show when={name()}>
         {(g) => (
-          <label>
+          <label class="across">
             {about(g()).low ? "It works under" : "It works over"}
             <input
               name="at"

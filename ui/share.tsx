@@ -54,7 +54,9 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
         when={p.is}
         fallback={
           <>
-            <p>Whoever has the link can watch, comment and approve. They see nothing else.</p>
+            <p class="line">
+              Whoever has the link can watch, comment and approve. They see nothing else.
+            </p>
             <Button kind="main" icon="share" onClick={() => void act(does())}>
               Make a link
             </Button>
@@ -72,7 +74,7 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
                 </small>
               }
             >
-              <p>Something newer has been made. They don’t see it yet.</p>
+              <p class="line">Something newer has been made. They don’t see it yet.</p>
               <Button onClick={() => void act(does(), "They see the newest now")}>
                 Show them the newest
               </Button>
@@ -153,7 +155,7 @@ export function Posting(p: {
           </For>
         </ul>
       ) : (
-        <p>Approve a video first. Anybody can see it once it’s posted.</p>
+        <p class="line">Approve a video first. Anybody can see it once it’s posted.</p>
       )}
       <For each={p.is.places}>
         {(x) => (

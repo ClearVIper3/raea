@@ -78,12 +78,16 @@ export function People() {
         <div class="people">
           <For each={everyone()} keyed={(x) => x.name}>
             {(x) => (
-              <button type="button" onClick={() => go("~settings", "people", x().name)}>
+              <button
+                type="button"
+                class="card"
+                onClick={() => go("~settings", "people", x().name)}
+              >
                 <Show when={person(x().name).photo}>{(src) => <Glow src={src()} />}</Show>
                 <Face who={x().name} />
                 <b>{x().title}</b>
                 <small>{x().name === you().name ? "You" : (x().email ?? "No email yet")}</small>
-                <p>
+                <p class="line">
                   {decides(x())
                     .map((s) => s.title)
                     .join(", ") || may(x())}
@@ -92,7 +96,7 @@ export function People() {
             )}
           </For>
           <Show when={here().admin}>
-            <div class="add">
+            <div class="add card">
               <span class="face">
                 <Icon name="plus" />
               </span>
@@ -168,7 +172,7 @@ export function Person(p: { name: string }) {
       <Show when={x()} fallback={<None>Nobody here goes by that.</None>}>
         {(is) => (
           <div class="page settings">
-            <header class="banner">
+            <header class="banner card">
               <Show when={person(p.name).photo}>{(src) => <Glow src={src()} />}</Show>
               <Picture
                 name="Change photo"

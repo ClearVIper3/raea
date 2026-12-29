@@ -405,11 +405,11 @@ export function Learning(p: { space: Space }) {
                     setFronts((x) => ({ ...x, [p.space.name]: l }));
                   }}
                 >
-                  <b>
+                  <b class="across">
                     {LAYERS[l]}
                     {shut(l) && <Icon name="lock" />}
                   </b>
-                  <small>{comes(l)}</small>
+                  <small class="cut">{comes(l)}</small>
                 </button>
               )}
             </For>
@@ -513,9 +513,9 @@ export function Learning(p: { space: Space }) {
   /** A level with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
   function Begin(b: { of: Layer }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
-      <div class="card">
+      <div class="card stack">
         <h2>{c.title}</h2>
-        {c.says && <p>{c.says}</p>}
+        {c.says && <p class="line">{c.says}</p>}
         <Show when={!here().guest}>{c.children}</Show>
       </div>
     );
@@ -529,7 +529,7 @@ export function Learning(p: { space: Space }) {
       return Array.from({ length: 24 }, (_, i) => from[i]);
     };
     return (
-      <div class={["begin", { moving: b.of === "research" && looking(p.space) }]}>
+      <div class={["begin middle", { moving: b.of === "research" && looking(p.space) }]}>
         <div aria-hidden="true">
           <For each={ghosts()}>{(src) => <i>{src && <img src={src} alt="" />}</i>}</For>
         </div>
@@ -592,7 +592,7 @@ export function Learning(p: { space: Space }) {
               here().apps ? (
                 <Accounts is={all().ads!} space={p.space} videos={names()} />
               ) : (
-                <p>
+                <p class="line">
                   Put what your ads did in <b>results.csv</b>, in this space’s folder.
                 </p>
               )
@@ -607,12 +607,12 @@ export function Learning(p: { space: Space }) {
   /** What people here starred, to make more like it. */
   function Starred() {
     return (
-      <aside class="liked" aria-label="Starred" data-size="close">
+      <aside class="liked stack" aria-label="Starred" data-size="close">
         <header>
           <h2>Starred</h2>
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
-        <div>
+        <div class="stack">
           <For
             each={all().liked.filter((x) => x.kind !== "reference")}
             keyed={(x) => `${x.kind}/${x.project}/${x.title}`}
@@ -630,7 +630,7 @@ export function Learning(p: { space: Space }) {
                 }
               >
                 {x().project && <h3>{x().title}</h3>}
-                {x().text && <p>{x().text}</p>}
+                {x().text && <p class="line">{x().text}</p>}
                 <span class="mix">
                   <Names
                     of={called(x().factors, every().length ? m().axes : sorts())}
@@ -716,7 +716,7 @@ export function Learning(p: { space: Space }) {
         return only && !more && all().meanings[only.name]?.[only.value]?.means;
       };
     return (
-      <aside aria-label="Up close" data-size="close">
+      <aside class="stack" aria-label="Up close" data-size="close">
         <header>
           {names().length ? (
             <span class="mix">
@@ -730,7 +730,7 @@ export function Learning(p: { space: Space }) {
               />
               <Show when={more().length}>
                 <Pop button={(id) => <IconButton icon="plus" name="Add a factor" opens={id} />}>
-                  <div class="more">
+                  <div class="more stack">
                     <For each={more()}>
                       {(a) => (
                         <section>
@@ -847,7 +847,7 @@ export function Learning(p: { space: Space }) {
                 <Pic of={r()} />
               </button>
               <figcaption>
-                <b>{r().who}</b>
+                <b class="cut">{r().who}</b>
                 {r().says}
               </figcaption>
             </figure>
@@ -891,12 +891,12 @@ export function Learning(p: { space: Space }) {
                         )}
                         onClick={() => setAt(l.where)}
                       >
-                        <span>{spoken(l.v)}</span>
+                        <span class="cut">{spoken(l.v)}</span>
                         <Show
                           when={l.g?.ads}
                           fallback={
                             <>
-                              <span class="many">
+                              <span class="many stack">
                                 {!!l.made && <i style={wide(l.made)} />}
                                 {!!l.others && <i class="others" style={wide(l.others)} />}
                               </span>

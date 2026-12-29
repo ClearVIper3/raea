@@ -38,18 +38,18 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
     says?: string;
     children?: JSX.Element;
   }) => (
-    <div class={["doing", { bad: !!d.bad }]}>
+    <div class={["doing across", { bad: !!d.bad }]}>
       {d.bad ? <Icon name="alert" /> : <Cat of={p.l.id} live={d.live} />}
       <div>
         <b>{d.title}</b>
-        <p>{d.says}</p>
+        <p class="line">{d.says}</p>
       </div>
       {d.children}
     </div>
   );
   return (
     <div class="before">
-      <article>
+      <article class="card">
         <header>
           <Subject l={p.l} />
           <div>
@@ -63,9 +63,9 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
           </div>
         </header>
         <Show when={looks().length || facts().length}>
-          <div class="facts">
+          <div class="facts wraps">
             <Show when={looks().length}>
-              <span>
+              <span class="across">
                 <span class="crew">
                   <For each={looks().slice(0, 5)}>{(w) => <Whom space={p.l.space} of={w} />}</For>
                 </span>
@@ -78,7 +78,7 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
             </Show>
             <For each={facts()}>
               {(f) => (
-                <span>
+                <span class="across">
                   <Icon name={f[0]} />
                   {f[1]}
                 </span>
@@ -128,7 +128,7 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
         {!p.guest && after(p.l) && <Plan l={p.l} />}
         <Show when={brief().rest}>
           <details>
-            <summary>
+            <summary class="across">
               Read the brief
               <Icon name="chevron" />
             </summary>

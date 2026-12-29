@@ -66,7 +66,7 @@ function Choose(p: { space: Space }) {
         <h2>What should raea make?</h2>
         {/* rows that come out even: two and two, not three and one */}
         <div
-          class={["made", { lots: n() > 4 }]}
+          class={["made stack", { lots: n() > 4 }]}
           style={{ "--across": n() === 4 ? 2 : n() < 7 || n() === 9 ? 3 : 4 }}
         >
           <Show when={n()}>
@@ -77,7 +77,11 @@ function Choose(p: { space: Space }) {
             </div>
           </Show>
           <div class="ways">
-            <button type="button" onClick={() => go(p.space.name, "~new", "~ideate")}>
+            <button
+              type="button"
+              class="across"
+              onClick={() => go(p.space.name, "~new", "~ideate")}
+            >
               <Show
                 when={here().ideates}
                 fallback={
@@ -95,7 +99,7 @@ function Choose(p: { space: Space }) {
                 </span>
               </Show>
             </button>
-            <button type="button" onClick={() => go("~engine", "~new")}>
+            <button type="button" class="across" onClick={() => go("~engine", "~new")}>
               <span>
                 <b>New workflow</b>
                 {n()
@@ -122,7 +126,7 @@ const Offer = (p: { of: Product; onPick: () => void }) => {
     needs = () => [...new Set(p.of.form.slice(1).flatMap((q) => (q.needed ? wants(q) : [])))];
   return (
     <div style={{ "--hue": hue(p.of) }}>
-      <button type="button" onClick={() => p.onPick()}>
+      <button type="button" class="stack card" onClick={() => p.onPick()}>
         <span class="picture">
           <Show when={cover(p.of)} fallback={<Icon name="clapper" />}>
             {(src) => <img src={src()} alt="" />}
@@ -131,7 +135,7 @@ const Offer = (p: { of: Product; onPick: () => void }) => {
         <b>{p.of.title}</b>
         <small>{p.of.makes}</small>
         <span class="opened">
-          <span>
+          <span class="stack">
             <small>Needs {needs().join(" and ") || "only a brief"}</small>
             {path().length > 0 && <small>{path().join(", ")}</small>}
           </span>

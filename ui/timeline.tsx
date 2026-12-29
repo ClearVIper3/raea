@@ -19,14 +19,14 @@ export function Timeline(p: { of: Loaded[]; whose: boolean }) {
     shown = () => (all() ? list() : list().slice(0, 12)),
     days = () => [...new Set(shown().map((x) => named(x.e.at)))];
   return (
-    <section class="timeline" role="feed" aria-label="Timeline">
+    <section class="timeline stack card" role="feed" aria-label="Timeline">
       <Show when={!list().length}>
         <h2>Timeline</h2>
-        <p>What’s made, said and approved shows up here.</p>
+        <p class="line">What’s made, said and approved shows up here.</p>
       </Show>
       <For each={days()}>
         {(d) => (
-          <section aria-label={d}>
+          <section class="stack" aria-label={d}>
             <h2>{d}</h2>
             <For each={shown().filter((x) => named(x.e.at) === d)} keyed={(x) => x.id}>
               {(x) => <Item l={x().l} e={x().e} whose={p.whose} />}
@@ -48,7 +48,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
     team = () => p.e.acts.filter((a) => a.by === "person" && a.op !== "note"),
     open = () => go(p.l.space.name, p.l.project.name);
   const Done = (d: { a: Act; who: string; children: JSX.Element }) => (
-    <p>
+    <p class="across line">
       {d.children}
       <span>
         {d.who} {did(p.l, d.a)}
@@ -59,8 +59,8 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
   return (
     <article>
       <Look l={p.l} />
-      <div>
-        <b>
+      <div class="stack">
+        <b class="across">
           {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
           <button type="button" onClick={open}>
             {p.l.project.title}
@@ -72,7 +72,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
               <Done a={a} who={agentOf(p.l.id).name}>
                 <Cat of={p.l.id} />
               </Done>
-              <For each={a.words.slice(0, 3)}>{(w) => <p class="word">{w}</p>}</For>
+              <For each={a.words.slice(0, 3)}>{(w) => <p class="word line">{w}</p>}</For>
             </>
           )}
         </For>

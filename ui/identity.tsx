@@ -118,7 +118,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
                 onClick={() => setWho((l) => flipped(l, i.name))}
               >
                 <Logo src={mark(i)} name={i.title} />
-                <b>{i.title}</b>
+                <b class="cut">{i.title}</b>
               </button>
             )}
           </For>
@@ -126,7 +126,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
             <span class="logo">
               <Icon name="plus" />
             </span>
-            <b>Somebody new</b>
+            <b class="cut">Somebody new</b>
           </button>
         </div>
         <Show when={fresh()}>

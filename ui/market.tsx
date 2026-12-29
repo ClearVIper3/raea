@@ -28,7 +28,7 @@ export const connect = (app: string, open = (link: string) => void (location.hre
 const Card = (p: { of: App }) => {
   const on = () => here().apps!.find((x) => x.id === p.of.id);
   return (
-    <article class={{ soon: !!p.of.soon }}>
+    <article class={["card", { soon: !!p.of.soon }]}>
       <AppLogo of={p.of.logo} />
       {on() ? (
         <button
@@ -64,7 +64,7 @@ const Card = (p: { of: App }) => {
         <small>Soon</small>
       )}
       <b>{p.of.name}</b>
-      <p>{p.of.says}</p>
+      <p class="line">{p.of.says}</p>
     </article>
   );
 };
@@ -125,7 +125,7 @@ export function Market() {
       <Top title="Apps" onBack={() => go("~settings")} />
       <div class="page market">
         <Loading fallback={<p class="line">Getting the list</p>}>
-          <div class="bar">
+          <div class="bar across">
             <Find
               name="Search apps"
               placeholder={`Search ${listed().length.toLocaleString()} apps`}

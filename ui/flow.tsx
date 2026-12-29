@@ -280,7 +280,7 @@ export function Engine(p: { fresh?: boolean }) {
               <button
                 type="button"
                 class={[
-                  "spot",
+                  "spot card",
                   {
                     dim: !!s().row && !lit(s().on),
                     picked: picks().includes(s().id),
@@ -301,19 +301,19 @@ export function Engine(p: { fresh?: boolean }) {
                   e.shiftKey ? flip(row ?? s().id) : pick(row ?? s().id);
                 }}
               >
-                <span class="head">
+                <span class="head across">
                   <Sign of={s()} />
                   <span>
                     <b>{named(drawn(), s().id).says}</b>
-                    <Show when={under(s())}>{(u) => <small>{u()}</small>}</Show>
+                    <Show when={under(s())}>{(u) => <small class="cut">{u()}</small>}</Show>
                   </span>
                   <Show when={s().step?.apps.length && !on(s()).length}>
-                    <span class="uses">
+                    <span class="uses across">
                       <For each={s().step!.apps.slice(0, 3)}>{(a) => <AppLogo of={a} />}</For>
                     </span>
                   </Show>
                   <Show when={on(s()).length}>
-                    <span class="cats">
+                    <span class="cats across">
                       <For each={on(s()).slice(0, 2)}>
                         {(l) => <Cat of={l.id} live={busy(workOn(l.space.name, l.project.name))} />}
                       </For>
@@ -324,7 +324,7 @@ export function Engine(p: { fresh?: boolean }) {
                 <For each={s().rows}>
                   {(r) => (
                     <span
-                      class={["outcome", r.kind, { picked: picks().includes(r.id) }]}
+                      class={["outcome across", r.kind, { picked: picks().includes(r.id) }]}
                       style={{ top: `${r.y}px`, height: `${r.h}px` }}
                       data-part={r.id}
                       data-tip={r.start ? says(r.start) : r.more?.join("\n")}
@@ -348,7 +348,7 @@ export function Engine(p: { fresh?: boolean }) {
       )}
       <Show when={at()}>
         {(s) => (
-          <aside class="panel" aria-label={at() && named(drawn(), open()!).says}>
+          <aside class="panel stack" aria-label={at() && named(drawn(), open()!).says}>
             <span class="does">
               <Show when={!start() && (s().product ?? s().step)}>
                 <IconButton
@@ -389,9 +389,9 @@ export function Engine(p: { fresh?: boolean }) {
           </aside>
         )}
       </Show>
-      <div class="bar">
+      <div class="bar stack">
         <Show when={job() && (busy(job()) || job()!.state === "failed")}>
-          <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
+          <p class={["across", { wrong: job()!.state === "failed" }]} aria-live="polite">
             <Cat of="workflow" live={busy(job())} />
             <span>{lately(job()) || "Reading it"}</span>
             {busy(job()) && (
@@ -710,7 +710,7 @@ const startIn = (e: MouseEvent, ...to: string[]) =>
 const Asked = (p: { ideate: boolean }) => (
   <>
     <h2>{p.ideate ? "Ideate" : "New project"}</h2>
-    <p>
+    <p class="line">
       {p.ideate
         ? "Talk an idea through, or type it, and the brief is written as you go. It picks which of these it should be. If none fits, raea makes it as its own thing, without these steps."
         : "Pick what to make and fill in its form. If something’s missing, raea asks whoever sent it, and waits."}
@@ -726,7 +726,7 @@ function Read(p: { of: Product; onStart: (name: string) => void }) {
     <>
       <Show when={cover(p.of)}>{(src) => <img class="cover" src={src()} alt="" />}</Show>
       <h2>{p.of.title}</h2>
-      <p>{p.of.makes}</p>
+      <p class="line">{p.of.makes}</p>
       <Button kind="main" icon="plus" onClick={(e) => startIn(e, p.of.name)}>
         Start one
       </Button>
@@ -738,7 +738,9 @@ function Read(p: { of: Product; onStart: (name: string) => void }) {
         </div>
       </Part>
       <Starts of={p.of} onAt={p.onStart} />
-      {!!p.of.budget && <p>raea asks before agents use more than ${p.of.budget} on one.</p>}
+      {!!p.of.budget && (
+        <p class="line">raea asks before agents use more than ${p.of.budget} on one.</p>
+      )}
       <Show when={p.of.text}>
         <Part title="What raea keeps to">
           <Words of={p.of.text} />
@@ -756,7 +758,7 @@ function Does(p: { of: Step; on: Loaded[] }) {
       </Show>
       <h2>{p.of.title}</h2>
       <Show when={p.of.by !== "raea"}>
-        <div class="named">
+        <div class="named across line">
           <Whose step={p.of} />
           {p.of.by === "send"
             ? `Goes to ${p.of.to.join(", ") || "nowhere yet"}`

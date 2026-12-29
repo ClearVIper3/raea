@@ -438,10 +438,12 @@ export function Ideate(p: { space: Space; brought: Brought }) {
       ) : (
         <header>
           <h2>What do you have in mind?</h2>
-          <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
+          <p class="line">
+            Half an idea is enough. Talk it through, and the brief gets written as you go.
+          </p>
         </header>
       )}
-      <div class="bar">
+      <div class="bar stack">
         <Show when={needs().length}>
           <div class="rows">
             <For each={needs()}>
@@ -484,8 +486,8 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             </For>
           </div>
         </Show>
-        <div class="last" aria-live="polite">
-          {line() && <small>{line()}</small>}
+        <div class="last stack" aria-live="polite">
+          {line() && <small class="cut">{line()}</small>}
           {d().it && !hearing() && <p>{d().it}</p>}
         </div>
         <Show when={d().offer.length}>
@@ -494,7 +496,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
           </div>
         </Show>
         <Show when={here().ideates}>
-          <div class="talks">
+          <div class="talks across">
             <button
               type="button"
               ref={orb}

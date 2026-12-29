@@ -51,12 +51,12 @@ function Card(p: { of: string; could?: boolean }) {
         })(),
       );
   return (
-    <article class={{ on: signedIn(p.of) }}>
-      <header>
+    <article class={["stack card", { on: signedIn(p.of) }]}>
+      <header class="middle sunk">
         {!p.could && <Glow src={picture(is().logo)} />}
         <AppLogo of={is().logo} />
       </header>
-      <div class="says">
+      <div class="says across">
         <div>
           <b>{is().name}</b>
           <small>
@@ -111,19 +111,19 @@ function Card(p: { of: string; could?: boolean }) {
                 Sign in to {is().name}
               </Button>
             ) : (
-              <p>Somebody who runs the workspace signs it in.</p>
+              <p class="line">Somebody who runs the workspace signs it in.</p>
             )
           }
         >
           {(o) => (
             <ol>
-              <li>
+              <li class="across">
                 <a class="solid" href={o().link} target="_blank" rel="noreferrer">
                   Open {is().name}’s page
                   <Icon name="arrow" />
                 </a>
               </li>
-              <li>
+              <li class="across">
                 {o().code ? (
                   <p>
                     Type <code>{o().code}</code> there
@@ -141,7 +141,11 @@ function Card(p: { of: string; could?: boolean }) {
             </ol>
           )}
         </Show>
-        {wrong() && <p role="alert">{wrong()}</p>}
+        {wrong() && (
+          <p class="line" role="alert">
+            {wrong()}
+          </p>
+        )}
       </Show>
     </article>
   );

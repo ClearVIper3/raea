@@ -57,15 +57,15 @@ const Tile = (p: {
   onOpen: () => void;
   children: JSX.Element;
 }) => (
-  <button type="button" class={["tile", { wide: !!p.wide }]} onClick={() => p.onOpen()}>
-    <span class={["art", p.art ?? ""]} aria-hidden="true">
+  <button type="button" class={["tile card", { wide: !!p.wide }]} onClick={() => p.onOpen()}>
+    <span class={["art across", p.art ?? ""]} aria-hidden="true">
       {p.children}
     </span>
     <b>
       {p.name}
       <Icon name="next" />
     </b>
-    <small>{p.says}</small>
+    <small class="cut">{p.says}</small>
   </button>
 );
 /** The best known of the apps there are, for as long as nothing is connected. */
@@ -119,7 +119,7 @@ function Home() {
           >
             <For each={[...here().agents, ...here().fetched].slice(0, 3)}>
               {(a) => (
-                <span class={["plate", { off: !signedIn(a) }]}>
+                <span class={["plate middle card", { off: !signedIn(a) }]}>
                   <Glow src={picture(agent(a).logo)} />
                   <AppLogo of={agent(a).logo} />
                 </span>
@@ -204,12 +204,12 @@ const Meter = () => {
   );
 };
 const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
-  <label class="row">
-    <div>
-      <b>{p.name}</b>
+  <label class="row across">
+    <div class="stack">
+      <b class="across">{p.name}</b>
       <small>{p.says}</small>
     </div>
-    <span class="money">
+    <span class="money across">
       $
       <input
         inputmode="numeric"
@@ -263,10 +263,10 @@ function Spending() {
     <div class="scroll">
       <Top title="Spending" onBack={() => go("~settings")} />
       <div class="page settings">
-        <header class="banner sum">
+        <header class="banner sum card">
           <span>{dollars(total())}</span>
           <Meter />
-          <ul>
+          <ul class="wraps">
             {here().own.some((x) => x.id === "generate") && (
               <li>Generated {dollars(here().generated)}</li>
             )}
@@ -318,7 +318,7 @@ function Spending() {
           />
         </Part>
         <Show when={here().own.some((x) => x.id === "generate")}>
-          <p>
+          <p class="line">
             Pictures, film, voices and music that models make are paid for by raea and added up
             here, for the invoice. One can’t cost more than $5, and raea asks before a project goes
             past $15.

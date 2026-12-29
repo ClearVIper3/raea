@@ -55,8 +55,8 @@ const Card = (p: {
   children: JSX.Element;
 }) => (
   <button type="button" onClick={() => p.onOpen()}>
-    <span class={["art", p.look ?? ""]}>{p.art}</span>
-    <b>{p.children}</b>
+    <span class={["art across", p.look ?? ""]}>{p.art}</span>
+    <b class="across">{p.children}</b>
   </button>
 );
 const Page = (p: { text: string }) => <span class="sheet">{p.text}</span>;
@@ -456,7 +456,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
                 {(l) => (
                   <button type="button" onClick={() => go(l().space.name, l().project.name)}>
                     <img src={still(l(), face(l()))} alt="" />
-                    <b>{l().project.title}</b>
+                    <b class="cut">{l().project.title}</b>
                   </button>
                 )}
               </For>

@@ -37,7 +37,7 @@ export function Large(p: {
             <Show when={seen() && !still && film(r)}>
               {(f) => <video src={beside(r, f())} muted autoplay loop playsinline />}
             </Show>
-            <span>
+            <span class="across">
               <Who space={p.space} of={r} />
               {r.who}
             </span>
@@ -58,7 +58,7 @@ export function Chart(p: {
   onOpen: (of: Research[], at: Research) => void;
 }) {
   return (
-    <figure class="chart">
+    <figure class="chart stack">
       {p.title && <h3>{p.title}</h3>}
       {p.by === "days" ? <Days of={p.of} onOpen={p.onOpen} /> : <Usual {...p} />}
       <figcaption>
@@ -172,7 +172,7 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
   const all = () => p.of.toSorted((a, b) => days(b)! - days(a)!),
     most = () => Math.max(...all().map((r) => days(r)!));
   return (
-    <div class="days">
+    <div class="days stack">
       <For each={all()}>
         {(r) => (
           <button
@@ -184,7 +184,7 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
             <Pic of={r}>
               <span />
             </Pic>
-            <span>{r.who}</span>
+            <span class="cut line">{r.who}</span>
             <span class="far">
               <i class={{ over: !!r.until }} style={{ width: `${(days(r)! / most()) * 100}%` }} />
             </span>
