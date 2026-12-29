@@ -61,20 +61,19 @@ const run = (app: string, tool: string, args: object) => ask(`run/${tool}`, { ap
           ? x.response_data[key]
           : [];
 
-const drive = (q: string, pageToken?: string) =>
-    run("googledrive", "GOOGLEDRIVE_FIND_FILE", {
-      q: `${q} and trashed = false`,
-      fields: "nextPageToken,files(id,name,size,mimeType)",
-      pageSize: 1000,
-      ...(pageToken && { pageToken }),
-    }),
-  driveAll = async (q: string) => {
+const driveAll = async (q: string) => {
     const out: any[] = [];
-    for (let next: string | undefined, first = true; first || next; first = false) {
-      const page = await drive(q, next);
+    let pageToken: string | undefined;
+    do {
+      const page = await run("googledrive", "GOOGLEDRIVE_FIND_FILE", {
+        q: `${q} and trashed = false`,
+        fields: "nextPageToken,files(id,name,size,mimeType)",
+        pageSize: 1000,
+        ...(pageToken && { pageToken }),
+      });
       out.push(...list(page, "files"));
-      next = page.nextPageToken;
-    }
+      pageToken = page.nextPageToken;
+    } while (pageToken);
     return out;
   },
   about = (id: string) =>
@@ -215,7 +214,8 @@ const PLACES: Place[] = [
       }
       for (const left = [{ id: id ?? root, folder: "" }]; left.length; ) {
         const at = left.shift()!;
-        for (let next: string | undefined, first = true; first || next; first = false) {
+        let next: string | undefined;
+        do {
           const page = await run("frame_io_v4", "FRAME_IO_V4_LIST_FOLDER_CHILDREN", {
             account_id: account,
             folder_id: at.id,
@@ -226,7 +226,7 @@ const PLACES: Place[] = [
             if (f.type === "folder") left.push({ id: f.id, folder: f.name });
             else if (f.type === "file") one(f, at.folder);
           next = page.has_more === false ? undefined : page.next_cursor;
-        }
+        } while (next);
       }
       return { name, files };
     },
@@ -309,8 +309,7 @@ async function have(f: There, to: string, tell: (share: number) => void) {
     out = openSync(half, "w"),
     left = Array.from({ length: Math.ceil(f.size / PART) }, (_, i) => i * PART);
   let got = 0;
-  try {
-    await Promise.all(
+  const all = await Promise.allSettled(
       Array.from({ length: 4 }, async () => {
         for (let at = left.shift(); at !== undefined; at = left.shift())
           for (let tries = 1; ; tries++)
@@ -324,18 +323,20 @@ async function have(f: There, to: string, tell: (share: number) => void) {
               tell((got += is.length) / f.size);
               break;
             } catch (e) {
-              if (tries === 4) throw e;
+              if (tries === 4) {
+                left.length = 0; // nor do the others go on
+                throw e;
+              }
               await new Promise((go) => setTimeout(go, 1000 * 2 ** tries));
             }
       }),
-    );
-    closeSync(out);
-    renameSync(half, to);
-  } catch (e) {
-    left.length = 0;
-    rmSync(half, { force: true });
-    throw e;
-  }
+    ),
+    wrong = all.find((x) => x.status === "rejected");
+  // only when nobody writes in it any more
+  closeSync(out);
+  if (!wrong) return renameSync(half, to);
+  rmSync(half, { force: true });
+  throw wrong.reason;
 }
 /** What each file of a link is called in a space: its own name, with its folder's when two have the same one. */
 export const placed = (files: { name: string; folder: string }[]) =>

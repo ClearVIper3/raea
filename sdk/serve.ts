@@ -42,6 +42,7 @@ import type { Filled } from "./edit/form.ts";
 import { due, postings, read as readAds } from "./ads.ts";
 import type { Learned } from "./edit/learned.ts";
 import { drawn } from "./edit/report.ts";
+import { workspacesIn } from "./keep.ts";
 import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
@@ -1068,10 +1069,8 @@ export function serve(
 ) {
   root = real(root);
   // the folder is one workspace, unless there are workspaces in it
-  const several = readdirSync(root).some(
-    (d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")),
-  );
-  if (several || process.env.RAEA_URL) return door(root, { port, person, socket });
+  if (workspacesIn(root).length || process.env.RAEA_URL)
+    return door(root, { port, person, socket });
   const w = workspace(root, !!socket),
     server = listen({ port, socket }, async (req) => {
       const url = new URL(req.url),

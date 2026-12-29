@@ -6,21 +6,13 @@
 // of it, on their very next click. WorkOS only says whose email it is.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, real } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { models, MODELS } from "../zoo/models.ts";
 import { page as told, pages } from "./edit/project.ts";
-import { bucket, keeper } from "./keep.ts";
+import { bucket, keeper, workspacesIn } from "./keep.ts";
 import { gate, has, KINDS } from "./outside.ts";
 import { walled } from "./wall.ts";
 
@@ -79,10 +71,7 @@ export function door(
       .filter(Boolean);
   if (address && !asks)
     throw new Error("at an address others can reach, it needs WORKOS_API_KEY and WORKOS_CLIENT_ID");
-  const names = () =>
-      readdirSync(root)
-        .filter((d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")))
-        .sort(),
+  const names = () => workspacesIn(root),
     own = join(root, ".door"),
     run = mkdtempSync(join(tmpdir(), "raea-door-")),
     turns = join(own, "turns");
@@ -107,11 +96,7 @@ export function door(
       return is.until > Date.now() ? is : undefined;
     },
     kept = (req: Request, name: string) =>
-      req.headers
-        .get("cookie")
-        ?.split(/; */)
-        .find((c) => c.startsWith(`${name}=`))
-        ?.slice(name.length + 1),
+      new Bun.CookieMap(req.headers.get("cookie") ?? "").get(name) ?? undefined,
     cookie = (name: string, value: string, seconds: number) =>
       `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${address?.startsWith("https:") ? "; Secure" : ""}`,
     leave = (to: string, ...cookies: string[]) => {
@@ -119,22 +104,21 @@ export function door(
       for (const c of cookies) headers.append("set-cookie", c);
       return new Response(null, { status: 302, headers });
     };
-  const email = (req: Request): string | undefined => opened(kept(req, "raea"))?.email,
-    /** Who somebody is in a workspace, if they may go in. */
-    within = (name: string, by?: string): Person | undefined => {
-      if (!asks) return { name: person, admin: true };
-      if (!by) return;
-      const them = pages(join(root, name), "people").find(
-        (p) => p.email?.toLowerCase() === by && !p.archived,
-      );
-      if (staff.includes(by))
-        return {
-          name: them?.name ?? by.replace(/@.*/, "").replace(/\W+/g, "-"),
-          admin: true,
-          email: by,
-        };
-      return them && { name: them.name, admin: them.role === "admin", email: by };
-    };
+  /** Who somebody is in a workspace, if they may go in. */
+  const within = (name: string, by?: string): Person | undefined => {
+    if (!asks) return { name: person, admin: true };
+    if (!by) return;
+    const them = pages(join(root, name), "people").find(
+      (p) => p.email?.toLowerCase() === by && !p.archived,
+    );
+    if (staff.includes(by))
+      return {
+        name: them?.name ?? by.replace(/@.*/, "").replace(/\W+/g, "-"),
+        admin: true,
+        email: by,
+      };
+    return them && { name: them.name, admin: them.role === "admin", email: by };
+  };
 
   // whoever has a page here is somebody WorkOS lets in, though it lets nobody sign up. It writes to no one
   const known = new Set<string>();
@@ -318,7 +302,7 @@ export function door(
     if (asks && url.pathname === "/sign-in") return signIn(url, req);
     if (asks && url.pathname === "/sign-out")
       return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
-    const by = asks ? email(req) : undefined,
+    const by = asks ? (opened(kept(req, "raea"))?.email as string | undefined) : undefined,
       guest = /^\/@([^/]+)\/(for\/.*)$/.exec(url.pathname);
     // somebody with a link to one project has that and nothing else, whoever they are
     if (guest) {

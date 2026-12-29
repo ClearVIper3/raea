@@ -29,8 +29,11 @@ const DAY = 86400e3,
   OLD = 14 * DAY,
   GONE = "-gone",
   WHEN = /^(.+)\/(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)(-gone)?$/;
-export type Keeper = ReturnType<typeof keeper>;
-
+/** The workspaces in a folder of them. */
+export const workspacesIn = (root: string) =>
+  readdirSync(root)
+    .filter((d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")))
+    .sort();
 /** The bucket this is told of, if it's told of one: S3_ENDPOINT, S3_BUCKET and its two keys. */
 export const bucket = () => (process.env.S3_BUCKET ? new Bun.S3Client() : undefined);
 
@@ -63,10 +66,9 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
   async function round() {
     const seen = new Set<string>(),
       now = Date.now();
-    let kept = 0;
-    for (const ws of readdirSync(root).filter(
-      (d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")),
-    ))
+    let kept = 0,
+      wrong: Error | undefined;
+    for (const ws of workspacesIn(root))
       for (const file of files(join(root, ws))) {
         const path = relative(root, file);
         seen.add(path);
@@ -79,7 +81,7 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
             if (blocks * 512 < size / 2) continue;
           }
           // one that's still being written is for the next time
-          if (had?.stamp === stamp || now - lstatSync(file).mtimeMs < 3000) continue;
+          if (had?.stamp === stamp || Math.abs(now - lstatSync(file).mtimeMs) < 3000) continue;
           const key = `${path}/${new Date().toISOString()}`;
           if (/\.db$/.test(file)) {
             // as it is between two changes, whoever is writing in it
@@ -109,7 +111,8 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
           );
           kept++;
         } catch (e: any) {
-          if (e.code !== "ENOENT") throw e; // it was only just taken away
+          // it was only just taken away, or it can't be kept: no reason for the others not to be
+          if (e.code !== "ENOENT") wrong ??= new Error(`${path}: ${e.message}`);
         }
       }
     for (const k of all())
@@ -125,6 +128,7 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
       await to.delete(key);
       db.prepare("DELETE FROM past WHERE key = ?").run(key);
     }
+    if (wrong) throw wrong;
     return kept;
   }
   /** Leaves big old files only in the bucket, until this much of the disk is free. */
@@ -180,7 +184,6 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
       }),
     );
   }
-  const away = (path: string) => !!one(path)?.away;
   /** Goes round every minute, until it's told to stop. */
   let over = false,
     timer: ReturnType<typeof setTimeout>;
@@ -197,7 +200,7 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
     round,
     clear,
     back,
-    away,
+    away: (path: string) => !!one(path)?.away,
     go,
     stop() {
       over = true;
@@ -213,7 +216,8 @@ export async function restore(
   { only = "", at = new Date() }: { only?: string; at?: Date } = {},
 ) {
   const newest = new Map<string, { key: string; when: string; gone: boolean }>();
-  for (let next: string | undefined, first = true; first || next; first = false) {
+  let next: string | undefined;
+  do {
     const page = await from.list({
       ...(only && { prefix: `${only}/` }),
       ...(next && { continuationToken: next }),
@@ -224,7 +228,7 @@ export async function restore(
         newest.set(path, { key, when, gone: !!gone });
     }
     next = page.isTruncated ? page.nextContinuationToken : undefined;
-  }
+  } while (next);
   let n = 0;
   const left = [...newest].filter(([path, { gone }]) => !gone && !existsSync(join(root, path)));
   // most of them are small, so it's the asking that takes long

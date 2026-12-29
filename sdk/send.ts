@@ -5,8 +5,9 @@ import { basename, dirname, join } from "./path.ts";
 import { postsTo } from "./ads.ts";
 import { put } from "./apps.ts";
 import { linkOf, shows } from "./edit/commands.ts";
-import { type Edit, standing } from "./edit/cut.ts";
+import { standing } from "./edit/cut.ts";
 import {
+  answers,
   open,
   page,
   pages,
@@ -17,7 +18,6 @@ import {
   spacesIn,
   start,
 } from "./edit/project.ts";
-import { answers } from "./edit/project.ts";
 import { CLIENT, caption, toPost, videosOf } from "./edit/review.ts";
 import { now, stage } from "./edit/steps.ts";
 import { posts } from "./market.ts";
@@ -87,30 +87,33 @@ export async function send(dir: string, say: (what: string) => void) {
     if (!videos.length) throw new Refused("there's nothing made to send yet");
     if (!at.to.length)
       throw new Refused(`it isn't said where "${at.title}" sends it: to: [email the client]`);
-    // everything that's missing is said before anything goes
-    const places = at.to.map((to) => {
+    // everything that's missing is said here, before anything goes: what comes back is how each place is sent to
+    const ways = at.to.map((to): (() => Promise<Record<string, string> | void>) => {
       const [, how, whom = ""] = /^(\w+)\s*(.*)$/.exec(to) ?? [];
       if (how === "email") {
         const all = /^(the |their )?client$|^$/.test(whom) ? (its.lists.clients ?? []) : [whom];
         if (!all.length || !all.every((e) => EMAIL.test(e)))
           throw new Refused(`there's no email down for ${its.title}: add who gets it under Share`);
-        return { to, how, all };
+        const [subject, does] = after ? [`${title} is ready to watch`, "Watch"] : [title, "Open"];
+        return () => mail(root, all, subject, [line], does, replyTo(root, p));
       }
       if (how === "slack") {
-        const channel = whom.startsWith("#") ? whom : (its.factors.slack ?? "");
+        const channel = whom.startsWith("#") ? whom : its.factors.slack;
         if (!channel)
           throw new Refused(`${its.title} has no Slack channel down: add it under Share`);
-        return { to, how, all: [channel] };
+        return () => slack(channel, `**${title}**\n${line.says}\n${link}`);
       }
       if (how === "drive" || how === "dropbox" || how === "frame") {
-        const link = whom.startsWith("https:") ? whom : its.factors.folder;
-        if (!link)
+        const own = whom.startsWith("https:"),
+          folder = own ? whom : its.factors.folder,
+          into = own || !whom ? [title] : [whom, title];
+        if (!folder)
           throw new Refused(`${its.title} has no folder down to put files in: add it under Share`);
-        return {
-          to,
-          how: "folder",
-          all: [link],
-          in: whom.startsWith("https:") || !whom ? [title] : [whom, title],
+        return async () => {
+          for (const v of given) {
+            say(`Putting ${basename(fileOf(v))} in their folder`);
+            await put(folder, had(v), basename(fileOf(v)), into);
+          }
         };
       }
       if (posts(how)) {
@@ -118,10 +121,30 @@ export async function send(dir: string, say: (what: string) => void) {
           throw new Refused(
             "somebody has to approve it before it's posted, since anyone can see it",
           );
-        return { to, how: "post", all: [how, postsTo(p.space, how, whom)] };
+        const account = postsTo(p.space, how, whom);
+        return async () => {
+          const ids: Record<string, string> = {},
+            files = toPost(videos);
+          for (const v of given.filter((v) => files.includes(fileOf(v)))) {
+            say(`Posting ${basename(fileOf(v))}`);
+            const about = { app: how, account, url: had(v), title, text: caption(p) },
+              { id } = await app<{ id: string }>("post", about).catch((e) => {
+                throw new Refused(`it couldn't be posted: ${e.message}`);
+              });
+            ids[fileOf(v)] = id;
+          }
+          return ids;
+        };
       }
-      // a task it was started from is moved on; one that wasn't has none to move
-      if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
+      if (how === "clickup")
+        return async () => {
+          // a task it was started from is moved on; one that wasn't has none to move
+          if (!brief.task || !whom) return;
+          const args = { task_id: brief.task, status: whom };
+          await app("run/CLICKUP_UPDATE_TASK", { app: "clickup", args }).catch((e) => {
+            throw new Refused(`ClickUp didn't take "${whom}": ${e.message}`);
+          });
+        };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
     });
     if (!reached())
@@ -155,52 +178,13 @@ export async function send(dir: string, say: (what: string) => void) {
               ? `${n === 1 ? "It’s" : `${n} videos are`} ready to watch. Comment on any moment, or approve ${n === 1 ? "it" : "them"}, on the page.`
               : `${n === 1 ? "It’s" : `All ${n} are`} finished, and there to download.`,
       };
-    for (const place of places) {
-      const ids: Record<string, string> = {};
-      if (went.includes(place.to)) continue;
-      if (place.how === "email")
-        await mail(
-          root,
-          place.all,
-          after ? `${title} is ready to watch` : title,
-          [line],
-          after ? "Watch" : "Open",
-          replyTo(root, p),
-        );
-      else if (place.how === "slack")
-        await slack(place.all[0], `**${title}**\n${line.says}\n${link}`);
-      else if (place.how === "clickup") {
-        for (const status of place.all)
-          await app("run/CLICKUP_UPDATE_TASK", {
-            app: "clickup",
-            args: { task_id: brief.task, status },
-          }).catch((e) => {
-            throw new Refused(`ClickUp didn't take "${status}": ${e.message}`);
-          });
-      } else if (place.how === "post") {
-        const files = toPost(videos);
-        for (const v of given.filter((v) => files.includes(fileOf(v)))) {
-          say(`Posting ${basename(fileOf(v))}`);
-          const { id } = await app<{ id: string }>("post", {
-            app: place.all[0],
-            account: place.all[1],
-            url: reached() ? had(v) : join(p.dir, fileOf(v)),
-            title,
-            text: caption(p),
-          }).catch((e) => {
-            throw new Refused(`it couldn't be posted: ${e.message}`);
-          });
-          ids[fileOf(v)] = id;
-        }
-      } else
-        for (const v of given) {
-          say(`Putting ${basename(fileOf(v))} in their folder`);
-          await put(place.all[0], had(v), basename(fileOf(v)), place.in!);
-        }
+    for (const [i, to] of at.to.entries()) {
+      if (went.includes(to)) continue;
+      const ids = (await ways[i]()) ?? {};
       await p.edit(by, () => [
-        { op: "share", token, to: place.to, ...(Object.keys(ids).length && { posts: ids }) },
+        { op: "share", token, to, ...(Object.keys(ids).length && { posts: ids }) },
       ]);
-      say(`Sent: ${place.to}`);
+      say(`Sent: ${to}`);
     }
     const to = s.path[s.path.indexOf(at.name) + 1] ?? "";
     await p.edit(by, () => [{ op: "step", to }]);
@@ -236,10 +220,9 @@ export function news(
           here = now(s),
           live = log.filter((e) => on.has(e.id)),
           step = live.findLast((e) => e.op === "step"),
-          person = (l: Edit[]) =>
-            l.findLast((e) => e.op === "step" && e.by === "person" && !e.who.startsWith(CLIENT))
-              ?.who,
-          theirs = person(live) ?? x.by,
+          theirs =
+            live.findLast((e) => e.op === "step" && e.by === "person" && !e.who.startsWith(CLIENT))
+              ?.who ?? x.by,
           add = (
             what: string,
             who: string | undefined,
@@ -303,7 +286,7 @@ export function news(
           );
         else if (step?.who.startsWith(CLIENT))
           add(`yes ${step.id}`, theirs, `${step.who.slice(CLIENT.length)} approved it.`, step.when);
-        const f = failed.find((f) => f.space === name && f.project === x.name);
+        const f = failed.findLast((f) => f.space === name && f.project === x.name);
         if (f) add(`failed ${f.id}`, x.by ?? theirs, `It stopped: ${f.says}`, f.when);
       } finally {
         p.close();
