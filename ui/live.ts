@@ -126,6 +126,8 @@ export function live(
     const r = n ? await fetch(`${at}/live/film?${asks}`).catch(() => undefined) : undefined,
       site: Site | undefined = r?.ok ? JSON.parse(await r.text(), unpack) : undefined;
     if (over || n !== newest) return;
+    // one that's been asked for too late has another coming after it
+    if (n && !site) return;
     if (!site) return undraw();
     if (own && engine !== site.engine) undraw();
     engine = site.engine;

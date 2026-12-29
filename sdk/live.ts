@@ -57,6 +57,7 @@ export function lives(
   function begin(l: Live) {
     quit(l);
     l.said = [];
+    l.site = undefined;
     const tell = (what: Heard) => {
         l.said.push(what);
         for (const page of l.pages) page(what);
