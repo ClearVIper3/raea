@@ -274,8 +274,8 @@ export function Person(p: { name: string }) {
                             .map((x) => x.title)
                             .join(", ") || undefined
                         }
-                        opens="Open the workflow"
-                        onOpen={() => go("~workflow")}
+                        opens="Open the engine"
+                        onOpen={() => go("~engine")}
                       >
                         <Icon name="next" />
                       </Row>

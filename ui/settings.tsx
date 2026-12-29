@@ -336,7 +336,7 @@ function Spending() {
                 space = here().spaces.find((s) => s.name === name),
                 is = space?.projects.find((x) => x.name === project);
               return {
-                title: is?.title ?? (at === "workflow" ? "Workflow" : at),
+                title: is?.title ?? (at === "workflow" ? "Engine" : at),
                 logo: space && logo(space),
                 onOpen: is && (() => go(name, project)),
               };

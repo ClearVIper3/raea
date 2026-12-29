@@ -1,4 +1,4 @@
-// Where everything stands on the drawing of a workflow. What anybody can ask with is one bar over everything, a product is a
+// Where everything stands on the drawing of the engine. What anybody can ask with is one bar over everything, a product is a
 // column under it with whatever starts it by itself on its own card, and a step sits over the middle of the products that go through it. What a step can come to is a row on its card, and the way it goes then
 // leaves from that row. Nobody places anything: it all follows from what the pages say.
 import type { Flow, Product, Step } from "../sdk/edit/steps.ts";

@@ -472,8 +472,8 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
               <For each={waits()} keyed={(s) => s.name}>
                 {(s) => (
                   <Row
-                    opens={`Open ${s().title} in the workflow`}
-                    onOpen={() => go("~workflow")}
+                    opens={`Open ${s().title} in the engine`}
+                    onOpen={() => go("~engine")}
                     lead={
                       <span class="round">
                         <Lead of={s()} />
@@ -641,7 +641,7 @@ const SIGNS: Record<Need["kind"], Sign> = {
 const RUNS: Record<string, string> = {
   research: "looking at what others run",
   identity: "finding out who they are",
-  workflow: "changing the workflow",
+  workflow: "changing the engine",
 };
 /** What's on somebody else: who has it, what they're doing or will do, and what of. */
 const On = (p: {

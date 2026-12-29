@@ -460,7 +460,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                       onClick={async () => {
                         const wish = `${n.why}\n\nThe first of them, ${is.title}:\n${wordsOf(is)}`,
                           sent = ask("workflow", "workflow", { args: [wish] });
-                        if (await act(sent, "It’s being added to Workflow")) without(n);
+                        if (await act(sent, "It’s being added to the engine")) without(n);
                       }}
                     >
                       Set it up

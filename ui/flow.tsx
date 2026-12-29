@@ -1,4 +1,4 @@
-// The workspace's workflow, drawn: what can be asked for, and the way each goes to being done. Press a part to read it, and
+// The workspace's engine, drawn: what can be asked for, and the workflow each goes through to being done. Press a part to read it, and
 // change it by hand or by saying what should be different.
 import { createEffect, createMemo, createSignal, For, onSettled, onCleanup, Show } from "solid-js";
 import type { Product, Step } from "../sdk/edit/steps.ts";
@@ -105,7 +105,7 @@ export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined
   };
 
 /** `fresh` is on the way here from a new project that nothing fits: it asks for something new to make. */
-export function Workflow(p: { fresh?: boolean }) {
+export function Engine(p: { fresh?: boolean }) {
   let field!: HTMLInputElement;
   // the page comes once everything on it has been read, so not before then
   onSettled(() => {
@@ -172,7 +172,7 @@ export function Workflow(p: { fresh?: boolean }) {
   onCleanup(() => removeEventListener("keydown", keys));
   return (
     <div class="flow">
-      <Top title="Workflow">
+      <Top title="Engine">
         <Button
           icon="plus"
           onClick={() =>

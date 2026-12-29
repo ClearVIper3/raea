@@ -17,7 +17,7 @@ import {
   workspace,
 } from "./api.ts";
 import { Newer } from "./desktop.tsx";
-import { Workflow } from "./flow.tsx";
+import { Engine } from "./flow.tsx";
 import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
 import { NewSpace } from "./identity.tsx";
@@ -40,7 +40,12 @@ import { Search } from "./search.tsx";
 import { Settings } from "./settings.tsx";
 import { Projects, Waits } from "./space.tsx";
 
-const read = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+const read = () =>
+  location.hash
+    .replace(/^#\/?/, "")
+    .replace(/^~workflow/, "~engine") // what it was called, in links people kept
+    .split("/")
+    .map(decodeURIComponent);
 const [at, setAt] = createSignal(read());
 addEventListener("hashchange", () => setAt(read()));
 // back from signing in to an app: it's there to be used now
@@ -141,7 +146,7 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
         <Line name="New space" icon="plus" go={p.onSpace} />
       </div>
       <Newer />
-      <Line name="Workflow" icon="flow" on={at()[0] === "~workflow"} go={() => go("~workflow")} />
+      <Line name="Engine" icon="engine" on={at()[0] === "~engine"} go={() => go("~engine")} />
       <Line name="Library" icon="library" on={at()[0] === "~library"} go={() => go("~library")} />
       <Line
         name="Settings"
@@ -267,8 +272,8 @@ function Inside() {
             <Match when={at()[0] === "~settings"}>
               <Settings at={at()[1]} of={at()[2]} />
             </Match>
-            <Match when={at()[0] === "~workflow"}>
-              <Workflow fresh={at()[1] === "~new"} />
+            <Match when={at()[0] === "~engine"}>
+              <Engine fresh={at()[1] === "~new"} />
             </Match>
             <Match when={identity()}>
               <About identity={lastIdentity()} />

@@ -122,7 +122,7 @@ export function Plan(p: { l: Loaded }) {
               </Button>
             }
           >
-            <Button onClick={() => go("~workflow")}>Change</Button>
+            <Button onClick={() => go("~engine")}>Change</Button>
           </Show>
         </footer>
       </Show>

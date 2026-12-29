@@ -95,7 +95,7 @@ function Choose(p: { space: Space }) {
                 </span>
               </Show>
             </button>
-            <button type="button" onClick={() => go("~workflow", "~new")}>
+            <button type="button" onClick={() => go("~engine", "~new")}>
               <span>
                 <b>New workflow</b>
                 {n()
