@@ -1,22 +1,37 @@
 // Search: spaces and projects by name, and footage by what's said in it.
 import { createMemo, createSignal, For, Loading, onCleanup, Show } from "solid-js";
-import { ask, file, here, of, RATE } from "./api.ts";
+import { ask, file, here, of, RATE, type Space } from "./api.ts";
 import { Clip, type Said } from "./files.tsx";
-import { logo } from "./main.tsx";
+import { go, logo } from "./main.tsx";
 import { clock, Logo, Row, Sheet, Thumb } from "./parts.tsx";
 
-export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => void }) {
+/** Something that was found: a place to go, or a moment of a clip to play. */
+type Hit = {
+  /** its space, by whose logo it goes where it has no picture */
+  space?: Space;
+  src?: string;
+  title: string;
+  says: string;
+  to?: string[];
+  clip?: { space: string; of: Said; from: number };
+};
+export function Search(p: { onClose: () => void }) {
   const [want, setWant] = createSignal(""),
-    [clip, setClip] = createSignal<{ space: string; of: Said; from: number }>(),
+    [clip, setClip] = createSignal<Hit["clip"]>(),
     has = (s: string) => s.toLowerCase().includes(want().trim().toLowerCase());
-  const places = () =>
-    here().spaces.flatMap((s) => [
-      ...(has(s.title) ? [{ to: [s.name], name: s.title, in: "", s }] : []),
-      ...s.projects.flatMap((x) =>
-        has(x.title) ? [{ to: [s.name, x.name], name: x.title, in: s.title, s }] : [],
-      ),
-    ]);
-  const said = createMemo(async () => {
+  const places = (): Hit[] =>
+    here().spaces.flatMap((space) =>
+      [
+        { space, to: [space.name], title: space.title, says: "" },
+        ...space.projects.map((x) => ({
+          space,
+          to: [space.name, x.name],
+          title: x.title,
+          says: space.title,
+        })),
+      ].filter((x) => has(x.title)),
+    );
+  const said = createMemo(async (): Promise<Hit[]> => {
     const text = want().trim();
     if (text.length < 3) return [];
     const all = await Promise.all(
@@ -28,14 +43,13 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
           const of = sources.find((c) => c.id === hit.source)!,
             at = of.words.findIndex((w) => w.id === hit.first);
           return {
-            space: s.name,
-            in: s.title,
-            of,
-            from: hit.from,
-            text: of.words
+            clip: { space: s.name, of, from: hit.from },
+            src: of.file && `${file(s.name, of.file)}?still=${(hit.from / RATE).toFixed(1)}`,
+            title: of.words
               .slice(Math.max(0, at - 4), at + 8)
               .map((w) => w.text)
               .join(" "),
+            says: `${s.title} ${clock(hit.from / RATE)}`,
           };
         });
       }),
@@ -51,7 +65,7 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
     soon = setTimeout(() => setStill(w.trim()), 400);
   };
   onCleanup(() => clearTimeout(soon));
-  const near = createMemo(async () => {
+  const near = createMemo(async (): Promise<Hit[]> => {
     const text = still();
     if (text.length < 3) return [];
     const all = await Promise.all(
@@ -93,6 +107,29 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
     );
     return all.flat();
   });
+  const Hits = (h: { of: Hit[]; said?: boolean }) => (
+    <For each={h.of}>
+      {(x) => (
+        <Row
+          lead={
+            x.space ? (
+              <Logo src={logo(x.space)} name={x.space.title} />
+            ) : (
+              <Thumb icon="play" src={x.src} />
+            )
+          }
+          title={x.title}
+          says={x.says}
+          opens={h.said ? `Play “${x.title}”` : `Open ${x.title}`}
+          onOpen={() => {
+            if (x.clip) return setClip(x.clip);
+            go(...x.to!);
+            p.onClose();
+          }}
+        />
+      )}
+    </For>
+  );
   return (
     <Show
       when={!clip()}
@@ -114,58 +151,13 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
             onInput={(e) => type(e.currentTarget.value)}
           />
           <Show when={want().trim()}>
-            <For each={places()}>
-              {(x) => (
-                <Row
-                  lead={<Logo src={logo(x.s)} name={x.s.title} />}
-                  title={x.name}
-                  says={x.in}
-                  opens={`Open ${x.name}`}
-                  onOpen={() => {
-                    p.onOpen(...x.to);
-                    p.onClose();
-                  }}
-                />
-              )}
-            </For>
+            <Hits of={places()} />
             <Loading>
-              <For each={said()}>
-                {(x) => (
-                  <Row
-                    lead={
-                      <Thumb
-                        icon="play"
-                        src={
-                          x.of.file &&
-                          `${file(x.space, x.of.file)}?still=${(x.from / RATE).toFixed(1)}`
-                        }
-                      />
-                    }
-                    title={x.text}
-                    says={`${x.in} ${clock(x.from / RATE)}`}
-                    opens={`Play “${x.text}”`}
-                    onOpen={() => setClip({ space: x.space, of: x.of, from: x.from })}
-                  />
-                )}
-              </For>
+              <Hits of={said()} said />
             </Loading>
             <Loading>
               {near().length > 0 && <h3>Looks like it</h3>}
-              <For each={near()}>
-                {(x) => (
-                  <Row
-                    lead={<Thumb icon="play" src={x.src} />}
-                    title={x.title}
-                    says={x.says}
-                    opens={`Open ${x.title}`}
-                    onOpen={() => {
-                      if ("clip" in x) return setClip(x.clip);
-                      p.onOpen(...x.to);
-                      p.onClose();
-                    }}
-                  />
-                )}
-              </For>
+              <Hits of={near()} />
               {!places().length && !said().length && !near().length && (
                 <p>Nothing by that name, and nothing like it.</p>
               )}

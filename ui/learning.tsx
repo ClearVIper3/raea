@@ -34,7 +34,17 @@ import { Accounts, Goal as Aim, looking, Watched } from "./setup.tsx";
 import { Whom } from "./subject.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
-import { everyone, Group as Posts, isOut, onPost, pic, Viewer } from "./posts.tsx";
+import {
+  better,
+  everyone,
+  Group as Posts,
+  isOut,
+  onPost,
+  Pic,
+  pic,
+  titled,
+  viewer,
+} from "./posts.tsx";
 import { Kinds, mix, Star } from "./kinds.tsx";
 import {
   AppLogo,
@@ -131,6 +141,7 @@ export function Learning(p: { space: Space }) {
     };
   const every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
     goal = () => goalOf(all().goal, all().ads?.accounts[0]?.currency),
+    aimed = () => `${goal()!.say(goal()!.at)} ${goal()!.short}`,
     guess = createMemo(() => {
       const g = goal();
       return g && judge(all().results, g);
@@ -195,6 +206,8 @@ export function Learning(p: { space: Space }) {
     pick = (g: Group) => setAt(same(at(), g) ? undefined : g);
   const has = (l: Layer, g: Group) =>
       (all()[l] as { factors: Group }[]).filter((x) => within(x.factors, g)),
+    /** what others posted that has something to see, the best first */
+    posts = (g: Group) => (has("research", g) as Research[]).filter((r) => r.picture).sort(better),
     who = (g: Group) => new Set((has("research", g) as Research[]).map((r) => r.who)).size;
   /** Takes a group of factors to Ideate, with what's been said of it or what each of them means. */
   const ideate = (g: Group, said?: string) => {
@@ -298,9 +311,7 @@ export function Learning(p: { space: Space }) {
   /** The picture on a square of a level: the best post of others, or the newest video made here. */
   const shows = (l: Layer, g: Group) => {
     if (l === "research") {
-      const top = (has("research", g) as Research[])
-        .filter((r) => r.picture)
-        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+      const top = posts(g)[0];
       return top && pic(top);
     }
     const x = (has("creative", g) as Made[]).at(-1);
@@ -351,7 +362,7 @@ export function Learning(p: { space: Space }) {
     );
   };
   const sorts = createMemo(() => axes(everyone(all()))),
-    [seen, setSeen] = createSignal<Research>(),
+    { look, Viewer } = viewer(p.space, all),
     /** the posts somebody starred, whether or not they're on the matrix */
     references = () => {
       const known = [...everyone(all()), ...all().left.research, ...all().loose];
@@ -372,17 +383,7 @@ export function Learning(p: { space: Space }) {
   return (
     <div class="scroll" onContextMenu={onPost(p.space, all)}>
       <Head space={p.space} tab="~learning" />
-      <Show when={seen()}>
-        <Viewer
-          space={p.space}
-          of={references().some((r) => r.id === seen()!.id) ? references() : [seen()!]}
-          at={seen()!}
-          all={everyone(all())}
-          known={all()}
-          onAt={setSeen}
-          onClose={() => setSeen()}
-        />
-      </Show>
+      <Viewer />
       <div class={["learning", { open: !!at() || liked() }]} style={dragged("close")}>
         <div class="levels">
           <nav aria-label="Levels">
@@ -472,7 +473,7 @@ export function Learning(p: { space: Space }) {
               class="aiming"
               button={(id) => (
                 <Button kind="ghost" icon="target" opens={id}>
-                  {goal() ? `${goal()!.say(goal()!.at)} ${goal()!.short}` : "Say what counts"}
+                  {goal() ? aimed() : "Say what counts"}
                 </Button>
               )}
             >
@@ -577,7 +578,7 @@ export function Learning(p: { space: Space }) {
             title={goal() ? "Where do they run?" : "What does working mean here?"}
             says={
               goal()
-                ? `Then every square is judged by ${goal()!.say(goal()!.at)} ${goal()!.short}.`
+                ? `Then every square is judged by ${aimed()}.`
                 : "Pick the one number that matters most. Every square is judged by it."
             }
           >
@@ -661,7 +662,7 @@ export function Learning(p: { space: Space }) {
             of={references()}
             all={everyone(all())}
             out={(r) => isOut(all(), r)}
-            onOpen={setSeen}
+            onOpen={(r) => look(references(), r)}
           />
         </Show>
       </aside>
@@ -670,13 +671,10 @@ export function Learning(p: { space: Space }) {
 
   /** One square, a row, or everything, up close: the strongest first. */
   function Close(c: { where: Group }) {
-    const [shown, setShown] = createSignal<Research>(),
+    const { look, Viewer } = viewer(p.space, all, () => all().research),
       g = () => guess()?.(c.where),
       made = () => has("creative", c.where) as Made[],
-      others = () =>
-        (has("research", c.where) as Research[])
-          .filter((r) => r.picture)
-          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)),
+      others = () => posts(c.where),
       asked = () => all().asked.filter((e) => within(e.factors, c.where)),
       /** its videos as ads, the best first; one that has sold nothing says so */
       ads = () =>
@@ -771,7 +769,7 @@ export function Learning(p: { space: Space }) {
         <Show when={g()?.ads ? g() : undefined}>
           {(x) => (
             <Part title={`${goal()!.say(x().at)} ${goal()!.short}`}>
-              <Bar goal={goal()!} guess={x()} most={1} />
+              <Bar goal={goal()!} guess={x()} />
               <small>
                 {many(x().ads, "video")}, for a goal of {goal()!.say(goal()!.at)}
               </small>
@@ -855,10 +853,10 @@ export function Learning(p: { space: Space }) {
                   <figure>
                     <button
                       type="button"
-                      aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
-                      onClick={() => setShown(r)}
+                      aria-label={`Open ${titled(r)}`}
+                      onClick={() => look(others(), r)}
                     >
-                      <img src={pic(r)} alt="" />
+                      <Pic of={r} />
                     </button>
                     <figcaption>
                       <b>{r.who}</b>
@@ -891,7 +889,8 @@ export function Learning(p: { space: Space }) {
                       y.made - x.made ||
                       y.others - x.others,
                   ),
-              most = () => Math.max(1, ...lines().map((l) => Math.max(l.made, l.others)));
+              most = () => Math.max(1, ...lines().map((l) => Math.max(l.made, l.others))),
+              wide = (n: number) => ({ width: `${(n / most()) * 100}%` });
             return (
               <Show when={lines().length > 1 && (most() > 1 || lines()[0].g?.ads)}>
                 <Part title={a.name} class={`split ${tone(m().axes, a.name)}`}>
@@ -914,19 +913,14 @@ export function Learning(p: { space: Space }) {
                           fallback={
                             <>
                               <span class="many">
-                                {!!l.made && <i style={{ width: `${(l.made / most()) * 100}%` }} />}
-                                <Show when={l.others}>
-                                  <i
-                                    class="others"
-                                    style={{ width: `${(l.others / most()) * 100}%` }}
-                                  />
-                                </Show>
+                                {!!l.made && <i style={wide(l.made)} />}
+                                {!!l.others && <i class="others" style={wide(l.others)} />}
                               </span>
                               <small>{l.made || l.others}</small>
                             </>
                           }
                         >
-                          <Bar goal={goal()!} guess={l.g!} most={1} />
+                          <Bar goal={goal()!} guess={l.g!} />
                           <small>{goal()!.say(l.g!.at)}</small>
                         </Show>
                       </button>
@@ -937,17 +931,7 @@ export function Learning(p: { space: Space }) {
             );
           }}
         </For>
-        <Show when={shown()}>
-          <Viewer
-            space={p.space}
-            of={others()}
-            at={shown()!}
-            all={all().research}
-            known={all()}
-            onAt={setShown}
-            onClose={() => setShown()}
-          />
-        </Show>
+        <Viewer />
         <Show when={names().length}>
           <span class="does">
             <Button kind="main" onClick={() => test(c.where)}>
@@ -963,9 +947,9 @@ export function Learning(p: { space: Space }) {
   }
 }
 /** Against the goal, which is the line in the middle: to the right of it is better, and gray isn't certain yet. */
-const Bar = (p: { goal: Goal; guess: Guess; most: number }) => {
+const Bar = (p: { goal: Goal; guess: Guess }) => {
   const far = () => {
-    const x = Math.log(p.goal.low ? p.goal.at / p.guess.at : p.guess.at / p.goal.at) / p.most;
+    const x = Math.log(p.goal.low ? p.goal.at / p.guess.at : p.guess.at / p.goal.at);
     return Math.max(-1, Math.min(1, x)) * 50;
   };
   return (

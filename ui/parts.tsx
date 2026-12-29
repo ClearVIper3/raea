@@ -1,7 +1,7 @@
 // The small things every screen is made of.
 import { type Block, type Line, type Inline, marked, report } from "../sdk/edit/report.ts";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import "./pip.js";
 import { file, here, picture, set, settled } from "./api.ts";
 import type { Axis } from "./arrange.ts";
@@ -404,6 +404,12 @@ export const Face = (p: { who: string }) => (
   </span>
 );
 
+/** Hears keys for as long as whatever asks is on the page. */
+export const onKeys = (hear: (e: KeyboardEvent) => void) => {
+  addEventListener("keydown", hear);
+  onCleanup(() => removeEventListener("keydown", hear));
+};
+
 /** What's written in a page: its headings, its lists and its links. */
 export const Words = (p: {
   of: string | Block[];
@@ -503,13 +509,6 @@ export const None = (p: { children: JSX.Element; does?: JSX.Element }) => (
 );
 
 export type Tone = "bad" | "soon" | "you" | "good" | "calm";
-export type Sign = { icon: IconName; tone: Tone; says: string };
-/** How something stands, as a coloured dot with a picture in it. */
-export const Badge = (p: { of: Sign }) => (
-  <span role="img" aria-label={p.of.says} class={["badge", p.of.tone]}>
-    <Icon name={p.of.icon} />
-  </span>
-);
 /** How something stands, in a word on its own colour. */
 export const Tag = (p: { tone?: Tone; children: JSX.Element }) => (
   <span class={["pill", p.tone ?? "calm"]}>{p.children}</span>

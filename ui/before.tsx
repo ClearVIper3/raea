@@ -1,5 +1,6 @@
 // A project before there's anything to look at, on one card: what it's about, and under that the one thing that's going
 // on or that somebody has to do.
+import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { act, agentOf, Button, Cat, Icon, type IconName, Words } from "./parts.tsx";
 import { busy, here, type Loaded, stop, workOn } from "./api.ts";
@@ -29,6 +30,23 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
         ...(size ? [["wide", size.replace("x", " × ")] as [IconName, string]] : []),
       ];
     };
+  /** Its one thing now: who has it, how that stands, and what can be done about it. */
+  const Doing = (d: {
+    bad?: boolean;
+    live?: boolean;
+    title: string;
+    says?: string;
+    children?: JSX.Element;
+  }) => (
+    <div class={["doing", { bad: !!d.bad }]}>
+      {d.bad ? <Icon name="alert" /> : <Cat of={p.l.id} live={d.live} />}
+      <div>
+        <b>{d.title}</b>
+        <p>{d.says}</p>
+      </div>
+      {d.children}
+    </div>
+  );
   return (
     <div class="before">
       <article>
@@ -71,18 +89,15 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
         <Show when={!p.guest}>
           <section aria-live="polite">
             {busy(job()) ? (
-              <div class="doing">
-                <Cat of={p.l.id} live />
-                <div>
-                  <b>{name()} is on it</b>
-                  <p>
-                    {last() || (job()!.state === "waiting" ? "Waiting its turn" : "Getting ready")}
-                  </p>
-                </div>
+              <Doing
+                live
+                title={`${name()} is on it`}
+                says={last() || (job()!.state === "waiting" ? "Waiting its turn" : "Getting ready")}
+              >
                 <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
                   Stop
                 </Button>
-              </div>
+              </Doing>
             ) : asks().length ? (
               <Questions
                 of={asks()}
@@ -91,38 +106,22 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
                 project={p.l.project.name}
               />
             ) : job()?.state === "failed" ? (
-              <div class="doing bad">
-                <Icon name="alert" />
-                <div>
-                  <b>It couldn’t finish</b>
-                  <p>{last()}</p>
-                </div>
+              <Doing bad title="It couldn’t finish" says={last()}>
                 {after(p.l) && (
                   <Button onClick={() => go(p.l.space.name, "~learning")}>Change who</Button>
                 )}
                 <Button kind="main" onClick={p.onStart}>
                   Try again
                 </Button>
-              </div>
+              </Doing>
             ) : !step() || step()!.by === "raea" ? (
-              <div class="doing">
-                <Cat of={p.l.id} />
-                <div>
-                  <b>Ready when you are</b>
-                  <p>{name()} asks here if anything’s missing.</p>
-                </div>
+              <Doing title="Ready when you are" says={`${name()} asks here if anything’s missing.`}>
                 <Button kind="main" icon="send" onClick={p.onStart}>
                   Start
                 </Button>
-              </div>
+              </Doing>
             ) : (
-              <div class="doing">
-                <Cat of={p.l.id} />
-                <div>
-                  <b>{step()!.title}</b>
-                  <p>{step()!.says}</p>
-                </div>
-              </div>
+              <Doing title={step()!.title} says={step()!.says} />
             )}
           </section>
         </Show>

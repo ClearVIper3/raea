@@ -2,7 +2,7 @@
 // idea, a pattern and a reference are there to be decided on, and at its end is what was picked and all that was found. The
 // posts are the ones that were looked up, so their pictures and numbers are theirs and not the writer's.
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
 import {
   type Block,
@@ -22,7 +22,20 @@ import { type Kind, KINDS, Star, stars } from "./kinds.tsx";
 import { go } from "./main.tsx";
 import { suggest } from "./new.tsx";
 import { Button, Icon, IconButton, Words } from "./parts.tsx";
-import { everyone, isOut, onPost, found, pic, place, Post, Said, Stat, Viewer } from "./posts.tsx";
+import {
+  better,
+  everyone,
+  isOut,
+  onPost,
+  found,
+  Pic,
+  pic,
+  place,
+  Post,
+  Said,
+  Stat,
+  viewer,
+} from "./posts.tsx";
 
 /** What's at the end, after what was written. */
 type End = { title: string; end: "picks" | "found" };
@@ -43,7 +56,7 @@ export function Report(p: {
   const known = found(p.space),
     all = createMemo(() => everyone(known())),
     find = createMemo(() => finder([...known().loose, ...known().left.research, ...all()])),
-    [open, setOpen] = createSignal<{ of: Research[]; at: Research }>(),
+    { look, Viewer } = viewer(p.space, known),
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
     brands = (l: Research[]) => {
       const [a, b, ...more] = new Set(l.map((r) => r.who));
@@ -57,7 +70,7 @@ export function Report(p: {
     // somebody outside has only been given the ones that are named
     show = (its: Research[], first = its[0]) => {
       const of = its.filter((r) => r.url);
-      if (of.length) setOpen({ of, at: first.url ? first : of[0] });
+      if (of.length) look(of, first.url ? first : of[0]);
     },
     out = (r: Research) => isOut(known(), r),
     menu = onPost(p.space, known);
@@ -268,9 +281,9 @@ export function Report(p: {
                       )
                     }
                   >
-                    <Show when={pic(r)} fallback={<i />}>
-                      {(src) => <img src={src()} alt="" loading="lazy" />}
-                    </Show>
+                    <Pic of={r}>
+                      <i />
+                    </Pic>
                     <b>{/^\d+$/.test(x.name) ? r.who : x.name}</b>
                   </button>
                   <span>{marks.map(mark)}</span>
@@ -335,9 +348,9 @@ export function Report(p: {
               spoken(x.value),
             ]),
           )}
-          onClick={() => setOpen({ of: [r], at: r })}
+          onClick={() => look([r], r)}
         >
-          <Show when={pic(r)}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
+          <Pic of={r} />
           {says && !/^\d+$/.test(says) ? says : r.who}
         </button>
       )
@@ -353,7 +366,7 @@ export function Report(p: {
         class={["tone", "factor", tone(axes(all()), m.name)]}
         data-tip={`${spoken(m.name)} · ${many(its.length, "post")}`}
         disabled={!its.length}
-        onClick={() => show(its.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)))}
+        onClick={() => show(its.sort(better))}
       >
         {spoken(m.value)}
         {known().proposed.meanings[m.name]?.[m.value] && <small>New</small>}
@@ -446,9 +459,9 @@ export function Report(p: {
                 aria-label={x().s.title}
                 onClick={() => to(x().at)}
               />
-              <Show when={faces()[x().at]} fallback={<i />}>
-                {(r) => <img src={pic(r())} alt="" loading="lazy" />}
-              </Show>
+              <Pic of={faces()[x().at]}>
+                <i />
+              </Pic>
               <span>
                 <small>{KINDS[x().is][0]}</small>
                 <b>{x().s.title}</b>
@@ -521,8 +534,7 @@ export function Report(p: {
         <nav aria-label="Slides" ref={(e) => (strip = e)}>
           <For each={cards()}>
             {(s, i) => {
-              const ask = "end" in s ? undefined : asks(s),
-                r = faces()[i()];
+              const ask = "end" in s ? undefined : asks(s);
               return (
                 <button
                   type="button"
@@ -531,14 +543,9 @@ export function Report(p: {
                   data-tip={s.title.replace(/<[^>]*>|\[|\]\([^)]*\)/g, "")}
                   onClick={() => to(i())}
                 >
-                  <Show
-                    when={r && pic(r)}
-                    fallback={
-                      <Icon name={"end" in s ? (s.end === "picks" ? "star" : "search") : "file"} />
-                    }
-                  >
-                    {(src) => <img src={src()} alt="" loading="lazy" />}
-                  </Show>
+                  <Pic of={faces()[i()]}>
+                    <Icon name={"end" in s ? (s.end === "picks" ? "star" : "search") : "file"} />
+                  </Pic>
                   <Show when={ask && chose(ask)}>
                     {(is) => (
                       <i class={is()}>
@@ -561,17 +568,7 @@ export function Report(p: {
           }
         />
       </footer>
-      <Show when={open()}>
-        <Viewer
-          space={p.space}
-          of={open()!.of}
-          at={open()!.at}
-          all={all()}
-          known={known()}
-          onAt={(at) => setOpen({ of: open()!.of, at })}
-          onClose={() => setOpen()}
-        />
-      </Show>
+      <Viewer />
     </article>
   );
 }
@@ -591,7 +588,7 @@ function Compare(p: {
     best = (value: string) =>
       p.all
         .filter((r) => r.factors[p.by] === value && r.picture && place(r) !== "ads")
-        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+        .sort(better)
         .slice(0, 3);
   return (
     <Show when={rows().length}>
@@ -617,7 +614,7 @@ function Compare(p: {
                       data-tip={r.says ?? r.who}
                       onClick={() => p.onOpen(best(x.value), r)}
                     >
-                      <img src={pic(r)} alt="" loading="lazy" />
+                      <Pic of={r} />
                     </button>
                   )}
                 </For>

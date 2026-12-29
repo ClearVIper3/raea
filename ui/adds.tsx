@@ -8,6 +8,7 @@ import { axes, many, spoken, tone } from "./arrange.ts";
 import { act, Button, Chip, choices, Icon, IconButton, Sheet, Tag, tell, yes } from "./parts.tsx";
 import {
   alike,
+  better,
   decide,
   everyone,
   type Found,
@@ -15,7 +16,7 @@ import {
   isOut,
   onPost,
   Post,
-  Viewer,
+  viewer,
 } from "./posts.tsx";
 
 /** What's waiting, said and opened by whatever shows it. */
@@ -26,7 +27,7 @@ export function Adds(p: {
   const known = found(p.space),
     values = () => Object.values(known().proposed.meanings).flatMap((l) => Object.keys(l)).length,
     [open, setOpen] = createSignal(false),
-    [at, setAt] = createSignal<{ of: Research[]; at: Research }>(),
+    { look, Viewer } = viewer(p.space, known),
     says = () =>
       [
         known().proposed.research.length && many(known().proposed.research.length, "post"),
@@ -48,21 +49,11 @@ export function Adds(p: {
               space={p.space}
               known={known()}
               onMenu={onPost(p.space, known)}
-              onOpen={(of, one) => setAt({ of, at: one })}
+              onOpen={look}
             />
             <Keep space={p.space} known={known()} />
           </div>
-          <Show when={at()}>
-            <Viewer
-              space={p.space}
-              of={at()!.of}
-              at={at()!.at}
-              all={everyone(known())}
-              known={known()}
-              onAt={(one) => setAt({ of: at()!.of, at: one })}
-              onClose={() => setAt()}
-            />
-          </Show>
+          <Viewer />
         </Sheet>
       </Show>
     </Show>
@@ -270,7 +261,7 @@ export function Everything(p: {
             .toLowerCase();
           return l.every((w) => has.includes(w));
         })
-        .sort((a, b) => +!!b.picture - +!!a.picture || (b.score ?? 0) - (a.score ?? 0));
+        .sort((a, b) => +!!b.picture - +!!a.picture || better(a, b));
     }),
     [near, setNear] = createSignal<string[] | undefined>([]),
     /** then what looks like what was typed, though no word of it is there */

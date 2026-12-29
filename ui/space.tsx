@@ -8,6 +8,7 @@ import {
   face,
   file,
   here,
+  lately,
   type Loaded,
   load,
   newest,
@@ -42,8 +43,8 @@ import {
   Row,
   Seg,
   Sheet,
-  type Sign,
   Tag,
+  type Tone,
   Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
@@ -86,22 +87,24 @@ export const Head = (p: { space?: Space; tab?: string; children?: JSX.Element })
   </Top>
 );
 
+/** How something stands, in a word or two on its own colour. */
+type Sign = { tone: Tone; says: string };
 const jobOf = (l: Loaded) => workOn(l.space.name, l.project.name);
 /** How a project stands, the most pressing thing first. */
-export function signOf(l: Loaded): Sign | undefined {
+function signOf(l: Loaded): Sign | undefined {
   const n = l.project.due ? -days(day(l.project.due)) : 0,
     is = summary(l.videos),
     { step, done, asked } = placed(l);
-  if (jobOf(l)?.state === "failed") return { icon: "alert", tone: "bad", says: "Couldn’t finish" };
-  if (asked) return { icon: "comments", tone: "soon", says: "Question" };
-  if (done) return { icon: "check", tone: "good", says: "Done" };
-  if (is.standing === "approved" && !step) return { icon: "check", tone: "good", says: "Approved" };
-  if (n > 0) return { icon: "clock", tone: "bad", says: `${many(n, "day")} late` };
+  if (jobOf(l)?.state === "failed") return { tone: "bad", says: "Couldn’t finish" };
+  if (asked) return { tone: "soon", says: "Question" };
+  if (done) return { tone: "good", says: "Done" };
+  if (is.standing === "approved" && !step) return { tone: "good", says: "Approved" };
+  if (n > 0) return { tone: "bad", says: `${many(n, "day")} late` };
   if (busy(jobOf(l))) return;
   if (step && step.by !== "raea" && is.standing !== "changes")
-    return { icon: "eye", tone: step.by === here().person ? "you" : "calm", says: step.says };
-  if (is.standing === "review") return { icon: "eye", tone: "you", says: is.text };
-  if (is.standing === "changes") return { icon: "undo", tone: "calm", says: is.text };
+    return { tone: step.by === here().person ? "you" : "calm", says: step.says };
+  if (is.standing === "review") return { tone: "you", says: is.text };
+  if (is.standing === "changes") return { tone: "calm", says: is.text };
 }
 type Need = {
   l: Loaded;
@@ -403,7 +406,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                         ? `is ${placed(l()).step!.says.toLowerCase()}`
                         : "is working"
                     }
-                    says={jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "")}
+                    says={lately(jobOf(l()))}
                   >
                     <Cat of={l().id} live />
                   </On>
@@ -599,13 +602,13 @@ function Story(p: { l: Loaded; whose: boolean }) {
 }
 const work = (l: Loaded) => void act(ask(l.space.name, "work", { project: l.project.name }));
 const SIGNS: Record<Need["kind"], Sign> = {
-  fix: { icon: "alert", tone: "bad", says: "Couldn’t finish" },
-  read: { icon: "file", tone: "you", says: "New report" },
-  review: { icon: "eye", tone: "you", says: "Ready for you" },
-  change: { icon: "comments", tone: "soon", says: "To change" },
-  start: { icon: "plus", tone: "calm", says: "Not started" },
-  ask: { icon: "comments", tone: "soon", says: "Question" },
-  on: { icon: "eye", tone: "you", says: "Your turn" },
+  fix: { tone: "bad", says: "Couldn’t finish" },
+  read: { tone: "you", says: "New report" },
+  review: { tone: "you", says: "Ready for you" },
+  change: { tone: "soon", says: "To change" },
+  start: { tone: "calm", says: "Not started" },
+  ask: { tone: "soon", says: "Question" },
+  on: { tone: "you", says: "Your turn" },
 };
 /** What runs without being a project's: which of the pages it's for. */
 const RUNS: Record<string, string> = {
@@ -646,11 +649,18 @@ const On = (p: {
 );
 /** Yours: the project, what it needs, and the button that does it. */
 const Turn = (p: { n: Need; whose: boolean }) => {
-  const first = () => p.n.l.videos.find((v) => v.standing === "review")?.id;
+  /** opens it, at the first that waits when that's what it needs */
+  const look = () =>
+    open(
+      p.n.l,
+      ["read", "review"].includes(p.n.kind)
+        ? p.n.l.videos.find((v) => v.standing === "review")?.id
+        : undefined,
+    );
   return (
     <Row
       opens={`Open ${p.n.l.project.title}`}
-      onOpen={() => open(p.n.l, ["read", "review"].includes(p.n.kind) ? first() : undefined)}
+      onOpen={look}
       lead={<Look l={p.n.l} />}
       title={
         <>
@@ -661,24 +671,20 @@ const Turn = (p: { n: Need; whose: boolean }) => {
       says={
         <>
           <Tag tone={SIGNS[p.n.kind].tone}>{SIGNS[p.n.kind].says}</Tag>
-          <Show when={p.n.l.project.due}>
-            <span class={["pill", pressing(p.n.l.project.due) || "calm"]}>
-              {dueIn(p.n.l.project.due!)}
-            </span>
-          </Show>
+          {p.n.l.project.due && (
+            <Tag tone={pressing(p.n.l.project.due)}>{dueIn(p.n.l.project.due)}</Tag>
+          )}
           <span>{p.n.says}</span>
         </>
       }
     >
       <Button
         onClick={() =>
-          p.n.kind === "review" || p.n.kind === "read"
-            ? open(p.n.l, first())
-            : p.n.kind === "ask"
-              ? open(p.n.l)
-              : p.n.kind === "on"
-                ? void act(change(p.n.l.space.name, "step", { project: p.n.l.project.name }))
-                : work(p.n.l)
+          ["read", "review", "ask"].includes(p.n.kind)
+            ? look()
+            : p.n.kind === "on"
+              ? void act(change(p.n.l.space.name, "step", { project: p.n.l.project.name }))
+              : work(p.n.l)
         }
       >
         {p.n.does}

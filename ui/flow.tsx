@@ -37,6 +37,7 @@ import {
   type IconName,
   type Item,
   None,
+  onKeys,
   Part,
   person,
   Row,
@@ -167,13 +168,11 @@ export function Engine(p: { fresh?: boolean }) {
     await write(`---\nname: ${title}\n${more}---\n`, "workflow", kind, `${name}.md`);
     return name;
   };
-  const keys = (e: KeyboardEvent) => {
+  onKeys((e) => {
     if (e.key !== "Escape" || (e.target as Element).closest("input, textarea, [popover]")) return;
     if (pointing() || picks().length) quit();
     else setOpen();
-  };
-  addEventListener("keydown", keys);
-  onCleanup(() => removeEventListener("keydown", keys));
+  });
   return (
     <div class="flow">
       <Top title="Engine">
