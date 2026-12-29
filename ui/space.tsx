@@ -335,11 +335,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       </Show>
       <section class="stories" aria-label="Projects">
         <Show when={p.one && !narrowed()}>
-          <button
-            type="button"
-            class="story new stack"
-            onClick={() => go(p.spaces[0].name, "~new")}
-          >
+          <button type="button" class="story new" onClick={() => go(p.spaces[0].name, "~new")}>
             {/* what was made last looks out from behind it */}
             <For each={sorted().slice(0, 2)}>
               {(l) => (
@@ -358,7 +354,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           {(l) => <Story l={l()} whose={!p.one} />}
         </For>
         <Show when={!narrowed() && kept().length}>
-          <button type="button" class="story kept stack" onClick={() => setOld(true)}>
+          <button type="button" class="story kept" onClick={() => setOld(true)}>
             <span>
               <For each={kept().slice(0, 3)}>
                 {(l, i) => (

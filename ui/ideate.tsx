@@ -438,9 +438,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
       ) : (
         <header>
           <h2>What do you have in mind?</h2>
-          <p class="line">
-            Half an idea is enough. Talk it through, and the brief gets written as you go.
-          </p>
+          <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
         </header>
       )}
       <div class="bar stack">

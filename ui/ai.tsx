@@ -111,7 +111,7 @@ function Card(p: { of: string; could?: boolean }) {
                 Sign in to {is().name}
               </Button>
             ) : (
-              <p class="line">Somebody who runs the workspace signs it in.</p>
+              <p>Somebody who runs the workspace signs it in.</p>
             )
           }
         >
@@ -141,11 +141,7 @@ function Card(p: { of: string; could?: boolean }) {
             </ol>
           )}
         </Show>
-        {wrong() && (
-          <p class="line" role="alert">
-            {wrong()}
-          </p>
-        )}
+        {wrong() && <p role="alert">{wrong()}</p>}
       </Show>
     </article>
   );

@@ -77,11 +77,7 @@ function Choose(p: { space: Space }) {
             </div>
           </Show>
           <div class="ways">
-            <button
-              type="button"
-              class="across"
-              onClick={() => go(p.space.name, "~new", "~ideate")}
-            >
+            <button type="button" onClick={() => go(p.space.name, "~new", "~ideate")}>
               <Show
                 when={here().ideates}
                 fallback={
@@ -99,7 +95,7 @@ function Choose(p: { space: Space }) {
                 </span>
               </Show>
             </button>
-            <button type="button" class="across" onClick={() => go("~engine", "~new")}>
+            <button type="button" onClick={() => go("~engine", "~new")}>
               <span>
                 <b>New workflow</b>
                 {n()

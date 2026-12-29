@@ -710,7 +710,7 @@ const startIn = (e: MouseEvent, ...to: string[]) =>
 const Asked = (p: { ideate: boolean }) => (
   <>
     <h2>{p.ideate ? "Ideate" : "New project"}</h2>
-    <p class="line">
+    <p>
       {p.ideate
         ? "Talk an idea through, or type it, and the brief is written as you go. It picks which of these it should be. If none fits, raea makes it as its own thing, without these steps."
         : "Pick what to make and fill in its form. If something’s missing, raea asks whoever sent it, and waits."}
@@ -726,7 +726,7 @@ function Read(p: { of: Product; onStart: (name: string) => void }) {
     <>
       <Show when={cover(p.of)}>{(src) => <img class="cover" src={src()} alt="" />}</Show>
       <h2>{p.of.title}</h2>
-      <p class="line">{p.of.makes}</p>
+      <p>{p.of.makes}</p>
       <Button kind="main" icon="plus" onClick={(e) => startIn(e, p.of.name)}>
         Start one
       </Button>
@@ -738,9 +738,7 @@ function Read(p: { of: Product; onStart: (name: string) => void }) {
         </div>
       </Part>
       <Starts of={p.of} onAt={p.onStart} />
-      {!!p.of.budget && (
-        <p class="line">raea asks before agents use more than ${p.of.budget} on one.</p>
-      )}
+      {!!p.of.budget && <p>raea asks before agents use more than ${p.of.budget} on one.</p>}
       <Show when={p.of.text}>
         <Part title="What raea keeps to">
           <Words of={p.of.text} />

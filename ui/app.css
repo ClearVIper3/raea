@@ -114,11 +114,6 @@ h1,
   font: var(--title);
   letter-spacing: -0.02em;
 }
-h1 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 h2,
 legend,
 :is(.making, .ideate) .field > span {
@@ -162,7 +157,9 @@ fieldset {
 .page,
 .part,
 .ask,
-.words {
+.words,
+.story.new,
+.story.kept {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -173,7 +170,11 @@ footer,
 .who,
 .does,
 .mix,
-.versions {
+.versions,
+.seg button,
+.way button,
+.ways button,
+.desk .row > div > small {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -214,7 +215,8 @@ footer,
 }
 .card,
 .rows,
-.folders .row {
+.folders .row,
+.people > * {
   border-radius: var(--large);
   background: var(--card);
   box-shadow: var(--rise);
@@ -238,7 +240,9 @@ dialog,
   box-shadow: var(--sink);
 }
 /* one line of words, however little room there is */
-.cut {
+.cut,
+h1,
+.files div > button:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -252,7 +256,11 @@ dialog,
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.line {
+.line,
+.flow > .panel > p,
+.agents article > p,
+.ideate > header p,
+.pop.share > p {
   color: var(--soft);
 }
 /* at the other end of its line */
@@ -3573,9 +3581,6 @@ dialog.seen[open] {
     padding: 8px;
     border-radius: var(--mid);
     > div > small {
-      display: flex;
-      align-items: center;
-      gap: 8px;
       .pill {
         flex: none;
       }
@@ -4867,9 +4872,6 @@ footer.columns {
   div > button:first-child {
     display: block;
     width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     > span {
       position: relative;
       aspect-ratio: 4 / 5;

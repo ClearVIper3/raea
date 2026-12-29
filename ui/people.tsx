@@ -78,11 +78,7 @@ export function People() {
         <div class="people">
           <For each={everyone()} keyed={(x) => x.name}>
             {(x) => (
-              <button
-                type="button"
-                class="card"
-                onClick={() => go("~settings", "people", x().name)}
-              >
+              <button type="button" onClick={() => go("~settings", "people", x().name)}>
                 <Show when={person(x().name).photo}>{(src) => <Glow src={src()} />}</Show>
                 <Face who={x().name} />
                 <b>{x().title}</b>
@@ -96,7 +92,7 @@ export function People() {
             )}
           </For>
           <Show when={here().admin}>
-            <div class="add card">
+            <div class="add">
               <span class="face">
                 <Icon name="plus" />
               </span>

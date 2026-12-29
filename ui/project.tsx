@@ -647,7 +647,6 @@ export function Project(p: {
                         }}
                       >
                         <button
-                          class="across"
                           type="button"
                           disabled={working()}
                           onClick={() => void step(s.name)}
@@ -661,12 +660,7 @@ export function Project(p: {
                 </ol>
                 <For each={others()}>
                   {(o) => (
-                    <button
-                      type="button"
-                      class="across"
-                      disabled={working()}
-                      onClick={() => void step(o.to)}
-                    >
+                    <button type="button" disabled={working()} onClick={() => void step(o.to)}>
                       <Icon name="arrow" />
                       <span>
                         {o.when}

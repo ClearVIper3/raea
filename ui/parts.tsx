@@ -589,12 +589,7 @@ export const Seg = <T extends string>(p: {
   <span class="seg" role="group" aria-label={p.name}>
     <For each={p.of} keyed={(o) => o.is}>
       {(o) => (
-        <button
-          type="button"
-          class="across"
-          aria-pressed={yes(o().is === p.at)}
-          onClick={() => p.onPick(o().is)}
-        >
+        <button type="button" aria-pressed={yes(o().is === p.at)} onClick={() => p.onPick(o().is)}>
           {o().icon && <Icon name={o().icon!} />}
           <span>{o().says}</span>
           {o().n !== undefined && <small>{o().n}</small>}
