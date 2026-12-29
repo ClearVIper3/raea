@@ -32,7 +32,7 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
     };
   return (
     <form
-      class="questions"
+      class="questions stack"
       onSubmit={(e) => {
         e.preventDefault();
         if (!answer(now())) return;
@@ -51,11 +51,11 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
       </header>
       <Show when={now()} keyed>
         {(a: Ask) => (
-          <fieldset>
+          <fieldset class="stack">
             <legend>
               <Words of={a.text} />
             </legend>
-            {a.why && <p>{a.why}</p>}
+            {a.why && <p class="line">{a.why}</p>}
             <Show when={a.picks}>
               <div class="chips">
                 <For each={a.picks}>

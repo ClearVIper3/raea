@@ -96,7 +96,7 @@ export function Player(p: {
   return (
     <>
       <Show when={!made()?.url && !p.src}>{p.before}</Show>
-      <div class="player" hidden={!made()?.url && !p.src}>
+      <div class="player stack" hidden={!made()?.url && !p.src}>
         <div class="picture">
           <div style={{ "--wide": wide() }}>
             <video
@@ -131,12 +131,12 @@ export function Player(p: {
             <Show when={!p.part}>
               <button
                 type="button"
-                class={["play", { playing: playing() }]}
+                class={["play middle", { playing: playing() }]}
                 aria-label={playing() ? "Pause" : "Play"}
                 onClick={toggle}
                 onDblClick={() => p.onAlone()}
               >
-                <span>
+                <span class="middle">
                   <Icon name={playing() ? "pause" : "play"} />
                 </span>
               </button>
@@ -160,10 +160,10 @@ export function Player(p: {
             {p.children(wide())}
           </div>
         </div>
-        <div class="controls">
+        <div class="controls across">
           <time>{clock(p.now)}</time>
           <span
-            class="track"
+            class="track across"
             onPointerMove={(e) => {
               if (e.pointerType !== "mouse" || !length() || made()) return;
               const r = e.currentTarget.getBoundingClientRect(),

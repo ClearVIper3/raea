@@ -143,16 +143,16 @@ export function Keep(p: {
       void act(use(false, posts), "This research isn’t used", () => again(posts));
     };
   return (
-    <aside class="keep" aria-label="Research data">
+    <aside class="keep card" aria-label="Research data">
       <header>
         <h2>{off() ? "Not used" : any() ? "Add to research" : "In your research"}</h2>
-        {!off() && <p>Turn off what shouldn’t be in it.</p>}
+        {!off() && <p class="line">Turn off what shouldn’t be in it.</p>}
       </header>
-      <div>
+      <div class="stack">
         <For each={is()} keyed={(f) => f.name}>
           {(f) => (
-            <section class={[tone(axes(every()), f().name), { off: f().off }]}>
-              <label>
+            <section class={["stack", tone(axes(every()), f().name), { off: f().off }]}>
+              <label class="across">
                 <i />
                 <b>{spoken(f().name)}</b>
                 {f().new && Object.keys(p.known.meanings).length > 0 && <Tag tone="soon">New</Tag>}
@@ -168,7 +168,7 @@ export function Keep(p: {
                   }
                 />
               </label>
-              <span>
+              <span class="wraps">
                 <For each={f().values} keyed={(x) => x.v}>
                   {(x) => (
                     <button
@@ -194,11 +194,11 @@ export function Keep(p: {
         </For>
       </div>
       <footer>
-        <p>
+        <p class="line">
           {many(p.known.research.length + waits(), "post")}
           <Show when={p.known.left.research.length}>, {p.known.left.research.length} left out</Show>
         </p>
-        <span>
+        <span class="across">
           <Show when={off()}>
             <Button icon="restore" onClick={() => again(p.known.left.research.map((r) => r.id))}>
               Put back
@@ -298,11 +298,11 @@ export function Everything(p: {
     />
   );
   return (
-    <section class="everything" ref={p.ref}>
+    <section class="everything stack" ref={p.ref}>
       <header>
         <h2>Everything it found</h2>
       </header>
-      <label class="seek">
+      <label class="seek across sunk">
         <Icon name="search" />
         <input
           type="search"

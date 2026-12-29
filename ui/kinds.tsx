@@ -23,14 +23,14 @@ export const Kinds = (p: {
   star?: JSX.Element;
   children: JSX.Element;
 }) => (
-  <section class={["kind", { open: p.is === "comments" }]} aria-label={KINDS[p.is][0]}>
+  <section class={["kind card", { open: p.is === "comments" }]} aria-label={KINDS[p.is][0]}>
     <header>
       <Icon name={KINDS[p.is][1]} />
       <b>{KINDS[p.is][0]}</b>
-      <small>{p.note}</small>
+      <small class="cut">{p.note}</small>
       {p.star}
     </header>
-    <div>{p.children}</div>
+    <div class="stack">{p.children}</div>
   </section>
 );
 

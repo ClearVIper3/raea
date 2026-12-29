@@ -147,7 +147,7 @@ export function Frame(p: {
       </div>
       <For each={p.m.columns}>
         {(value, i) => (
-          <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
+          <div class="column stack" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
             <Show when={p.looks?.(p.m.column.name, value)}>
               {(src) => <img src={src()} alt="" />}
             </Show>
@@ -198,8 +198,8 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
     >
       <For each={p.axes} keyed={(a) => a.name}>
         {(a) => (
-          <fieldset class={tone(p.axes, a().name)}>
-            <label>
+          <fieldset class={`wraps ${tone(p.axes, a().name)}`}>
+            <label class="across">
               {a().name}
               <input
                 type="checkbox"

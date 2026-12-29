@@ -724,7 +724,7 @@ export function Project(p: {
               >
                 <Cat of={loaded().id} live={working()} />
                 <Show when={job()?.state === "failed"}>
-                  <span class="badge bad">
+                  <span class="badge middle">
                     <Icon name="alert" />
                   </span>
                 </Show>
@@ -740,12 +740,12 @@ export function Project(p: {
                 {lately(job()) || (job()!.state === "waiting" ? "Waiting its turn" : "Starting")}
               </p>
             </Show>
-            <ol>
+            <ol class="stack">
               <For each={entries(loaded().log)}>
                 {(e) => (
                   <For each={e.acts.filter((a) => a.op === "render")}>
                     {(a) => (
-                      <li>
+                      <li class="across">
                         Made{" "}
                         {counted(
                           loaded().videos.filter((v) =>
@@ -818,7 +818,7 @@ export function Project(p: {
           </section>
         </Show>
         {grid() && <Edge name="Width of the matrix" before={2} makes={[undefined, "video"]} />}
-        <section class="watch" aria-label="Video" data-size="video">
+        <section class="watch stack" aria-label="Video" data-size="video">
           <Show
             when={version() || live()}
             fallback={
@@ -827,12 +827,12 @@ export function Project(p: {
               ) : (
                 <div class="nothing">
                   <h2>Its file is gone</h2>
-                  <p>{video()!.versions.at(-1)!.file}</p>
+                  <p class="sunk">{video()!.versions.at(-1)!.file}</p>
                 </div>
               )
             }
           >
-            <div class="which" hidden={reads() && made().length < 2}>
+            <div class="which across" hidden={reads() && made().length < 2}>
               <Show when={!one()}>
                 <IconButton
                   icon="prev"
@@ -889,7 +889,7 @@ export function Project(p: {
               <For each={video()?.posted ?? []}>
                 {(x) => (
                   <a
-                    class={["posted", x.went]}
+                    class={["posted across", x.went]}
                     href={x.url}
                     target="_blank"
                     rel="noopener"
@@ -1014,9 +1014,9 @@ export function Project(p: {
             before={grid() ? 3 : 2}
             makes={[grid() ? "video" : undefined, "talk"]}
           />
-          <section class="talk" aria-label="Comments" data-size="talk">
+          <section class="talk stack" aria-label="Comments" data-size="talk">
             <Show when={!guest() && loaded().stage.asks.some((a) => !a.answer)}>
-              <div class="question">
+              <div class="question card stack">
                 <Questions
                   of={loaded().stage.asks.filter((a) => !a.answer)}
                   id={id()}
@@ -1036,12 +1036,12 @@ export function Project(p: {
                 ]}
               />
             </Show>
-            <ol>
+            <ol class="stack">
               <For
                 each={listed()}
                 keyed={(n) => n.id}
                 fallback={
-                  <li class="empty">
+                  <li class="empty stack">
                     <None>
                       No comments yet. Say what you’d change
                       {is() === "video" ? ", or draw on the video." : "."}
@@ -1050,7 +1050,7 @@ export function Project(p: {
                 }
               >
                 {(n) => (
-                  <li>
+                  <li class="stack">
                     <Comment
                       who={n().who}
                       text={n().text}
@@ -1158,14 +1158,14 @@ export function Project(p: {
       <Show when={version() && (!reads() || talk())}>
         <footer class="columns" aria-label="Review">
           <Show when={grid()}>
-            <div class="sheet">
+            <div class="sheet across">
               <About />
               <small>
                 {seen().filter((v) => v.standing === "approved").length} of {seen().length} approved
               </small>
             </div>
           </Show>
-          <div class="watch">
+          <div class="watch across">
             {!grid() && group() && <About />}
             <Show when={!reads() && !live()}>
               <Button icon="undo" on={sentBack()} onClick={() => speak()}>
@@ -1214,7 +1214,7 @@ export function Project(p: {
                       <Show when={withTime()}>{clock(now())}</Show>
                     </button>
                   </Show>
-                  <span class={["whom", { lots: wide() }]}>
+                  <span class={["whom wraps", { lots: wide() }]}>
                     {wide() ? (
                       Object.keys(group()!).length ? (
                         <Whole />
@@ -1300,7 +1300,7 @@ function Piece(p: {
       return is === "report" ? (await fetch(src)).text() : "";
     });
   return (
-    <div class="piece">
+    <div class="piece stack">
       {p.kind === "report" ? (
         <Report
           space={p.space}

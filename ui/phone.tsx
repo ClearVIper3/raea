@@ -57,7 +57,7 @@ export function Screen(p: { onClose: () => void }) {
     <Sheet name="Phone" class="phone" onClose={p.onClose}>
       <header>
         <h2>Phone</h2>
-        <p>
+        <p class="line">
           {!is()?.on
             ? "Starting. It takes about half a minute."
             : is()!.signed

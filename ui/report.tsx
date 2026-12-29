@@ -397,13 +397,13 @@ export function Report(p: {
               );
     return (
       <div>
-        <div class="tells">
+        <div class="tells stack">
           <Show when={kind || s.part}>
-            <p class="kind-of">
+            <p class="kind-of across line">
               <Show when={kind} fallback={s.part}>
                 <Icon name={kind![1]} />
                 <b>{kind![0]}</b>
-                <small>{note}</small>
+                <small class="cut">{note}</small>
               </Show>
             </p>
           </Show>
@@ -439,7 +439,7 @@ export function Report(p: {
   /** What was starred and what wasn't, and what can be done with it. */
   const Picks = () => (
     <div>
-      <div class="tells">
+      <div class="tells stack">
         <div class="words">
           <h2>Your picks</h2>
           <p>raea looks for more like what you star, and won’t suggest what isn’t for you again.</p>
@@ -448,7 +448,7 @@ export function Report(p: {
       <ul class="chosen">
         <For each={asked()} keyed={(x) => `${x.is}/${x.what}`}>
           {(x) => (
-            <li class={{ no: chose(x()) === "no" }}>
+            <li class={["across", { no: chose(x()) === "no" }]}>
               <button
                 type="button"
                 class="over"
@@ -499,13 +499,13 @@ export function Report(p: {
     );
   };
   return (
-    <article class="deck" ref={(e) => (deck = e)}>
+    <article class="deck stack" ref={(e) => (deck = e)}>
       <div class="along" ref={(e) => (track = e)} onScroll={settle} onContextMenu={menu}>
         <For each={cards()}>
           {(s, i) => (
             <section
               class={[
-                "slide",
+                "slide card",
                 { flip: !("end" in s) && s.shows?.is === "reference" && s.shows.flip },
               ]}
               data-is={"end" in s ? s.end : (s.shows?.is ?? "words")}
@@ -534,6 +534,7 @@ export function Report(p: {
               return (
                 <button
                   type="button"
+                  class="middle"
                   aria-label={`Slide ${i() + 1}: ${s.title}`}
                   aria-current={i() === p.at ? "true" : undefined}
                   data-tip={s.title.replace(/<[^>]*>|\[|\]\([^)]*\)/g, "")}
@@ -544,7 +545,7 @@ export function Report(p: {
                   </Pic>
                   <Show when={ask && chose(ask)}>
                     {(is) => (
-                      <i class={is()}>
+                      <i class={["middle", is()]}>
                         <Icon name={is() === "yes" ? "star" : "close"} />
                       </i>
                     )}
@@ -588,7 +589,7 @@ function Compare(p: {
         .slice(0, 3);
   return (
     <Show when={rows().length}>
-      <figure class={["compare", tone(axes(p.all), p.by)]}>
+      <figure class={["compare stack", tone(axes(p.all), p.by)]}>
         <h3>{spoken(p.by)}</h3>
         <For each={rows()}>
           {(x) => (

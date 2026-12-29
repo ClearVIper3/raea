@@ -165,7 +165,7 @@ export const Said = (p: { of: Heard[]; under?: (h: Heard) => JSX.Element }) => (
         {(h) => (
           <div>
             <p>{h.text}</p>
-            <small>
+            <small class="across">
               {p.under?.(h)}
               <Show when={h.likes}>
                 <Icon name="heart" /> {h.likes}
@@ -193,7 +193,7 @@ export function Post(p: {
   const [over, setOver] = createSignal(false);
   return (
     <figure
-      class={["post", { out: !!p.out }]}
+      class={["post stack", { out: !!p.out }]}
       data-post={p.of.id}
       onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
       onPointerLeave={() => setOver(false)}
@@ -216,7 +216,7 @@ export function Post(p: {
       <Show when={p.onKeep}>
         <button
           type="button"
-          class="tick"
+          class="tick middle"
           aria-label={`${p.out ? "Put back" : "Leave out"} ${titled(p.of)}`}
           data-tip={p.out ? "Put it back" : "Leave it out"}
           onClick={() => p.onKeep!(!!p.out)}
@@ -224,10 +224,10 @@ export function Post(p: {
           <Icon name={p.out ? "plus" : "minus"} />
         </button>
       </Show>
-      <figcaption>
-        <span>
+      <figcaption class="stack">
+        <span class="across">
           <Who space={p.space} of={p.of} />
-          <b>{p.of.who}</b>
+          <b class="cut">{p.of.who}</b>
         </span>
         <small class={fared([p.of])}>
           <Show when={FARED[fared([p.of]) ?? ""]}>{(name) => <Icon name={name()} />}</Show>
@@ -266,7 +266,7 @@ export function Group(p: {
   const along = (way: number) =>
     row.scrollBy({ left: way * row.clientWidth * 0.8, behavior: "smooth" });
   return (
-    <section class={["group", { wall: !!p.wall }]} aria-label={p.title || "Posts"}>
+    <section class={["group stack", { wall: !!p.wall }]} aria-label={p.title || "Posts"}>
       <Show when={p.title || p.of.length > 4}>
         <header>
           <h3>{p.title}</h3>
@@ -369,12 +369,12 @@ function Viewer(p: {
       class={`wide seen${talk().length ? " heard-too" : ""}`}
       onClose={p.onClose}
     >
-      <div class="reel">
+      <div class="reel middle">
         <Show when={p.at.id} keyed>
           <Shown space={p.space} of={p.at} />
         </Show>
       </div>
-      <div>
+      <div class="stack">
         <header>
           <Who space={p.space} of={p.at} />
           <h2>{p.at.who}</h2>
@@ -399,7 +399,7 @@ function Viewer(p: {
         <p>{p.at.text}</p>
         <Show when={p.at.said}>
           <details class="more-of-it">
-            <summary>
+            <summary class="across">
               <Icon name="chevron" />
               What’s said
             </summary>
@@ -442,7 +442,7 @@ function Viewer(p: {
         </footer>
       </div>
       <Show when={talk().length}>
-        <section class="heard" aria-label="Comments">
+        <section class="heard stack" aria-label="Comments">
           <h3>
             Comments{" "}
             <small>

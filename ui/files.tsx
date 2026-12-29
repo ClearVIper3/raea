@@ -197,7 +197,7 @@ function Shelf(p: {
     flip = (id: string) => p.onPicks(flipped(p.picks, id));
   return (
     <>
-      <div class="bar">
+      <div class="bar across">
         <Show when={at() && at() !== p.at}>
           <IconButton icon="back" name="All of them" onClick={() => setAt(p.at)} />
           <h2>{at()}</h2>
@@ -269,7 +269,7 @@ function Shelf(p: {
                 aria-pressed={p.onOpen ? undefined : yes(p.picks.includes(i().id))}
                 onClick={() => (p.picks.length || !p.onOpen ? flip(i().id) : p.onOpen(i().id))}
               >
-                <span>
+                <span class="middle sunk">
                   {i().pic ? (
                     <img
                       src={i().pic}
@@ -285,13 +285,13 @@ function Shelf(p: {
               </button>
               <button
                 type="button"
-                class="tick"
+                class="tick middle"
                 role="checkbox"
                 aria-checked={yes(p.picks.includes(i().id))}
                 aria-label={`Pick ${i().name}`}
                 onClick={() => flip(i().id)}
               >
-                <span>
+                <span class="middle">
                   <Icon name="check" />
                 </span>
               </button>
@@ -307,7 +307,7 @@ export const Picker = (p: Choosing & { onClose: () => void }) => {
   const name = p.briefs ? "Earlier briefs" : "Choose from this space";
   return (
     <Sheet name={name} class="wide" onClose={p.onClose}>
-      <div class="choose">
+      <div class="choose stack">
         <h2>{name}</h2>
         <Loading fallback={<p class="line">Getting what’s here</p>}>
           <Choices {...p} />
@@ -520,7 +520,7 @@ export function Clip(p: { space: string; clip: Said; from?: number; onClose: () 
   const [now, setNow] = createSignal((p.from ?? 0) / RATE);
   return (
     <Sheet name={p.clip.name} class="wide" onClose={p.onClose}>
-      <div class="clip">
+      <div class="clip wraps">
         {p.clip.file ? (
           <video
             ref={video}

@@ -280,7 +280,7 @@ export function Engine(p: { fresh?: boolean }) {
               <button
                 type="button"
                 class={[
-                  "spot",
+                  "spot card",
                   {
                     dim: !!s().row && !lit(s().on),
                     picked: picks().includes(s().id),
@@ -301,19 +301,19 @@ export function Engine(p: { fresh?: boolean }) {
                   e.shiftKey ? flip(row ?? s().id) : pick(row ?? s().id);
                 }}
               >
-                <span class="head">
+                <span class="head across">
                   <Sign of={s()} />
                   <span>
                     <b>{named(drawn(), s().id).says}</b>
-                    <Show when={under(s())}>{(u) => <small>{u()}</small>}</Show>
+                    <Show when={under(s())}>{(u) => <small class="cut">{u()}</small>}</Show>
                   </span>
                   <Show when={s().step?.apps.length && !on(s()).length}>
-                    <span class="uses">
+                    <span class="uses across">
                       <For each={s().step!.apps.slice(0, 3)}>{(a) => <AppLogo of={a} />}</For>
                     </span>
                   </Show>
                   <Show when={on(s()).length}>
-                    <span class="cats">
+                    <span class="cats across">
                       <For each={on(s()).slice(0, 2)}>
                         {(l) => <Cat of={l.id} live={busy(workOn(l.space.name, l.project.name))} />}
                       </For>
@@ -324,7 +324,7 @@ export function Engine(p: { fresh?: boolean }) {
                 <For each={s().rows}>
                   {(r) => (
                     <span
-                      class={["outcome", r.kind, { picked: picks().includes(r.id) }]}
+                      class={["outcome across", r.kind, { picked: picks().includes(r.id) }]}
                       style={{ top: `${r.y}px`, height: `${r.h}px` }}
                       data-part={r.id}
                       data-tip={r.start ? says(r.start) : r.more?.join("\n")}
@@ -348,7 +348,7 @@ export function Engine(p: { fresh?: boolean }) {
       )}
       <Show when={at()}>
         {(s) => (
-          <aside class="panel" aria-label={at() && named(drawn(), open()!).says}>
+          <aside class="panel stack" aria-label={at() && named(drawn(), open()!).says}>
             <span class="does">
               <Show when={!start() && (s().product ?? s().step)}>
                 <IconButton
@@ -389,9 +389,9 @@ export function Engine(p: { fresh?: boolean }) {
           </aside>
         )}
       </Show>
-      <div class="bar">
+      <div class="bar stack">
         <Show when={job() && (busy(job()) || job()!.state === "failed")}>
-          <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
+          <p class={["across", { wrong: job()!.state === "failed" }]} aria-live="polite">
             <Cat of="workflow" live={busy(job())} />
             <span>{lately(job()) || "Reading it"}</span>
             {busy(job()) && (
@@ -756,7 +756,7 @@ function Does(p: { of: Step; on: Loaded[] }) {
       </Show>
       <h2>{p.of.title}</h2>
       <Show when={p.of.by !== "raea"}>
-        <div class="named">
+        <div class="named across line">
           <Whose step={p.of} />
           {p.of.by === "send"
             ? `Goes to ${p.of.to.join(", ") || "nowhere yet"}`

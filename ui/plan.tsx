@@ -12,8 +12,8 @@ import { whom } from "./subject.tsx";
 
 /** One thing it goes on: whether it's there, and what would bring it. */
 const Has = (p: { is: boolean; name: string; says: string; does?: string; onDo?: () => void }) => (
-  <li class={{ there: p.is }}>
-    <span>
+  <li class={["across", { there: p.is }]}>
+    <span class="middle">
       <Icon name={p.is ? "check" : "minus"} />
     </span>
     <b>{p.name}</b>
@@ -39,7 +39,7 @@ export function Plan(p: { l: Loaded }) {
         : l.join(", ");
     };
   return (
-    <section class="plan" aria-label="The plan">
+    <section class="plan stack" aria-label="The plan">
       <div>
         <h3>What it goes on</h3>
         <ul>
@@ -75,10 +75,10 @@ export function Plan(p: { l: Loaded }) {
       <Show when={is().good.length}>
         <div>
           <h3>Doing well so far</h3>
-          <p class="good">
+          <p class="good wraps">
             <For each={is().good}>
               {(g, i) => (
-                <span>
+                <span class="across">
                   <span class={["tone", `t${i() % 6}`]}>{spoken(g.value)}</span>
                   <small>
                     {g.times.toFixed(1)}× usual, {many(g.who, "brand")}

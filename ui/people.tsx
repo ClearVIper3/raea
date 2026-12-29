@@ -83,7 +83,7 @@ export function People() {
                 <Face who={x().name} />
                 <b>{x().title}</b>
                 <small>{x().name === you().name ? "You" : (x().email ?? "No email yet")}</small>
-                <p>
+                <p class="line">
                   {decides(x())
                     .map((s) => s.title)
                     .join(", ") || may(x())}
@@ -168,7 +168,7 @@ export function Person(p: { name: string }) {
       <Show when={x()} fallback={<None>Nobody here goes by that.</None>}>
         {(is) => (
           <div class="page settings">
-            <header class="banner">
+            <header class="banner card">
               <Show when={person(p.name).photo}>{(src) => <Glow src={src()} />}</Show>
               <Picture
                 name="Change photo"

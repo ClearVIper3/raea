@@ -122,7 +122,7 @@ export const Say = (p: {
   onSay: (text: string) => unknown;
 }) => (
   <form
-    class={["say", p.class ?? ""]}
+    class={["say across", p.class ?? ""]}
     style={p.style}
     onSubmit={async (e) => {
       e.preventDefault();
@@ -146,7 +146,7 @@ export const Say = (p: {
         p.onEscape();
       }}
     />
-    <button type="submit" class="go" aria-label={p.does} data-tip={p.does}>
+    <button type="submit" class="go middle" aria-label={p.does} data-tip={p.does}>
       <Icon name={p.icon ?? "send"} />
     </button>
   </form>
@@ -206,10 +206,10 @@ export const Switch = (p: {
   name?: string;
   onSwitch?: (on: boolean) => void;
 }) => (
-  <label class="row">
+  <label class="row across">
     {p.lead}
     <div>
-      <b>{p.title}</b>
+      <b class="across">{p.title}</b>
       <small>{p.says}</small>
     </div>
     <input
@@ -298,7 +298,7 @@ export const Row = (p: {
   opens?: string;
   children?: JSX.Element;
 }) => (
-  <div class="row">
+  <div class="row across">
     {p.onOpen && (
       <button
         type="button"
@@ -309,7 +309,7 @@ export const Row = (p: {
     )}
     {p.lead}
     <div>
-      <b>{p.title}</b>
+      <b class="across">{p.title}</b>
       {p.says && <small>{p.says}</small>}
     </div>
     {p.children}
@@ -319,10 +319,10 @@ export const Row = (p: {
 export const Address = (p: { of: string }) => (
   <button
     type="button"
-    class="link"
+    class="link across"
     onClick={() => void act(navigator.clipboard.writeText(p.of), "Copied")}
   >
-    <span>{p.of.replace(/^https?:\/\//, "")}</span>
+    <span class="cut line">{p.of.replace(/^https?:\/\//, "")}</span>
     <Icon name="copy" />
     Copy
   </button>
@@ -538,7 +538,7 @@ export const Words = (p: {
 
 /** Nothing's here: why, and what would change that. */
 export const None = (p: { children: JSX.Element; does?: JSX.Element }) => (
-  <div class="none">
+  <div class="none stack">
     <Cat of="nobody" />
     <p>{p.children}</p>
     {p.does}
@@ -565,6 +565,7 @@ export const Names = (p: {
           {spoken(x.value)}
           <Show when={p.onOut}>
             <button
+              class="middle"
               type="button"
               aria-label={`Take off ${spoken(x.value)}`}
               onClick={() => p.onOut!(x.name)}
@@ -827,7 +828,7 @@ export const Said = () => (
             all.at((i + by) % all.length)!.focus();
           }}
         >
-          {m.name && <b>{m.name}</b>}
+          {m.name && <b class="cut">{m.name}</b>}
           <For each={m.groups}>
             {(g) => (
               <div>
@@ -836,7 +837,7 @@ export const Said = () => (
                     <button
                       type="button"
                       role="menuitem"
-                      class={{ danger: !!i.danger }}
+                      class={["across", { danger: !!i.danger }]}
                       onClick={() => {
                         setMenu();
                         i.run();
@@ -858,7 +859,7 @@ export const Said = () => (
     </Show>
     <Show when={told()}>
       {(t) => (
-        <div class={["toast", { wrong: !!t().wrong }]} role={t().wrong ? "alert" : "status"}>
+        <div class={["toast across", { wrong: !!t().wrong }]} role={t().wrong ? "alert" : "status"}>
           <span>{t().says}</span>
           <Show when={t().undo}>
             <button

@@ -27,7 +27,7 @@ export const Comment = (p: {
       <svg viewBox="0 0 8 10" aria-hidden="true">
         <path d="M8 0v10H0C4 9 7 6 8 0Z" />
       </svg>
-      <span class="by">
+      <span class="by across">
         <b>{person(p.who).name}</b>
         {person(p.who).client && !here().guest && <span class="tone">Client</span>}
         {p.tags}

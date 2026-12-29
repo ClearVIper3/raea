@@ -81,10 +81,10 @@ function Rail() {
         data-tip={open() ? undefined : l.name}
         onClick={() => l.go()}
       >
-        <span>
+        <span class="middle">
           {l.space ? <Logo src={logo(l.space)} name={l.name} /> : <Icon name={l.icon!} />}
         </span>
-        <b>{l.name}</b>
+        <b class="cut">{l.name}</b>
         {l.space && <Waits space={l.space} />}
       </button>
     );
@@ -116,7 +116,7 @@ function Rail() {
           }
         >
           <Logo src={here().logo && file(here().logo!)} name={here().name} />
-          <b>{here().name}</b>
+          <b class="cut">{here().name}</b>
           <Icon name="chevron" />
         </button>
         <IconButton
@@ -127,7 +127,7 @@ function Rail() {
       </header>
       <Line name="Search" icon="search" go={() => setMaking("search")} />
       <Line name="All projects" icon="layers" on={!at()[0]} go={() => go("")} />
-      <div>
+      <div class="stack">
         <For each={there(here().spaces)} keyed={(s) => s.name}>
           {(s) => (
             <Line name={s().title} space={s()} on={s().name === at()[0]} go={() => go(s().name)} />

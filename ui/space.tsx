@@ -221,7 +221,7 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
     p.onPick({ ...p.pick, q: "" });
   };
   return (
-    <div class="sift">
+    <div class="sift across">
       <span class={["look", { on: look() }]}>
         <IconButton
           icon="search"
@@ -344,7 +344,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                 </Show>
               )}
             </For>
-            <span>
+            <span class="middle">
               <Icon name="plus" />
             </span>
             New project
@@ -381,7 +381,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       </Show>
       <Show when={all().length}>
         <div class="desk">
-          <section aria-label="Actions">
+          <section class="card" aria-label="Actions">
             <h2>
               Actions
               {mine().length > 0 && <small>{mine().length}</small>}
@@ -463,7 +463,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                       s().wrong ? (
                         <>
                           <Tag tone="bad">Not working</Tag>
-                          <span>{s().wrong}</span>
+                          <span class="cut">{s().wrong}</span>
                         </>
                       ) : s().every ? (
                         `Starts ${startsWhen(s()).replace(/^\S+ day/, (x) => x.toLowerCase())}`
@@ -498,7 +498,7 @@ function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
         <h2>Archive</h2>
         <Sift pick={pick()} chips={chips()} onPick={setPick} />
       </header>
-      <div>
+      <div class="wraps">
         <For each={shown()} keyed={(l) => l.id} fallback={<None>Nothing matches.</None>}>
           {(l) => <Story l={l()} whose={p.whose} />}
         </For>
@@ -562,16 +562,16 @@ function Story(p: { l: Loaded; whose: boolean }) {
           <Cat of={p.l.id} live />
         </span>
       </Show>
-      <span class="says">
+      <span class="says stack">
         {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
         <Show when={toRead(p.l)}>
-          <span class="is">
+          <span class="is across">
             <Icon name="file" /> Report
             {unread(p.l) && <i class="dot" role="img" aria-label="You haven’t read it" />}
           </span>
         </Show>
         <b>{p.l.project.title}</b>
-        <span>
+        <span class="across">
           <Tag tone={p.l.project.archived ? "calm" : sign()?.tone}>
             {p.l.project.archived
               ? "Archived"
@@ -637,7 +637,7 @@ const On = (p: {
     says={
       <>
         {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
-        <span>
+        <span class="cut">
           {p.l.project.title}
           {p.says && `: ${p.says}`}
         </span>
@@ -674,7 +674,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
           {p.n.l.project.due && (
             <Tag tone={pressing(p.n.l.project.due)}>{dueIn(p.n.l.project.due)}</Tag>
           )}
-          <span>{p.n.says}</span>
+          <span class="cut">{p.n.says}</span>
         </>
       }
     >
