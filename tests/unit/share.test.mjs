@@ -181,6 +181,8 @@ test("they comment and take it back by the name they gave, and are never anybody
     note = (who, text, more = {}) =>
       ask(`${link}api/cedar/note`, { args: ["0:00", text], on, ...more }, who);
   assert.equal((await note(undefined, "hello")).status, 400);
+  const flood = await note("ann", "x".repeat(6e6));
+  assert.deepEqual([flood.status, flood.is.error], [400, "that's too long"], "it isn't even read");
   const { is } = await note("ann", "Bluer", { person: "ann" });
   const { notes } = await command("note", [], {}, may);
   assert.equal(notes.find((n) => n.id === is.id).who, "client:ann");
