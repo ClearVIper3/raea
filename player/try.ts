@@ -14,6 +14,8 @@ export type Options = {
   env?: Record<string, string>;
   folder?: string;
   memory?: number;
+  /** without Three.js, for a film that has nothing for it to do */
+  flat?: boolean;
 };
 /** A scene bundled with the cut it's in, if there is one. */
 export async function scene(file: string, { which, env, memory }: Options = {}) {
@@ -33,7 +35,7 @@ const packed = (b: Bundle) =>
   );
 
 export async function serve(file: string, options: Options = {}) {
-  const made = await engine(),
+  const made = await engine(options.flat),
     page = await Bun.build({
       entrypoints: [join(import.meta.dir, "player.ts")],
       target: "browser",

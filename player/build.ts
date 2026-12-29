@@ -35,6 +35,14 @@ const NAMES: Record<string, string> = {
   "three/webgpu": `export * from "three/webgpu"`,
   "three/tsl": `export * from "three/tsl"`,
 };
+/** The flat player has no Three.js: a film of footage, words and pictures needs none, nor WebGPU. */
+const FLAT: Record<string, string> = {
+  ...SEAMS,
+  [join(sdk, "gpu")]: seam("flat/gpu"),
+  [join(here, "seams/gpu")]: seam("flat/gpu"),
+  [join(sdk, "footage")]: seam("flat/footage"),
+  [join(sdk, "model")]: seam("flat/model"),
+};
 const jsx = (moduleName: string): Plugin => ({
   name: "jsx",
   setup(b) {
@@ -62,12 +70,19 @@ const threes: Plugin = {
     }));
   },
 };
-const seams: Plugin = {
+const seams = (flat: boolean): Plugin => ({
   name: "seams",
   setup(b) {
     b.onResolve({ filter: /^\.{1,2}\// }, (a) => {
-      if (a.importer.startsWith(join(here, "seams"))) return;
-      const path = SEAMS[join(a.resolveDir, a.path).replace(/\.ts$/, "")];
+      const at = join(a.resolveDir, a.path).replace(/\.ts$/, "");
+      // what stands in for a part may build on that part
+      if (
+        a.importer.startsWith(join(here, "seams")) &&
+        at.startsWith(sdk) &&
+        at !== join(sdk, "scene")
+      )
+        return;
+      const path = (flat ? FLAT : SEAMS)[at];
       return path ? { path, sideEffects: path !== seam("models") } : undefined;
     });
     b.onResolve({ filter: /^node:/ }, () => ({ path: seam("node"), sideEffects: false }));
@@ -76,15 +91,17 @@ const seams: Plugin = {
       path: join(sdk, "tone-host.ts"),
     }));
     b.onResolve({ filter: /^node-web-audio-api$/ }, () => ({ path: seam("webaudio") }));
+    if (flat) b.onResolve({ filter: /^three/ }, () => ({ path: seam("flat/three") }));
   },
-};
+});
 
 /** The engine for a browser, as files by name, with a list of the names a film's code takes it by. */
-export async function engine() {
+export async function engine(flat = false) {
+  const names = Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three"));
   const { outputFiles, metafile } = await build({
     entryPoints: [
       { in: join(here, "engine.ts"), out: "engine" },
-      ...Object.keys(NAMES).map((n) => ({ in: `name:${n}`, out: n.replace("/", "-") })),
+      ...names.map((n) => ({ in: `name:${n}`, out: n.replace("/", "-") })),
     ],
     outdir: "/",
     bundle: true,
@@ -110,7 +127,7 @@ export async function engine() {
           }));
         },
       },
-      seams,
+      seams(flat),
       threes,
       jsx(join(sdk, "scene.ts")),
     ],
@@ -142,7 +159,7 @@ export async function engine() {
     .find((p) => existsSync(p));
   if (!wasm) throw new Error("the player needs the package @takumi-rs/wasm");
   files.set("takumi.wasm", readFileSync(wasm));
-  return { files, names: Object.keys(NAMES), metafile };
+  return { files, names, metafile };
 }
 
 type Told = Omit<Loaded, "named" | "gone"> & {
@@ -155,6 +172,8 @@ export type Bundle = {
   whole: string[];
   models: string[];
   sounds: string[];
+  /** it's footage, words and pictures alone, which the flat player can draw */
+  flat: boolean;
   /** its code keeps something from one frame to the next, so a frame is only right after those before it */
   keeps: boolean;
   project?: Told;
@@ -165,6 +184,13 @@ export type Bundle = {
 /** What in a scene's code remembers: with any of it, a seek runs the frames between. */
 const KEEPS =
   /\b(createSignal|createStore|createEffect|createRenderEffect|createMemo|onFrame|onKey|useKey|usePointer|createOptimistic|Math\.random|Date\.now|performance\.now)\b|createElement\("model"/;
+
+/** Tags that are part of a page, or of a film's sound. Any other is Three.js's own. */
+const PAGE =
+  /^(div|span|p|b|i|em|strong|u|s|small|br|h[1-6]|ul|ol|li|section|header|footer|main|article|a|label|img|video|sound|music)$/;
+const isFlat = (code: string) =>
+  !/from "three\/|\b(shader|depth|onClick)\b|\b(grade|lut|game)\(/.test(code) &&
+  [...code.matchAll(/\bcreateElement\d*\("([^"]+)"/g)].every(([, tag]) => PAGE.test(tag));
 
 /** A film's code for the player, and the files it may read, each by a name that says nothing of this computer. */
 export async function bundle(
@@ -240,6 +266,7 @@ export async function bundle(
       whole: of(/\.(png|jpe?g|webp|svg|woff2?|ttf|otf|glb|cube)$/i),
       models: of(/\.glb$/i),
       sounds: of(/\.(wav|mp3|m4a|ogg)$/i),
+      flat: isFlat(code),
       keeps: KEEPS.test(code),
       project: project && told(project, code, name),
       told: { factors },
