@@ -78,4 +78,6 @@ jobs:
       - name: tests
         env:
           RAEA_VIDEO_DEVICE: ""
+          # with no graphics chip, Chrome draws WebGPU in software only when it's asked to
+          CHROME_FLAGS: --enable-unsafe-webgpu --ignore-gpu-blocklist ${{ runner.os == 'Linux' && '--enable-features=Vulkan --use-angle=vulkan --use-vulkan=native' || '' }}
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test --parallel=2 --timeout 240000 tests/unit

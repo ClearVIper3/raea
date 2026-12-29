@@ -24,7 +24,7 @@ export async function chrome(url: string, flags: string[] = []) {
         "--mute-audio",
         "--autoplay-policy=no-user-gesture-required",
         ...flags,
-        ...(process.env.CHROME_FLAGS?.split(" ") ?? []),
+        ...(process.env.CHROME_FLAGS?.trim().split(" ") ?? []),
         "about:blank",
       ],
       { stdio: "ignore" },

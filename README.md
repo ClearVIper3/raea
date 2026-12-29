@@ -84,7 +84,7 @@ claude mcp add raea -- raea mcp     # Claude Code
 codex mcp add raea -- raea mcp      # Codex
 ```
 
-In your own product, call `raea render scene.tsx out.mp4`. A scene reads what differs from a table, so one file can make every size, offer and language. Approving, sharing and sending stay with a person.
+In your own product, call `raea render scene.tsx out.mp4`. Or render nothing: `raea page scene.tsx site` writes the film as a small website with the engine in it, which plays in Chrome, Edge and Safari from anywhere that serves files, and `raea page scene.tsx` opens it here and shows each change as you save it. A scene reads what differs from a table, so one file can make every size, offer and language. Approving, sharing and sending stay with a person.
 
 ## Why raea 2
 
