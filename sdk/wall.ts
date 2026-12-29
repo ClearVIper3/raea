@@ -45,17 +45,14 @@ export function walled(
       " ",
     ),
     ...(net ? ["--share-net"] : []),
-    ..."--symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin".split(
-      " ",
-    ),
+    ...["lib", "lib64", "bin", "sbin"].flatMap((d) => ["--symlink", `usr/${d}`, `/${d}`]),
     ...only("--ro-bind", [
       "/usr",
       "/sys",
       // names and settings that programs look for, and none of this computer's secrets
-      ...["ld.so.cache", "passwd", "group", "hosts", "nsswitch.conf", "ssl", "ca-certificates"].map(
-        (f) => `/etc/${f}`,
-      ),
-      ...["alternatives", "fonts", "vulkan", "localtime"].map((f) => `/etc/${f}`),
+      ..."ld.so.cache passwd group hosts nsswitch.conf ssl ca-certificates alternatives fonts vulkan localtime"
+        .split(" ")
+        .map((f) => `/etc/${f}`),
       program,
       realpathSync(process.execPath),
       ...see,

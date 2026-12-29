@@ -70,6 +70,8 @@ test("what a person decides isn't its to do, and it stays in the workspace", asy
     ["oak/film", "serve"],
     ["oak/film", "made", "../../../secret.txt"],
     ["oak/film", "made", join(top, "secret.txt")],
+    ["oak/film", "render", "s.tsx", `-o${join(top, "x.mp4")}`],
+    ["oak/film", "render", "s.tsx", "-o../../../x.mp4"],
     ["../", "brief"],
     ["", "brief"],
   ]) {
