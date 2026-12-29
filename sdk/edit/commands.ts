@@ -730,7 +730,7 @@ const LIST: {
     },
   ],
   note: [
-    "note [TIME TEXT] [--on rN] [--ink 'X,Y X,Y; ...'] [--in F=V] [--re N]  say something about a moment of a video, or a stretch, 0:02-0:04; or list what's been said",
+    "note [TIME TEXT] [--on rN|now] [--ink 'X,Y X,Y; ...'] [--in F=V] [--re N]  say something about a moment of a video, or a stretch, 0:02-0:04; or list what's been said",
     0,
     async ({ p, args, v, by, text, one }) => {
       if (!args.length) return { notes: notes(p, text, one()) };
@@ -751,7 +751,7 @@ const LIST: {
       const [from, until] = args[0].split("-").map(moment);
       if (until !== undefined && until <= from) throw new Refused("a stretch ends after it starts");
       return note(p, by, from, args.slice(1).join(" "), {
-        on: v.on ? number(v.on.replace(/^r/, "")) : re?.on,
+        on: v.on === "now" ? "now" : v.on ? number(v.on.replace(/^r/, "")) : re?.on,
         ink,
         until,
         re: re?.id,

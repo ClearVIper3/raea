@@ -290,14 +290,15 @@ export function Project(p: {
       } = {},
     ) => {
       const { from = 0, until, ink } = more,
-        whose = more.for ?? more.all;
+        now = !more.on && live(),
+        whose = more.for ?? more.all ?? (now ? video()?.factors : undefined);
       return act(
         change(
           p.space.name,
           "note",
           of({
             args: [`${from.toFixed(2)}${until ? `-${until.toFixed(2)}` : ""}`, text],
-            on: `r${more.on ?? version()!.id}`,
+            on: now ? "now" : `r${more.on ?? version()!.id}`,
             ...(ink?.length && {
               ink: ink.map((l) => l.map((q) => q.join(",")).join(" ")).join(";"),
             }),

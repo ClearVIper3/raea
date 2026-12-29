@@ -125,7 +125,10 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
 });
 
 test("jobs go one at a time, can be stopped, and outlive the server", async () => {
-  await put("cedar/may/slow.tsx", scene("{ const f = useFrame(); return <div style={{ width: f() }} />; }", 100000));
+  await put(
+    "cedar/may/slow.tsx",
+    scene("{ const f = useFrame(); return <div style={{ width: f() }} />; }", 100000),
+  );
   await put("cedar/may/quick.tsx", scene("<div />"));
   const job = async (f, o) => (await ok("api/cedar/render", { project: "may", args: [f, o] })).id,
     state = async (id) => (await ok("api")).jobs.find((j) => j.id === id).state,
@@ -156,6 +159,51 @@ test("jobs go one at a time, can be stopped, and outlive the server", async () =
   assert.equal((await ends(b)).state, "done");
   if (other.exitCode === null) await new Promise((r) => other.on("exit", r));
   assert.ok(existsSync(join(root, "cedar/may/d.mp4")));
+});
+
+test("a video is watched while it's made, and only what a change is about is made again", async () => {
+  const at = "cedar/live/video.tsx",
+    seen = (last) =>
+      scene(
+        `<div style={{ width: 9, height: 9, background: useFrame()() < 70 ? "red" : "${last}" }} />`,
+        90,
+      );
+  await put("cedar/live/brief.md", "---\n---\nOne to watch.");
+  const nothing = await fetch(new URL("api/cedar/live?project=live", s.url)),
+    first = nothing.body.getReader();
+  assert.match(new TextDecoder().decode((await first.read()).value), /"none":true/);
+  await first.cancel();
+
+  await put(at, seen("green"));
+  const watched = await fetch(new URL("api/cedar/live?project=live", s.url)),
+    lines = watched.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  /** What's heard until it's done: the pieces it's put together from, and those that were made. */
+  const heard = async () => {
+    let film;
+    const there = [];
+    for (;;) {
+      while (!rest.includes("\n\n")) rest += (await lines.read()).value;
+      const one = rest.slice(0, rest.indexOf("\n\n"));
+      rest = rest.slice(one.length + 2);
+      if (!one.startsWith("data: ")) continue;
+      const is = JSON.parse(one.slice(6));
+      assert.ok(!is.wrong, is.wrong);
+      if (is.film) film = is.film;
+      if (is.there) there.push(is.there);
+      if (is.done && film) return { names: film.pieces.map((p) => p.name), there };
+    }
+  };
+  const was = await heard();
+  assert.deepEqual([...was.there].sort(), [...was.names].sort());
+  const piece = await fetch(new URL(`api/cedar/pieces/${was.names[0]}`, s.url));
+  assert.equal(new TextDecoder().decode((await piece.arrayBuffer()).slice(4, 8)), "ftyp");
+  assert.equal((await fetch(new URL("api/cedar/pieces/..%2Fspace.md", s.url))).ok, false);
+  await put(at, seen("blue"));
+  const now = await heard();
+  assert.equal(now.names[0], was.names[0], "what's as it was is the same piece");
+  assert.notEqual(now.names.at(-1), was.names.at(-1));
+  await lines.cancel();
 });
 
 test("nothing outside the workspace is read or written, and no other site can ask", async () => {

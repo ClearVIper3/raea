@@ -173,13 +173,14 @@ export function where(cut: Cut, n: Entry<"note">, length = cut.length) {
   return p && p.start + n.at! - p.from;
 }
 
-/** What someone said of a moment, tied to what was playing in the video they watched. */
+/** What someone said of a moment, tied to what was playing in the video they watched: one that was made, or the cut as it
+ *  is now. */
 export async function note(
   p: Project,
   by: By,
   shown: number,
   text: string,
-  o: { on?: number; ink?: Ink; until?: number; re?: number; for?: Factors } = {},
+  o: { on?: number | "now"; ink?: Ink; until?: number; re?: number; for?: Factors } = {},
 ) {
   const log = p.log(),
     on = standing(log),
@@ -194,14 +195,14 @@ export async function note(
       JSON.stringify([p.cut(r.for).parts, p.cut(r.for).pictures]) ===
       JSON.stringify([r.parts, r.pictures]);
   let r = o.on === undefined ? undefined : all.find((e) => e.id === o.on);
-  if (o.on !== undefined && !r)
+  if (typeof o.on === "number" && !r)
     throw new Refused(`there's no video r${o.on}: ${list() || "none was made"}`);
-  if (!r && latest.length) {
+  if (!o.on && latest.length) {
     if (latest.length > 1 || !was(latest[0]))
       throw new Refused(`which video did they watch? --on ${list()}`);
     r = latest[0];
   }
-  const factors = r?.for ?? p.videos()[0],
+  const factors = r?.for ?? p.videos().find((v) => fits(o.for, { ...job(p).factors, ...v })) ?? {},
     cut = r ?? p.cut(factors),
     seen = sourceAt(cut as Cut, shown, cut.pictures);
   if (r?.length && shown >= r.length)
