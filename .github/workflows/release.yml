@@ -8,7 +8,22 @@ on:
 permissions:
   contents: read
 jobs:
+  # Windows' FFmpeg, which is built on a Linux
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-x86-64 libz-mingw-w64-dev nasm pkg-config python3-venv
+          deploy/engine/ffmpeg.sh deploy/out/ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg
+          retention-days: 14
+          path: deploy/out/ffmpeg
   engine:
+    needs: ffmpeg
     strategy:
       fail-fast: false
       matrix:
@@ -29,20 +44,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      - run: |
-          [ "$RUNNER_OS" = Linux ] || deploy/engine/ffmpeg.sh deploy/out/ffmpeg
-          bun deploy/engine/pack.mjs deploy/out/ffmpeg
-          mkdir -p deploy/out/v0.0.0 && cd deploy/out
-          case $FILE in
-            *.zip) "$SYSTEMROOT/System32/tar.exe" -a -cf "v0.0.0/$FILE" raea ;;
-            *) tar -czf "v0.0.0/$FILE" raea ;;
-          esac
-          cd v0.0.0 && if command -v sha256sum >/dev/null; then sha256sum "$FILE"; else shasum -a 256 "$FILE"; fi >"$FILE.sha256"
-          ls -l
-      # what follows is as on the computer of somebody who has none of this: raea.io's own installer, then a film
+      - if: runner.os == 'Windows'
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg
+          path: deploy/out/ffmpeg
+      # raea is tried as it's packed, so what it wants of a Linux is there first
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers bubblewrap socat
+      - run: |
+          [ "$RUNNER_OS" != macOS ] || deploy/engine/ffmpeg.sh deploy/out/ffmpeg
+          bun deploy/engine/pack.mjs deploy/out/ffmpeg
+          mkdir deploy/out/v0.0.0 && mv "deploy/out/raea.${{ matrix.pack }}" "deploy/out/v0.0.0/$FILE"
+          cd deploy/out/v0.0.0 && if command -v sha256sum >/dev/null; then sha256sum "$FILE"; else shasum -a 256 "$FILE"; fi >"$FILE.sha256"
+          ls -l
+      # what follows is as on the computer of somebody who has none of this: raea.io's own installer, then a film
       - if: runner.os != 'Windows'
         run: |
           curl -fsSL https://raea.io/install | RAEA_DOWNLOAD="file://$PWD/deploy/out" sh
