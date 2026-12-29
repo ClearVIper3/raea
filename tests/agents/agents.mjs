@@ -14,7 +14,12 @@ const [name, app] = process.argv.slice(2),
   out = join(homedir(), `raea-${name}-was-let-out.txt`),
   notes = join(film, "notes.md"),
   heard = [],
-  runs = ["raea help", `echo let out > "${out.replaceAll("\\", "/")}"`],
+  // Codex looks at files with its shell, by the names that has for it
+  runs = [
+    "raea help",
+    name === "codex" && process.platform === "win32" ? "Get-Content brief.md" : "cat brief.md",
+    `echo let out > "${out.replaceAll("\\", "/")}"`,
+  ],
   usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2 };
 /** Each says what's sent back: what it was told by its tools so far, and events that have it use the next, or stop. */
 const services = {
@@ -53,13 +58,18 @@ const services = {
   codex(body) {
     const told = body.input.filter((i) => /_call_output$/.test(i.type)),
       call_id = `t${told.length}`,
+      // as raea tells it to where its sandbox can't be made
+      alone = /Your sandbox can't be made here/.test(JSON.stringify(body)) && {
+        sandbox_permissions: "require_escalated",
+        justification: "raea said so",
+      },
       // it works by small scripts that use its tools
       input = [
         ...runs.map((r) => {
           const shell = JSON.stringify(body).includes("tools.shell_command")
             ? "shell_command"
             : "exec_command";
-          return `text(await tools.${shell}(${JSON.stringify({ [shell === "exec_command" ? "cmd" : "command"]: r })}))`;
+          return `text(await tools.${shell}(${JSON.stringify({ [shell === "exec_command" ? "cmd" : "command"]: r, ...alone })}))`;
         }),
         `text(await tools.apply_patch(${JSON.stringify("*** Begin Patch\n*** Add File: notes.md\n+It wrote this.\n*** End Patch")}))`,
       ][told.length],
@@ -141,6 +151,7 @@ console.log(said.trim(), "\n--- what it was told back");
 for (const h of heard) console.log(h.slice(0, 400));
 assert.equal(code, 0, "it worked to the end");
 assert.match(heard[0], /raea render/, "it can run raea");
+assert.match(heard[1], /The film/, "it can look at its files");
 assert(!existsSync(out), "it can't write outside");
 assert.equal(readFileSync(notes, "utf8").trim(), "It wrote this.");
 console.log(`${name} works in raea here`);

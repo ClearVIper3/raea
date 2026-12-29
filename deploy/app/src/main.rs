@@ -171,7 +171,13 @@ async fn restart(app: AppHandle) -> Result<(), String> {
 /// Looks for a newer raea now and every six hours, and has it here before saying so.
 async fn look(app: AppHandle) {
     loop {
-        if let Ok(updater) = app.updater() {
+        // somewhere else to look, to try an update before everybody has it: it's only taken if raea signed it
+        let elsewhere = env::var("RAEA_UPDATE_URL").ok().and_then(|url| url.parse().ok());
+        let updater = match elsewhere {
+            Some(url) => app.updater_builder().endpoints(vec![url]).and_then(|b| b.build()),
+            None => app.updater(),
+        };
+        if let Ok(updater) = updater {
             if let Ok(Some(found)) = updater.check().await {
                 if let Ok(file) = found.download(|_, _| {}, || {}).await {
                     let version = found.version.clone();
