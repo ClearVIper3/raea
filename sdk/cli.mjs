@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { build } from "esbuild";
 import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -302,7 +301,9 @@ if (!["render", "play"].includes(command) && !COMMANDS[command])
 /** Reading and rendering wait their turn on this computer. */
 const mine = () => turn(() => console.error("waiting for a turn"));
 const sdk = dirname(fileURLToPath(import.meta.url)),
-  three = (name) => join(sdk, "../node_modules/three/build", name),
+  /** Where a file or a package of raea's own is. */
+  own = (name) => Bun.resolveSync(name, sdk),
+  three = (name) => own(`../node_modules/three/build/${name}`),
   dir = mkdtempSync(join(tmpdir(), "raea-")),
   sounds = [],
   models = [],
@@ -313,27 +314,27 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 /** Bundles a scene with what's to be done with it, and says which files it's made of. */
 const made = async (scene, run) => {
   if (!existsSync(scene)) fail(`there's no file ${scene}`);
-  const { metafile } = await build({
-    stdin: { contents: `import film from ${said(resolve(scene))}; ${run}`, resolveDir: sdk },
+  const start = fileURLToPath(new URL("film-to-run.ts", import.meta.url)); // there's no such file: `files` has it
+  const { metafile } = await Bun.build({
+    entrypoints: [start],
+    files: { [start]: `import film from ${said(resolve(scene))}; ${run}` },
     metafile: true,
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    outfile: join(dir, "film.mjs"),
+    target: "bun",
+    outdir: dir,
+    naming: "film.mjs",
     conditions: ["browser"],
     define: { "process.env.NODE_ENV": '"production"' },
-    logLevel: "error",
-    nodePaths: [join(sdk, "../node_modules")],
-    banner: {
-      js: 'import{createRequire as __r}from"node:module";const require=__r(import.meta.url);',
-    },
     plugins: [
       {
         name: "raea",
         setup(b) {
-          b.onResolve({ filter: /^raea$/ }, () => ({ path: join(sdk, "index.tsx") }));
+          b.onResolve({ filter: /^raea$/ }, () => ({ path: own("./index.tsx") }));
           b.onResolve({ filter: /^standardized-audio-context$/ }, () => ({
-            path: join(sdk, "tone-host.ts"),
+            path: own("./tone-host.ts"),
+          }));
+          // the one that draws: asked as Bun would ask, it's the one for a server
+          b.onResolve({ filter: /^solid-js$/ }, () => ({
+            path: own("../node_modules/solid-js/dist/solid.js"),
           }));
           b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
             path: three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
@@ -343,10 +344,10 @@ const made = async (scene, run) => {
           }));
           b.onResolve(
             { filter: /^(@kmamal\/(gpu|sdl)|node-web-audio-api|@takumi-rs\/core)$/ },
-            (a) => {
-              const url = import.meta.resolve(a.path);
-              return { path: a.kind === "require-call" ? fileURLToPath(url) : url, external: true };
-            },
+            (a) => ({
+              path: a.kind === "require-call" ? own(a.path) : import.meta.resolve(a.path),
+              external: true,
+            }),
           );
           b.onResolve(
             {
@@ -355,16 +356,23 @@ const made = async (scene, run) => {
             },
             (a) => {
               const path = resolve(a.resolveDir, a.path);
-              return existsSync(path)
-                ? { path, namespace: "media" }
-                : { errors: [{ text: `there's no file ${a.path}` }] };
+              if (!existsSync(path)) throw new Error(`there's no file ${a.path}`);
+              return { path, namespace: "media" };
             },
           );
+          // a scene is anywhere, and has raea's packages as if it were here
+          b.onResolve({ filter: /^[@\w][^:]*$/ }, (a) => {
+            if (a.importer.includes("node_modules")) return;
+            try {
+              const path = own(a.path);
+              return path.includes("node_modules") ? { path } : undefined;
+            } catch {}
+          });
           b.onLoad({ filter: /.*/, namespace: "media" }, (a) => {
             media.push(a.path);
             if (/\.(wav|mp3|m4a|ogg)$/i.test(a.path)) sounds.push(a.path);
             if (/\.glb$/i.test(a.path)) models.push(a.path);
-            return { contents: `export default ${said(a.path)}` };
+            return { contents: `export default ${said(a.path)}`, loader: "js" };
           });
           b.onLoad({ filter: /\.tsx$/ }, (a) => ({
             contents: transform(readFileSync(a.path, "utf8"), {
@@ -377,17 +385,34 @@ const made = async (scene, run) => {
         },
       },
     ],
-  }).catch(() => process.exit(1));
+  }).catch((e) =>
+    fail(
+      (e.errors ?? [e])
+        .map(({ position: at, message }) =>
+          at?.line
+            ? `${relative(process.cwd(), at.file)}:${at.line}: ${message}\n    ${at.lineText.trim()}`
+            : `${at?.file ? `${relative(process.cwd(), at.file)}: ` : ""}${message}`,
+        )
+        .join("\n"),
+    ),
+  );
   // raea's own files aren't part of it: going back to how a film was would put them back too
   const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d)),
+    // in an order of their own: a bundler's is another each time
     all = Object.keys(metafile.inputs)
       .filter((f) => existsSync(f))
-      .map((f) => resolve(f)),
+      .map((f) => resolve(f))
+      .sort(),
     raea = (f) => ours.some((d) => f.startsWith(d)),
     files = all.filter((f) => !raea(f)),
     stamps = (l) => l.map((f) => `${f} ${statSync(f).size} ${statSync(f).mtimeMs}`).join("\n");
   // what a kept piece was made by, for whether it still is what it would be
-  return { files, media, made: stamps(all.filter(raea)), code: stamps([...files, ...media]) };
+  return {
+    files,
+    media,
+    made: stamps(all.filter(raea)),
+    code: stamps([...files, ...media.sort()]),
+  };
 };
 
 /** A mistake, with the part of whose scene it's in: raea's own insides say nothing to whoever wrote it. */
