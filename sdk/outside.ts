@@ -2,7 +2,7 @@
 // the door's. A workspace asks it by a socket of its own, so nothing that runs in there can read a key, or use an
 // account that's another workspace's. With no door, on a computer of your own, it's the same with the keys that are there.
 import { type App, merge, posts } from "./market.ts";
-import { zernio } from "./zernio.ts";
+import { accountOf, zernio } from "./zernio.ts";
 
 const TO = {
   /** hears what's said */
@@ -44,18 +44,23 @@ export const has = (kind: Kind, workspace = process.env.RAEA_WORKSPACE ?? "mine"
       ? phones().includes(workspace)
       : !!process.env[TO[kind][0]];
 let own: ReturnType<typeof gate>;
-/** Asks one of them something: `outside("groq/models")`. */
-export const outside = (path: string, init: RequestInit = {}): Promise<Response> =>
-  process.env.RAEA_DOOR
-    ? fetch(`http://door/${path}`, { ...init, unix: process.env.RAEA_DOOR } as RequestInit)
-    : (own ??= gate(process.env.RAEA_WORKSPACE ?? "mine"))(
-        new Request(`http://door/${path}`, init),
-      );
+/** Asks one of them something: `outside("groq/models")`. Words that are sent are JSON. */
+export function outside(path: string, init: RequestInit = {}): Promise<Response> {
+  const req = new Request(`http://door/${path}`, init),
+    unix = process.env.RAEA_DOOR;
+  if (typeof init.body === "string") req.headers.set("content-type", "application/json");
+  return unix
+    ? fetch(req, { unix } as RequestInit)
+    : (own ??= gate(process.env.RAEA_WORKSPACE ?? "mine"))(req);
+}
 
 /** The most mail a workspace sends in a day. One that has more to say than that has something wrong with it. */
 const MAIL = 300;
 /** Every app there is, had once a day for all the workspaces here. */
 let market: { at: number; has: Promise<App[]> } | undefined;
+/** The ones of these headers that there are. */
+const some = (all: Headers, ...names: string[]) =>
+  Object.fromEntries(names.flatMap((h) => (all.has(h) ? [[h, all.get(h)!]] : [])));
 const no = (error: string, status = 400) => Response.json({ error }, { status });
 /** What answers one workspace. */
 export function gate(workspace: string) {
@@ -78,12 +83,13 @@ export function gate(workspace: string) {
   const hub = zernio(user, workspace);
   const listed = async (path: string) => {
     const out: any[] = [];
-    for (let next = ""; ; ) {
+    let next = "";
+    do {
       const is = await apps(`${path}${next && `&cursor=${encodeURIComponent(next)}`}`);
       out.push(...is.items);
       next = is.next_cursor;
-      if (!next) return out;
-    }
+    } while (next);
+    return out;
   };
   type Signed = { id: string; app: string; since: string; who?: string };
   const accounts = async (): Promise<Signed[]> =>
@@ -96,11 +102,7 @@ export function gate(workspace: string) {
       .filter((a: any) => a.user_id === user && a.status === "ACTIVE")
       .map((a: any) => ({ id: a.id, app: a.toolkit.slug, since: a.created_at }))
       .sort((a: any, b: any) => (a.since < b.since ? 1 : -1));
-  const account = async (app: string) => {
-    const is = (await accounts()).find((a) => a.app === app);
-    if (!is) throw new Error(`${app} isn't connected`);
-    return is.id;
-  };
+  const account = async (app: string) => accountOf(app, await accounts());
   /** One of an app's own tools, by its name, as long as it is that app's. */
   const tool = async (app: string, slug: string) => {
     const is = await apps(`tools/${encodeURIComponent(slug)}`);
@@ -267,16 +269,16 @@ export function gate(workspace: string) {
     const index = { write: "", query: "/query" }[rest.join("/")];
     if (kind === "index" && (index === undefined || req.method !== "POST"))
       return no("there's nothing like that", 404);
-    const headers = new Headers({ authorization: `Bearer ${key}` });
-    for (const h of ["content-type", "cartesia-version"])
-      if (req.headers.has(h)) headers.set(h, req.headers.get(h)!);
     const r = await fetch(
       kind === "index"
         ? `${at(kind)}/raea-${encodeURIComponent(workspace)}${index}`
         : `${at(kind)}/${rest.join("/")}${url.search}`,
       {
         method: req.method,
-        headers,
+        headers: {
+          authorization: `Bearer ${key}`,
+          ...some(req.headers, "content-type", "cartesia-version"),
+        },
         body: req.method === "GET" ? undefined : await req.arrayBuffer(),
         // nobody pays for an answer that nobody waits for
         signal: AbortSignal.any([req.signal, AbortSignal.timeout(180e3)]),
@@ -284,11 +286,7 @@ export function gate(workspace: string) {
     );
     return new Response(r.body, {
       status: r.status,
-      headers: Object.fromEntries(
-        ["content-type", "retry-after"].flatMap((h) =>
-          r.headers.has(h) ? [[h, r.headers.get(h)!]] : [],
-        ),
-      ),
+      headers: some(r.headers, "content-type", "retry-after"),
     });
   };
 }

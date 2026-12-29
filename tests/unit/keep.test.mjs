@@ -114,6 +114,14 @@ test("everything is kept as it changes, and is back as it was at a time", async 
   assert.equal(before - objects.size, 3);
 });
 
+test("one that can't be kept doesn't hold up the rest, whatever its date", async () => {
+  put("oak/ash/broken.db", "this isn't a database");
+  put("oak/ash/tomorrow.md", "dated ahead", -86400);
+  await assert.rejects(keeper(root, to).round(), /^Error: oak\/ash\/broken\.db: /);
+  assert.ok([...objects.keys()].some((k) => k.startsWith("oak/ash/tomorrow.md/")));
+  rmSync(join(root, "oak/ash"), { recursive: true });
+});
+
 test("a big old file can be only in the bucket, and is back whole when it's asked for", {
   skip: process.platform === "win32",
 }, async () => {

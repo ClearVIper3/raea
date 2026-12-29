@@ -25,7 +25,8 @@ const EVERY = 100,
   /** the most an answer says: a whole table read into an agent is money spent on nothing */
   MOST = 24000,
   put = (file: string, is: object) => {
-    writeFileSync(`${file}.part`, JSON.stringify(is));
+    // a new file, and never one an agent has put a link in the place of
+    writeFileSync(`${file}.part`, JSON.stringify(is), { flag: "wx" });
     renameSync(`${file}.part`, file);
   };
 
@@ -85,7 +86,8 @@ export function relay(
           (is) => ({ is }),
           (e) => ({ error: `${e.message}` }),
         )
-        .then((r) => existsSync(box) && put(join(box, f.replace(/ask$/, "said")), r));
+        .then((r) => existsSync(box) && put(join(box, f.replace(/ask$/, "said")), r))
+        .catch((e) => console.error(`an agent couldn't be answered: ${e.message}`));
     }
   }, EVERY);
   return {
@@ -96,23 +98,15 @@ export function relay(
     },
   };
 }
-/** What was asked by a file, once it's answered. */
-const answered = (file: string) =>
-  new Promise<any>((yes, no) => {
-    const since = Date.now(),
-      look = setInterval(() => {
-        if (existsSync(file)) yes(JSON.parse(readFileSync(file, "utf8")));
-        else if (Date.now() - since > LONGEST) no(new Refused("nothing came back"));
-        else return;
-        clearInterval(look);
-      }, EVERY);
-  });
+/** Asks by a file, and has what's in the one that answers it. */
 async function asks(args: string[]) {
   const box = process.env.RAEA_APPS;
   if (!box || !existsSync(box)) throw new Refused("there are no apps to use here");
   const file = join(box, randomUUID());
   put(`${file}.ask`, args);
-  const said = await answered(`${file}.said`);
+  for (const since = Date.now(); !existsSync(`${file}.said`); await Bun.sleep(EVERY))
+    if (Date.now() - since > LONGEST) throw new Refused("nothing came back");
+  const said = JSON.parse(readFileSync(`${file}.said`, "utf8"));
   if (said.error) throw new Refused(said.error);
   return said.is;
 }

@@ -4,7 +4,7 @@ import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "./path.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -13,7 +13,7 @@ import { beatsOf } from "./edit/beats.ts";
 import { find, named, open, Refused, start } from "./edit/project.ts";
 import { rendered } from "./edit/review.ts";
 import { SAY } from "./edit/say.ts";
-import { turn } from "./turns.ts";
+import { turn, turnsAt } from "./turns.ts";
 
 const OPTIONS = {
   at: { type: "string" },
@@ -118,199 +118,151 @@ if (!command || command === "help") {
   );
   process.exit(0);
 }
-if (command === "mcp" || command === "skill") {
-  const { mcp, skill } = await import("./mcp.ts");
+const cwd = process.cwd(),
+  told = (what) => console.log(`${what}\n\n`),
+  stopped = (e) => e instanceof Refused || e.name === "Spent";
+/** Does something with the project this folder is in, which is closed again whatever comes of it. */
+const held = async (does) => {
+  const p = open(find(cwd) ?? start(cwd), cwd);
   try {
-    if (command === "mcp") await mcp(args[0]);
-    else console.log(skill(args[0]).join("\n"));
-  } catch (e) {
-    fail(e.message);
+    return await does(p);
+  } finally {
+    p.close();
   }
-  process.exit(0);
-}
-if (command === "work") {
-  const { work } = await import("./agent.ts"),
-    { budget, letMake, Spent } = await import("./budget.ts");
-  try {
-    const { carry, moved, now, stage, undone } = await import("./edit/steps.ts"),
-      say = (what) => console.log(`${what}\n\n`);
+};
+/** Looks at what those a space watches run, and has an agent sort it. */
+const researched = async (space) => {
+  const { research } = await import("./identity.ts"),
+    { sort } = await import("./agent.ts");
+  await research(space, told);
+  await sort(space, file, told);
+};
+/** An app's own things, or one of raea's own, as an agent asks for them too. */
+const used = async (line) => console.log(await (await import("./relay.ts")).use(line));
+/** The commands that are no edit of a cut and no scene. Each does all it's for, and then it's over. */
+const ALONE = {
+  mcp: async () => (await import("./mcp.ts")).mcp(file),
+  skill: async () => console.log((await import("./mcp.ts")).skill(file).join("\n")),
+  app: () => used(process.argv.slice(3)),
+  generate: () =>
+    used([
+      command,
+      JSON.stringify({
+        model: file,
+        prompt: out,
+        out: args[2],
+        with: v.with,
+        seconds: v.seconds && +v.seconds,
+        shape: v.shape,
+        size: v.size,
+        price: v.price,
+        set: Object.fromEntries((v.set ?? []).map((x) => settled(x.split(/=(.*)/s)))),
+      }),
+    ]),
+  async phone() {
+    if (file !== "keep") return used(process.argv.slice(2));
+    (await import("./phone.ts")).keep(out, resolve(args[2]));
+    await new Promise(() => {});
+  },
+  send: async () => (await import("./send.ts")).send(cwd, told),
+  async work() {
+    const { work } = await import("./agent.ts"),
+      { budget, letMake, Spent } = await import("./budget.ts"),
+      { carry, moved, now, stage, undone } = await import("./edit/steps.ts"),
+      { watched } = await import("./identity.ts");
     // one agent carries it as far as the next person
     for (let on = true; on; ) {
-      const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
-        p = its(),
-        { ready = [], apps = [] } = now(stage(p)) ?? {},
-        most = budget(p),
-        made = letMake(p),
-        was = moved(p);
-      p.close();
-      const { research, watched } = await import("./identity.ts");
+      const { ready, apps, space, was, ...may } = await held((p) => {
+        const { ready = [], apps = [] } = now(stage(p)) ?? {};
+        return { ready, apps, space: p.space, was: moved(p), most: budget(p), made: letMake(p) };
+      });
       // with nobody to look at, whoever does the step asks who it should be
-      if (ready.includes("research") && watched(p.space).length) {
-        const { sort } = await import("./agent.ts");
-        await research(p.space, say);
-        await sort(p.space, file, say);
-      }
+      if (ready.includes("research") && watched(space).length) await researched(space);
       try {
-        await work(process.cwd(), file, say, undefined, undefined, {
-          most,
+        await work(cwd, file, told, undefined, undefined, {
+          ...may,
           apps,
-          made,
           reports: ready.includes("research"),
-          undone: () => {
-            const p = its();
-            try {
-              return undone(p, was);
-            } finally {
-              p.close();
-            }
-          },
+          undone: () => held((p) => undone(p, was)),
         });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
         // somebody says whether it's worth more
-        const p = its();
-        await p.edit({ by: "agent", who: "raea" }, () => [{ op: "ask", text: e.message }]);
-        p.close();
-        break;
+        const asks = { op: "ask", text: e.message };
+        return held((p) => p.edit({ by: "agent", who: "raea" }, () => [asks]));
       }
-      const after = its();
-      on = await carry(after, was);
-      after.close();
+      on = await held((p) => carry(p, was));
     }
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "phone" && file === "keep") {
-  const { keep } = await import("./phone.ts");
-  keep(out, resolve(args[2]));
-  await new Promise(() => {});
-}
-if (["app", "generate", "phone"].includes(command)) {
-  const { use } = await import("./relay.ts"),
-    given = {
-      model: file,
-      prompt: out,
-      out: args[2],
-      with: v.with,
-      seconds: v.seconds && +v.seconds,
-      shape: v.shape,
-      size: v.size,
-      price: v.price,
-      set: Object.fromEntries((v.set ?? []).map((x) => settled(x.split(/=(.*)/s)))),
-    };
-  try {
-    console.log(
-      await use(
-        command === "app"
-          ? process.argv.slice(3)
-          : command === "phone"
-            ? process.argv.slice(2)
-            : [command, JSON.stringify(given)],
-      ),
-    );
-  } catch (e) {
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "send") {
-  const { send } = await import("./send.ts");
-  try {
-    await send(process.cwd(), (what) => console.log(`${what}\n\n`));
-  } catch (e) {
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "identity") {
-  const { begin, look, cited } = await import("./identity.ts"),
-    { study } = await import("./agent.ts");
-  try {
-    // in an identity's own folder it looks again
-    let dir = process.cwd(),
-      agent = file;
-    if (!existsSync("identity.md")) {
-      if (!file) throw new Refused(`raea identity LINK`);
-      dir = resolve("identities", begin(process.cwd(), file));
-      agent = out;
-    }
-    const say = (what) => console.log(`${what}\n\n`);
-    const { posts, pages } = await look(dir, say);
-    if (posts.length + pages.length) {
-      await study(dir, agent, say);
-      cited(dir);
-    }
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "workflow") {
-  const { reshape } = await import("./agent.ts"),
-    { faults } = await import("./edit/steps.ts"),
-    say = (what) => console.log(`${what}\n\n`);
-  try {
+  },
+  async identity() {
+    const { begin, look, cited } = await import("./identity.ts"),
+      { study } = await import("./agent.ts"),
+      // in an identity's own folder it looks again
+      again = existsSync("identity.md");
+    if (!again && !file) throw new Refused("raea identity LINK");
+    const dir = again ? cwd : resolve("identities", begin(cwd, file)),
+      { posts, pages } = await look(dir, told);
+    if (!posts.length && !pages.length) return;
+    await study(dir, again ? file : out, told);
+    cited(dir);
+  },
+  async workflow() {
     if (!file)
       throw new Refused(
         'what should be different? raea workflow "the client approves the script first"',
       );
-    const { app, has } = await import("./outside.ts"),
-      dir = existsSync("workflow") ? resolve("workflow") : process.cwd(),
+    const { reshape } = await import("./agent.ts"),
+      { faults } = await import("./edit/steps.ts"),
+      { app, has } = await import("./outside.ts"),
+      dir = existsSync("workflow") ? resolve("workflow") : cwd,
       // what it writes of an app is tried first, by looking
       apps = has("apps") ? (await app("accounts").catch(() => [])).map((a) => a.app) : [];
-    await reshape(dir, file, out, say, apps);
+    await reshape(dir, file, out, told, apps);
     const wrong = faults(dirname(dir));
-    if (wrong.length) await reshape(dir, wrong.join("\n"), out, say, apps);
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "research") {
-  const { research } = await import("./identity.ts"),
-    { sort } = await import("./agent.ts"),
-    say = (what) => console.log(`${what}\n\n`);
-  try {
+    if (wrong.length) await reshape(dir, wrong.join("\n"), out, told, apps);
+  },
+  async research() {
     if (!existsSync("space.md")) throw new Refused("this isn't a space: there's no space.md");
-    await research(process.cwd(), say);
-    await sort(process.cwd(), file, say);
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "restore") {
-  const { bucket, restore } = await import("./keep.ts"),
-    from = bucket();
-  if (!file || !from)
-    fail("raea restore FOLDER [WORKSPACE] [--at 2027-01-09T10:00Z], with S3_BUCKET and its keys");
-  const n = await restore(resolve(file), from, { only: out, ...(v.at && { at: new Date(v.at) }) });
-  console.log(`${n} files are back`);
-  process.exit(0);
-}
-if (command === "serve") {
-  const { serve } = await import("./serve.ts"),
-    s = serve(file ?? ".", {
+    await researched(cwd);
+  },
+  async restore() {
+    const { bucket, restore } = await import("./keep.ts"),
+      from = bucket();
+    if (!file || !from)
+      throw new Refused(
+        "raea restore FOLDER [WORKSPACE] [--at 2027-01-09T10:00Z], with S3_BUCKET and its keys",
+      );
+    const at = v.at && { at: new Date(v.at) };
+    console.log(`${await restore(resolve(file), from, { only: out, ...at })} files are back`);
+  },
+  async serve() {
+    const s = (await import("./serve.ts")).serve(file ?? ".", {
       ...(v.port && { port: +v.port }),
       ...(v.person && { person: v.person }),
       ...(v.socket && { socket: resolve(v.socket) }),
     });
-  // so an agent outside it can have something shown here: raea mcp
-  if (!v.socket) (await import("./mcp.ts")).opened({ url: s.url, root: resolve(file ?? ".") });
-  console.log(s.url);
-  // whatever it started ends with it
-  for (const how of ["SIGTERM", "SIGINT"])
-    process.once(how, () => {
-      s.stop();
-      process.exit(0);
-    });
-  await new Promise(() => {});
+    // so an agent outside it can have something shown here: raea mcp
+    if (!v.socket) (await import("./mcp.ts")).opened({ url: s.url, root: resolve(file ?? ".") });
+    console.log(s.url);
+    // whatever it started ends with it
+    for (const how of ["SIGTERM", "SIGINT"])
+      process.once(how, () => {
+        s.stop();
+        process.exit(0);
+      });
+    await new Promise(() => {});
+  },
+};
+if (Object.hasOwn(ALONE, command)) {
+  try {
+    await ALONE[command]();
+  } catch (e) {
+    // in an agent's work and in the server, what isn't for whoever asked is raea's own mistake
+    const ours = ["work", "identity", "workflow", "research", "restore", "serve"].includes(command);
+    if (ours && !stopped(e)) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
 }
 // a scene is somebody's code, so where there's a wall it runs behind one, with its own space and no internet
 if ((command === "render" || (command === "check" && file)) && !process.env.RAEA_WALLED) {
@@ -318,7 +270,7 @@ if ((command === "render" || (command === "check" && file)) && !process.env.RAEA
     { SECRET } = await import("./outside.ts"),
     { MODELS } = await import("../zoo/models.ts"),
     from = dirname(resolve(file ?? ".")),
-    turns = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea"),
+    turns = turnsAt(),
     change = [dirname(find(from) ?? start(from)), turns],
     line = walled(process.argv, {
       change,

@@ -55,13 +55,18 @@ export function line([program, ...rest]: string[]) {
   const at = found(program) ?? program;
   return [...(/\.cmd$/i.test(at) ? ["cmd.exe", "/d", "/c"] : []), at, ...rest];
 }
+/** Runs one of its lines to the end, which nobody waits long for. Nothing, if it failed. */
+async function ran(l: string[]): Promise<string | undefined> {
+  const p = Bun.spawn(line(l), { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
+    said = await new Response(p.stdout).text();
+  return (await p.exited) ? undefined : said;
+}
 /** Who an agent is signed in as, "" if it doesn't say or needs no sign-in, or nothing if it isn't signed in. */
 export async function signedIn(agent: string): Promise<string | undefined> {
   if (!Object.hasOwn(HOW, agent)) return "";
   const { status, is, who } = HOW[agent],
-    p = Bun.spawn(line(status), { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
-    said = await new Response(p.stdout).text();
-  if ((await p.exited) || (is && !is.test(said))) return;
+    said = await ran(status);
+  if (said === undefined || (is && !is.test(said))) return;
   try {
     return who(said);
   } catch {
@@ -72,10 +77,9 @@ export async function signedIn(agent: string): Promise<string | undefined> {
 /** Signs an agent out, for everyone here. */
 export async function signOut(agent: string) {
   if (!Object.hasOwn(HOW, agent)) throw new Refused(`there's no signing out of ${agent}`);
-  const p = Bun.spawn(line(HOW[agent].out), { stdout: "ignore", stderr: "ignore", timeout: 20e3 });
-  if (await p.exited) throw new Refused(`${agent} didn't sign out`);
+  if ((await ran(HOW[agent].out)) === undefined) throw new Refused(`${agent} didn't sign out`);
 }
-export type SignIn = { link: string; code?: string };
+type SignIn = { link: string; code?: string };
 const open = new Map<string, { say: (code: string) => void; stop: () => void }>();
 /** Starts signing an agent in. `ended` is called when it's over, with what went wrong if it did. */
 export function signIn(agent: string, ended: (wrong?: string) => void): Promise<SignIn> {

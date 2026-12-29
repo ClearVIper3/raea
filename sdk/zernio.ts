@@ -3,6 +3,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NETWORKS } from "./market.ts";
 
+/** The one of these accounts that's an app's. */
+export function accountOf(app: string, all: { app: string; id: string }[]) {
+  const is = all.find((a) => a.app === app);
+  if (!is) throw new Error(`${app} isn't connected`);
+  return is.id;
+}
+/** A day, as 2027-01-04. */
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 export function zernio(workspace: string, name: string) {
   const ask = async (path: string, method = "GET", body?: object, key: string = randomUUID()) => {
     const at = process.env.RAEA_OUTSIDE
@@ -53,16 +61,11 @@ export function zernio(workspace: string, name: string) {
           }))
       : [];
   };
-  const account = async (app: string) => {
-    const is = (await accounts()).find((a: any) => a.app === app);
-    if (!is) throw new Error(`${app} isn't connected`);
-    return is.id;
-  };
   /** Every page of a list. */
-  const all = async (path: string, most = 200) => {
+  const all = async (path: string) => {
     const out: any[] = [];
     let more = false;
-    for (let next = "", n = 0; n < most; n++) {
+    for (let next = "", n = 0; n < 200; n++) {
       const is = await ask(`${path}${next && `&cursor=${encodeURIComponent(next)}`}`);
       out.push(...is.data);
       more ||= !!is.meta?.backfillPending;
@@ -94,13 +97,12 @@ export function zernio(workspace: string, name: string) {
           return { link: (await ask("connections", "POST", said)).authUrl };
         } catch (e: any) {
           // not every network has a choice to make, or more than one kind of access
-          if (e.code !== "unknown_field" || !["hostedSelection", "access"].includes(e.param))
-            throw e;
-          if (!(e.param in said)) throw e;
+          const may = ["hostedSelection", "access"].includes(e.param) && e.param in said;
+          if (e.code !== "unknown_field" || !may) throw e;
           delete said[e.param];
         }
     },
-    forget: async (app: string) => ask(`accounts/${await account(app)}`, "DELETE"),
+    forget: async (app: string) => ask(`accounts/${accountOf(app, await accounts())}`, "DELETE"),
     /** The ad accounts its sign-ins see. */
     adAccounts: async () => {
       const id = await found();
@@ -115,8 +117,7 @@ export function zernio(workspace: string, name: string) {
     },
     /** Every ad in one, with what it did over the two years that can be read. */
     ads: async (of: string) => {
-      const day = (t: number) => new Date(t).toISOString().slice(0, 10),
-        now = Date.now();
+      const now = Date.now();
       return all(
         `ad-accounts/${encodeURIComponent(of)}/ads?profileId=${await profile()}&limit=100&include=metrics&fromDate=${day(now - 729 * 864e5)}&toDate=${day(now)}`,
       );
@@ -124,7 +125,7 @@ export function zernio(workspace: string, name: string) {
     /** What an account posted in the last year, whoever posted it and from where, with what came of each. */
     posted: async (account: string) =>
       all(
-        `metrics/posts?profileId=${await profile()}&accountId=${encodeURIComponent(account)}&include=post&sort=published-desc&limit=100&fromDate=${new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)}`,
+        `metrics/posts?profileId=${await profile()}&accountId=${encodeURIComponent(account)}&include=post&sort=published-desc&limit=100&fromDate=${day(Date.now() - 365 * 864e5)}`,
       ),
     /** Posts a video at an address to one of the connected accounts. The same one twice is posted once. */
     post: async (app: string, account: string, url: string, title: string, text: string) => {

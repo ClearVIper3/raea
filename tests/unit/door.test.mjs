@@ -1,16 +1,12 @@
 // The door: who may go into which workspace, as what, and that taking somebody out is the end of it.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { clear } from "./clear.mjs";
+import { folder, lent } from "./workspace.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-doors-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  },
+const { root, put } = folder("doors"),
   person = (name, email, role = "") => `---\nname: ${name}\nemail: ${email}\n${role}---\n`;
 put("oak/workspace.md", "---\nname: Oak\n---\n");
 put("oak/people/ann.md", person("Ann", "ann@oak.example", "role: admin\n"));
@@ -31,7 +27,7 @@ const workos = Bun.serve({
       : Response.json({ code: "invalid_grant" }, { status: 400 });
   },
 });
-Object.assign(process.env, {
+const back = lent({
   WORKOS_API_KEY: "x",
   WORKOS_CLIENT_ID: "y",
   WORKOS_API: `http://localhost:${workos.port}`,
@@ -43,7 +39,7 @@ const s = serve(root, { port: 0 });
 after(() => {
   s.stop();
   workos.stop(true);
-  for (const k of ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_API"]) delete process.env[k];
+  back();
   clear(root);
 });
 const get = (path, cookie, o = {}) =>
@@ -67,6 +63,8 @@ test("nobody goes in without signing in, and then only where there's a page for 
   assert.equal((await get("@oak/api")).status, 401);
   assert.match((await get("@oak/")).headers.get("location"), /^\/sign-in\?to=/);
   assert.equal((await get("@oak/api", "raea=e30.x")).status, 401, "a seal somebody made up");
+  const odd = await get("@%E0%A4%A/for/x/api", "");
+  assert.deepEqual([odd.status, await odd.json()], [400, { error: "that isn't an address" }]);
   assert.equal((await signIn("nonsense")).status, 403);
   assert.equal(
     (await signIn("new@oak.example")).status,
@@ -98,6 +96,11 @@ test("only somebody who runs it says who's in it, and somebody taken out is out"
   assert.equal(
     await write(bo, "people/bo.md", person("Bo", "bo@oak.example", "role: admin\n")),
     400,
+  );
+  assert.equal(
+    await write(bo, "people/bo.md", person("Bo", "Bo@oak.example", " role : admin\n")),
+    400,
+    "however it's written",
   );
   assert.equal(await write(bo, "people/dee.md", person("Dee", "dee@oak.example")), 400);
   assert.equal(await write(bo, "workspace.md", "---\nlimit: 9000\n---\n"), 400);
