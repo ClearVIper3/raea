@@ -63,15 +63,20 @@ const done = (file: ChildProcess) =>
   });
 /** A video being written, a frame's planes at a time. It has its name once it's whole. */
 function writer(to: string, W: number, H: number, fps: number) {
-  const part = unfinished(to),
+  const colours = "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv".split(
+      " ",
+    ),
+    part = unfinished(to),
     file = ffmpegPipe(
       [
         ..."-v error -y".split(" "),
+        // said before the frames come, or FFmpeg takes each to RGB and back to be sure
+        ...colours,
         ...`-f rawvideo -pix_fmt nv12 -s ${W}x${H} -r ${fps} -i pipe:0`.split(" "),
         ...encoder(),
         // each begins with a picture that's whole and has none that wait for a later one, so any can follow any
         ..."-bf 0 -b:v 20M -maxrate 30M -bufsize 40M".split(" "),
-        ..."-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv".split(" "),
+        ...colours,
         // in parts, as a page plays it while it's still coming
         ..."-movflags +empty_moov+default_base_moof+frag_keyframe -f mp4".split(" "),
         part,

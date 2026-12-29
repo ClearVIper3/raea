@@ -196,12 +196,18 @@ export async function stage(
   /** Everything a frame needs but the drawing: the scene moved, clips on their picture, pages painted and in place. */
   const step = async (f: number, events?: Event[]) => {
     const camera = run(f, events);
-    while (reads[0]?.after <= drawn + fps * 2) {
+    // opened early enough to be there when it's on, and no more than a few at once: each has its file's frames in memory
+    while (reads[0]?.after <= drawn + (open.size < 6 ? fps * 4 : 0)) {
       const { clip, from, to } = reads.shift()!;
       open.set(`${clip} ${from}`, cuts![clip].open(from - cuts![clip].from, to - from));
     }
     drawn++;
-    for (const [c, n] of clips) c.reader ??= cuts ? open.get(`${n} ${f}`) : await openWhole(c);
+    for (const [c, n] of clips)
+      if (!c.reader) {
+        const its = `${n} ${f}`;
+        c.reader = cuts ? open.get(its) : await openWhole(c);
+        open.delete(its);
+      }
     await Promise.all([...world.clips].map(advance));
     await repaint();
     place(scene, camera);
