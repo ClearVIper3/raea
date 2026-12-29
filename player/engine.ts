@@ -1,0 +1,380 @@
+// raea in a browser: the same scene, stepped the same way, a little ahead of a clock that's the sound's own. It runs in a
+// frame with no way out but files.ts, and does what the page around it asks: load, play, pause, seek.
+import type { Film } from "../sdk/index";
+import type { Event } from "../sdk/input";
+import { world } from "../sdk/scene";
+import { limiter, load as hear, mix, mixer, RATE, ready } from "../sdk/sound";
+import { prepare, rehearse, stage } from "../sdk/stage";
+import type { Bundle } from "./build";
+import { answers, bring, tell } from "./seams/files";
+import { near, passing, unplanned } from "./seams/footage";
+import { back, chip, type Drawn, drawn, pixels, ring, room, settled, show } from "./seams/gpu";
+import { spent } from "./seams/paint";
+
+/** Browsers read a model's pictures themselves; model.ts brings its own way for where there's none. */
+const { createImageBitmap } = window;
+void import("../sdk/model").then(() => Object.assign(globalThis, { createImageBitmap }));
+
+type Playing = {
+  film: Film;
+  bundle: Bundle;
+  fps: number;
+  frames: number;
+  known?: Awaited<ReturnType<typeof rehearse>>;
+  live: Awaited<ReturnType<typeof stage>>;
+  /** the frame the scene is at */
+  at: number;
+  sound?: AudioBuffer;
+};
+const speaker = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
+let on: Playing | undefined,
+  /** the next frame to draw, and those drawn and not yet shown */
+  next = 0,
+  waiting: Drawn[] = [],
+  shown = -1,
+  last: Drawn | undefined,
+  /** what the page wants next: only the newest of its wishes is carried out */
+  wish: { at?: number; bundle?: Bundle; went: number; done: (v: unknown) => void } | undefined,
+  playing = false,
+  rolling: { from: number; began: number } | undefined,
+  voice: AudioBufferSourceNode | undefined,
+  rung: (() => void) | undefined;
+const ring_ = () => {
+  rung?.();
+  rung = undefined;
+};
+const counts = { drawn: 0, shown: 0, due: 0, late: 0, jumps: 0, step: 0, draw: 0, worst: 0 };
+
+/** What the speaker is playing at a moment, in its own seconds. Its clock comes in steps, so the computer's is used and
+ *  kept to it; without a speaker the computer's is all there is. */
+let drift: number | undefined;
+function heard(now = performance.now()) {
+  const { contextTime = 0, performanceTime = 0 } = speaker.getOutputTimestamp();
+  if (speaker.state === "running" && contextTime) {
+    const off = contextTime * 1000 - performanceTime;
+    drift = drift === undefined || Math.abs(off - drift) > 80 ? off : drift + (off - drift) * 0.05;
+  }
+  return (now + (drift ?? 0)) / 1000;
+}
+/** The frame that's due. */
+const due = (now?: number) =>
+  on && rolling ? rolling.from + (heard(now) - rolling.began) * on.fps : next;
+
+function hush() {
+  voice?.stop();
+  voice?.disconnect();
+  voice = undefined;
+}
+/** Plays the sound from where the picture is. */
+function speak() {
+  hush();
+  if (!on?.sound || !rolling) return;
+  voice = new AudioBufferSourceNode(speaker, { buffer: on.sound });
+  voice.connect(speaker.destination);
+  const at = rolling.from / on.fps,
+    // the speaker's time when that frame is due
+    when = rolling.began,
+    late = Math.max(0, speaker.currentTime + 0.01 - when);
+  if (at + late < on.sound.duration) voice.start(when + late, at + late);
+}
+
+/** Moves the scene to a frame without drawing what's between. A film that keeps nothing from frame to frame goes straight
+ *  there; one that does is run through every frame, from its start if need be, with nothing read or painted. */
+async function go(p: Playing, to: number) {
+  if (!p.bundle.keeps || to === p.at + 1 || to === p.at) {
+    near(to, 1.5);
+    await p.live.step(to);
+    p.at = to;
+    return;
+  }
+  if (to < p.at) {
+    p.live.end();
+    p.live = await stage(p.film, undefined, p.known?.depth);
+    p.at = -1;
+  }
+  passing.on = true;
+  try {
+    while (p.at < to - 1) await p.live.step(++p.at);
+  } finally {
+    passing.on = false;
+  }
+  for (const s of world.surfaces) s.stale = true;
+  near(to, 1.5);
+  await p.live.step(++p.at);
+}
+
+/** Takes a film's code in, in place of whatever was playing. */
+async function take(bundle: Bundle) {
+  const t: Record<string, number> = {};
+  let was = performance.now();
+  const lap = (k: string) => {
+    t[k] = performance.now() - was;
+    was = performance.now();
+  };
+  await bring(bundle.whole);
+  lap("files");
+  (globalThis as any).raea = {
+    ...bundle.told,
+    project: bundle.project && {
+      ...bundle.project,
+      named: (of: string) => {
+        const n = bundle.project!.named[of];
+        if (!n) throw new Error(`the player wasn't told what ${of} is`);
+        return n;
+      },
+      gone: (of: string) => bundle.project!.gone[of] ?? `there's nothing to follow in ${of}`,
+    },
+  };
+  const url = URL.createObjectURL(new Blob([bundle.code], { type: "text/javascript" })),
+    { default: film } = (await import(/* webpackIgnore: true */ url)) as { default: Film };
+  URL.revokeObjectURL(url);
+  lap("code");
+  await prepare(film, bundle.models);
+  lap("fonts");
+  unplanned();
+  on?.live.end();
+  on = undefined;
+  const known = film.frames ? await rehearse(film) : undefined;
+  lap("rehearse");
+  if (!known) await Promise.all(bundle.sounds.map(hear));
+  const fps = film.fps ?? 30,
+    // as many as a second of it, within what a graphics chip can spare
+    deep = known
+      ? Math.max(6, Math.min(fps, Math.floor((bundle.memory ?? 130e6) / (film.width * film.height * 4))))
+      : 3;
+  ring(film.width, film.height, deep + 1);
+  const live = await stage(film, undefined, known?.depth);
+  lap("stage");
+  return {
+    made: { film, bundle, fps, frames: film.frames ?? Infinity, known, live, at: -1 } as Playing,
+    t,
+  };
+}
+async function sounds(p: Playing) {
+  if (!p.known?.heard.length) return;
+  const t = performance.now(),
+    made = await mix(p.known.heard, p.fps, p.frames, p.film.lufs);
+  if (on !== p) return;
+  const b = new AudioBuffer({ length: made[0].length, numberOfChannels: 2, sampleRate: RATE });
+  made.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+  p.sound = b;
+  tell("sound", { took: performance.now() - t });
+  if (rolling) speak();
+}
+
+const empty = () => {
+  for (const d of waiting.splice(0)) back(d);
+};
+/** What's drawn next, and when it's too late to draw it: it goes on from where the sound is by now. */
+async function ahead() {
+  for (;;) {
+    if (wish) {
+      const w = wish;
+      wish = undefined;
+      const place = w.at ?? Math.max(shown, 0);
+      let t: Record<string, number> = {};
+      if (w.bundle) {
+        const made = await take(w.bundle);
+        on = made.made;
+        t = made.t;
+      }
+      empty();
+      hush();
+      rolling = undefined;
+      shown = -1;
+      next = Math.min(Math.max(0, Math.round(place)), (on?.frames ?? 1) - 1);
+      first = { ...w, t };
+      if (w.bundle && on) void sounds(on).catch(wrong);
+      continue;
+    }
+    if (!on || next >= on.frames || !room()) {
+      await new Promise<void>((go) => (rung = go));
+      continue;
+    }
+    if (rolling && on.known && next < due()) {
+      counts.jumps++;
+      next = Math.min(on.frames - 1, Math.ceil(due()) + 1);
+    }
+    const f = next,
+      p = on,
+      t = performance.now();
+    if (p.known) await go(p, f);
+    else await played(p, f);
+    if (wish) continue;
+    const u = performance.now();
+    waiting.push(drawn(f, () => p.live.draw(f)));
+    next = f + 1;
+    counts.drawn++;
+    counts.step += u - t;
+    counts.draw += performance.now() - u;
+    counts.worst = Math.max(counts.worst, performance.now() - t);
+    // drawing gives way to showing
+    await new Promise<void>((go) => {
+      turn.port1.onmessage = () => go();
+      turn.port2.postMessage(0);
+    });
+  }
+}
+const turn = new MessageChannel();
+let first: (NonNullable<typeof wish> & { t: Record<string, number> }) | undefined;
+const wrong = (e: any) => tell("wrong", { why: `${e?.message ?? e}`, stack: e?.stack });
+
+// a game: its sound is mixed as it goes, with what the player does in it
+const events: Event[] = [];
+let blend = mixer(60),
+  join = limiter(),
+  spoken = 0;
+async function played(p: Playing, f: number) {
+  if (f === 0) {
+    blend = mixer(p.fps);
+    join = limiter();
+    spoken = 0;
+  }
+  near(f, 0);
+  await p.live.step(
+    f,
+    events.splice(0).map(([, ...e]) => [f, ...e] as Event),
+  );
+  p.at = f;
+  for (const h of world.heard) if (!h.sound) await ready(h);
+  const [l, r] = join(blend(f, world.heard));
+  world.heard = world.heard.filter((h) => !h.ended || h.from + h.volume.length > f + 1);
+  if (!l.length || !playing) return;
+  const b = new AudioBuffer({ length: l.length, numberOfChannels: 2, sampleRate: RATE });
+  b.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
+  b.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
+  const s = new AudioBufferSourceNode(speaker, { buffer: b });
+  s.connect(speaker.destination);
+  spoken = Math.max(spoken, speaker.currentTime + 0.02);
+  s.start(spoken);
+  spoken += b.duration;
+}
+
+/** Shows the frame that's due, each time the screen is ready for one. */
+function tick(now: number) {
+  requestAnimationFrame(tick);
+  if (!on) return;
+  if (!playing && shown >= 0) return;
+  if (playing && !rolling) {
+    // it starts once there's something to go on with
+    const enough = Math.min(on.known ? 4 : 1, on.frames - (waiting[0]?.frame ?? 0));
+    if (waiting.length < enough && shown < 0) return;
+    const from = waiting[0]?.frame ?? shown,
+      began = heard(now);
+    if (speaker.state === "running" && drift === undefined) return;
+    // half a frame in, so that a screen a little early or late still finds the same frame
+    rolling = { from, began: began - 0.5 / on.fps };
+    if (on.known) speak();
+  }
+  const f = rolling ? Math.floor(due(now)) : Infinity;
+  trace.push([+now.toFixed(1), +(performance.now()-now).toFixed(1), rolling ? +due(now).toFixed(2) : -1, waiting[0]?.frame ?? -1, waiting.length, +(drift??0).toFixed(1)]);
+  while (waiting.length > 1 && waiting[1].frame <= f && rolling) {
+    counts.late++;
+    back(waiting.shift()!);
+  }
+  const d = waiting[0];
+  if (d && d.frame <= f) {
+    waiting.shift();
+    show(d);
+    if (last) back(last);
+    last = d;
+    shown = d.frame;
+    counts.shown++;
+    if (first) {
+      const { done, went, t } = first;
+      first = undefined;
+      done({ frame: shown, took: performance.now() - went, ...t });
+    }
+    tell("frame", { frame: shown });
+  }
+  if (rolling) {
+    counts.due = Math.min(f, on.frames - 1) - rolling.from + 1;
+    if (shown >= on.frames - 1) {
+      stop();
+      tell("ended");
+    }
+  }
+  ring_();
+}
+function stop() {
+  playing = false;
+  rolling = undefined;
+  hush();
+}
+const ask = (w: Pick<NonNullable<typeof wish>, "at" | "bundle">) =>
+  new Promise((done) => {
+    wish?.done(undefined);
+    // a wish not yet begun keeps its film when a new place is asked for
+    wish = { ...wish, ...w, went: performance.now(), done };
+    ring_();
+  });
+const trace: any[] = [];
+answers({ trace: () => trace,
+  /** Takes a film in, from a frame of it or, over another, from where that one is. */
+  load: (bundle: Bundle, at?: number) => ask({ bundle, at }),
+  seek: (at: number) => ask({ at }),
+  play: async () => {
+    if (!on || playing) return;
+    if (shown >= on.frames - 1) void ask({ at: 0 });
+    // a browser may keep the speaker until somebody presses something; the picture goes on without it
+    await Promise.race([speaker.resume(), new Promise((go) => setTimeout(go, 200))]);
+    for (const k in counts) counts[k as keyof typeof counts] = 0;
+    playing = true;
+  },
+  pause: () => {
+    // what's been drawn ahead is still good
+    stop();
+    return shown;
+  },
+  state: () => ({
+    frame: shown,
+    playing,
+    frames: on?.frames,
+    fps: on?.fps,
+    width: on?.film.width,
+    height: on?.film.height,
+    buffered: waiting.length,
+    speaker: speaker.state,
+    sound: on?.sound?.duration,
+    heap: (performance as any).memory?.usedJSHeapSize,
+    ...counts,
+    ...spent,
+    chip,
+  }),
+  /** The picture that's shown, as it was drawn. */
+  picture: async () => (last ? pixels(last) : undefined),
+  heard: () => on?.sound && [0, 1].map((c) => on!.sound!.getChannelData(c).slice()),
+  settled,
+});
+const point = (what: "move" | "press" | "release") => (e: PointerEvent) => {
+  const c = document.querySelector("canvas")!,
+    r = c.getBoundingClientRect(),
+    k = Math.min(r.width / c.width, r.height / c.height);
+  events.push([
+    0,
+    what,
+    Math.round((e.clientX - r.x - (r.width - c.width * k) / 2) / k),
+    Math.round((e.clientY - r.y - (r.height - c.height * k) / 2) / k),
+  ]);
+};
+addEventListener("pointermove", point("move"));
+addEventListener("pointerdown", point("press"));
+addEventListener("pointerup", point("release"));
+const key = (e: KeyboardEvent) => (e.key === " " ? "space" : e.key.toLowerCase());
+addEventListener("keydown", (e) => e.repeat || events.push([0, "down", key(e)]));
+addEventListener("keyup", (e) => events.push([0, "up", key(e)]));
+addEventListener("error", (e) => wrong(e.error ?? e.message));
+addEventListener("unhandledrejection", (e) => wrong(e.reason));
+
+requestAnimationFrame(tick);
+const run = (): Promise<void> =>
+  ahead().catch((e) => {
+    // a film that fails is over; the next one starts afresh
+    wrong(e);
+    on = undefined;
+    first?.done(undefined);
+    first = undefined;
+    return run();
+  });
+void run();
+tell("here", { chip });
