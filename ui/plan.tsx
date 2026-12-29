@@ -18,9 +18,7 @@ const Has = (p: { is: boolean; name: string; says: string; does?: string; onDo?:
     </span>
     <b>{p.name}</b>
     <small>{p.says}</small>
-    <Show when={!p.is && p.does}>
-      <Button onClick={p.onDo}>{p.does}</Button>
-    </Show>
+    {!p.is && p.does && <Button onClick={p.onDo}>{p.does}</Button>}
   </li>
 );
 export function Plan(p: { l: Loaded }) {

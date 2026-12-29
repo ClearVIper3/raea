@@ -76,18 +76,14 @@ const Post = (p: { is: number; asks?: string }) => (
         <rect x="9" y="48" width="33" height="5" rx="2.5" />
       </g>
     )}
-    <Show when={p.asks === "Offers"}>
-      <rect class="lit" x="25" y="12" width="22" height="11" rx="5.5" />
-    </Show>
-    <Show when={p.asks === "Comments"}>
+    {p.asks === "Offers" && <rect class="lit" x="25" y="12" width="22" height="11" rx="5.5" />}
+    {p.asks === "Comments" && (
       <path class="lit" d="M10 62h26a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5H18l-8 6z" />
-    </Show>
-    <Show when={p.asks === "Ads"}>
-      <rect class="lit" x="8" y="76" width="38" height="10" rx="4" />
-    </Show>
-    <Show when={p.asks === "Openings"}>
+    )}
+    {p.asks === "Ads" && <rect class="lit" x="8" y="76" width="38" height="10" rx="4" />}
+    {p.asks === "Openings" && (
       <rect class="lit" x="8" y="10" width={20 + p.is * 16} height="8" rx="3" />
-    </Show>
+    )}
     <Show when={p.asks !== "Ads"}>
       <rect x="8" y="86" width="38" height="3" rx="1.5" />
       <rect

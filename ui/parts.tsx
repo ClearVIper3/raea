@@ -71,9 +71,7 @@ export const Button = (p: {
     popovertarget={p.opens}
     onClick={(e) => p.onClick?.(e)}
   >
-    <Show when={p.icon}>
-      <Icon name={p.icon!} />
-    </Show>
+    {p.icon && <Icon name={p.icon} />}
     {p.children}
   </button>
 );
@@ -102,9 +100,7 @@ export const Held = (p: { icon: IconName; name: string; says?: string; onOut: ()
   <span class="chip">
     <Icon name={p.icon} />
     <span>{p.name}</span>
-    <Show when={p.says}>
-      <small>{p.says}</small>
-    </Show>
+    {p.says && <small>{p.says}</small>}
     <IconButton icon="close" name={`Leave out ${p.name}`} onClick={() => p.onOut()} />
   </span>
 );
@@ -160,9 +156,7 @@ export const Field = (p: { name: string; must?: boolean; children: JSX.Element }
   <label class="field">
     <span>
       {p.name}
-      <Show when={p.must}>
-        <small>Must have</small>
-      </Show>
+      {p.must && <small>Must have</small>}
     </span>
     {p.children}
   </label>
@@ -197,9 +191,7 @@ export const Part = (p: {
   <section class={["part", p.class ?? ""]}>
     <h2>
       {p.title}
-      <Show when={p.n !== undefined}>
-        <small>{p.n}</small>
-      </Show>
+      {p.n !== undefined && <small>{p.n}</small>}
     </h2>
     {p.children}
   </section>
@@ -215,15 +207,13 @@ export const Row = (p: {
   children?: JSX.Element;
 }) => (
   <div class="row">
-    <Show when={p.onOpen}>
+    {p.onOpen && (
       <button type="button" class="over" aria-label={p.opens} onClick={() => p.onOpen!()} />
-    </Show>
+    )}
     {p.lead}
     <div>
       <b>{p.title}</b>
-      <Show when={p.says}>
-        <small>{p.says}</small>
-      </Show>
+      {p.says && <small>{p.says}</small>}
     </div>
     {p.children}
   </div>
@@ -393,9 +383,7 @@ export const Words = (p: {
         {(x) => (
           <li>
             {line(x.text)}
-            <Show when={x.items.length}>
-              <List of={x.items} numbered={x.items[0]?.numbered} />
-            </Show>
+            {x.items.length > 0 && <List of={x.items} numbered={x.items[0]?.numbered} />}
           </li>
         )}
       </For>
@@ -493,9 +481,7 @@ export const Names = (p: {
         </span>
       )}
     </For>
-    <Show when={p.of.length > (p.most ?? 9)}>
-      <small>+{p.of.length - p.most!}</small>
-    </Show>
+    {p.of.length > (p.most ?? 9) && <small>+{p.of.length - p.most!}</small>}
   </>
 );
 /** A choice between two or three things, one of which is so. */
@@ -509,13 +495,9 @@ export const Seg = <T extends string>(p: {
     <For each={p.of} keyed={(o) => o.is}>
       {(o) => (
         <button type="button" aria-pressed={yes(o().is === p.at)} onClick={() => p.onPick(o().is)}>
-          <Show when={o().icon}>
-            <Icon name={o().icon!} />
-          </Show>
+          {o().icon && <Icon name={o().icon!} />}
           <span>{o().says}</span>
-          <Show when={o().n !== undefined}>
-            <small>{o().n}</small>
-          </Show>
+          {o().n !== undefined && <small>{o().n}</small>}
         </button>
       )}
     </For>
@@ -544,9 +526,7 @@ export const Top = (p: {
   );
   return (
     <header class={["top", { tabbed: !!p.tabs }]} onContextMenu={(e) => p.onMenu?.(e)}>
-      <Show when={p.onBack}>
-        <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />
-      </Show>
+      {p.onBack && <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />}
       <Show
         when={p.onTitle}
         fallback={
@@ -749,9 +729,7 @@ export const Said = () => (
             all.at((i + by) % all.length)!.focus();
           }}
         >
-          <Show when={m.name}>
-            <b>{m.name}</b>
-          </Show>
+          {m.name && <b>{m.name}</b>}
           <For each={m.groups}>
             {(g) => (
               <div>
@@ -766,15 +744,9 @@ export const Said = () => (
                         i.run();
                       }}
                     >
-                      <Show when={i.logo}>
-                        <Logo src={i.logo!.src} name={i.logo!.name} />
-                      </Show>
-                      <Show when={i.app}>
-                        <AppLogo of={i.app!} />
-                      </Show>
-                      <Show when={i.icon}>
-                        <Icon name={i.icon!} />
-                      </Show>
+                      {i.logo && <Logo src={i.logo!.src} name={i.logo!.name} />}
+                      {i.app && <AppLogo of={i.app!} />}
+                      {i.icon && <Icon name={i.icon!} />}
                       {i.name}
                       <small>{i.hint}</small>
                     </button>

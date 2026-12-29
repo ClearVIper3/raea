@@ -319,9 +319,7 @@ export function Engine(p: { fresh?: boolean }) {
                       <For each={on(s()).slice(0, 2)}>
                         {(l) => <Cat of={l.id} live={busy(workOf(l))} />}
                       </For>
-                      <Show when={on(s()).length > 2}>
-                        <small>{on(s()).length}</small>
-                      </Show>
+                      {on(s()).length > 2 && <small>{on(s()).length}</small>}
                     </span>
                   </Show>
                 </span>
@@ -376,9 +374,7 @@ export function Engine(p: { fresh?: boolean }) {
                 </Show>
               )}
             </Show>
-            <Show when={s().id === NEW || s().id === IDEATE}>
-              <Asked ideate={s().id === IDEATE} />
-            </Show>
+            {(s().id === NEW || s().id === IDEATE) && <Asked ideate={s().id === IDEATE} />}
             <Show when={start()}>
               {(x) => (
                 <One
@@ -395,9 +391,9 @@ export function Engine(p: { fresh?: boolean }) {
           <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
             <Cat of="workflow" live={busy(job())} />
             <span>{job()!.said.split("\n\n\n").at(-1)?.replaceAll("**", "") || "Reading it"}</span>
-            <Show when={busy(job())}>
+            {busy(job()) && (
               <IconButton icon="stop" name="Stop" onClick={() => void act(stop(job()!.id))} />
-            </Show>
+            )}
           </p>
         </Show>
         <Show when={parts().length}>
@@ -755,9 +751,7 @@ function Read(p: { of: Product; onStart: (name: string) => void }) {
         </div>
       </Part>
       <Starts of={p.of} onAt={p.onStart} />
-      <Show when={p.of.budget}>
-        <p>raea asks before agents use more than ${p.of.budget} on one.</p>
-      </Show>
+      {!!p.of.budget && <p>raea asks before agents use more than ${p.of.budget} on one.</p>}
       <Show when={p.of.text}>
         <Part title="What raea keeps to">
           <Words of={p.of.text} />

@@ -41,9 +41,7 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
                 .join(" · ") || "New"}
             </small>
             <h2>{brief().head || p.l.project.title}</h2>
-            <Show when={brief().more}>
-              <p>{brief().more}</p>
-            </Show>
+            {brief().more && <p>{brief().more}</p>}
           </div>
         </header>
         <Show when={looks().length || facts().length}>
@@ -99,9 +97,9 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
                   <b>It couldn’t finish</b>
                   <p>{last()}</p>
                 </div>
-                <Show when={after(p.l)}>
+                {after(p.l) && (
                   <Button onClick={() => go(p.l.space.name, "~learning")}>Change who</Button>
-                </Show>
+                )}
                 <Button kind="main" onClick={p.onStart}>
                   Try again
                 </Button>
@@ -128,9 +126,7 @@ export function Before(p: { l: Loaded; guest: boolean; onStart: () => void }) {
             )}
           </section>
         </Show>
-        <Show when={!p.guest && after(p.l)}>
-          <Plan l={p.l} />
-        </Show>
+        {!p.guest && after(p.l) && <Plan l={p.l} />}
         <Show when={brief().rest}>
           <details>
             <summary>

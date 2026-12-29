@@ -61,9 +61,7 @@ export function People() {
   return (
     <div class="scroll">
       <Top title="People" onBack={() => go("~settings")}>
-        <Show when={door()}>
-          <Address of={location.origin} />
-        </Show>
+        {door() && <Address of={location.origin} />}
       </Top>
       <div class="page tiled">
         <div class="people">
@@ -162,9 +160,7 @@ export function Person(p: { name: string }) {
         title={mine() ? "You" : (x()?.title ?? "People")}
         onBack={() => go("~settings", ...(mine() ? [] : ["people"]))}
       >
-        <Show when={mine() && door()}>
-          <Button onClick={() => void leave()}>Sign out</Button>
-        </Show>
+        {mine() && door() && <Button onClick={() => void leave()}>Sign out</Button>}
       </Top>
       <Show when={x()} fallback={<None>Nobody here goes by that.</None>}>
         {(is) => (

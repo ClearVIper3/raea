@@ -194,9 +194,7 @@ export function Post(p: {
         <Show when={over() && film(p.of)}>
           {(f) => <video src={beside(p.of, f())} muted autoplay loop playsinline />}
         </Show>
-        <Show when={film(p.of) || (player(p.of) && place(p.of) !== "instagram")}>
-          <Icon name="play" />
-        </Show>
+        {(film(p.of) || (player(p.of) && place(p.of) !== "instagram")) && <Icon name="play" />}
       </span>
       <button
         type="button"

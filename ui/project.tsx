@@ -585,9 +585,9 @@ export function Project(p: {
             <p>
               <b>{agent().name}</b> {x.op === "answer" ? x.text : x.why || x.did}
             </p>
-            <Show when={a.n.after}>
+            {a.n.after && (
               <Thumb src={file(p.space.name, p.name, a.n.after!)} says="How it is now" />
-            </Show>
+            )}
           </div>
         )}
       </For>
@@ -627,9 +627,7 @@ export function Project(p: {
         }
         by={
           <>
-            <Show when={guest()}>
-              <small class="from">From {here().name}</small>
-            </Show>
+            {guest() && <small class="from">From {here().name}</small>}
             <Show when={way().length}>
               <Pop
                 class="way"
@@ -692,9 +690,7 @@ export function Project(p: {
             onClick={() => download({ space: at, project: card() }, ready())}
           />
         </Show>
-        <Show when={!guest() && anyMade()}>
-          <Send />
-        </Show>
+        {!guest() && anyMade() && <Send />}
         <Show when={!guest()}>
           <Due
             due={card()?.due}
@@ -782,9 +778,9 @@ export function Project(p: {
             class="wide turned"
             onClick={() => setTalk(!talk())}
           >
-            <Show when={!talk() && here1().some((n) => !n.answers.length)}>
+            {!talk() && here1().some((n) => !n.answers.length) && (
               <i class="count">{here1().filter((n) => !n.answers.length).length}</i>
-            </Show>
+            )}
           </IconButton>
         </Show>
       </Top>
@@ -812,9 +808,7 @@ export function Project(p: {
             />
           </section>
         </Show>
-        <Show when={grid()}>
-          <Edge name="Width of the matrix" before={2} makes={[undefined, "video"]} />
-        </Show>
+        {grid() && <Edge name="Width of the matrix" before={2} makes={[undefined, "video"]} />}
         <section class="watch" aria-label="Video" data-size="video">
           <Show
             when={version()}
@@ -1058,9 +1052,7 @@ export function Project(p: {
                       }
                       tags={
                         <>
-                          <Show when={timed(n())}>
-                            <time>{moment(n())}</time>
-                          </Show>
+                          {timed(n()) && <time>{moment(n())}</time>}
                           {/* what it's about, if that's more than this video */}
                           <Show when={called(n().for, all()).length < all().length}>
                             <Show
@@ -1103,9 +1095,7 @@ export function Project(p: {
                         </Show>
                       </Show>
                     </Comment>
-                    <Show when={!guest()}>
-                      <Answered n={n()} />
-                    </Show>
+                    {!guest() && <Answered n={n()} />}
                     <For each={notes().filter((x) => x.re === n().id)} keyed={(x) => x.id}>
                       {(x) => (
                         <div class="under">
@@ -1169,9 +1159,7 @@ export function Project(p: {
             </div>
           </Show>
           <div class="watch">
-            <Show when={!grid() && group()}>
-              <About />
-            </Show>
+            {!grid() && group() && <About />}
             <Show when={!reads()}>
               <Button icon="undo" on={sentBack()} onClick={() => speak()}>
                 Needs changes
@@ -1280,9 +1268,7 @@ const Due = (p: { due?: string; onDue: (d?: string) => void }) => (
         data-tip="Due date"
       >
         <Icon name="calendar" />
-        <Show when={p.due}>
-          <span>{dueIn(p.due!)}</span>
-        </Show>
+        {p.due && <span>{dueIn(p.due)}</span>}
       </button>
     )}
   >

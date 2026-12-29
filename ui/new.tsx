@@ -133,9 +133,7 @@ const Offer = (p: { of: Product; onPick: () => void }) => {
         <span class="opened">
           <span>
             <small>Needs {needs().join(" and ") || "only a brief"}</small>
-            <Show when={path().length}>
-              <small>{path().join(", ")}</small>
-            </Show>
+            {path().length > 0 && <small>{path().join(", ")}</small>}
           </span>
         </span>
       </button>
@@ -240,9 +238,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
             placeholder={p.onDone ? "What to call it" : "From the first words, if left empty"}
           />
         </Field>
-        <Show when={asksWho(p.space) && !p.onDone}>
-          <Who of={given()} space={p.space} onPut={put} />
-        </Show>
+        {asksWho(p.space) && !p.onDone && <Who of={given()} space={p.space} onPut={put} />}
         <Show when={is.differs.length || differs().length}>
           <fieldset>
             <legend>To test more than one, say what differs</legend>

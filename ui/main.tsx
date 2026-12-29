@@ -308,9 +308,7 @@ function Inside() {
           </Switch>
         </Loading>
       </main>
-      <Show when={making() === "search"}>
-        <Search onOpen={go} onClose={() => setMaking()} />
-      </Show>
+      {making() === "search" && <Search onOpen={go} onClose={() => setMaking()} />}
       <Show when={making() === "workspace"}>
         <Ask
           title="New workspace"
@@ -328,9 +326,7 @@ function Inside() {
           />
         </Ask>
       </Show>
-      <Show when={making() === "space"}>
-        <NewSpace onClose={() => setMaking()} />
-      </Show>
+      {making() === "space" && <NewSpace onClose={() => setMaking()} />}
       <Said />
       <Tips />
     </>

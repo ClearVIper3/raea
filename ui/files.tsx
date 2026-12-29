@@ -281,9 +281,7 @@ function Shelf(p: {
                       class={{ whole: i().folder === "Brand" || /\.svg$/i.test(i().name) }}
                     />
                   </Show>
-                  <Show when={i().length}>
-                    <small>{clock(i().length!)}</small>
-                  </Show>
+                  {!!i().length && <small>{clock(i().length!)}</small>}
                 </span>
                 {i().name}
               </button>
@@ -544,9 +542,7 @@ export function Clip(p: { space: string; clip: Said; from?: number; onClose: () 
           <For each={p.clip.words} fallback="Nothing is said in it.">
             {(w, i) => (
               <>
-                <Show when={i() && w.voice !== p.clip.words[i() - 1].voice}>
-                  <br />
-                </Show>
+                {i() > 0 && w.voice !== p.clip.words[i() - 1].voice && <br />}
                 <button
                   type="button"
                   class={{ on: now() * RATE >= w.from && now() * RATE < w.to }}

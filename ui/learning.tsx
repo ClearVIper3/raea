@@ -345,12 +345,8 @@ export function Learning(p: { space: Space }) {
       >
         <Show when={picture()}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
         <Show when={x()}>{(d) => <b>{d().says}</b>}</Show>
-        <Show when={on()}>
-          <small>{says()}</small>
-        </Show>
-        <Show when={next()}>
-          <em>Try this</em>
-        </Show>
+        {on() && <small>{says()}</small>}
+        {next() && <em>Try this</em>}
       </button>
     );
   };
@@ -404,9 +400,7 @@ export function Learning(p: { space: Space }) {
                 >
                   <b>
                     {LAYERS[l]}
-                    <Show when={shut(l)}>
-                      <Icon name="lock" />
-                    </Show>
+                    {shut(l) && <Icon name="lock" />}
                   </b>
                   <small>{comes(l)}</small>
                 </button>
@@ -442,13 +436,11 @@ export function Learning(p: { space: Space }) {
             )}
           </For>
         </div>
-        <Show when={at() || liked()}>
+        {(at() || liked()) && (
           <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
-        </Show>
+        )}
         <Show when={at()}>{(g) => <Close where={g()} />}</Show>
-        <Show when={liked()}>
-          <Starred />
-        </Show>
+        {liked() && <Starred />}
       </div>
     </div>
   );
@@ -517,9 +509,7 @@ export function Learning(p: { space: Space }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
       <div class="card">
         <h2>{c.title}</h2>
-        <Show when={c.says}>
-          <p>{c.says}</p>
-        </Show>
+        {c.says && <p>{c.says}</p>}
         <Show when={!here().guest}>{c.children}</Show>
       </div>
     );
@@ -639,12 +629,8 @@ export function Learning(p: { space: Space }) {
                   />
                 }
               >
-                <Show when={x().project}>
-                  <h3>{x().title}</h3>
-                </Show>
-                <Show when={x().text}>
-                  <p>{x().text}</p>
-                </Show>
+                {x().project && <h3>{x().title}</h3>}
+                {x().text && <p>{x().text}</p>}
                 <span class="mix">
                   <Names
                     of={called(x().factors, every().length ? m().axes : sorts())}
@@ -781,14 +767,12 @@ export function Learning(p: { space: Space }) {
               </Show>
             </span>
           </Show>
-          <Show when={names().length}>
+          {names().length > 0 && (
             <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} bare />
-          </Show>
+          )}
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
-        <Show when={means()}>
-          <p>{means()}</p>
-        </Show>
+        {means() && <p>{means()}</p>}
         <Show when={g()?.ads ? g() : undefined}>
           {(x) => (
             <Part title={`${goal()!.say(x().at)} ${goal()!.short}`}>
@@ -849,9 +833,7 @@ export function Learning(p: { space: Space }) {
                     onClick={() => go(p.space.name, x.from.project.name, x.video.id)}
                   >
                     <img src={still(x.from, x.video)} alt="" />
-                    <Show when={x.video.standing === "approved"}>
-                      <Icon name="check" />
-                    </Show>
+                    {x.video.standing === "approved" && <Icon name="check" />}
                   </button>
                 )}
               </For>
@@ -937,9 +919,7 @@ export function Learning(p: { space: Space }) {
                           fallback={
                             <>
                               <span class="many">
-                                <Show when={l.made}>
-                                  <i style={{ width: `${(l.made / most()) * 100}%` }} />
-                                </Show>
+                                {!!l.made && <i style={{ width: `${(l.made / most()) * 100}%` }} />}
                                 <Show when={l.others}>
                                   <i
                                     class="others"

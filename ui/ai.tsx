@@ -134,9 +134,7 @@ function Card(p: { of: string }) {
             </ol>
           )}
         </Show>
-        <Show when={wrong()}>
-          <p role="alert">{wrong()}</p>
-        </Show>
+        {wrong() && <p role="alert">{wrong()}</p>}
       </Show>
     </article>
   );

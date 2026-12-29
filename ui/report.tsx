@@ -274,9 +274,7 @@ export function Report(p: {
                     <b>{/^\d+$/.test(x.name) ? r.who : x.name}</b>
                   </button>
                   <span>{marks.map(mark)}</span>
-                  <Show when={x.says}>
-                    <Text of={up(x.says)} />
-                  </Show>
+                  {x.says && <Text of={up(x.says)} />}
                 </li>
               );
             }}
@@ -314,12 +312,8 @@ export function Report(p: {
       says = b.is === "idea" ? b.text : b.is === "reference" || b.is === "pattern" ? b.in : "";
     return (
       <>
-        <Show when={title}>
-          <h3>{title}</h3>
-        </Show>
-        <Show when={says}>
-          <Text of={says} />
-        </Show>
+        {title && <h3>{title}</h3>}
+        {says && <Text of={says} />}
         {evidence(b)}
       </>
     );
@@ -362,9 +356,7 @@ export function Report(p: {
         onClick={() => show(its.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)))}
       >
         {spoken(m.value)}
-        <Show when={known().proposed.meanings[m.name]?.[m.value]}>
-          <small>New</small>
-        </Show>
+        {known().proposed.meanings[m.name]?.[m.value] && <small>New</small>}
       </button>
     );
   };
@@ -490,9 +482,9 @@ export function Report(p: {
     if (s.end === "picks") return <Picks />;
     return (
       <div class="with-keep">
-        <Show when={all().length}>
+        {all().length > 0 && (
           <Everything onMenu={menu} space={p.space} known={known()} onOpen={show} />
-        </Show>
+        )}
         <Keep space={p.space} known={known()} review={p.review} />
       </div>
     );

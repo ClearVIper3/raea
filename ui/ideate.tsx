@@ -452,9 +452,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                   title={n.app?.name ?? (n.what === "files" ? "Your files" : "A workflow for this")}
                   says={n.why}
                 >
-                  <Show when={n.what === "files"}>
-                    <AddFiles of={d()} space={p.space} onPut={put} />
-                  </Show>
+                  {n.what === "files" && <AddFiles of={d()} space={p.space} onPut={put} />}
                   <Show when={n.what === "workflow"}>
                     <Button
                       onClick={async () => {
@@ -492,12 +490,8 @@ export function Ideate(p: { space: Space; brought: Brought }) {
           </div>
         </Show>
         <div class="last" aria-live="polite">
-          <Show when={line()}>
-            <small>{line()}</small>
-          </Show>
-          <Show when={d().it && !hearing()}>
-            <p>{d().it}</p>
-          </Show>
+          {line() && <small>{line()}</small>}
+          {d().it && !hearing() && <p>{d().it}</p>}
         </div>
         <Show when={d().offer.length}>
           <div class="chips">
@@ -528,9 +522,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             />
           </div>
         </Show>
-        <Show when={why()}>
-          <small role="status">{why()}</small>
-        </Show>
+        {why() && <small role="status">{why()}</small>}
       </div>
     </div>
   );

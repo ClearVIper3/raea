@@ -79,9 +79,7 @@ export const Star = (p: {
         >
           <Icon name="star" />
           <Show when={!p.bare}>{mine(who()) ? "Starred" : `Star ${p.is}`}</Show>
-          <Show when={who().length}>
-            <small>{who().length}</small>
-          </Show>
+          {who().length > 0 && <small>{who().length}</small>}
         </button>
         <Show when={p.decide}>
           <button

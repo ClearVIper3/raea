@@ -22,9 +22,7 @@ export const Comment = (p: {
     class={["comment", { faded: !!p.faded, lit: !!p.lit, still: !!p.still }]}
     onContextMenu={(e) => p.onMenu?.(e)}
   >
-    <Show when={p.still}>
-      <Thumb src={p.still} />
-    </Show>
+    {p.still && <Thumb src={p.still} />}
     <Face who={p.who} />
     <div class="bubble">
       <svg viewBox="0 0 8 10" aria-hidden="true">
@@ -32,9 +30,7 @@ export const Comment = (p: {
       </svg>
       <span class="by">
         <b>{person(p.who).name}</b>
-        <Show when={person(p.who).client && !here().guest}>
-          <span class="tone">Client</span>
-        </Show>
+        {person(p.who).client && !here().guest && <span class="tone">Client</span>}
         {p.tags}
       </span>
       <Show when={p.onOpen} fallback={<span class="text">{p.text}</span>}>

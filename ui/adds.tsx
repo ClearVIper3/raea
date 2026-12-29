@@ -156,9 +156,7 @@ export function Keep(p: {
     <aside class="keep" aria-label="Research data">
       <header>
         <h2>{off() ? "Not used" : any() ? "Add to research" : "In your research"}</h2>
-        <Show when={!off()}>
-          <p>Turn off what shouldn’t be in it.</p>
-        </Show>
+        {!off() && <p>Turn off what shouldn’t be in it.</p>}
       </header>
       <div>
         <For each={is()} keyed={(f) => f.name}>
@@ -167,9 +165,7 @@ export function Keep(p: {
               <label>
                 <i />
                 <b>{spoken(f().name)}</b>
-                <Show when={f().new && Object.keys(p.known.meanings).length}>
-                  <Tag tone="soon">New</Tag>
-                </Show>
+                {f().new && Object.keys(p.known.meanings).length > 0 && <Tag tone="soon">New</Tag>}
                 <input
                   type="checkbox"
                   role="switch"
@@ -198,9 +194,7 @@ export function Keep(p: {
                       }
                     >
                       {spoken(x().v)}
-                      <Show when={x().n}>
-                        <small>{x().n}</small>
-                      </Show>
+                      {!!x().n && <small>{x().n}</small>}
                     </button>
                   )}
                 </For>
@@ -349,11 +343,7 @@ export function Everything(p: {
         <For
           each={seen()}
           keyed={(r) => r.id}
-          fallback={
-            <Show when={!also().length}>
-              <p>{near() ? "Nothing like that was found." : "Looking"}</p>
-            </Show>
-          }
+          fallback={!also().length && <p>{near() ? "Nothing like that was found." : "Looking"}</p>}
         >
           {(r) => card(r, seen)}
         </For>

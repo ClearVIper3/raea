@@ -153,9 +153,7 @@ export function Answer(p: Of & { q: Question; form: Question[]; guest?: boolean 
       <fieldset class="chips">
         <legend>
           {q.name}
-          <Show when={q.needed}>
-            <small>Must have</small>
-          </Show>
+          {q.needed && <small>Must have</small>}
         </legend>
         <Show
           when={q.kind === "one"}
@@ -164,17 +162,13 @@ export function Answer(p: Of & { q: Question; form: Question[]; guest?: boolean 
           <For each={q.of}>
             {(v) => (
               <Chip on={is() === v} onPick={() => put(is() === v ? (q.usual ?? "") : v)}>
-                <Show when={SIZES[v]}>
-                  <i style={{ "aspect-ratio": v.replace(":", " / ") }} />
-                </Show>
+                {SIZES[v] && <i style={{ "aspect-ratio": v.replace(":", " / ") }} />}
                 {v}
               </Chip>
             )}
           </For>
         </Show>
-        <Show when={q.says}>
-          <small>{q.says}</small>
-        </Show>
+        {q.says && <small>{q.says}</small>}
       </fieldset>
     );
   return (

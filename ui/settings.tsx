@@ -192,9 +192,7 @@ function Home() {
           </Tile>
         </div>
       </div>
-      <Show when={phone()}>
-        <Screen onClose={() => setPhone(false)} />
-      </Show>
+      {phone() && <Screen onClose={() => setPhone(false)} />}
     </div>
   );
 }
@@ -207,12 +205,8 @@ const Meter = () => {
     wide = (n: number) => ({ width: `${Math.min(100, (n / of()) * 100)}%` });
   return (
     <span class="meter">
-      <Show when={here().generated}>
-        <i style={wide(here().generated)} />
-      </Show>
-      <Show when={total() > here().generated}>
-        <i class="looked" style={wide(total() - here().generated)} />
-      </Show>
+      {!!here().generated && <i style={wide(here().generated)} />}
+      {total() > here().generated && <i class="looked" style={wide(total() - here().generated)} />}
     </span>
   );
 };
@@ -281,9 +275,9 @@ function Spending() {
           <span>{dollars(total())}</span>
           <Meter />
           <ul>
-            <Show when={here().own.some((x) => x.id === "generate")}>
+            {here().own.some((x) => x.id === "generate") && (
               <li>Generated {dollars(here().generated)}</li>
-            </Show>
+            )}
             <li>Lookups and Ideate {dollars(total() - here().generated)}</li>
           </ul>
         </header>

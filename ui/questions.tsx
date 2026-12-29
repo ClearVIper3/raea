@@ -55,17 +55,13 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
             <legend>
               <Words of={a.text} />
             </legend>
-            <Show when={a.why}>
-              <p>{a.why}</p>
-            </Show>
+            {a.why && <p>{a.why}</p>}
             <Show when={a.picks}>
               <div class="chips">
                 <For each={a.picks}>
                   {(x) => (
                     <Chip on={mine(a).includes(x)} onPick={() => pick(a, x)}>
-                      <Show when={a.accounts}>
-                        <Site of={x} />
-                      </Show>
+                      {a.accounts && <Site of={x} />}
                       {x.replace(/^https?:\/\/(www\.)?|\/$/g, "")}
                     </Chip>
                   )}
@@ -93,9 +89,7 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
         )}
       </Show>
       <footer>
-        <Show when={at() > 0}>
-          <Button onClick={() => setAt(at() - 1)}>Back</Button>
-        </Show>
+        {at() > 0 && <Button onClick={() => setAt(at() - 1)}>Back</Button>}
         <Button kind="main" submit off={!answer(now())}>
           {last() ? "Answer" : "Next"}
         </Button>

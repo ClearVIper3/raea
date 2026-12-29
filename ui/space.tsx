@@ -238,13 +238,11 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
           onKeyDown={(e) => e.key === "Escape" && shut()}
           onBlur={() => !p.pick.q && setLook(false)}
         />
-        <Show when={look()}>
-          <IconButton icon="close" name="Close search" onClick={shut} />
-        </Show>
+        {look() && <IconButton icon="close" name="Close search" onClick={shut} />}
       </span>
-      <Show when={p.chips.length}>
+      {p.chips.length > 0 && (
         <IconButton icon="filter" name="Filter" on={open()} onClick={() => setOpen(!open())} />
-      </Show>
+      )}
       {/* what's on stays in view when the filters close, so nothing is ever hidden without saying so */}
       <For each={p.chips}>
         {(g) => (
@@ -262,9 +260,7 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
                     });
                   }}
                 >
-                  <Show when={c().who}>
-                    <Face who={c().who!} />
-                  </Show>
+                  {c().who && <Face who={c().who!} />}
                   {c().name}
                 </Chip>
               )}
@@ -314,9 +310,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
   return (
     <div class="scroll">
       <Head space={p.one ? p.spaces[0] : undefined} />
-      <Show when={all().length}>
-        <Sift pick={pick()} chips={chips()} onPick={setPick} />
-      </Show>
+      {all().length > 0 && <Sift pick={pick()} chips={chips()} onPick={setPick} />}
       <Show when={!all().length}>
         <Show
           when={p.one || here().spaces.length}
@@ -349,9 +343,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
             </Show>
           }
         >
-          <Show when={!p.one}>
-            <None>Nothing’s been made yet. Open a space to start its first project.</None>
-          </Show>
+          {!p.one && <None>Nothing’s been made yet. Open a space to start its first project.</None>}
         </Show>
       </Show>
       <section class="stories" aria-label="Projects">
@@ -403,9 +395,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           <section aria-label="Actions">
             <h2>
               Actions
-              <Show when={mine().length}>
-                <small>{mine().length}</small>
-              </Show>
+              {mine().length > 0 && <small>{mine().length}</small>}
             </h2>
             <For
               each={mine()}
@@ -500,9 +490,9 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           <Timeline of={shown()} whose={!p.one} />
         </div>
       </Show>
-      <Show when={old() && kept().length}>
+      {old() && kept().length > 0 && (
         <Archive all={kept()} whose={!p.one} onClose={() => setOld(false)} />
-      </Show>
+      )}
     </div>
   );
 }
@@ -586,15 +576,11 @@ function Story(p: { l: Loaded; whose: boolean }) {
         </span>
       </Show>
       <span class="says">
-        <Show when={p.whose}>
-          <Logo src={logo(p.l.space)} name={p.l.space.title} />
-        </Show>
+        {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
         <Show when={toRead(p.l)}>
           <span class="is">
             <Icon name="file" /> Report
-            <Show when={unread(p.l)}>
-              <i class="dot" role="img" aria-label="You haven’t read it" />
-            </Show>
+            {unread(p.l) && <i class="dot" role="img" aria-label="You haven’t read it" />}
           </span>
         </Show>
         <b>{p.l.project.title}</b>
@@ -663,9 +649,7 @@ const On = (p: {
     }
     says={
       <>
-        <Show when={p.whose}>
-          <Logo src={logo(p.l.space)} name={p.l.space.title} />
-        </Show>
+        {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
         <span>
           {p.l.project.title}
           {p.says && `: ${p.says}`}
@@ -686,9 +670,7 @@ const Turn = (p: { n: Need; whose: boolean }) => {
       lead={<Look l={p.n.l} />}
       title={
         <>
-          <Show when={p.whose}>
-            <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />
-          </Show>
+          {p.whose && <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />}
           {p.n.l.project.title}
         </>
       }
@@ -728,9 +710,9 @@ export function Waits(p: { space: Space }) {
   );
   return (
     <Loading>
-      <Show when={all().some((l) => needs(l).length)}>
+      {all().some((l) => needs(l).length) && (
         <i class="dot" role="img" aria-label="Has something for you" />
-      </Show>
+      )}
     </Loading>
   );
 }

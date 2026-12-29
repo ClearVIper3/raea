@@ -186,9 +186,7 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
       none?: string,
     ) => (
       <select value={value ?? ""} onChange={(e) => put(name, e.currentTarget.value)}>
-        <Show when={none}>
-          <option value="">{none}</option>
-        </Show>
+        {none && <option value="">{none}</option>}
         <For each={of}>{(x) => <option value={x.name}>{x.title}</option>}</For>
       </select>
     );

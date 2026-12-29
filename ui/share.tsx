@@ -37,9 +37,7 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
       button={(id) => (
         <button type="button" class="quiet" popovertarget={id} aria-label="Share" data-tip="Share">
           <Icon name="share" />
-          <Show when={p.is?.newer}>
-            <i class="dot" />
-          </Show>
+          {p.is?.newer && <i class="dot" />}
         </button>
       )}
     >
@@ -112,12 +110,12 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
           />
         </fieldset>
       </Show>
-      <Show when={sends("slack")}>
+      {sends("slack") && (
         <Put space={p.space} name="slack" says="Their Slack channel" like="#channel" />
-      </Show>
-      <Show when={["drive", "dropbox", "frame"].some(sends)}>
+      )}
+      {["drive", "dropbox", "frame"].some(sends) && (
         <Put space={p.space} name="folder" says="Finished files go in" like="A link to a folder" />
-      </Show>
+      )}
     </Pop>
   );
 }

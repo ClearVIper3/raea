@@ -59,9 +59,7 @@ export function Chart(p: {
 }) {
   return (
     <figure class="chart">
-      <Show when={p.title}>
-        <h3>{p.title}</h3>
-      </Show>
+      {p.title && <h3>{p.title}</h3>}
       {p.by === "days" ? <Days of={p.of} onOpen={p.onOpen} /> : <Usual {...p} />}
       <figcaption>
         {p.by === "days"

@@ -150,9 +150,7 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
               </For>
             </Loading>
             <Loading>
-              <Show when={near().length}>
-                <h3>Looks like it</h3>
-              </Show>
+              {near().length > 0 && <h3>Looks like it</h3>}
               <For each={near()}>
                 {(x) => (
                   <Row
@@ -168,9 +166,9 @@ export function Search(p: { onOpen: (...to: string[]) => void; onClose: () => vo
                   />
                 )}
               </For>
-              <Show when={!places().length && !said().length && !near().length}>
+              {!places().length && !said().length && !near().length && (
                 <p>Nothing by that name, and nothing like it.</p>
-              </Show>
+              )}
             </Loading>
           </Show>
         </div>

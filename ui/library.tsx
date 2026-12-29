@@ -189,24 +189,16 @@ export function Library(p: { kind?: Kind }) {
         >
           <div class="cards">
             <Show when={!p.kind || p.kind === "identities"}>
-              <Show when={p.kind || known().some((i) => has(i.title))}>
-                <Identities />
-              </Show>
+              {(p.kind || known().some((i) => has(i.title))) && <Identities />}
             </Show>
             <Show when={!p.kind || p.kind === "skills"}>
-              <Show when={p.kind || here().skills.some((s) => has(`${s.title} ${s.text}`))}>
-                <Skills />
-              </Show>
+              {(p.kind || here().skills.some((s) => has(`${s.title} ${s.text}`))) && <Skills />}
             </Show>
-            <Show when={!p.kind || p.kind === "files"}>
-              <Spaces />
-            </Show>
+            {(!p.kind || p.kind === "files") && <Spaces />}
           </div>
         </Show>
       </div>
-      <Show when={making() === "identity"}>
-        <NewIdentity onClose={() => setMaking()} />
-      </Show>
+      {making() === "identity" && <NewIdentity onClose={() => setMaking()} />}
       <Show when={skill()} keyed>
         {(s) => (
           <Sheet name={s.title || "New skill"} class="wide" onClose={() => setSkill()}>
@@ -323,9 +315,9 @@ function Whom(p: { space: Space }) {
       >
         Add an identity
       </Button>
-      <Show when={making()}>
+      {making() && (
         <NewIdentity onClose={() => setMaking(false)} onMade={(n) => put([...is(), n])} />
-      </Show>
+      )}
     </Part>
   );
 }

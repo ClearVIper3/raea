@@ -51,9 +51,7 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
       <Look l={p.l} />
       <div>
         <b>
-          <Show when={p.whose}>
-            <Logo src={logo(p.l.space)} name={p.l.space.title} />
-          </Show>
+          {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
           <button type="button" onClick={open}>
             {p.l.project.title}
           </button>

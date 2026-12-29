@@ -43,9 +43,9 @@ export const Watched = (p: { watch: string[]; space: Space }) => {
         icon="plus"
         onSay={async (link) => act(put([...new Set([...p.watch, link])]).then(start))}
       />
-      <Show when={looking(p.space) || lookUp(p.space)?.state === "failed"}>
+      {(looking(p.space) || lookUp(p.space)?.state === "failed") && (
         <p role="status">{lookUp(p.space)!.said.split("\n\n").at(-1) || "Starting"}</p>
-      </Show>
+      )}
       <Show when={p.watch.length && !looking(p.space)}>
         <Button kind="ghost" onClick={() => void act(start())}>
           Look again
@@ -122,9 +122,7 @@ export const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says
     on = (id: string) => <AppLogo of={id.split("/")[0]} />;
   return (
     <>
-      <Show when={p.is.error}>
-        <p role="alert">{p.is.error}</p>
-      </Show>
+      {p.is.error && <p role="alert">{p.is.error}</p>}
       <For each={picked()}>
         {(a) => (
           <Row
@@ -157,9 +155,7 @@ export const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says
           />
         )}
       </For>
-      <Show when={choices() && !left().length}>
-        <p>There are no others to choose.</p>
-      </Show>
+      {choices() && !left().length && <p>There are no others to choose.</p>}
       <span class="does">
         <Show
           when={networks().length}

@@ -134,9 +134,7 @@ export function Frame(p: {
       }}
     >
       <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
-        <Show when={p.m.axes.length}>
-          <Filter axes={p.m.axes} view={p.view} onView={p.onView} />
-        </Show>
+        {p.m.axes.length > 0 && <Filter axes={p.m.axes} view={p.view} onView={p.onView} />}
         <Heading where={{}} value="Everything" />
       </div>
       <For each={p.m.columns}>
@@ -145,9 +143,9 @@ export function Frame(p: {
             <Show when={p.looks?.(p.m.column.name, value)}>
               {(src) => <img src={src()} alt="" />}
             </Show>
-            <Show when={value}>
+            {value && (
               <Heading name={p.m.column.name} value={value} where={{ [p.m.column.name]: value }} />
-            </Show>
+            )}
           </div>
         )}
       </For>
@@ -187,9 +185,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
       class="filter"
       button={(id) => (
         <IconButton icon="filter" name="Filter" class="solid" opens={id}>
-          <Show when={less()}>
-            <i class="dot" />
-          </Show>
+          {less() && <i class="dot" />}
         </IconButton>
       )}
     >
@@ -226,9 +222,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
           </fieldset>
         )}
       </For>
-      <Show when={less()}>
-        <Button onClick={() => p.onView({ off: [], hidden: {} })}>Reset</Button>
-      </Show>
+      {less() && <Button onClick={() => p.onView({ off: [], hidden: {} })}>Reset</Button>}
     </Pop>
   );
 }
