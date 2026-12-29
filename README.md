@@ -95,6 +95,7 @@ raea 2 starts again with one scene. Solid runs a component once and then changes
 | | raea 1 | raea 2 |
 |---|---|---|
 | The same 10-second ad, start to finish | 5.3 s | **2.1 s** |
+| The same ad again, with a line on its card changed | 5.5 s | **1.4 s** |
 | Mac download | 328 MB | **53 MB** |
 
 <sub>The ad is 1080 × 1920 at 30 frames a second: footage with a slow zoom, a caption for each word and a card. Each is the middle of three runs of the whole command on an M5 Pro, raea 0.2.0 against 2.0.0.</sub>
