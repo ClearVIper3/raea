@@ -37,6 +37,8 @@ import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
 import { lives } from "./live.ts";
+import { engineFor, served } from "./player/build.ts";
+import type { Site } from "./player/player.ts";
 import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
@@ -158,6 +160,9 @@ function workspace(root: string, socket = false) {
       throw new Refused("that's outside the workspace");
     return at;
   };
+  /** What's asked for by a command, or by nobody, by its place in the workspace. */
+  const hidden = (at: string) =>
+    /^(raea|jobs)\.db/i.test(basename(at)) || at.split(sep).some((f) => f.startsWith("."));
   const spaceAt = (name: string) => {
     if (!spacesIn(root).includes(name)) throw new Refused(`there's no space ${name}`);
     return inside(name);
@@ -519,7 +524,20 @@ function workspace(root: string, socket = false) {
     jobs: jobs(),
   });
 
-  const live = lives(halt);
+  const live = lives(halt, async (film, files) => {
+    const { names, at } = await engineFor(film.flat),
+      its: Site["files"] = {};
+    for (const [id, path] of files) {
+      const own = relative(root, inside(relative(root, path)));
+      if (hidden(own)) return;
+      const [changed] = id.split("/");
+      its[id] = {
+        at: `files/${own.split(sep).map(encodeURIComponent).join("/")}?v=${changed}`,
+        size: statSync(path).size,
+      };
+    }
+    return { engine: `/${at}`, names, strange: true, film, files: its };
+  });
   // whatever changes a space, here or on the command line, says so to every page that's open
   const later = new Map<string, ReturnType<typeof setTimeout>>(),
     watcher = watch(root, { recursive: true }, (_, file) => {
@@ -985,13 +1003,9 @@ function workspace(root: string, socket = false) {
       if (socket && !who.person) return json({ error: "sign in first" }, 401);
       if (what === "files") {
         const at = inside(space, ...rest);
-        if (/^(raea|jobs)\.db/i.test(basename(at))) throw new Refused("ask for that by a command");
-        if (
-          relative(root, at)
-            .split(sep)
-            .some((f) => f.startsWith("."))
-        )
-          throw new Refused("that isn't anybody's to see");
+        if (/\.db/i.test(basename(at)) && hidden(basename(at)))
+          throw new Refused("ask for that by a command");
+        if (hidden(relative(root, at))) throw new Refused("that isn't anybody's to see");
         if (req.method === "PUT") {
           const body = await allowed(who, at, req);
           mkdirSync(dirname(at), { recursive: true });
@@ -1036,7 +1050,18 @@ function workspace(root: string, socket = false) {
       if (rest[0] === "live") {
         const dir = inside(spaceAt(space), url.searchParams.get("project") ?? "");
         if (dirname(dir) !== inside(space) || !existsSync(join(dir, "brief.md"))) return nothing();
-        return streaming((page) => live.watch(dir, url.searchParams.get("in") ?? "", page));
+        const of = url.searchParams.get("in") ?? "";
+        if (rest[1] !== "film") return streaming((page) => live.watch(dir, of, page));
+        const film = live.film(dir, of);
+        return film
+          ? new Response(film, {
+              headers: {
+                "content-type": "application/json",
+                "content-encoding": "gzip",
+                "cache-control": "no-store",
+              },
+            })
+          : nothing();
       }
       if (rest[0] === "pieces" && req.method === "GET") {
         if (!/^[0-9a-f]{32}\.(mp4|m4a)$/.test(rest[1] ?? "")) return nothing();
@@ -1117,7 +1142,11 @@ export function serve(
           admin: req.headers.get("x-raea-admin") === "yes",
           email: req.headers.get("x-raea-email") ?? undefined,
         });
-      return strange(req) ?? w.answer(req, url, path, { person, admin: true });
+      return (
+        (await served(url.pathname)) ??
+        strange(req) ??
+        w.answer(req, url, path, { person, admin: true })
+      );
     });
   return {
     url: socket ?? `${server.url}`,

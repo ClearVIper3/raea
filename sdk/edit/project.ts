@@ -177,7 +177,7 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
  *  `archived: yes` puts it away. */
 export function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n").trim() : "",
-    head = text.match(/^---\n([\s\S]*?)\n---\n?/),
+    head = text.match(/^---\n(?:([\s\S]*?)\n)??---\n?/),
     factors: Factors = {},
     lists: Lists = {};
   for (const l of (head?.[1] ?? "").split("\n")) {
@@ -588,6 +588,7 @@ export class Project {
   private held = new Map<number, Source>();
   private saw = new Map<number, Seen>();
   private stamp = "";
+  private logged?: { key: string; is: Edit[] };
   /** For a render: what was read stays as it was, whatever is edited meanwhile. */
   still = false;
   constructor(db: DatabaseSync, space: string, dir: string, id: number) {
@@ -620,19 +621,27 @@ export class Project {
     this.all(
       "SELECT id, path, hash, size, changed, length, fps, width, height, transcribed FROM source ORDER BY id",
     ).map((r) => ({ ...r, name: basename(r.path).replace(/\.[^.]+$/, "") }));
-  /** What was done in a project, with what corrected its words, which is so for the whole space. */
-  log = (project = this.id): Edit[] =>
-    sound(() =>
-      this.all(
-        'SELECT id, "when", "by", who, why, note, op FROM log WHERE project = ? OR project IS NULL ORDER BY id',
-        project,
-      ),
-    ).map(({ op, why, note, ...e }) => ({
-      ...e,
-      ...(why && { why }),
-      ...(note && { note }),
-      ...sound(() => JSON.parse(op)),
-    }));
+  /** What was done in a project, with what corrected its words, which is so for the whole space. It's only ever added to, so
+   *  it's read once for as long as its last entry is the same; not in the middle of a change, which may yet not happen. */
+  log = (project = this.id): Edit[] => {
+    const key = this.db.isTransaction ? "" : `${project} ${sound(this.head)}`;
+    if (!key || this.logged?.key !== key)
+      this.logged = {
+        key,
+        is: sound(() =>
+          this.all(
+            'SELECT id, "when", "by", who, why, note, op FROM log WHERE project = ? OR project IS NULL ORDER BY id',
+            project,
+          ),
+        ).map(({ op, why, note, ...e }) => ({
+          ...e,
+          ...(why && { why }),
+          ...(note && { note }),
+          ...sound(() => JSON.parse(op)),
+        })),
+      };
+    return [...this.logged.is];
+  };
   projects = (): { id: number; dir: string; name: string }[] =>
     this.all("SELECT id, folder FROM project ORDER BY id").map(({ id, folder }) => ({
       id,

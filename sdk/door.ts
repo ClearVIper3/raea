@@ -14,6 +14,7 @@ import { models, MODELS } from "../zoo/models.ts";
 import { page as told, pages } from "./edit/project.ts";
 import { bucket, keeper, workspacesIn } from "./keep.ts";
 import { gate, has, KINDS } from "./outside.ts";
+import { served } from "./player/build.ts";
 import { walled } from "./wall.ts";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url)),
@@ -294,7 +295,10 @@ export function door(
 
   const server = listen({ port, socket }, async (req) => {
     const url = new URL(req.url),
-      no = strange(req, address);
+      // the same for anybody, signed in or not
+      engine = await served(url.pathname);
+    if (engine) return engine;
+    const no = strange(req, address);
     if (no) return no;
     // the way in says how somebody came to it
     if (address?.startsWith("https:") && req.headers.get("x-forwarded-proto") === "http")

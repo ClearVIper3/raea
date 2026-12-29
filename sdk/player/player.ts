@@ -3,10 +3,21 @@
 import type { Bundle } from "./build";
 
 export type { Bundle };
-type Read = {
-  read: (file: string, from: number, to?: number) => Promise<ArrayBuffer>;
-  size: (file: string) => Promise<number>;
+/** All a page needs to play a film: where the engine is, and where each of the film's files is and how large. */
+export type Site = {
+  /** a folder's address, ending in "/" */
+  engine: string;
+  names: string[];
+  /** its code isn't the page's own, so it's kept away from everything on the page */
+  strange?: boolean;
+  film: Bundle;
+  files: Record<string, { at: string; size: number }>;
 };
+/** For JSON, which has no Maps and no arrays of small numbers. */
+export const pack = (_: string, v: any) =>
+  v instanceof Map ? { map: [...v] } : v instanceof Int8Array ? { bytes: [...v] } : v;
+export const unpack = (_: string, v: any) =>
+  Array.isArray(v?.map) ? new Map(v.map) : Array.isArray(v?.bytes) ? Int8Array.from(v.bytes) : v;
 export type State = { frame: number; playing: boolean; frames: number; fps: number } & Record<
   string,
   any
@@ -22,24 +33,32 @@ const policy = (engine: string, names: string) =>
     "worker-src blob:",
   ].join("; ");
 
-export function mount(
-  into: HTMLElement,
-  {
-    engine,
-    names,
-    read,
-    size,
-    told,
-    own,
-  }: {
-    /** where the engine's files are, as a whole address ending in "/" */
-    engine: string;
-    names: string[];
-    /** the film is the page's own, as everything else on it is; one of anybody's is kept away from it */
-    own?: boolean;
-    told?: (what: string, more: any) => void;
-  } & Read,
-) {
+/** Files that came whole though a part was asked for: not everything that serves files can give one. */
+const whole = new Map<string, ArrayBuffer>();
+async function fetched(at: string, from: number, to?: number) {
+  const had = whole.get(at);
+  if (had) return had.slice(from, to);
+  const r = await fetch(at, {
+    headers: to === undefined ? {} : { range: `bytes=${from}-${to - 1}` },
+  });
+  if (!r.ok) throw new Error(`a file of the film didn't come: ${decodeURIComponent(at)}`);
+  const all = await r.arrayBuffer();
+  if (r.status === 206 || to === undefined) return all;
+  whole.set(at, all);
+  return all.slice(from, to);
+}
+
+/** Files of the engine's own that a film's frame reads through the page. */
+const OWN = ["player:mixing.js", "player:takumi.wasm"];
+/** Begins an engine in a page. A film is given to it with `load`, and any other that has the same engine after it. */
+export function mount(into: HTMLElement, first: Site, told?: (what: string, more: any) => void) {
+  const { names, strange } = first,
+    engine = new URL(first.engine, location.href).href;
+  let { files } = first;
+  const file = (name: string) => {
+    if (!Object.hasOwn(files, name)) throw new Error(`the film has no file ${name}`);
+    return files[name];
+  };
   const frame = document.createElement("iframe"),
     { port1: line, port2 } = new MessageChannel(),
     waiting = new Map<number, { yes: (v: any) => void; no: (e: Error) => void }>();
@@ -51,7 +70,7 @@ export function mount(
     cannot = no;
   });
   ready.catch(() => {}); // whoever asks for something is told
-  frame.sandbox.add("allow-scripts", ...(own ? ["allow-same-origin"] : []));
+  frame.sandbox.add("allow-scripts", ...(strange ? [] : ["allow-same-origin"]));
   frame.allow = "autoplay";
   frame.style.cssText = "border:0;width:100%;height:100%;display:block";
   const imports = JSON.stringify({
@@ -85,10 +104,14 @@ export function mount(
     }
     try {
       if (what === "read") {
-        const [file, from, to] = args,
-          ok = await read(`${file}`, Number(from), to === undefined ? undefined : Number(to));
+        const [name, from, to] = args,
+          ok = await fetched(
+            OWN.includes(name) ? `${engine}${name.slice(7)}` : file(`${name}`).at,
+            Number(from),
+            to === undefined ? undefined : Number(to),
+          );
         line.postMessage({ id, ok }, [ok]);
-      } else if (what === "size") line.postMessage({ id, ok: await size(`${args[0]}`) });
+      } else if (what === "size") line.postMessage({ id, ok: file(`${args[0]}`).size });
       else throw new Error(`a film can't ask for ${what}`);
     } catch (e: any) {
       line.postMessage({ id, error: `${e.message}` });
@@ -107,10 +130,12 @@ export function mount(
   return {
     frame,
     ready,
-    /** Resolves once its first frame is shown. */
-    load: (bundle: Bundle, at = 0) => ask<any>("load", bundle, at),
-    /** Another bundle in its place, where the last one was, playing if it was playing. */
-    swap: (bundle: Bundle) => ask<any>("load", bundle),
+    /** Resolves once its first frame is shown: from the start or, over another film, from where that one was. */
+    load(site: Site, at?: number) {
+      // the one that's on is read from until the new one is
+      files = { ...files, ...site.files };
+      return ask<any>("load", site.film, at);
+    },
     play: () => ask<void>("play"),
     pause: () => ask<number>("pause"),
     seek: (at: number) => ask<any>("seek", at),

@@ -1,58 +1,23 @@
 // The page `raea page` shows: one film, a button and where it is.
-import type { Bundle } from "./build";
-import { mount } from "./player";
+import { mount, type Site, unpack } from "./player";
 
 const by = <T extends HTMLElement>(id: string) => document.getElementById(id) as T,
   play = by<HTMLButtonElement>("play"),
   at = by<HTMLInputElement>("at"),
-  said = by("said"),
-  here = new URL(".", location.href).href,
-  file = (name: string) => `files/${name.split("/").map(encodeURIComponent).join("/")}`;
-type Site = { engine: string; names: string[]; strange?: boolean; film: Bundle };
+  said = by("said");
 async function site(): Promise<Site> {
   const r = await fetch("film.json", { cache: "no-cache" });
   if (!r.ok) throw new Error(await r.text());
-  return JSON.parse(await r.text(), (_, v) =>
-    Array.isArray(v?.map) ? new Map(v.map) : Array.isArray(v?.bytes) ? Int8Array.from(v.bytes) : v,
-  );
+  return JSON.parse(await r.text(), unpack);
 }
-/** Files that came whole though a part was asked for: not everything that serves files can give one. */
-const whole = new Map<string, ArrayBuffer>();
-const got = async (r: Response) => {
-  if (!r.ok) throw new Error(`a file of the film didn't come: ${decodeURIComponent(r.url)}`);
-  return r;
+const told = (what: string, more: any) => {
+  if (what === "frame") at.value = more.frame;
+  if (what === "wrong") said.textContent = more.why;
+  if (what === "ended") play.textContent = "Play";
+  heard.push({ what, ...more });
+  if (heard.length > 200) heard.shift();
 };
 let on = "";
-const start = ({ engine, names, strange }: Site) =>
-  mount(by("film"), {
-    engine: `${here}${engine}/`,
-    names,
-    own: !strange,
-    size: async (name) => {
-      const { headers } = await got(await fetch(file(name), { method: "HEAD" }));
-      return Number(headers.get("x-size") ?? headers.get("content-length"));
-    },
-    read: async (name, from, to) => {
-      const had = whole.get(name);
-      if (had) return had.slice(from, to);
-      const r = await got(
-          await fetch(name.startsWith("player:") ? `${engine}/${name.slice(7)}` : file(name), {
-            headers: to === undefined ? {} : { range: `bytes=${from}-${to - 1}` },
-          }),
-        ),
-        all = await r.arrayBuffer();
-      if (r.status === 206 || to === undefined) return all;
-      whole.set(name, all);
-      return all.slice(from, to);
-    },
-    told: (what, more) => {
-      if (what === "frame") at.value = more.frame;
-      if (what === "wrong") said.textContent = more.why;
-      if (what === "ended") play.textContent = "Play";
-      heard.push({ what, ...more });
-      if (heard.length > 200) heard.shift();
-    },
-  });
 /** What the film has said of late. */
 const heard: ({ what: string } & Record<string, unknown>)[] = [];
 let player: ReturnType<typeof mount> | undefined;
@@ -61,12 +26,9 @@ async function take() {
   try {
     const s = await site();
     if (player && on !== s.engine) return location.reload();
-    if (player) await player.swap(s.film);
-    else {
-      on = s.engine;
-      player = start(s);
-      await player.load(s.film);
-    }
+    on = s.engine;
+    player ??= mount(by("film"), s, told);
+    await player.load(s);
     const { frames } = await player.state();
     at.max = `${frames - 1}`;
     at.hidden = !Number.isFinite(frames);

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "../../sdk/player/build.ts";
 import { CHROME, chrome } from "./chrome.ts";
 import { serve } from "../../sdk/player/page.ts";
-import { clear } from "./clear.mjs";
+import { serve as app } from "../../sdk/serve.ts";
+import { clear, folder } from "./clear.mjs";
 
 const here = (n) => fileURLToPath(new URL(n, import.meta.url)),
   dir = realpathSync(mkdtempSync(join(tmpdir(), "raea-player-test-"))),
@@ -142,7 +143,7 @@ describe("in Chrome", { skip: !CHROME && "there's no Chrome" }, () => {
       );
     try {
       await c.run(
-        `(async () => { while (!window.raea) await new Promise((go) => setTimeout(go, 20)); Object.assign(window, raea, { made: (await raea.site()).film }); })()`,
+        `(async () => { while (!window.raea) await new Promise((go) => setTimeout(go, 20)); Object.assign(window, raea, { made: await raea.site() }); })()`,
       );
       await use(c, picture);
     } finally {
@@ -201,13 +202,83 @@ describe("in Chrome", { skip: !CHROME && "there's no Chrome" }, () => {
     playing(shapes, {}, async (c) => {
       const [kept, refused, still] = await c.run(`(async () => {
         await player.seek(45);
-        const other = await player.swap({ ...made, code: made.code.replace("NEW SHAPES", "OLD SHAPES") }),
-          wrong = await player.swap({ ...made, code: "throw new Error('a mistake')" }).catch((e) => e.message);
+        const other = await player.load({ ...made, film: { ...made.film, code: made.film.code.replace("NEW SHAPES", "OLD SHAPES") } }),
+          wrong = await player.load({ ...made, film: { ...made.film, code: "throw new Error('a mistake')" } }).catch((e) => e.message);
         return [other.frame, wrong, (await player.state()).frame];
       })()`);
       assert.deepEqual([kept, still], [45, 45]);
       assert.match(refused, /a mistake/);
     }));
+
+  test("raea serve's page draws a project as it is now, and has it made elsewhere where it can't", async () => {
+    const { root, put } = folder("drawn"),
+      says = (what, first = "") =>
+        put(
+          "oak/ad/video.tsx",
+          `import { film } from "raea"; ${first}
+export default film({ width: 96, height: 160, frames: 300, view: () => <div style={{ width: 96, height: 160, background: "${what}" }} /> });`,
+        );
+    put("oak/space.md", "---\n---\n");
+    put("oak/ad/brief.md", "---\n---\nOne to watch.");
+    says("red");
+    const s = app(root, { port: 0, person: "sam" }),
+      c = await chrome("about:blank");
+    /** Waits for something of the page to be so. */
+    const until = async (what, is) => {
+      for (let i = 0; !(await c.run(is).catch(() => false)); i++) {
+        assert.ok(i < 600, `${what}: ${await c.run("document.body.innerText")} ${c.said}`);
+        await new Promise((go) => setTimeout(go, 50));
+      }
+    };
+    const drawn = `!document.querySelector(".drawn").hidden`,
+      time = `document.querySelector(".controls time").textContent`;
+    try {
+      // one that's been made is there to be watched as it is now instead
+      await fetch(`${s.url}api/oak/render`, {
+        method: "POST",
+        body: JSON.stringify({ project: "ad", args: ["video.tsx", "a.mp4"] }),
+      });
+      const now = async () => {
+        await until("there's a version", `!!document.querySelector(".versions")`);
+        await c.run(`document.querySelector(".versions").click()`);
+        const own = `[...document.querySelectorAll("button, [role=menuitem]")].find((b) => b.textContent.trim() === "As it is now")`;
+        await until("it can be picked", `!!${own}`);
+        await c.run(`${own}.click()`);
+      };
+      await c.send("Page.navigate", { url: `${s.url}#/oak/ad` });
+      await now();
+      await until("it's drawn here", drawn);
+      await c.run(`document.querySelector(".play").click()`);
+      await until("it plays", `${time} >= "0:01"`);
+      // another film in its place, in the same frame, and it plays on
+      await c.run(`window.was = document.querySelector(".drawn iframe")`);
+      says("blue");
+      await until("it plays on", `${time} >= "0:03" && ${drawn}`);
+      assert.ok(await c.run(`was === document.querySelector(".drawn iframe")`));
+      // one that only a computer can make takes its place all the same
+      says("green", `import { cpus } from "node:os"; if (!cpus().length) throw new Error();`);
+      await until(
+        "it's a video",
+        `!(${drawn}) && document.querySelector(".picture video").readyState > 1`,
+      );
+      says("red");
+      await until("it's drawn again", drawn);
+      await c.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "delete globalThis.VideoDecoder",
+      });
+      await c.send("Page.reload");
+      await now();
+      await until(
+        "it's a video",
+        `!!document.querySelector(".now") && document.querySelector(".picture video").readyState > 1`,
+      );
+      assert.equal(await c.run(drawn), false);
+    } finally {
+      await c.close();
+      s.stop();
+      clear(root);
+    }
+  });
 
   test("a film's code reaches nothing but its files", () =>
     playing(shapes, {}, async (c) => {
@@ -218,7 +289,7 @@ describe("in Chrome", { skip: !CHROME && "there's no Chrome" }, () => {
           await go("cookies", () => document.cookie);
           await go("calls", () => new RTCPeerConnection());
           throw new Error(JSON.stringify(out));\`;
-        return player.swap({ ...made, code }).catch((e) => e.message);
+        return player.load({ ...made, film: { ...made.film, code } }).catch((e) => e.message);
       })()`);
       assert.equal(tried.match(/refused/g)?.length, 4, tried);
       const file = await c.run(`fetch("/files" + ${JSON.stringify(shapes)}).then((r) => r.status)`);

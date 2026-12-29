@@ -1,7 +1,10 @@
-// Plays a video that's still being made. The server says how it's put together and which pieces are there; they go into the
-// picture as they come, and one that has changed takes the old one's place while it plays.
+// Plays a video that's still being made. The server says what the film is, and the page draws it itself. Where it can't, or
+// not fast enough, the server makes it in pieces: they go into the picture as they come, and one that has changed takes the
+// old one's place while it plays.
 import { HOME } from "./api.ts";
 import type { Heard, Piece } from "../sdk/live.ts";
+import { type Site, unpack } from "../sdk/player/player.ts";
+import { type Drawn, drawn, draws, type Says } from "./drawn.ts";
 
 export type State = {
   /** what the video element plays: nothing yet, if it couldn't be made since it was opened */
@@ -12,6 +15,8 @@ export type State = {
   ready: [from: number, to: number][];
   /** nothing's left to make */
   done: boolean;
+  /** the page draws it itself, so there's nothing to wait for */
+  drawn?: Drawn;
   wrong?: string;
 };
 /** Seconds kept ahead of what's playing, and behind it: a browser holds only so much. */
@@ -24,15 +29,17 @@ export function live(
   video: HTMLVideoElement,
   { space, project, of }: { space: string; project: string; of: string },
   say: (is: State | undefined) => void,
+  /** where it's drawn, and who hears how that goes */
+  into: HTMLElement,
+  says: Omit<Says, "fails">,
 ) {
   const Source = (globalThis as any).ManagedMediaSource ?? globalThis.MediaSource;
   // a browser that can't be given a video in parts shows the last one that was made
   if (!Source) return () => {};
   const media: MediaSource = new Source(),
     at = `${HOME}api/${encodeURIComponent(space)}`,
-    heard = new EventSource(
-      `${at}/live?project=${encodeURIComponent(project)}&in=${encodeURIComponent(of)}`,
-    ),
+    asks = `project=${encodeURIComponent(project)}&in=${encodeURIComponent(of)}`,
+    heard = new EventSource(`${at}/live?${asks}`),
     /** what's made, by name */
     there = new Set<string>(),
     /** what's in the picture, by where it begins */
@@ -103,12 +110,41 @@ export function live(
     for (const [from, p] of has) if (p.to / film!.fps > long) has.delete(from);
     media.duration = long;
   };
+  let engine = "",
+    newest = 0,
+    own: Drawn | undefined;
+  /** Leaves it to the pieces, from where it was. */
+  const undraw = () => {
+    own?.end();
+    own = undefined;
+    if (state.drawn) tell({ drawn: undefined });
+    void fill();
+  };
+  async function draw(n: number) {
+    newest = n;
+    if (!draws()) return;
+    const r = n ? await fetch(`${at}/live/film?${asks}`).catch(() => undefined) : undefined,
+      site: Site | undefined = r?.ok ? JSON.parse(await r.text(), unpack) : undefined;
+    if (over || n !== newest) return;
+    if (!site) return undraw();
+    if (own && engine !== site.engine) undraw();
+    engine = site.engine;
+    const first = !own,
+      d = (own ??= drawn(into, site, { ...says, fails: undraw }));
+    try {
+      await d.load(site, first ? video.currentTime : undefined);
+      if (own === d) tell({ url, drawn: d, length: d.duration, wrong: undefined });
+    } catch {
+      // never the last one for this one: the pieces have what it is, and the server says what's wrong
+      if (own === d) undraw();
+    }
+  }
   async function fill() {
-    if (busy || over || !film) return;
+    if (busy || over || own || !film) return;
     busy = true;
     try {
       await opened;
-      while (!over) {
+      while (!over && !own) {
         const p = wanted(),
           b = p && (await bytes(p.name));
         if (!picture) {
@@ -150,7 +186,11 @@ export function live(
   }
   heard.onmessage = (e) => {
     const is: Heard = JSON.parse(e.data);
-    if ("none" in is) return say(undefined);
+    if ("none" in is) {
+      undraw();
+      return say(undefined);
+    }
+    if ("site" in is) return void draw(is.site);
     if ("film" in is) {
       film = is.film;
       const { fps, pieces } = film;
@@ -171,6 +211,7 @@ export function live(
   video.addEventListener("seeking", more);
   return () => {
     over = true;
+    own?.end();
     heard.close();
     video.removeEventListener("timeupdate", more);
     video.removeEventListener("seeking", more);

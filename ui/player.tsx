@@ -1,6 +1,7 @@
 // The one player. It keeps playing, or stays paused, as you go from video to video, and while the one that's on is changed.
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { Screen } from "./drawn.ts";
 import { live, type State } from "./live.ts";
 import { clock, Face, Icon, IconButton } from "./parts.tsx";
 
@@ -32,6 +33,7 @@ export function Player(p: {
   children: (wide: number) => JSX.Element;
 }) {
   let video!: HTMLVideoElement,
+    into!: HTMLDivElement,
     want = false,
     from = 0,
     place = { of: p.of, at: 0 };
@@ -47,27 +49,32 @@ export function Player(p: {
     /** where on the timeline is being pointed at */
     [peek, setPeek] = createSignal<number>();
   let glance!: HTMLVideoElement;
-  const stands = () => {
-      if (!video.readyState) return;
-      place = { of: p.of, at: video.currentTime };
+  /** What plays: the video, or the film as the page draws it. */
+  const on = (): Screen => made()?.drawn ?? video,
+    stands = () => {
+      if (on() === video && !video.readyState) return;
+      place = { of: p.of, at: on().currentTime };
       p.onNow(place.at);
     },
     seek = (s: number) => {
-      video.currentTime = Math.max(0, Math.min((video.duration || 1) - 0.01, s));
-      p.onNow(video.currentTime);
+      on().currentTime = Math.max(0, Math.min((on().duration || 1) - 0.01, s));
+      p.onNow(on().currentTime);
     },
-    play = () => void video.play().catch(() => {}),
+    play = () =>
+      void on()
+        .play()
+        .catch(() => {}),
     toggle = () => {
-      want = video.paused;
+      want = on().paused;
       if (want) play();
-      else video.pause();
+      else on().pause();
     },
     pause = () => {
       want = false;
-      video.pause();
+      on().pause();
     },
     tick = () => {
-      if (!video.isConnected || video.paused) return;
+      if (!video.isConnected || on() !== video || video.paused) return;
       stands();
       requestAnimationFrame(tick);
     };
@@ -77,8 +84,28 @@ export function Player(p: {
   createEffect(watched, (is) => {
     setMade();
     if (!is) return;
-    return live(video, JSON.parse(is), setMade);
+    return live(video, JSON.parse(is), setMade, into, { frame: stands, plays: setPlaying });
   });
+  // from one to the other it goes on where it was
+  createEffect(
+    () => made()?.drawn,
+    (drawn, was?: Screen) => {
+      const from = was ?? (drawn && video);
+      if (!from) return;
+      if (drawn) {
+        video.pause();
+        setShape(drawn.wide);
+        setLength(drawn.duration);
+      } else if (was) video.currentTime = place.at;
+      if (want) play();
+    },
+  );
+  createEffect(
+    () => [made()?.drawn, quiet()] as const,
+    ([drawn, is]) => {
+      if (drawn) drawn.muted = is;
+    },
+  );
   const share = (s: number) => `${Math.min(1, s / (length() || 1)) * 100}%`,
     wide = () => shape() ?? p.wide,
     drag = (e: PointerEvent, first = false) => {
@@ -114,7 +141,7 @@ export function Player(p: {
                   video.currentTime = Math.min(place.at, (video.duration || Infinity) - 0.1);
                 if (want) play();
               }}
-              onDurationChange={() => setLength(video.duration || 0)}
+              onDurationChange={() => on() === video && setLength(video.duration || 0)}
               // a browser may leave a video black until it's moved
               onLoadedData={() => !want && seek(video.currentTime)}
               onEmptied={() => p.onNow(0)}
@@ -126,8 +153,9 @@ export function Player(p: {
                 setPlaying(true);
                 tick();
               }}
-              onPause={() => setPlaying(false)}
+              onPause={() => on() === video && setPlaying(false)}
             />
+            <div class="drawn" ref={into} hidden={!made()?.drawn} />
             <Show when={!p.part}>
               <button
                 type="button"
@@ -149,10 +177,18 @@ export function Player(p: {
                 <span
                   class={[
                     "now",
-                    { busy: !is().done, wrong: !!is().wrong, stuck: stuck() || !is().ready.length },
+                    {
+                      busy: !is().done && !is().drawn,
+                      wrong: !!is().wrong,
+                      stuck: !is().drawn && (stuck() || !is().ready.length),
+                    },
                   ]}
                 >
-                  {is().wrong ? "Can’t be made yet" : is().done ? "Up to date" : "Updating"}
+                  {is().wrong
+                    ? "Can’t be made yet"
+                    : is().done || is().drawn
+                      ? "Up to date"
+                      : "Updating"}
                 </span>
               )}
             </Show>
@@ -266,7 +302,9 @@ export function Player(p: {
           <IconButton
             icon="wide"
             name="Full screen"
-            onClick={() => void video.requestFullscreen().catch(() => {})}
+            onClick={() =>
+              void (made()?.drawn ? into.parentElement! : video).requestFullscreen().catch(() => {})
+            }
           />
         </div>
       </div>

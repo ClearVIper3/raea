@@ -3976,6 +3976,16 @@ section.watch {
     color: #fff;
     text-align: center;
   }
+  /* a film the page draws itself, over the video it stands in for */
+  .drawn {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    &[hidden] {
+      display: block;
+      visibility: hidden;
+    }
+  }
   /* a video that's made while it's watched */
   .now {
     position: absolute;

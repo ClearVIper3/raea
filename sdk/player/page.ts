@@ -14,7 +14,8 @@ import { factorsOf, loaded } from "../edit/commands.ts";
 import { find, open } from "../edit/project.ts";
 import { encoder, ffmpeg, probe } from "../ffmpeg.ts";
 import { basename, dirname, join, resolve } from "../path.ts";
-import { bundle, engine } from "./build";
+import { bundle, engineFor, served } from "./build";
+import { pack, type Site } from "./player";
 
 export type Options = {
   port?: number;
@@ -36,21 +37,30 @@ export async function scene(file: string, which?: string) {
     p?.close();
   }
 }
-/** The engine a film needs, made once. */
-const engines = new Map<boolean, ReturnType<typeof engine>>();
-const engineFor = (flat: boolean) =>
-  engines.get(flat) ?? engines.set(flat, engine(flat)).get(flat)!;
-const folderOf = (flat: boolean) => (flat ? "flat" : "whole");
-/** What's sent keeps its Maps and its arrays of numbers. */
-const packed = (what: unknown) =>
-  JSON.stringify(what, (_, v) =>
-    v instanceof Map ? { map: [...v] } : v instanceof Int8Array ? { bytes: [...v] } : v,
-  );
 async function site(file: string, { which, flat, strange }: Options) {
   const { bundle: film, files } = await scene(file, which),
-    kind = flat ?? film.flat,
-    { names } = await engineFor(kind);
-  return { files, kind, film: packed({ engine: folderOf(kind), names, strange, film }) };
+    { names, at, files: engine } = await engineFor(flat ?? film.flat),
+    /** the film as its page has it, once its files are where the page looks */
+    told = (path: (id: string, from: string) => string) =>
+      JSON.stringify(
+        {
+          engine: at,
+          names,
+          strange,
+          film,
+          files: Object.fromEntries(
+            [...files].map(([id, from]) => [
+              id,
+              {
+                at: `files/${id.split("/").map(encodeURIComponent).join("/")}`,
+                size: statSync(path(id, from)).size,
+              },
+            ]),
+          ),
+        } satisfies Site,
+        pack,
+      );
+  return { files, at, engine, told };
 }
 const page = async () => {
   const { outputs } = await Bun.build({
@@ -85,24 +95,26 @@ async function light(from: string, to: string) {
 }
 /** Writes the page, with all it needs, into a folder. */
 export async function write(file: string, folder: string, options: Options = {}) {
-  const { film, files, kind } = await site(file, options),
+  const { files, at, engine, told } = await site(file, options),
     put = (name: string, what: string | Uint8Array) => {
       mkdirSync(dirname(join(folder, name)), { recursive: true });
       writeFileSync(join(folder, name), what);
     };
   put("index.html", readFileSync(new URL("site.html", import.meta.url)));
   put("site.js", await page());
-  for (const [name, b] of (await engineFor(kind)).files) put(`${folderOf(kind)}/${name}`, b);
+  for (const [name, b] of engine) put(`${at}${name}`, b);
   for (const [id, path] of files) await light(path, join(folder, "files", id));
   // last, so a page that's looked at meanwhile has all of the film before this one or all of this one
-  put("film.json", film);
+  put(
+    "film.json",
+    told((id) => join(folder, "files", id)),
+  );
 }
 /** Shows it on this computer. The page takes the film again whenever its code or its cut has changed. */
 export async function serve(file: string, options: Options = {}) {
   let files = new Map<string, string>();
   const script = await page(),
-    // a strange film's frame is nobody to the server, so the engine's files are for anyone
-    given = { "access-control-allow-origin": "*", "cache-control": "no-cache" };
+    given = { "cache-control": "no-cache" };
   const server = Bun.serve({
     port: options.port ?? 0,
     hostname: "127.0.0.1",
@@ -120,26 +132,19 @@ export async function serve(file: string, options: Options = {}) {
         try {
           const s = await site(file, options);
           files = new Map([...files, ...s.files]);
-          return new Response(s.film, { headers: given });
+          return new Response(
+            s.told((_, from) => from),
+            { headers: given },
+          );
         } catch (e: any) {
           return new Response(e.errors?.[0]?.message ?? e.message, { status: 422 });
         }
-      if (first === "flat" || first === "whole") {
-        const b = (await engineFor(first === "flat")).files.get(rest.join("/"));
-        if (b)
-          return new Response(b as Uint8Array<ArrayBuffer>, {
-            headers: {
-              ...given,
-              "content-type": path.endsWith(".js") ? "text/javascript" : "application/wasm",
-            },
-          });
-      }
+      const engine = await served(path);
+      if (engine) return engine;
       const own = first === "files" && files.get(rest.join("/"));
       if (own && existsSync(own)) {
         const all = Bun.file(own),
           range = q.headers.get("range")?.match(/^bytes=(\d+)-(\d+)$/);
-        if (q.method === "HEAD")
-          return new Response(null, { headers: { "x-size": `${statSync(own).size}` } });
         return range
           ? new Response(all.slice(+range[1], +range[2] + 1), { status: 206 })
           : new Response(all);

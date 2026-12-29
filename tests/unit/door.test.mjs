@@ -33,7 +33,8 @@ const back = lend({
   RAEA_STAFF: "zed@raea.example",
   RAEA_MODELS: process.env.RAEA_MODELS ?? join(process.env.HOME, ".cache/raea/models"),
 });
-const { serve } = await import("../../sdk/serve.ts");
+const { serve } = await import("../../sdk/serve.ts"),
+  { engineFor } = await import("../../sdk/player/build.ts");
 const s = serve(root, { port: 0 });
 after(() => {
   s.stop();
@@ -62,6 +63,11 @@ test("nobody goes in without signing in, and then only where there's a page for 
   assert.equal((await get("@oak/api")).status, 401);
   assert.match((await get("@oak/")).headers.get("location"), /^\/sign-in\?to=/);
   assert.equal((await get("@oak/api", "raea=e30.x")).status, 401, "a seal somebody made up");
+  // but for the engine itself, which a film's frame asks for as nobody at all
+  const { at } = await engineFor(true),
+    engine = await get(`${at}start.js`, "", { headers: { origin: "null" } });
+  assert.deepEqual([engine.status, engine.headers.get("access-control-allow-origin")], [200, "*"]);
+  assert.notEqual((await get(`${at}..%2F..%2Foak%2Fworkspace.md`, "")).status, 200);
   const odd = await get("@%E0%A4%A/for/x/api", "");
   assert.deepEqual([odd.status, await odd.json()], [400, { error: "that isn't an address" }]);
   assert.equal((await signIn("nonsense")).status, 403);

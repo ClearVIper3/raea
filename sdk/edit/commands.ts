@@ -1052,6 +1052,7 @@ export async function command<K extends keyof Answers>(
   }
 }
 
+export type Loaded = ReturnType<typeof loaded>;
 /** What a scene is given of the project. */
 export function loaded(p: Project, factors: Factors = {}) {
   const cut = p.cut(factors),
