@@ -173,6 +173,8 @@ test("a link shows one project as it was sent, and only what's theirs", async ()
       path,
     );
   assert.equal((await ask("for/made-up/api")).status, 404);
+  // no link at all isn't the link of a project that was never shared
+  for (const path of ["for", "for/", "for//api"]) assert.equal((await ask(path)).status, 404, path);
 });
 
 test("they comment and take it back by the name they gave, and are never anybody here", async () => {
