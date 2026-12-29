@@ -291,6 +291,8 @@ function workspace(root: string, socket = false) {
       return void command("share", [], { person: "raea" }, inside(space, project));
   }
   function begins(space: string, project: string, who: string, line: string[]) {
+    // a new space has no log until it's opened, and what's made with none is never heard of again
+    if (project) read(space, project, () => {});
     const { lastInsertRowid } = db
       .prepare("INSERT INTO job (space, project, who, args) VALUES (?, ?, ?, ?)")
       .run(space, project, who, JSON.stringify(line));

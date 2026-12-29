@@ -238,7 +238,7 @@ export default film({ width: 96, height: 160, frames: 300, view: () => <div styl
     const drawn = `!document.querySelector(".drawn").hidden`,
       time = `document.querySelector(".controls time").textContent`;
     try {
-      // one that's been made is there to be watched as it is now instead
+      // one that's been made is there to be watched as it is now instead, though nobody had opened the space
       await fetch(`${s.url}api/oak/render`, {
         method: "POST",
         body: JSON.stringify({ project: "ad", args: ["video.tsx", "a.mp4"] }),
