@@ -1,16 +1,6 @@
 // Who a link is of, how its posts did against its own usual, and the sign-ins: all without asking anyone outside.
 import assert from "node:assert/strict";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import {
@@ -30,9 +20,9 @@ import {
 import { open } from "../../sdk/edit/project.ts";
 import { ffmpeg, probe } from "../../sdk/ffmpeg.ts";
 import { signedIn, signIn, signInCode } from "../../sdk/signin.ts";
-import { clear } from "./clear.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-identity-")),
+const { root, put } = folder("identity"),
   DAY = 86400e3,
   now = Date.UTC(2027, 0, 1);
 after(() => clear(root));
@@ -70,7 +60,7 @@ test("a post is measured against its own account, an ad by how long it ran", () 
     posts = postsOf("tiktok", {
       data: {
         videos: [
-          ...[100, 100, 100, 100, 100].map((v, i) => video(`${i}`, v, 30)),
+          ...[0, 1, 2, 3, 4].map((i) => video(`${i}`, 100, 30)),
           video("big", 400, 30),
           video("new", 9000, 2),
         ],
@@ -142,20 +132,14 @@ test("a post is measured against its own account, an ad by how long it ran", () 
 });
 
 test("whom a space watches is shown with its logo and what it posted, once it's been read", () => {
-  const space = join(root, "cedar"),
-    at = join(space, "research/oak");
-  mkdirSync(join(at, "posts"), { recursive: true });
-  writeFileSync(
-    join(space, "space.md"),
-    "---\nwatch: [https://oak.example, https://elm.example]\n---\n",
-  );
+  put("cedar/space.md", "---\nwatch: [https://oak.example, https://elm.example]\n---\n");
   assert.deepEqual(watching(join(root, "nowhere")), []);
-  writeFileSync(
-    join(at, "identity.md"),
+  put(
+    "cedar/research/oak/identity.md",
     "---\nname: Oak\nlink: https://oak.example\nlogo: logo.png\n---\n",
   );
-  writeFileSync(join(at, "posts/a.jpg"), "");
-  assert.deepEqual(watching(space), [
+  put("cedar/research/oak/posts/a.jpg", "");
+  assert.deepEqual(watching(join(root, "cedar")), [
     {
       name: "oak",
       title: "Oak",
@@ -176,29 +160,25 @@ test("the pages worth reading are its own", () => {
 });
 
 test("what's cited has to have been found", () => {
-  const dir = join(root, "identities", "acme");
-  writeFileSync(join(dir, "found.json"), JSON.stringify({ posts: [{ id: "tiktok-1" }] }));
-  writeFileSync(join(dir, "found.md"), "## Do\n- This [tiktok-1] and that [tiktok-2].\n");
-  cited(dir);
-  assert.equal(readFileSync(join(dir, "found.md"), "utf8"), "## Do\n- This [tiktok-1] and that.\n");
+  put("identities/acme/found.json", JSON.stringify({ posts: [{ id: "tiktok-1" }] }));
+  const md = put("identities/acme/found.md", "## Do\n- This [tiktok-1] and that [tiktok-2].\n");
+  cited(join(root, "identities/acme"));
+  assert.equal(readFileSync(md, "utf8"), "## Do\n- This [tiktok-1] and that.\n");
 });
 
 test("what's been spent this month, by what it was for", () => {
   const at = new Date().toISOString();
-  writeFileSync(
-    join(root, "spent.csv"),
+  put(
+    "spent.csv",
     `2020-01-01T00:00:00Z,acme,old,9\n${at},acme,a page,0.5\n${at},acme,its ads,0.25\n`,
   );
   assert.deepEqual(spent(root), { acme: 0.75 });
 });
 
 test("an agent signs in with the code its page shows, and a wrong one says so", async () => {
-  const bin = join(root, "bin"),
-    path = process.env.PATH;
-  mkdirSync(bin);
   // stands in for Claude Code: it prints its page as that does, and takes one code
-  writeFileSync(
-    join(bin, "claude.mjs"),
+  const mjs = put(
+    "bin/claude.mjs",
     `import { existsSync, writeFileSync } from "node:fs";
 const file = ${JSON.stringify(join(root, "in"))}, page = "https://claude.ai/oauth/authorize?state=x";
 if (process.argv[3] === "status") {
@@ -216,11 +196,10 @@ for await (const code of console) {
   process.exit();
 }`,
   );
-  const mjs = join(bin, "claude.mjs");
-  writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${mjs}" "$@"\n`);
-  writeFileSync(join(bin, "claude.cmd"), `@"${process.execPath}" "${mjs}" %*\r\n`);
-  chmodSync(join(bin, "claude"), 0o755);
-  process.env.PATH = `${bin}${delimiter}${path}`;
+  const sh = put("bin/claude", `#!/bin/sh\nexec "${process.execPath}" "${mjs}" "$@"\n`);
+  put("bin/claude.cmd", `@"${process.execPath}" "${mjs}" %*\r\n`);
+  chmodSync(sh, 0o755);
+  const back = lend({ PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}` });
   try {
     const go = async (code) => {
       let ended;
@@ -236,33 +215,23 @@ for await (const code of console) {
     assert.equal(await signedIn("claude"), "sam@acme.com");
     assert.throws(() => signInCode("claude", "right-code-1"), /ended/);
   } finally {
-    process.env.PATH = path;
+    back();
   }
 });
 
 test("a space's own videos are pictured for sorting, and a report beside them isn't", async () => {
   const space = join(root, "birch"),
     dir = join(space, "ideas");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(space, "space.md"), "---\nname: Birch\n---\n");
-  writeFileSync(join(dir, "brief.md"), "Anything.");
-  writeFileSync(join(dir, "report.md"), "# What to try");
+  put("birch/space.md", "---\nname: Birch\n---\n");
+  put("birch/ideas/brief.md", "Anything.");
+  put("birch/ideas/report.md", "# What to try");
   await ffmpeg([..."-f lavfi -i testsrc=s=90x160:d=1".split(" "), join(dir, "a.mp4")]);
   const p = open(join(space, "raea.db"), dir);
   for (const file of ["report.md", "a.mp4"]) {
-    const { size, mtimeMs } = statSync(join(dir, file));
+    const { size, mtimeMs } = statSync(join(dir, file)),
+      made = { head: 0, for: { kind: file }, length: 1, pictures: [], parts: [], files: {} };
     p.edit({ by: "agent", who: "raea" }, () => [
-      {
-        op: "render",
-        file,
-        stamp: `${size} ${mtimeMs}`,
-        head: 0,
-        for: { kind: file },
-        length: 1,
-        pictures: [],
-        parts: [],
-        files: {},
-      },
+      { op: "render", file, stamp: `${size} ${mtimeMs}`, ...made },
     ]);
   }
   p.close();
@@ -275,8 +244,8 @@ test("a post's video is kept as it was found, and cleared away a month later unl
     dir = join(space, "research", "acme"),
     film = join(root, "film.mp4"),
     song = join(root, "song.mp4");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(space, "space.md"), "---\nname: Kept\n---\n");
+  put("kept/space.md", "---\nname: Kept\n---\n");
+  put("kept/research/acme/identity.md", "---\nname: Acme\nlink: acme.com\n---\n");
   await ffmpeg([..."-f lavfi -i testsrc=s=90x160:d=1 -c:v mpeg4".split(" "), film]);
   await ffmpeg([..."-f lavfi -i sine=d=1 -c:a aac".split(" "), song]);
   const real = globalThis.fetch;
@@ -286,16 +255,11 @@ test("a post's video is kept as it was found, and cleared away a month later unl
       : new Response(readFileSync(`${u}`.endsWith("song") ? song : film), {
           headers: { "content-type": "video/mp4" },
         });
-  const [a, b, c, d] = postsOf("tiktok", {
-    data: {
-      videos: [
-        { id: 1, videoUrl: "https://a.example/1" },
-        { id: 2, videoUrl: "https://a.example/2" },
-        { id: 3, videoUrl: "https://a.example/gone" },
-        { id: 4, videoUrl: "https://a.example/song" },
-      ],
-    },
-  });
+  const videos = ["1", "2", "gone", "song"].map((at, i) => ({
+      id: i + 1,
+      videoUrl: `https://a.example/${at}`,
+    })),
+    [a, b, c, d] = postsOf("tiktok", { data: { videos } });
   try {
     await Promise.all([a, b, c, d].map((p) => store(dir, p)));
   } finally {
@@ -311,13 +275,12 @@ test("a post's video is kept as it was found, and cleared away a month later unl
     ["tiktok-1.jpg", "tiktok-1.mp4", "tiktok-2.jpg", "tiktok-2.mp4"],
     "and leaves nothing behind",
   );
-  writeFileSync(join(dir, "identity.md"), "---\nname: Acme\nlink: acme.com\n---\n");
-  writeFileSync(
-    join(dir, "found.json"),
+  put(
+    "kept/research/acme/found.json",
     JSON.stringify({ when: "", pages: [], posts: [a, b], comments: [] }),
   );
-  writeFileSync(join(space, "research.csv"), "id,opening\ntiktok-1,question\ntiktok-2,question\n");
-  writeFileSync(join(space, "picks.csv"), "what,is,who\ntiktok-1,yes,sam\n");
+  put("kept/research.csv", "id,opening\ntiktok-1,question\ntiktok-2,question\n");
+  put("kept/picks.csv", "what,is,who\ntiktok-1,yes,sam\n");
   tidy(space, a.kept + 29 * DAY);
   assert.ok(existsSync(join(dir, "posts/tiktok-2.mp4")));
   tidy(space, a.kept + 31 * DAY);

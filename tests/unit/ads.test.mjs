@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { choices, due, matcher, postsTo, ran, read, say } from "../../sdk/ads.ts";
 import { goalOf, judge, known, trial, verdict } from "../../sdk/edit/learned.ts";
+import { clear, folder, lend } from "./clear.mjs";
 
-const space = mkdtempSync(join(tmpdir(), "raea-ads-")),
-  put = (ads) => writeFileSync(join(space, "space.md"), `---\nads: [${ads}]\n---\n`);
+const { root: space, put: write } = folder("ads"),
+  put = (ads) => write("space.md", `---\nads: [${ads}]\n---\n`);
 let wrong = "";
 const asked = [],
   row = (id, name, spend, more = {}) => ({
@@ -88,22 +88,19 @@ const asked = [],
         { id: "g1", platform: "googleads", name: "Acorn Search", currency: "USD" },
       ]);
     },
-  }),
-  was = { ...process.env };
+  });
+let back;
 beforeAll(() => {
-  Object.assign(process.env, {
+  back = lend({
     RAEA_OUTSIDE: `http://localhost:${others.port}`,
     COMPOSIO_API_KEY: "test",
     ZERNIO_API_KEY: "test",
   });
-  mkdirSync(space, { recursive: true });
 });
 afterAll(() => {
-  for (const k of ["RAEA_OUTSIDE", "COMPOSIO_API_KEY", "ZERNIO_API_KEY"])
-    if (was[k] === undefined) delete process.env[k];
-    else process.env[k] = was[k];
+  back();
   others.stop(true);
-  rmSync(space, { recursive: true, force: true });
+  clear(space);
 });
 const made = new Map([
   ["lunch/1-acorn_lunch_host_v1_9x16.mp4", { opening: "host", size: "9:16" }],
@@ -237,10 +234,7 @@ test("a post is read back as the video it is, against its own account's usual, a
   expect(ads.accounts[0].currency).toBe("USD");
   expect(posts.map((p) => [p.video, p.went])).toEqual([
     ["lunch/3-acorn_lunch_sign_v1.mp4", "well"],
-    [undefined, undefined],
-    [undefined, undefined],
-    [undefined, undefined],
-    [undefined, undefined],
+    ...Array(4).fill([undefined, undefined]),
     ["trail/acorn_trail_sign_v1.mp4", "badly"],
   ]);
   expect(posts[0]).toMatchObject({ views: 900, did: 90, says: "9.0× its usual views" });
@@ -276,8 +270,8 @@ const DAY = 864e5,
 
 test("a test has a winner only when luck can't explain it, however far ahead one is", () => {
   const of = (...l) => trial(["opening"], [], l.flat());
-  expect(of(lots("dog", 4, 1), lots("price", 1, 1))).toMatchObject({ won: false });
   const early = of(lots("dog", 4, 1), lots("price", 1, 1));
+  expect(early.won).toBe(false);
   expect(early.sides.map((s) => [s.value, s.says])).toEqual([
     ["dog", "4.0× its usual"],
     ["price", "1.0× its usual"],

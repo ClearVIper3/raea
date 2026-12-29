@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { learned, missed } from "../../sdk/edit/project.ts";
 import { command } from "../../sdk/edit/commands.ts";
 import { chosen, compared, goalOf, judge, sorted, standing } from "../../sdk/edit/learned.ts";
-import { open, start } from "../../sdk/edit/project.ts";
-import { clear } from "./clear.mjs";
+import { learned, missed, open, start } from "../../sdk/edit/project.ts";
+import { clear, folder } from "./clear.mjs";
 
 const ad = (opening, spend, sales) => ({ name: opening, factors: { opening }, spend, sales });
 
@@ -37,11 +35,7 @@ test("one lucky ad proves nothing, and several that agree do", () => {
 });
 
 test("a space's three layers come together, and an agent is told only what's sure", async () => {
-  const at = mkdtempSync(join(tmpdir(), "raea-learned-")),
-    put = (file, text) => {
-      mkdirSync(join(at, "space", file, ".."), { recursive: true });
-      writeFileSync(join(at, "space", file), text);
-    };
+  const { root, put } = folder("learned");
   try {
     put("space.md", "---\ngoal: cost per purchase 30\nwatch: [rival.example]\n---\n");
     put("may/brief.md", "Four ads.\n");
@@ -56,9 +50,9 @@ test("a space's three layers come together, and an agent is told only what's sur
       "results.csv",
       `name,opening,who,spend,sales\n${["a", "b", "c", "d"].map((n) => `${n},price,${n < "c" ? "host" : "nobody"},"$1,200",100`).join("\n")}\ne,joke,host,50,1\n`,
     );
-    open(start(join(at, "space")), join(at, "space")).close();
+    open(start(root), root).close();
     put("own.csv", "video,opening\nmay/a.mp4,price\n");
-    const got = await command("learn", ["add", "all"], { person: "sam" }, join(at, "space"));
+    const got = await command("learn", ["add", "all"], { person: "sam" }, root);
     expect(got.meanings.opening.price).toEqual({
       means: "What it costs, first",
       also: "money; cost",
@@ -73,10 +67,10 @@ test("a space's three layers come together, and an agent is told only what's sur
     // price with a host works too, but that says nothing price alone doesn't
     expect(got.known.join()).not.toContain(" with ");
     expect(got.known[0]).toStartWith("opening price works: $12 a purchase, from 4 videos");
-    const brief = await command("brief", [], { person: "sam" }, join(at, "space", "may"));
+    const brief = await command("brief", [], { person: "sam" }, join(root, "may"));
     expect(brief.known).toEqual(got.known);
   } finally {
-    clear(at);
+    clear(root);
   }
 });
 
@@ -106,12 +100,8 @@ test("what does well is what does for more than one brand, over each one's own u
 });
 
 test("what research found waits for a person, who adds it all, picks, or leaves it out", async () => {
-  const at = mkdtempSync(join(tmpdir(), "raea-picks-")),
-    space = join(at, "oak"),
-    put = (file, text) => {
-      mkdirSync(join(space, file, ".."), { recursive: true });
-      writeFileSync(join(space, file), text);
-    },
+  const { root, put } = folder("picks"),
+    space = join(root, "oak"),
     learn = (args, who = { person: "sam" }) => command("learn", args, who, space),
     has = ({ research, meanings, proposed }) => ({
       on: research.map((r) => [r.id, r.factors]),
@@ -122,23 +112,23 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
       ),
     });
   try {
-    put("space.md", "---\nname: Oak\nidentity: oak\n---\n");
-    put("../identities/oak/identity.md", "---\nname: Oak\n---\n");
+    put("oak/space.md", "---\nname: Oak\nidentity: oak\n---\n");
+    put("identities/oak/identity.md", "---\nname: Oak\n---\n");
     put(
-      "../identities/oak/found.json",
+      "identities/oak/found.json",
       JSON.stringify({ posts: [{ id: "tiktok-9", url: "https://x/9", text: "" }] }),
     );
-    put("factors/opening.csv", 'value,means\nprice,Cost\n"joke, told",Funny\ndog,A dog\n');
-    put("factors/voice.csv", "value,means\nnews,Like the news\n");
-    put("research/elm/identity.md", "---\nname: Elm\n---\n");
+    put("oak/factors/opening.csv", 'value,means\nprice,Cost\n"joke, told",Funny\ndog,A dog\n');
+    put("oak/factors/voice.csv", "value,means\nnews,Like the news\n");
+    put("oak/research/elm/identity.md", "---\nname: Elm\n---\n");
     const posts = [1, 2, 3, 4, 5].map((n) => ({
       id: `tiktok-${n}`,
       url: `https://x/${n}`,
       text: "",
     }));
-    put("research/elm/found.json", JSON.stringify({ posts }));
+    put("oak/research/elm/found.json", JSON.stringify({ posts }));
     put(
-      "research.csv",
+      "oak/research.csv",
       'id,opening,voice\ntiktok-1,price,news\ntiktok-2,"joke, told",\ntiktok-3,dog,\ntiktok-4,dog,news\ntiktok-9,dog,\n',
     );
     // its own posts, and those nobody sorted, can be shown but aren't learned from
@@ -200,7 +190,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     // an idea is starred as it's written, and is still there when the report isn't
     const like = (does, who) => learn([does, "idea", "week", "A dog, voting"], { person: who });
     put(
-      "week/report.md",
+      "oak/week/report.md",
       '# Week\n\n<Idea title="A dog, voting" opening="dog" of="https://x/4">\nOne dog, "two" bowls.\n</Idea>\n',
     );
     await like("like", "sam");
@@ -227,7 +217,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await expect(learn(["like", "idea", "week", "A cat"])).rejects.toThrow("no idea");
     // a pattern goes by its title too, and a post is a reference by its id
     put(
-      "week/report.md",
+      "oak/week/report.md",
       '<Columns>\n<Pattern title="Dogs" opening="dog">\nThey bark.\n</Pattern>\n</Columns>\n',
     );
     await learn(["like", "pattern", "week", "Dogs"]);
@@ -250,7 +240,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await expect(learn(["like", "pattern", "", "dogs"])).rejects.toThrow("no pattern");
     await expect(learn(["like", "reference", "tiktok-99"])).rejects.toThrow("no reference");
   } finally {
-    clear(at);
+    clear(root);
   }
 });
 
@@ -292,18 +282,18 @@ test("what's shown before the server has heard is what it says then", () => {
 });
 
 test("a report is new to each person until they've read it, version by version", async () => {
-  const at = mkdtempSync(join(tmpdir(), "raea-read-"));
+  const { root, put } = folder("read"),
+    week = join(root, "week");
   try {
-    mkdirSync(join(at, "week"));
-    writeFileSync(join(at, "space.md"), "");
-    writeFileSync(join(at, "week/brief.md"), "---\nname: Week\n---\n");
-    const p = open(join(at, "raea.db"), join(at, "week")),
+    put("space.md", "");
+    put("week/brief.md", "---\nname: Week\n---\n");
+    const p = open(join(root, "raea.db"), week),
       made = await p.edit({ by: "agent", who: "raea" }, () => [
         { op: "render", file: "report.md", for: {} },
       ]),
       [{ id }] = p.log().filter((e) => e.op === "render"),
       before = p.log().length,
-      run = (name, args, by) => command(name, args, by, join(at, "week"));
+      run = (name, args, by) => command(name, args, by, week);
     expect(made).toBeDefined();
     for (const who of ["sam", "sam", "ann"]) await run("read", [`r${id}`], { person: who });
     expect((await run("stage", [], {})).read).toEqual([
@@ -315,18 +305,15 @@ test("a report is new to each person until they've read it, version by version",
     await expect(run("read", [`r${id}`], {})).rejects.toThrow("only a person");
     await expect(run("read", ["r99"], { person: "sam" })).rejects.toThrow("no r99");
   } finally {
-    clear(at);
+    clear(root);
   }
 });
 
 test("a value that can't be known is told from one that was missed", () => {
-  const space = mkdtempSync(join(tmpdir(), "raea-missed-"));
-  writeFileSync(
-    join(space, "research.csv"),
-    "id,opening,format\na,joke,sketch\nb,?,sketch\nc,,?\n",
-  );
-  const all = missed(space);
+  const { root, put } = folder("missed");
+  put("research.csv", "id,opening,format\na,joke,sketch\nb,?,sketch\nc,,?\n");
+  const all = missed(root);
   expect(all).toHaveLength(1);
   expect(all[0]).toMatch(/^opening is empty for c: /);
-  rmSync(space, { recursive: true });
+  clear(root);
 });

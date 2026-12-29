@@ -1,14 +1,12 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { copies, keep, like, near } from "../../sdk/alike.ts";
 import { muddled, overlap } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
 import { ffmpeg } from "../../sdk/ffmpeg.ts";
 import { gather, OURS } from "../../sdk/identity.ts";
 import { gate } from "../../sdk/outside.ts";
-import { clear } from "./clear.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
 test("an ad's copies are found, and something posted twice isn't one", () => {
   const v = (...x) => Float32Array.from(x),
@@ -58,12 +56,11 @@ test("two factors that say the same are told apart from two that don't", () => {
 });
 
 test("the index says the same as reading them all, and is only ever the workspace's own", async () => {
-  const root = mkdtempSync(join(tmpdir(), "raea-alike-")),
-    [here, there] = ["pond/research/duck", "field/research/goat"].map((d) => join(root, d)),
+  const { root, put } = folder("alike"),
     line = (id, ...v) => `${id},${Buffer.from(Int8Array.from(v).buffer).toString("base64")}\n`,
     kept = new Map(),
     asked = [],
-    was = { ...process.env },
+    back = lend({ TURBOPUFFER_API_KEY: undefined, RAEA_OUTSIDE: undefined }),
     others = Bun.serve({
       port: 0,
       async fetch(req) {
@@ -82,15 +79,11 @@ test("the index says the same as reading them all, and is only ever the workspac
       },
     });
   try {
-    for (const d of [here, there]) mkdirSync(d, { recursive: true });
-    writeFileSync(
-      join(here, "alike.csv"),
-      line("a", 100, 0) + line("b", 0, 100) + line("c", 90, 20) + line("d", 50, 50),
-    );
-    writeFileSync(join(there, "alike.csv"), line("e", 100, 1));
     // b looks nothing like a, but says what a says
-    appendFileSync(join(here, "alike.csv"), line("a+said", 5, 100) + line("b+said", 6, 100));
-    delete process.env.TURBOPUFFER_API_KEY;
+    const looks = [line("a", 100, 0), line("b", 0, 100), line("c", 90, 20), line("d", 50, 50)],
+      says = [line("a+said", 5, 100), line("b+said", 6, 100)],
+      here = dirname(put("pond/research/duck/alike.csv", [...looks, ...says].join(""))),
+      there = dirname(put("field/research/goat/alike.csv", line("e", 100, 1)));
     const read = await like("a", [here]);
     expect(read).toEqual(["b", "c", "d"]);
     Object.assign(process.env, {
@@ -114,18 +107,15 @@ test("the index says the same as reading them all, and is only ever the workspac
       expect((await to(path)).status).toBe(404);
     expect((await to("query", "GET")).status).toBe(404);
   } finally {
-    for (const k of ["RAEA_OUTSIDE", "TURBOPUFFER_API_KEY"])
-      if (was[k] === undefined) delete process.env[k];
-      else process.env[k] = was[k];
+    back();
     others.stop(true);
     clear(root);
   }
 });
 
 test("footage is found by what's said and seen every ten seconds, and nothing is looked at twice", async () => {
-  const root = mkdtempSync(join(tmpdir(), "raea-moments-")),
-    space = join(root, "pond"),
-    was = { ...process.env };
+  const { root, put } = folder("moments"),
+    space = join(root, "pond");
   let asked = 0;
   // a picture is nothing like any words; words are alike when they have a letter in common
   const brain = Bun.serve({
@@ -143,18 +133,22 @@ test("footage is found by what's said and seen every ten seconds, and nothing is
       });
     },
   });
+  const back = lend({
+    RAEA_OUTSIDE: `${brain.url}`.replace(/\/$/, ""),
+    OPENROUTER_API_KEY: "test",
+    TURBOPUFFER_API_KEY: undefined,
+  });
   try {
-    mkdirSync(join(space, "one"), { recursive: true });
-    writeFileSync(join(space, "space.md"), "---\nname: Pond\n---\n");
-    writeFileSync(join(space, "one/brief.md"), "One video.\n");
+    put("pond/space.md", "---\nname: Pond\n---\n");
+    put("pond/one/brief.md", "One video.\n");
     const clip = join(space, "clip.mp4");
     await ffmpeg([
       ..."-f lavfi -i color=red:s=64x64:r=10:d=25 -f lavfi -i anullsrc=r=48000 -t 25".split(" "),
       ..."-c:v libx264 -preset ultrafast -c:a aac".split(" "),
       clip,
     ]);
-    writeFileSync(
-      join(space, "clip.words.json"),
+    put(
+      "pond/clip.words.json",
       JSON.stringify([
         { text: "duck", from: 2, to: 2.5 },
         { text: "goat", from: 12, to: 12.5 },
@@ -163,11 +157,6 @@ test("footage is found by what's said and seen every ten seconds, and nothing is
     const p = open(start(join(space, "one")), join(space, "one"));
     await p.add(clip, { shots: false });
     p.close();
-    Object.assign(process.env, {
-      RAEA_OUTSIDE: `${brain.url}`.replace(/\/$/, ""),
-      OPENROUTER_API_KEY: "test",
-    });
-    delete process.env.TURBOPUFFER_API_KEY;
     await gather(space);
     // three pictures, and what's said in the two that have words
     expect(asked).toBe(5);
@@ -179,27 +168,24 @@ test("footage is found by what's said and seen every ten seconds, and nothing is
     expect(found.slice(0, 2)).toContain("s1@10");
     expect(found).toHaveLength(3);
   } finally {
-    for (const k of ["RAEA_OUTSIDE", "OPENROUTER_API_KEY", "TURBOPUFFER_API_KEY"])
-      if (was[k] === undefined) delete process.env[k];
-      else process.env[k] = was[k];
+    back();
     brain.stop(true);
     clear(root);
   }
 }, 60000);
 
 test("who says just those words comes first, however they're written, with nothing to look it up by", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "raea-words-")),
+  const { root, put } = folder("words"),
     posts = [
       { id: "tiktok-1", said: "A duck is a duck." },
       { id: "tiktok-2", said: "Honestly, it's HALF the price, okay?" },
       { id: "tiktok-3" },
     ],
-    was = process.env.OPENROUTER_API_KEY;
-  delete process.env.OPENROUTER_API_KEY;
-  writeFileSync(join(dir, "found.json"), JSON.stringify({ posts }));
-  const of = (what) => like(what, [dir], { check() {}, pay() {} });
+    back = lend({ OPENROUTER_API_KEY: undefined }),
+    of = (what) => like(what, [root], { check() {}, pay() {} });
+  put("found.json", JSON.stringify({ posts }));
   expect(await of("its half the price")).toEqual(["tiktok-2"]);
   expect(await of("half")).toEqual([]);
-  if (was !== undefined) process.env.OPENROUTER_API_KEY = was;
-  clear(dir);
+  back();
+  clear(root);
 });
