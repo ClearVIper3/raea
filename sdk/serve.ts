@@ -663,7 +663,9 @@ function workspace(root: string, socket = false) {
   };
   /** Where a link to one project leads, if it's one that still works. */
   const links = new Map<string, [space: string, project: string]>();
-  function linked(token: string) {
+  function linked(token?: string) {
+    // one that was never shared has no link either, and that isn't a match
+    if (!token) return;
     const had = links.get(token),
       all = had
         ? [had]
