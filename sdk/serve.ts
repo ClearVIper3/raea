@@ -6,7 +6,6 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -15,7 +14,6 @@ import {
   watch,
 } from "node:fs";
 import { basename, dirname, join, real, relative, resolve, sep } from "./path.ts";
-import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
@@ -32,8 +30,6 @@ import {
   spacesIn,
   start,
 } from "./edit/project.ts";
-import { config, give, opened } from "./mcp.ts";
-import { old, olds, RAEA1 } from "./raea1.ts";
 import { PAGE, page } from "../ui/page.ts";
 import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
@@ -42,14 +38,12 @@ import { ideate, voice } from "./ideate.ts";
 import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
-import * as account from "./account.ts";
 import { due, postings, read as readAds } from "./ads.ts";
 import type { Learned } from "./edit/learned.ts";
 import { drawn } from "./edit/report.ts";
 import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
-import { RATE } from "./edit/cut.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
 import { type News, news, tell as write } from "./send.ts";
@@ -97,19 +91,6 @@ const guestOf = (name: string) =>
     .replace(/[^\p{L}\p{N} .'-]/gu, "")
     .trim()
     .slice(0, 40)}`;
-/** A line around a point on a picture, as `note` takes it. */
-const ring = (x: number, y: number) =>
-  Array.from({ length: 13 }, (_, i) =>
-    [x + 0.05 * Math.cos((i * Math.PI) / 6), y + 0.03 * Math.sin((i * Math.PI) / 6)]
-      .map((n) => Math.min(1, Math.max(0, n)).toFixed(3))
-      .join(","),
-  ).join(" ");
-/** Every file of a workspace worth a copy: not what's only for a while, nor what a database is still writing. */
-const whole = (root: string) =>
-  readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile())
-    .map((f) => relative(root, join(f.parentPath, f.name)))
-    .filter((f) => !/(^|\/)(\.|node_modules\/)|-(journal|wal|shm)$|\.part$/.test(f));
 /** What a program said, without what the graphics driver has to say each time. */
 const plain = (said: string) => said.replace(/^Warning: maxDynamic.*\n?/gm, "").trim();
 const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
@@ -466,9 +447,8 @@ function workspace(root: string, socket = false) {
       agent: factors.agent ?? all.find((a) => accounts.has(a)) ?? all[0] ?? "",
       agents: all,
       // on somebody's own computer, what they could have
-      fetched: account.own() ? Object.keys(FETCHED).filter((a) => !all.includes(a)) : [],
+      fetched: !socket ? Object.keys(FETCHED).filter((a) => !all.includes(a)) : [],
       paused: factors.paused === "yes",
-      copies: factors.copies === "yes",
       limit: +factors.limit || undefined,
     };
   };
@@ -508,10 +488,6 @@ function workspace(root: string, socket = false) {
     generated: spent(root, "what").generate ?? 0,
     /** whether raea can write to somebody by itself */
     mails: has("mail"),
-    /** in the app: the account that's signed in here, if one is */
-    account: account.own()
-      ? { ...account.mine(), copied: account.copied(root), copying, plans: account.plans() }
-      : undefined,
     jobs: jobs(),
   });
 
@@ -612,12 +588,6 @@ function workspace(root: string, socket = false) {
       looking = true;
       try {
         await starts(minutes++ % 5 === 0 && has("apps"));
-        if (account.mine()) {
-          if (minutes % 60 === 1) await account.look();
-          await hears();
-          const { at = 0 } = account.copied(root);
-          if (settings().copies && Date.now() - at > 864e5 && minutes % 30 === 1) await copies();
-        }
         if (minutes % 1440 === 1) for (const s of spacesIn(root)) tidy(join(root, s));
         if (has("apps"))
           for (const s of spacesIn(root)) {
@@ -956,75 +926,6 @@ function workspace(root: string, socket = false) {
     p.close();
     if (done) await ask(space, "step", { project }, who);
   }
-  /** Writes down what was said by an account's links, as if it had been said here. */
-  async function hears() {
-    for (const h of await account.heard()) {
-      const [space, project] = h.project.split("/");
-      if (seen.get(h.key) || !spacesIn(root).includes(space)) continue;
-      if (!project || !existsSync(join(inside(space), project))) continue;
-      const p = projectAt(space, project),
-        log = p.log(),
-        on = shared(log)?.sent[h.of],
-        video = log.find((e) => e.id === on);
-      p.close();
-      if (video?.op !== "render") continue; // it was made on another computer
-      const who = guestOf(h.who);
-      try {
-        if (h.text === undefined) await approves(space, project, who, [`r${on}`]);
-        else
-          await command(
-            "note",
-            [`${Math.min(h.at ?? 0, Math.max(0, video.length / RATE - 0.05)).toFixed(3)}`, h.text],
-            {
-              on: `r${on}`,
-              ink: h.x === undefined ? undefined : ring(h.x, h.y ?? 0.5),
-              person: who,
-            },
-            inside(space, project),
-          );
-        saw.run(h.key);
-        tell({ changed: space });
-      } catch (e: any) {
-        console.error(`${h.who} said something that couldn't be kept: ${e.message}`);
-      }
-    }
-  }
-  let copying = false;
-  /** Sends a copy of everything to the account's room. */
-  async function copies() {
-    if (copying) return;
-    copying = true;
-    try {
-      await account.copy(root, whole(root), (db) => {
-        const dir = mkdtempSync(join(tmpdir(), "raea-copy-")),
-          file = join(dir, "copy.db"),
-          from = new DatabaseSync(db, { readOnly: true, timeout: 10000 });
-        from.prepare("VACUUM INTO ?").run(file);
-        from.close();
-        return { file, done: () => rmSync(dir, { recursive: true }) };
-      });
-      await account.look();
-    } finally {
-      copying = false;
-    }
-    tell({ changed: "workspace.md" });
-  }
-  /** What the account that's signed in here is asked, by the app's settings. */
-  async function accounted(what: string, body: any, from: string): Promise<object | null> {
-    const changed = () => tell({ changed: "workspace.md" });
-    if (what === "begin")
-      return account.begin(`${body.by}`, `${from}/api/account/back`, (wrong) =>
-        wrong ? tell({ account: wrong }) : changed(),
-      );
-    if (what === "leave") await account.leave();
-    else if (what === "look") await account.look();
-    else if (what === "copy") await copies();
-    else if (what === "computers") return account.computers();
-    else if (what === "restore") return { files: await account.restore(root, `${body.list}`) };
-    else throw new Refused(`there's nothing called ${what}`);
-    changed();
-    return null;
-  }
   /** What happens here, as it does, to a page that's open. */
   const hearing = (of: (what: any) => object | false = (w) => w) => {
     let mine: (what: string) => void;
@@ -1098,45 +999,20 @@ function workspace(root: string, socket = false) {
       if (space === "workspaces") return json([]);
       if (space === "events") return hearing();
       if (space === "logos") return picture(`${rest[0]}`);
-      if (space === "raea1" && account.own()) {
-        if (!rest[0]) return json({ projects: olds(), at: RAEA1 });
-        const file = old(rest[0]);
-        return file ? new Response(Bun.file(file)) : json({ error: "no such file" }, 404);
-      }
       // the phone's screen, and what somebody does on it
       if (space === "phone") {
         if (!who.admin) throw new Refused("ask somebody who runs the workspace to do that");
         return await phone(rest[0], req.method === "POST" ? await req.json() : undefined);
       }
-      // back from signing in, in whichever browser that was
-      if (space === "account" && rest[0] === "back" && account.own()) {
-        const wrong = await account.back(url.searchParams).then(
-          () => "",
-          (e: Error) => e.message,
-        );
-        tell({ changed: "workspace.md" });
-        return new Response(
-          `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>raea</title><body style="font:17px system-ui;display:grid;place-content:center;height:90vh;text-align:center"><b>${wrong ? "You aren’t signed in" : "You’re signed in"}</b><p>${wrong ? wrong.replace(/[&<>]/g, "") : "Close this and go back to raea."}</p>`,
-          { headers: { "content-type": "text/html" } },
-        );
-      }
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
-      if (space === "account" && account.own())
-        return json(
-          await accounted(rest[0], await req.json(), url.origin).catch((e) => {
-            throw new Refused(e.message);
-          }),
-        );
       if (space === "stop") return json(stop(+rest[0]));
       // for the agents outside raea, on somebody's own computer
-      if (space === "show" && account.own()) {
+      if (space === "show" && !socket) {
         const { at } = await req.json();
         inside(`${at}`);
         tell({ show: `${at}` });
         return json(null);
       }
-      if (space === "give" && account.own())
-        return json(rest[0] === "config" ? config() : await give(rest[0]));
       if (space === "apps")
         return json(
           await other(rest[0], await req.json(), who, process.env.RAEA_AT ?? `${url.origin}/`),
@@ -1210,7 +1086,6 @@ export function serve(
       return w.answer(req, url, path, { person, admin: true });
     },
   });
-  if (account.own()) opened({ url: `${server.url}`, root });
   return {
     url: socket ?? `${server.url}`,
     stop() {

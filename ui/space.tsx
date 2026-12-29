@@ -322,7 +322,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           when={p.one || here().spaces.length}
           fallback={
             <Show
-              when={!here().account || works()}
+              when={!here().admin || works()}
               fallback={
                 <None
                   does={

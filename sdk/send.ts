@@ -4,7 +4,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "./path.ts";
 import { postsTo } from "./ads.ts";
 import { put } from "./apps.ts";
-import { mine } from "./account.ts";
 import { linkOf, shows } from "./edit/commands.ts";
 import { type Edit, standing } from "./edit/cut.ts";
 import {
@@ -125,9 +124,9 @@ export async function send(dir: string, say: (what: string) => void) {
       if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
     });
-    if (!reached() && !mine())
+    if (!reached())
       throw new Refused(
-        "others can't open a link to this computer: sign in to raea under Settings, or send the files yourself and mark it as sent",
+        "others can't open a link to this computer: send the files yourself, then mark it as sent",
       );
     // what went before something went wrong isn't sent twice
     const log = p.log(),

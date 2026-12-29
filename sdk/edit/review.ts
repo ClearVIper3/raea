@@ -305,8 +305,7 @@ export function shared(log: Edit[]) {
   const on = standing(log),
     s = log.findLast((e): e is Entry<"share"> => e.op === "share" && on.has(e.id));
   if (!s?.token) return;
-  const sent = Object.assign({}, ...log.map((e) => e.op === "share" && on.has(e.id) && e.sent));
-  return { token: s.token, until: s.id, sent: sent as Record<string, number> };
+  return { token: s.token, until: s.id };
 }
 /** The videos as whoever they're for sees them: only what had been made when they were last sent, and only what they
  *  decided themselves. */

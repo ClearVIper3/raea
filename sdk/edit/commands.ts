@@ -1,6 +1,6 @@
 // The commands that work on a space: raea add, find, keep, remove and the rest. Each gives back data, which is the same for
 // the command line, an agent and the page; say.ts puts it in words. Every time in it is in samples, 48,000 a second.
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "../path.ts";
 import {
@@ -41,7 +41,6 @@ import {
   links,
   start,
 } from "./project.ts";
-import * as account from "../account.ts";
 import { like } from "../alike.ts";
 import { OURS, purse } from "../identity.ts";
 import { type Account, choices, postings, ran, read as readAds, say as sayAd } from "../ads.ts";
@@ -73,46 +72,14 @@ export function moment(t: string) {
 }
 /** Nobody finds one of these by trying. */
 export const newToken = () => randomBytes(18).toString("base64url");
-/** Where a link leads: this workspace's own address, where it has one, or to an account's own link. */
+/** Where a link leads: this workspace's own address, where it has one. */
 export const linkOf = (token: string) =>
   /^https:/.test(token) ? token : `${process.env.RAEA_AT ?? "http://localhost:4100/"}for/${token}/`;
-/** What lets whoever it's for see all that's made so far. Nobody can open a link to somebody's own computer, so there
- *  it's the account that has one. */
-export async function shows(p: Project) {
-  const log = p.log(),
-    was = shared(log)?.token;
-  if (!account.own()) return { op: "share" as const, token: was ?? newToken() };
-  if (!account.mine())
-    throw new Refused("a link others can open needs a raea account: sign in under Settings");
-  if (account.mine()!.has?.links === false)
-    throw new Refused("a link others can open comes with raea Pro: Settings, Your account");
-  const made = videosOf(p).flatMap((v) => {
-      const r = v.versions.findLast((x) => x.there);
-      return r && account.shows(r.file) ? [{ v, r }] : [];
-    }),
-    one = createHash("sha256")
-      .update(`${log[0].when} ${basename(p.dir)}`)
-      .digest("hex");
-  if (!made.length)
-    throw new Refused("only videos and pictures can be behind a link: send the file itself");
-  const { link, sent } = await account
-    .share(
-      {
-        key: one.slice(0, 20),
-        project: `${basename(p.space)}/${basename(p.dir)}`,
-        title: job(p).title,
-        was,
-      },
-      made.map(({ v, r }) => ({
-        id: r.id,
-        name: Object.values(v.factors).join(", ") || basename(r.file),
-        file: join(p.dir, r.file),
-      })),
-    )
-    .catch((e) => {
-      throw new Refused(e.message);
-    });
-  return { op: "share" as const, token: link, sent };
+/** What lets whoever it's for see all that's made so far. Nobody can open a link to somebody's own computer. */
+export function shows(p: Project) {
+  if (!process.env.RAEA_AT)
+    throw new Refused("others can't open a link to this computer: send the file itself");
+  return { op: "share" as const, token: shared(p.log())?.token ?? newToken() };
 }
 /** Factors as they're typed: "opening=price,body=short". */
 export const factorsOf = (s?: string): Factors =>
@@ -860,14 +827,12 @@ const LIST: {
       if (by.by !== "person")
         throw new Refused("only a person sends it to somebody: --person NAME");
       if (args[0] === "off") {
-        const is = shared(p.log());
-        if (is && /^https:/.test(is.token)) await account.unshare(is.token, is.sent);
         await edit(() => [{ op: "share", token: "" }]);
         return {};
       }
       if (!p.log().some((e) => e.op === "render"))
         throw new Refused("there's nothing made to show yet");
-      const is = await shows(p);
+      const is = shows(p);
       await edit(() => [is]);
       return { link: linkOf(is.token) };
     },

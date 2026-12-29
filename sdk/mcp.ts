@@ -2,7 +2,6 @@
 // frame, and raea's window opened on something. Only on this computer, and only in one workspace; what a person decides
 // isn't offered. What they're told of it is skills/raea/mcp.md.
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -17,8 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { COMMANDS } from "./edit/commands.ts";
 import { projectsIn, Refused, spacesIn } from "./edit/project.ts";
-import { delimiter, dirname, found, join, real, resolve, sep } from "./path.ts";
-import { line } from "./signin.ts";
+import { dirname, join, real, resolve, sep } from "./path.ts";
 
 const HOME = process.env.RAEA_HOME ?? join(homedir(), ".raea"),
   OPEN = join(HOME, "open.json"),
@@ -30,48 +28,14 @@ const HOME = process.env.RAEA_HOME ?? join(homedir(), ".raea"),
 /** Where raea is open: its page, and the workspace. */
 type Open = { url: string; root: string };
 
-/** What starts it from outside. raea 1's own program is bin/raea, and stays that. */
-const own = () => join(HOME, "raea-2", process.platform === "win32" ? "raea.cmd" : "raea");
-/** Has a raea that's open on this computer be found by those outside it, and be started by them as a program. */
+/** Has a raea that's open on this computer be found by those outside it. */
 export function opened(is: Open) {
-  const win = process.platform === "win32",
-    path = dirname(process.execPath);
-  mkdirSync(dirname(own()), { recursive: true });
+  mkdirSync(HOME, { recursive: true });
   writeFileSync(OPEN, JSON.stringify(is));
-  writeFileSync(
-    own(),
-    win
-      ? `@set "PATH=${path};%PATH%"\r\n@"${process.execPath}" "${CLI}" %*\r\n`
-      : `#!/bin/sh\nPATH="${path}${delimiter}$PATH" exec "${process.execPath}" "${CLI}" "$@"\n`,
-  );
-  chmodSync(own(), 0o755);
 }
 const open = (): Open | undefined =>
   existsSync(OPEN) ? JSON.parse(readFileSync(OPEN, "utf8")) : undefined;
 
-/** The agents that can be given raea from its window, and what adds it to each. */
-export const OUTSIDE: Record<string, string[]> = {
-  claude: ["claude", "mcp", "add", "--scope", "user", "raea", "--"],
-  codex: ["codex", "mcp", "add", "raea", "--"],
-};
-/** What any other agent is told, to do the same. */
-export const config = () =>
-  JSON.stringify({ mcpServers: { raea: { command: own(), args: ["mcp"] } } }, null, 2);
-/** Gives raea to an agent. */
-export async function give(agent: string) {
-  if (!Object.hasOwn(OUTSIDE, agent) || !found(agent))
-    throw new Refused(`there's no ${agent} here`);
-  const does = async (l: string[]) => {
-    const p = Bun.spawn(line(l), { stdout: "ignore", stderr: "pipe", timeout: 30e3 }),
-      said = await new Response(p.stderr).text();
-    return (await p.exited) ? said.trim() || "it didn't take it" : undefined;
-  };
-  // one it had is of an older raea
-  await does([agent, "mcp", "remove", "raea"]);
-  const wrong = await does([...OUTSIDE[agent], own(), "mcp"]);
-  if (wrong) throw new Refused(`${agent}: ${wrong.split("\n").at(-1)}`);
-  skill();
-}
 /** Puts how raea is used where agents on this computer look for it, or in a folder's own. */
 export function skill(folder = homedir()): string[] {
   const put: string[] = [];
@@ -126,7 +90,7 @@ const TOOLS: Record<string, object> = {
 export async function mcp(given: string | undefined) {
   const at = given ?? open()?.root;
   if (!at || !existsSync(at))
-    throw new Refused("open raea once first, or say which workspace: raea mcp FOLDER");
+    throw new Refused("start raea serve first, or say which workspace: raea mcp FOLDER");
   const root = real(resolve(at)),
     { intro, of } = words();
   let who = "agent";
@@ -231,7 +195,7 @@ export async function mcp(given: string | undefined) {
       return {
         protocolVersion: m.params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "raea", version: process.env.RAEA_APP ?? "2" },
+        serverInfo: { name: "raea", version: "2" },
         instructions: intro,
       };
     }

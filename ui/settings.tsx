@@ -5,7 +5,6 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
 import { file, here, picture, set, whose, write } from "./api.ts";
 import { many } from "./arrange.ts";
-import { Desktop, Olds } from "./desktop.tsx";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { Market } from "./market.tsx";
@@ -40,9 +39,6 @@ export function Settings(p: { at?: string; of?: string }) {
       </Match>
       <Match when={p.at === "people"}>
         <People />
-      </Match>
-      <Match when={p.at === "raea-1" && here().account}>
-        <Olds />
       </Match>
       <Match when={p.at === "spending"}>
         <Spending />
@@ -111,17 +107,13 @@ function Home() {
             />
             <small>
               {many(here().spaces.filter((s) => !s.archived).length, "space")}
-              {here().account
-                ? ""
-                : names().length === 1
-                  ? ", one person"
-                  : `, ${names().length} people`}
+              {names().length === 1 ? ", one person" : `, ${names().length} people`}
             </small>
           </div>
         </header>
         <div class="tiles">
           <Tile
-            wide={!here().account}
+            wide
             name="AI"
             says={
               works()
@@ -141,17 +133,14 @@ function Home() {
               )}
             </For>
           </Tile>
-          {/* nobody else is on somebody's own computer */}
-          <Show when={!here().account}>
-            <Tile
-              name="People"
-              says={names().join(", ")}
-              art="crowd"
-              onOpen={() => go("~settings", "people")}
-            >
-              <For each={everyone().slice(0, 5)}>{(x) => <Face who={x.name} />}</For>
-            </Tile>
-          </Show>
+          <Tile
+            name="People"
+            says={names().join(", ")}
+            art="crowd"
+            onOpen={() => go("~settings", "people")}
+          >
+            <For each={everyone().slice(0, 5)}>{(x) => <Face who={x.name} />}</For>
+          </Tile>
           <Show when={here().apps}>
             {(on) => (
               <Tile
@@ -184,7 +173,7 @@ function Home() {
             </Tile>
           </Show>
           <Tile
-            wide={!here().account}
+            wide
             name="Spending"
             says={here().limit ? `Stops at ${dollars(here().limit!)} a month` : "This month"}
             art="sum"
@@ -202,7 +191,6 @@ function Home() {
             <Face who={here().person} />
           </Tile>
         </div>
-        <Desktop />
       </div>
       <Show when={phone()}>
         <Screen onClose={() => setPhone(false)} />

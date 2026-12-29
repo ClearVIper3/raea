@@ -85,23 +85,6 @@ export type Workspace = Flow & {
   generated: number;
   /** whether raea can write to somebody by itself */
   mails: boolean;
-  /** in the app: the account signed in here, what its plan has, and the copy it keeps */
-  account?: {
-    user?: { email: string };
-    has?: {
-      plan: string;
-      voice: number;
-      lookups: boolean;
-      posts: boolean;
-      links: boolean;
-      bytes: number;
-      used: number;
-    };
-    copied: { at?: number; wrong?: string };
-    copying: boolean;
-    plans: string;
-  };
-  copies?: boolean;
   spaces: Space[];
   identities: Identity[];
   people: Written[];
@@ -199,25 +182,12 @@ export const signIn = (agent: string, code?: string): Promise<{ link: string; co
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ code }) }).then(
     answer,
   );
-/** Asks something of the account at raea: begin, leave, look, copy, computers or restore. */
-export const account = <T = null>(what: string, body: object = {}): Promise<T> =>
-  fetch(`${HOME}api/account/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
 /** Has an agent that isn't on this computer fetched. */
 export const fetchAgent = (agent: string) =>
   fetch(`${HOME}api/signin/${agent}`, {
     method: "POST",
     body: JSON.stringify({ fetch: true }),
   }).then(answer);
-export type Olds = {
-  at: string;
-  projects: { name: string; at: number; videos: { id: string; name: string }[] }[];
-};
-/** What was made in raea 1 on this computer. */
-export const raea1 = (): Promise<Olds> => fetch(`${HOME}api/raea1`).then(answer);
-export const oldVideo = (id: string) => `${HOME}api/raea1/${id}`;
-/** Gives raea to an agent outside it, or says what any other is to be told. */
-export const give = (agent: string): Promise<string | null> =>
-  fetch(`${HOME}api/give/${agent}`, { method: "POST", body: "{}" }).then(answer);
 export const signOut = (agent: string) =>
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
     answer,

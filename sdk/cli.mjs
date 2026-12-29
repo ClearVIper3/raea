@@ -300,16 +300,12 @@ if (command === "serve") {
       ...(v.person && { person: v.person }),
       ...(v.socket && { socket: resolve(v.socket) }),
     });
+  // so an agent outside it can have something shown here: raea mcp
+  if (!v.socket) (await import("./mcp.ts")).opened({ url: s.url, root: resolve(file ?? ".") });
   console.log(s.url);
   // whatever it started ends with it
   for (const how of ["SIGTERM", "SIGINT"])
     process.once(how, () => {
-      s.stop();
-      process.exit(0);
-    });
-  // the app holds the other end, and lets go when it's closed, however that comes about
-  if (process.env.RAEA_APP)
-    process.stdin.resume().once("end", () => {
       s.stop();
       process.exit(0);
     });

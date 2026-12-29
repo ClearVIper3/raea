@@ -207,9 +207,7 @@ export function Ai() {
               <small>
                 {here().paused
                   ? "Paused. What’s asked for waits."
-                  : here().account
-                    ? "What’s asked for starts by itself"
-                    : "Everyone here works on the same sign-in"}
+                  : "Everyone here works on the same sign-in"}
               </small>
             </div>
             <input

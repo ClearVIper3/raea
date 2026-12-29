@@ -16,7 +16,6 @@ import {
   whose,
   workspace,
 } from "./api.ts";
-import { Newer } from "./desktop.tsx";
 import { Engine } from "./flow.tsx";
 import { Files } from "./files.tsx";
 import { Learning } from "./learning.tsx";
@@ -145,7 +144,6 @@ function Rail(p: { onFind: () => void; onSpace: () => void; onWorkspace: () => v
         </For>
         <Line name="New space" icon="plus" go={p.onSpace} />
       </div>
-      <Newer />
       <Line name="Engine" icon="engine" on={at()[0] === "~engine"} go={() => go("~engine")} />
       <Line name="Library" icon="library" on={at()[0] === "~library"} go={() => go("~library")} />
       <Line

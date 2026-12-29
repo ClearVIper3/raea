@@ -1,8 +1,6 @@
 // What raea asks of others: what's said in footage, lookups, mail, and the apps a workspace is connected to. The keys are
 // the door's. A workspace asks it by a socket of its own, so nothing that runs in there can read a key, or use an
-// account that's another workspace's. With no door, on a computer of your own, it's the same with the keys that are there,
-// and what there's no key for is asked of the account that's signed in (account.ts).
-import { covers, mine, stand } from "./account.ts";
+// account that's another workspace's. With no door, on a computer of your own, it's the same with the keys that are there.
 import { type App, merge, posts } from "./market.ts";
 import { zernio } from "./zernio.ts";
 
@@ -44,7 +42,7 @@ export const has = (kind: Kind, workspace = process.env.RAEA_WORKSPACE ?? "mine"
     ? (process.env.RAEA_HAS ?? "").split(",").includes(kind)
     : kind === "phone"
       ? phones().includes(workspace)
-      : !!process.env[TO[kind][0]] || covers(kind);
+      : !!process.env[TO[kind][0]];
 let own: ReturnType<typeof gate>;
 /** Asks one of them something: `outside("groq/models")`. */
 export const outside = (path: string, init: RequestInit = {}): Promise<Response> =>
@@ -218,7 +216,6 @@ export function gate(workspace: string) {
       [, kind, ...rest] = url.pathname.split("/") as [string, Kind, ...string[]];
     if (!Object.hasOwn(TO, kind) || kind === "zernio") return no("there's nothing like that", 404);
     const key = process.env[TO[kind][0]];
-    if (!key && mine()) return stand(kind, rest.join("/"), req);
     if (!key) return no(`${kind} isn't set up here`, 503);
     if (kind === "apps") {
       const does = Object.hasOwn(asked, rest[0]) && asked[rest[0]];

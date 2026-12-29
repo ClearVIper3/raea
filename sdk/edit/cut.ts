@@ -91,8 +91,6 @@ export type Op =
       to?: string;
       /** what each file is called where it was posted, for how it does there to be read */
       posts?: Record<string, string>;
-      /** which video each version behind an account's link is */
-      sent?: Record<string, number>;
     };
 export type Files = Record<string, string>;
 /** Lines drawn on a picture, each from point to point, in shares of its width and height. */
