@@ -9,11 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
-        agent: [claude, codex]
-        held: ["", "yes"]
-        exclude:
-          - { os: windows-2025, held: "yes" }
+        include:
+          - { os: windows-2025, agent: codex }
+          - { os: ubuntu-24.04, agent: codex, try: held }
+          - { os: ubuntu-24.04, agent: codex, try: asks }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
@@ -29,3 +28,4 @@ jobs:
         shell: bash
         run: mkdir bin && cp "$(which bun)" bin/bun.exe && rustc -O deploy/app/raea.rs -o sdk/bin/raea.exe
       - run: bun tests/agents/agents.mjs ${{ matrix.agent }}
+        env: { TRY: "${{ matrix.try }}" }

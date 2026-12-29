@@ -80,7 +80,7 @@ export const AGENTS: Record<string, Agent> = {
     bridge: "@agentclientprotocol/codex-acp@2.18.0",
     asks: "workspace-write",
     unheld: "external-sandbox",
-    env: (p) => ({ CODEX_PATH: p, CODEX_ACP_EXTERNAL_SANDBOX: "true" }),
+    env: (p) => ({ CODEX_PATH: p, CODEX_ACP_EXTERNAL_SANDBOX: "true", ...(process.env.TRY && { CODEX_CONFIG: JSON.stringify({ features: { use_legacy_landlock: true } }) }) }),
   },
   // works with no account too, on models that are free
   opencode: {
@@ -176,10 +176,11 @@ async function bridge(name: string, program: string): Promise<string[]> {
   return [process.execPath, join(dir, "node_modules/@agentclientprotocol", short, "dist/index.js")];
 }
 
-/** The line in `/bin/zsh -lc 'raea check'`, when it's exactly that: a shell, one line for it in quotes, and nothing more. */
+/** The line in `/bin/zsh -lc 'raea check'`, when it's exactly that: a shell, one line for it in quotes, and nothing more.
+ *  PowerShell's is `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'raea check'`. */
 function inShell(line: string): string {
   const [, one, two] =
-    /^(?:\/usr)?\/bin\/(?:ba|z)?sh -l?c (?:'([^']*)'|"((?:[^"$`\\]|\\["$`\\])*)")$/.exec(line) ??
+    /^(?:(?:\/usr)?\/bin\/(?:ba|z)?sh -l?c|"C:\\\\(?:Program Files\\\\PowerShell\\\\7\\\\pwsh|[Ww]indows\\\\[Ss]ystem32\\\\WindowsPowerShell\\\\v1\.0\\\\powershell)\.exe" (?:-NoProfile )?-Command) (?:'([^']*)'|"((?:[^"$`\\]|\\["$`\\])*)")$/.exec(line) ??
     [];
   return one ?? two?.replace(/\\(.)/g, "$1") ?? line;
 }
@@ -407,7 +408,7 @@ export async function work(
     });
     model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
-    const asks = (!sandboxed() && a.unheld) || a.asks;
+    const asks = (!sandboxed() && process.env.TRY !== "held" && a.unheld) || a.asks;
     if (asks) {
       if (!modes?.availableModes.some((m: any) => m.id === asks))
         throw new Refused(`${name} can't be made to ask before it does something`);
