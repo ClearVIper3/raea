@@ -1,11 +1,19 @@
 // A film is made in pieces of two seconds or less, each kept under the name of exactly what's seen in it. So a change makes
 // only the pieces it shows in, a page can play them as they're made, and a whole video is all of them, one after another.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import type { Info, Planned } from "./footage";
 import type { Film } from "./index";
 import { join } from "./path.ts";
-import { type El, sharp, world } from "./scene";
+import { type El, type Heard, sharp, world } from "./scene";
 
 /** Frames from one on, up to another, and the name of what they show. */
 export type Piece = { from: number; to: number; name: string };
@@ -81,11 +89,25 @@ const frameAt = ({ times }: Info, seconds: number) => {
   }
   return a;
 };
+/** What everything in a film rests on: raea itself, and its size. */
+const base = ({ width, height, fps = 30, fonts = [] }: Film) =>
+  hash((globalThis as any).raea?.made ?? "", width, height, fps, fonts.map(stamp));
+/** The name of a film's sound, by what's heard when. Music is code, so it's as the code is. */
+export const soundName = (film: Film, heard: Heard[]) =>
+  `${hash(
+    base(film),
+    film.frames,
+    film.lufs ?? "",
+    heard.map(({ props: { src, start, loop, stretch }, from, volume, kind }) => [
+      typeof src === "string" ? stamp(src) : (globalThis as any).raea?.code,
+      [start, loop, stretch, from, volume, kind],
+    ]),
+  )}.m4a`;
 /** Where the pieces are: a new one wherever other footage comes in, so what moves in time as a whole keeps its pieces. */
 export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boolean): Piece[] {
-  const { fps = 30, width, height } = film,
-    { made, code, project } = (globalThis as any).raea ?? {},
-    base = hash(made ?? "", width, height, fps, depth, (film.fonts ?? []).map(stamp)),
+  const { fps = 30 } = film,
+    { code, project } = (globalThis as any).raea ?? {},
+    all = hash(base(film), depth),
     whole = hash(code ?? "", project?.cut ?? "", project?.factors ?? "", film.frames);
   const names = looks.map((l) =>
       hash(
@@ -107,9 +129,40 @@ export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boole
     while (to < looks.length && to - from < fps * 2 && !looks[to].clips.some(([, k]) => k === 0))
       to++;
     const plain = looks.slice(from, to).every((l) => l.plain);
-    out.push({ from, to, name: hash(base, plain ? "" : [whole, from], ...names.slice(from, to)) });
+    out.push({ from, to, name: hash(all, plain ? "" : [whole, from], ...names.slice(from, to)) });
   }
   return out;
+}
+
+/** Pieces, one after another, as one file that's still coming: each is told when it begins, and only the first has a
+ *  beginning of its own. FFmpeg would look into each picture by picture before it joined them. */
+export function* joined(files: string[], fps: number) {
+  let frames = 0;
+  for (const file of files) {
+    const b = readFileSync(file),
+      before = frames;
+    let scale = 0,
+      begin = 0;
+    const boxes = (from: number, to: number) => {
+      for (let at = from; at < to; at += b.readUInt32BE(at)) {
+        const kind = b.toString("latin1", at + 4, at + 8);
+        if (kind === "moof") begin ||= at;
+        if (/moov|trak|mdia|moof|traf/.test(kind)) boxes(at + 8, at + b.readUInt32BE(at));
+        // how many parts its seconds have, how many frames there are, and when they begin
+        if (kind === "mdhd") scale = b.readUInt32BE(at + (b[at + 8] ? 28 : 20));
+        if (kind === "trun") frames += b.readUInt32BE(at + 12);
+        if (kind === "tfdt")
+          b.writeBigUInt64BE(
+            b.readBigUInt64BE(at + 12) + BigInt(Math.round((before * scale) / fps)),
+            at + 12,
+          );
+        // where its parts are, which isn't so any more
+        if (kind === "mfra") b.write("free", at + 4);
+      }
+    };
+    boxes(0, b.length);
+    yield before ? b.subarray(begin) : b;
+  }
 }
 
 /** The most that's kept of one space's pieces: over an hour of film. */

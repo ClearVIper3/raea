@@ -2,7 +2,7 @@
 // must refuse.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -40,7 +40,7 @@ const ask = async (path, body, method = body === undefined ? "GET" : "POST", hea
     }
   };
 const scene = (view, frames = 4) =>
-  `import { film, useFactors, useIdentity } from "raea"; export default film({ width: 64, height: 64, frames: ${frames}, view: () => ${view} });`;
+  `import { film, useFactors, useFrame, useIdentity } from "raea"; export default film({ width: 64, height: 64, frames: ${frames}, view: () => ${view} });`;
 
 test("a workspace from nothing: a space, an identity, a project, footage, a cut, a video", async () => {
   await put("cedar/space.md", "Sells cedar.");
@@ -125,7 +125,7 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
 });
 
 test("jobs go one at a time, can be stopped, and outlive the server", async () => {
-  await put("cedar/may/slow.tsx", scene("<div />", 100000));
+  await put("cedar/may/slow.tsx", scene("{ const f = useFrame(); return <div style={{ width: f() }} />; }", 100000));
   await put("cedar/may/quick.tsx", scene("<div />"));
   const job = async (f, o) => (await ok("api/cedar/render", { project: "may", args: [f, o] })).id,
     state = async (id) => (await ok("api")).jobs.find((j) => j.id === id).state,
@@ -136,7 +136,8 @@ test("jobs go one at a time, can be stopped, and outlive the server", async () =
     b = await job("quick.tsx", "b.mp4"),
     c = await job("slow.tsx", "c.mp4");
   // it has its turn once it's writing
-  while (!existsSync(join(root, "cedar/may/a.mp4.silent.mp4")))
+  const kept = join(root, "cedar/.pieces");
+  while (!existsSync(kept) || !readdirSync(kept).some((f) => f.endsWith(".mp4")))
     await new Promise((r) => setTimeout(r, 30));
   // someone on the same computer waits as well
   const other = spawn(process.execPath, [cli, "render", "quick.tsx", "d.mp4"], {
