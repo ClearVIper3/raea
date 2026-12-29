@@ -20,6 +20,7 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     "/bin/zsh -lc 'raea check scene.tsx'",
     "/bin/bash -lc 'raea render s.tsx o.mp4 2>&1 | tail -5'",
     `/bin/bash -lc "raea answer 3 'it is made'"`,
+    String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'raea brief'`,
   ])
     assert.ok(run(c), `${c}`);
   for (const c of [
@@ -48,8 +49,45 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     `/bin/zsh -lc "raea $(rm x)"`,
     `/bin/zsh -lc "raea cut\\"; rm x"`,
     "/tmp/zsh -lc 'raea cut'",
+    String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'raea cut; rm x'`,
+    String.raw`"C:\\Users\\x\\pwsh.exe" -Command 'raea cut'`,
   ])
     assert.ok(!run(c), `${c}`);
+});
+
+test("one whose shell isn't held may look at files in its space, by the plainest commands", () => {
+  const looks = (command) => allowed({ rawInput: { command } }, "/w/s/p", false, "/w/s");
+  for (const c of [
+    "cat brief.md",
+    "ls -la",
+    "sed -n '1,200p' scene.tsx | head -n 20",
+    "cat ../space.md && raea cut",
+    `grep -rn "a; b" . | wc -l`,
+    "rg -n beats scene.tsx",
+    "Get-Content -Raw 'the brief.md'",
+  ])
+    assert.ok(looks(c), c);
+  for (const c of [
+    "cat /etc/passwd",
+    "cat ~/.ssh/id",
+    "cat '~/.ssh/id'",
+    "cat ../../t/space.md",
+    "cat {brief.md,/etc/passwd}",
+    "cat ../../*/space.md",
+    "cat x=/etc/passwd",
+    "Get-Content env:TOKEN",
+    "Get-Content 'env:TOKEN'",
+    "grep -f /etc/passwd x",
+    "grep a /etc/passwd",
+    "rg --pre sh a",
+    "sed -n '1e rm x' scene.tsx",
+    "sed '1,2p' scene.tsx",
+    "sed -i -n 1p scene.tsx",
+    "sed -n 1p /etc/passwd",
+    "tee brief.md",
+    "find . -delete",
+  ])
+    assert.ok(!looks(c), c);
 });
 
 test("one whose shell is held may run anything in it, and only raea render outside it", () => {

@@ -18,7 +18,7 @@ const can = (must: boolean) =>
 /** Whether an agent's own sandbox can hold what it runs: a Mac has one, and on Linux it's Bubblewrap that does it, with
  *  socat for its way out. */
 export const sandboxed = () =>
-  !process.env.NO_WALL && process.platform === "darwin" || (can(!!process.env.RAEA_HELD) && !!Bun.which("socat"));
+  process.platform === "darwin" || (can(!!process.env.RAEA_HELD) && !!Bun.which("socat"));
 export type Held = {
   /** folders it may change */
   change: string[];

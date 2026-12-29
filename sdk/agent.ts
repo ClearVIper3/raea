@@ -22,7 +22,7 @@ type Agent = {
   bridge: string | string[];
   /** the way of working in which it asks first, for one that isn't told to by `env` */
   asks?: string;
-  /** the same where no sandbox can hold it, for one that would else fail to make its own */
+  /** the same where no sandbox can hold it, for one that would else rely on its own */
   unheld?: string;
   /** its sandbox holds whatever it runs, where there's one, and it only asks to be let out for raea render and check */
   held?: boolean;
@@ -79,8 +79,8 @@ export const AGENTS: Record<string, Agent> = {
     program: "codex",
     bridge: "@agentclientprotocol/codex-acp@2.18.0",
     asks: "workspace-write",
-    unheld: "permission-profile:raea",
-    env: (p) => ({ CODEX_PATH: p, ...(!sandboxed() && { CODEX_CONFIG: JSON.stringify({ approval_policy: "untrusted", approvals_reviewer: "user", default_permissions: "raea", permissions: { raea: { filesystem: { ":root": "write" }, network: { enabled: true } } } }) }) }),
+    unheld: "external-sandbox",
+    env: (p) => ({ CODEX_PATH: p, CODEX_ACP_EXTERNAL_SANDBOX: "true" }),
   },
   // works with no account too, on models that are free
   opencode: {
@@ -180,9 +180,36 @@ async function bridge(name: string, program: string): Promise<string[]> {
  *  PowerShell's is `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'raea check'`. */
 function inShell(line: string): string {
   const [, one, two] =
-    /^(?:(?:\/usr)?\/bin\/(?:ba|z)?sh -l?c|"C:\\\\(?:Program Files\\\\PowerShell\\\\7\\\\pwsh|[Ww]indows\\\\[Ss]ystem32\\\\WindowsPowerShell\\\\v1\.0\\\\powershell)\.exe" (?:-NoProfile )?-Command) (?:'([^']*)'|"((?:[^"$`\\]|\\["$`\\])*)")$/.exec(line) ??
-    [];
+    /^(?:(?:\/usr)?\/bin\/(?:ba|z)?sh -l?c|"C:\\\\(?:Program Files\\\\PowerShell\\\\7\\\\pwsh|[Ww]indows\\\\[Ss]ystem32\\\\WindowsPowerShell\\\\v1\.0\\\\powershell)\.exe" (?:-NoProfile )?-Command) (?:'([^']*)'|"((?:[^"$`\\]|\\["$`\\])*)")$/.exec(
+      line,
+    ) ?? [];
   return one ?? two?.replace(/\\(.)/g, "$1") ?? line;
+}
+/** Whether a command only looks at files in `space`: the plainest ones, with nothing in them a shell would make more of.
+ *  PowerShell has some by other names, and reads more than files by a word with a colon. */
+function looking(words: string[], bare: string, inside: (f: string) => boolean): boolean {
+  const [command, ...args] = words,
+    flags = args.filter((a) => a.startsWith("-")),
+    rest = args.filter((a) => !a.startsWith("-")),
+    of = /^(grep|rg)$/.test(command)
+      ? { flags: /^-[nirlEFcwho]+$/, files: rest.slice(1) }
+      : command === "sed"
+        ? {
+            flags: /^-n$/,
+            files: /^\d+(,(\d+|\$))?p$/.test(rest[0]) && flags.length ? rest.slice(1) : ["/"],
+          }
+        : /^(cat|head|tail|ls|wc|pwd|dir|type|Get-Content|Get-ChildItem)$/.test(command)
+          ? {
+              flags: /^-(\w{1,3}|Path|LiteralPath|Raw|TotalCount|Tail|Recurse|Force)$/,
+              files: rest,
+            }
+          : undefined;
+  return (
+    !!of &&
+    !/[*?[\]{}~=^!#%@]/.test(bare) &&
+    flags.every((f) => of.flags.test(f)) &&
+    of.files.every((f) => !/^~|[*?[]|(?<!^[A-Za-z]):/.test(f) && inside(f))
+  );
 }
 /** Whether it may do something it asks to. It writes in its own folder, and may look at all there is in `space`. */
 export function allowed(call: any, dir: string, held = false, space = dir): boolean {
@@ -194,8 +221,9 @@ export function allowed(call: any, dir: string, held = false, space = dir): bool
       Object.keys(input).every((k) =>
         ["file_path", "path", "offset", "limit", "pages"].includes(k),
       ),
-    of = real(looks ? space : dir),
-    inside = (f: unknown) => `${real(resolve(dir, `${f}`))}${sep}`.startsWith(of + sep);
+    within = (of: string) => (f: unknown) =>
+      `${real(resolve(dir, `${f}`))}${sep}`.startsWith(real(of) + sep),
+    inside = within(looks ? space : dir);
   if (line !== undefined) {
     if (held && !/render|check/.test(`${line}`.replace(/['"\\\s]/g, ""))) return true;
     // Codex hands over the shell it would use, with the line for it
@@ -206,17 +234,21 @@ export function allowed(call: any, dir: string, held = false, space = dir): bool
         : inShell(`${line}`),
       // read from the left, so a quote inside another kind of quote hides nothing. PowerShell runs what's in brackets
       plain = /^(?:[^'"<>`$&\\()]|&&|'[^']*'|"[^"$`\\]*")*$/.test(`${said}`.replace(/ 2>&1/g, ""));
+    // what's in quotes is set aside while the rest is taken apart
+    const kept: string[] = [],
+      back = (w: string) => w.replace(/\0(\d+)\0/g, (_, i) => kept[i]);
     return (
       plain &&
+      !`${said}`.includes("\0") &&
       // to PowerShell these are quotes like any other
       !(process.platform === "win32" && /[‘’‚‛“”„]/.test(said)) &&
       `${said}`
         .replace(/ 2>&1/g, "")
-        .replace(/'[^']*'|"[^"]*"/g, "x")
-        .split(/&&|\|\||[|;\n]/)
+        .replace(/'[^']*'|"[^"]*"/g, (q) => `\0${kept.push(q.slice(1, -1)) - 1}\0`)
+        .split(/&&|\|\||[|;\n\r]/)
         .map((p) => p.trim())
         .filter(Boolean)
-        .every((p) => /^raea( |$)|^(head|tail)( -\S+)*$|^grep( -\w+)* \w+$/.test(p))
+        .every((p) => /^raea( |$)/.test(p) || looking(p.split(/\s+/).map(back), p, within(space)))
     );
   }
   const files = [
@@ -291,6 +323,8 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && found(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
+  // on a Linux without one, Codex still tries to make its own
+  if (a.unheld && process.platform === "linux" && !sandboxed()) what += `\n${read("unheld.md")}`;
   if (reports) what += `\n${read("report.md")}`;
   const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));
   for (const x of Object.keys(OWN)) if (apps.includes(x)) what += `\n${read(`${x}.md`)}`;
@@ -382,7 +416,7 @@ export async function work(
       // the protocol's own number for it
       else if (m.error.code === -32000)
         no(new Refused(`${name} isn't signed in: that's under Settings, AI`));
-      else no(new Refused(m.error.data?.message ?? m.error.message));
+      else no(new Refused(m.error.data?.message ?? m.error.data?.details ?? m.error.message));
     }
   };
   let line = "";
