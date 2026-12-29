@@ -361,6 +361,7 @@ export async function work(
         yes = allowed(toolCall, dir, a.held && sandboxed(), space),
         kind = yes ? "allow_once" : "reject_once",
         option = m.params.options.find((o: any) => o.kind === kind);
+      console.log("ASKED", yes, JSON.stringify(toolCall));
       if (!yes) refused = `${toolCall.rawInput?.command ?? toolCall.title}`;
       send({
         id: m.id,
