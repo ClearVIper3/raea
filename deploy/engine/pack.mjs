@@ -95,12 +95,8 @@ for (const f of filesOf(packages)) {
   if (/^(package\.json|(licen[cs]e|notice|copying).*)$/i.test(file)) continue;
   if (/\.(map|md|markdown|flow)$|\.d\.[cm]?ts$/i.test(file) || some[name]?.test(file) === false)
     rmSync(join(packages, f));
-  // names in a library, for whoever looks for a mistake in it. Linux' sound has been put together in a way strip breaks
-  else if (
-    /\.(node|dylib|so[.\d]*)$/.test(file) &&
-    platform !== "win32" &&
-    !(platform === "linux" && name === "node-web-audio-api")
-  )
+  // names in a library, for whoever looks for a mistake in it
+  else if (/\.(node|dylib|so[.\d]*)$/.test(file) && platform !== "win32")
     run(["strip", platform === "darwin" ? "-x" : "--strip-unneeded", join(packages, f)]);
 }
 

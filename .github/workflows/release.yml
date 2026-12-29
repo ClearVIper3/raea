@@ -52,7 +52,7 @@ jobs:
       # raea is tried as it's packed, so what it wants of a Linux is there first
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers bubblewrap socat
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers libasound2t64 libpipewire-0.3-0 bubblewrap socat
       - run: |
           [ "$RUNNER_OS" != macOS ] || deploy/engine/ffmpeg.sh deploy/out/ffmpeg
           bun deploy/engine/pack.mjs deploy/out/ffmpeg

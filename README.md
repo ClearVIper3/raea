@@ -28,7 +28,7 @@ Windows 10 and 11, in PowerShell:
 irm https://raea.io/install.ps1 | iex
 ```
 
-That adds the `raea` command, and a skill that tells your agent how to use it. Then ask your agent for something: *“Cut these clips into a 15-second ad with captions.”* It's free and needs no account. On Linux it uses the system's FFmpeg.
+That adds the `raea` command, and a skill that tells your agent how to use it. Then ask your agent for something: *“Cut these clips into a 15-second ad with captions.”* It's free and needs no account. On Linux it uses the system's FFmpeg, and for music its sound: `sudo apt install ffmpeg libasound2t64 libpipewire-0.3-0`.
 
 Coming from raea 0? [Read this first](#raea-1).
 
