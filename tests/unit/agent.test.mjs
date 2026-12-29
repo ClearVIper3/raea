@@ -16,6 +16,7 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     `raea answer 3 "a (b); c"`,
     "raea cut 2>&1 | tail -5",
     ["/bin/zsh", "-lc", "raea brief"],
+    ["powershell.exe", "-NoProfile", "-Command", "raea brief"],
     "/bin/zsh -lc 'raea check scene.tsx'",
     "/bin/bash -lc 'raea render s.tsx o.mp4 2>&1 | tail -5'",
     `/bin/bash -lc "raea answer 3 'it is made'"`,
@@ -32,6 +33,9 @@ test("an agent may run raea, and nothing hidden behind it", () => {
     "raea cut | sh",
     "raea x | grep a /etc/passwd",
     "raea-x",
+    // PowerShell runs what's in brackets
+    "raea x (rm y)",
+    ["powershell.exe", "-Command", "raea x; rm y"],
     `raea "$(rm x)"`,
     `raea "it's" ; rm x ; raea "it's"`,
     `raea "'$(rm x)'"`,

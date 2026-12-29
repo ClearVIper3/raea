@@ -53,6 +53,11 @@ for (const f of readdirSync(packages, { recursive: true }))
   if (/\.(map|md|markdown|flow)$|\.d\.[cm]?ts$/i.test(f))
     rmSync(join(packages, f), { force: true });
 
+if (process.platform === "win32") {
+  const line = ["rustc", "-O", join(import.meta.dirname, "raea.rs"), "-o"];
+  if (!Bun.spawnSync([...line, join(to, "sdk/bin/raea.exe")], { stderr: "inherit" }).success)
+    throw new Error("raea.exe couldn't be made");
+}
 for (const [from, name] of [
   [process.execPath, "bun"],
   // a Linux has a package for it

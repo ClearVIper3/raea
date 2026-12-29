@@ -13,6 +13,7 @@ import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
 import { type May, OWN, relay } from "./relay.ts";
+import { sandboxed } from "./wall.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -21,7 +22,7 @@ type Agent = {
   bridge: string | string[];
   /** the way of working in which it asks first, for one that isn't told to by `env` */
   asks?: string;
-  /** its sandbox holds whatever it runs, and it only asks to be let out for raea render and check */
+  /** its sandbox holds whatever it runs, where there's one, and it only asks to be let out for raea render and check */
   held?: boolean;
   /** what tells the bridge where the program is */
   env: (program: string) => Record<string, string>;
@@ -44,9 +45,10 @@ export const AGENTS: Record<string, Agent> = {
         options: {
           settingSources: [],
           strictMcpConfig: true,
-          tools: ["Bash", "Read", "Edit", "Write"],
-          // its shell is held by the system itself, all but raea render and check, since a sandbox has no graphics chip
-          sandbox: {
+          tools: ["Bash", "PowerShell", "Read", "Edit", "Write"],
+          // its shell is held by the system itself, all but raea render and check, since a sandbox has no graphics chip.
+          // where there's no such thing it asks before each, and may run raea only
+          sandbox: sandboxed() && {
             enabled: true,
             failIfUnavailable: true,
             autoAllowBashIfSandboxed: true,
@@ -193,14 +195,16 @@ export function allowed(call: any, dir: string, held = false, space = dir): bool
     if (held && !/render|check/.test(`${line}`.replace(/['"\\\s]/g, ""))) return true;
     // Codex hands over the shell it would use, with the line for it
     const said = Array.isArray(line)
-        ? /^-\w*c$/.test(line.at(-2))
+        ? /^-(\w*c|Command)$/.test(line.at(-2))
           ? line.at(-1)
           : line.join(" ")
         : inShell(`${line}`),
-      // read from the left, so a quote inside another kind of quote hides nothing
-      plain = /^(?:[^'"<>`$&\\]|&&|'[^']*'|"[^"$`\\]*")*$/.test(`${said}`.replace(/ 2>&1/g, ""));
+      // read from the left, so a quote inside another kind of quote hides nothing. PowerShell runs what's in brackets
+      plain = /^(?:[^'"<>`$&\\()]|&&|'[^']*'|"[^"$`\\]*")*$/.test(`${said}`.replace(/ 2>&1/g, ""));
     return (
       plain &&
+      // to PowerShell these are quotes like any other
+      !(process.platform === "win32" && /[‘’‚‛“”„]/.test(said)) &&
       `${said}`
         .replace(/ 2>&1/g, "")
         .replace(/'[^']*'|"[^"]*"/g, "x")
@@ -351,7 +355,7 @@ export async function work(
         }
     } else if (m.method === "session/request_permission") {
       const { toolCall } = m.params,
-        yes = allowed(toolCall, dir, a.held, space),
+        yes = allowed(toolCall, dir, a.held && sandboxed(), space),
         kind = yes ? "allow_once" : "reject_once",
         option = m.params.options.find((o: any) => o.kind === kind);
       if (!yes) refused = `${toolCall.rawInput?.command ?? toolCall.title}`;

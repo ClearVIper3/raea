@@ -3,11 +3,11 @@
 # the Mac's built, signed and notarized here, all of them signed for the app's own updates, and the two files that
 # installed copies read (raea 1's raea-app.json and this one's latest.json). It publishes nothing.
 #
-#   deploy/app/release.sh VERSION RUN FOLDER
+#   deploy/app/release.sh VERSION RUN FOLDER [TAG]     TAG: where it'll be put, vVERSION unless it's a candidate
 # It wants APPLE_SIGNING_IDENTITY, APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_PATH, and for the updates
 # TAURI_SIGNING_PRIVATE_KEY_PATH and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 set -euo pipefail
-version=${1:?version, as 2.0.0} run=${2:?the run of release.yml} to=${3:?a folder}
+version=${1:?version, as 2.0.0} run=${2:?the run of release.yml} to=${3:?a folder} tag=${4:-v$1}
 cd "$(dirname "$0")"
 : "${APPLE_SIGNING_IDENTITY:?}" "${APPLE_API_KEY_PATH:?}" "${TAURI_SIGNING_PRIVATE_KEY_PATH:?}"
 repo=${RAEA_REPO:-shinyobjectz/raea} target=${CARGO_TARGET_DIR:-$PWD/target}
@@ -34,8 +34,8 @@ for f in "raea-$version"-*; do
   case $f in *.zip) ;; *) bunx @tauri-apps/cli@2.13.1 signer sign "$f" >/dev/null ;; esac
 done
 bun -e '
-const [version, repo] = process.argv.slice(1), { statSync, readFileSync, writeFileSync } = require("node:fs");
-const at = (f) => `https://github.com/${repo}/releases/download/v${version}/${f}`, name = (f) => `raea-${version}-${f}`;
+const [version, repo, tag] = process.argv.slice(1), { statSync, readFileSync, writeFileSync } = require("node:fs");
+const at = (f) => `https://github.com/${repo}/releases/download/${tag}/${f}`, name = (f) => `raea-${version}-${f}`;
 const one = (f) => ({ url: at(name(f)), signature: readFileSync(name(f) + ".sig", "utf8") });
 const zip = name("macos-arm64.app.zip"), save = (f, is) => writeFileSync(f, JSON.stringify(is, null, 2) + "\n");
 save("raea-app.json", { version, url: at(zip), sha256: readFileSync(zip + ".sha256", "utf8").split(" ")[0], size: statSync(zip).size });
@@ -44,5 +44,5 @@ save("latest.json", { version, pub_date: new Date().toISOString(), platforms: {
   "windows-x86_64": one("windows-x86_64.app.exe"),
   "linux-x86_64": one("linux-x86_64.app.AppImage"),
   "linux-x86_64-deb": one("linux-x86_64.deb"),
-} });' "$version" "$repo"
+} });' "$version" "$repo" "$tag"
 ls -l
