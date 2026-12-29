@@ -39,7 +39,13 @@ jobs:
           echo "it is $is"; [ "$is" = "$TO" ]
           pgrep -fl raea-app
           grep -h "update:" ~/Library/Logs/raea/app.log | tail -2
-          spctl -a -vv /Applications/raea.app
+          A=/Applications/raea.app
+          codesign --verify --deep --strict --verbose=4 $A 2>&1 | grep -v "^--\(prepared\|validated\)" | head -20 || true
+          mkdir fresh; curl -fsSL -o new.zip $R/v$TO/raea-$TO-macos-arm64.app.zip; ditto -x -k new.zip fresh
+          codesign --verify --deep --strict fresh/raea.app && echo "a fresh copy is sealed"; spctl -a -vv fresh/raea.app || true
+          diff -rq fresh/raea.app $A | head -20 || true
+          (cd $A; find . -newer $GITHUB_WORKSPACE/before.png | head -20; ls -laO . Contents | head -30)
+          spctl -a -vv $A || true
           cat ~/.raea/local-cloud/files/bots/someone/file
           sleep 6; screencapture -x after.png
       - if: always()
