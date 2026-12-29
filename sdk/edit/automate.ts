@@ -1,6 +1,5 @@
 // Automations: small files that look at what's said and answer with what to take out, or what someone should look at. They run off to the side with a time
 // limit, on a fixed clock and fixed chance, and answer in words and pauses, never in times of their own.
-import { build } from "esbuild";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -66,36 +65,34 @@ export async function runAutomation(
     }
   let text: string;
   try {
-    text = (
-      await build({
-        entryPoints: [file],
-        bundle: true,
-        write: false,
-        format: "esm",
-        platform: "neutral",
-        logLevel: "silent",
-        plugins: [
-          {
-            name: "raea",
-            setup(b) {
-              b.onResolve({ filter: /^raea\/automation$/ }, () => ({
-                path: "raea",
-                namespace: "raea",
-              }));
-              b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({ contents: HELPERS }));
-              // what it's made of is its space's, or raea's own
-              b.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
-                [dirname(dir), own].some((d) => real(path).startsWith(real(d)))
-                  ? undefined
-                  : { errors: [{ text: `${path} is outside its space` }] },
-              );
-            },
+    const { outputs } = await Bun.build({
+      entrypoints: [file],
+      // or else each file's path would be in it, from whichever folder this was asked in, and `code` with it
+      minify: { whitespace: true },
+      plugins: [
+        {
+          name: "raea",
+          setup(b) {
+            b.onResolve({ filter: /^raea\/automation$/ }, () => ({
+              path: "raea",
+              namespace: "raea",
+            }));
+            b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({
+              contents: HELPERS,
+              loader: "js",
+            }));
+            // what it's made of is its space's, or raea's own
+            b.onLoad({ filter: /.*/ }, ({ path }) => {
+              if (![dirname(dir), own].some((d) => real(path).startsWith(real(d))))
+                throw new Error(`${path} is outside its space`);
+            });
           },
-        ],
-      })
-    ).outputFiles[0].text;
+        },
+      ],
+    });
+    text = await outputs[0].text();
   } catch (e: any) {
-    return { code: "", rows: [], error: e.errors?.[0]?.text ?? e.message };
+    return { code: "", rows: [], error: e.errors?.[0]?.message ?? e.message };
   }
   const code = createHash("sha256").update(text).digest("hex").slice(0, 16);
   // a process of its own: whatever it does with time or memory, it's stopped and nothing else is
