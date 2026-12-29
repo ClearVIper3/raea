@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   around,
-  finishedAt,
   fits,
   RATE,
   resolve,
@@ -13,7 +12,14 @@ import {
   videos,
   without,
 } from "../../sdk/edit/cut.ts";
+import { EVERY, follow, subject, turns } from "../../sdk/edit/look.ts";
+import { quiet } from "../../sdk/edit/read.ts";
 
+/** Everywhere a moment of a source is in the finished video. */
+const finishedAt = (cut, source, at) =>
+  cut.parts
+    .filter((p) => p.source === source && at >= p.from && at < p.to)
+    .map((p) => p.start + at - p.from);
 const dice = (seed) => {
   let n = (seed * 2654435761) >>> 0;
   const r = () => {
@@ -232,33 +238,25 @@ function holds(all, log, cut, video) {
   }
   // any moment, asked of each edit in turn: automations in the order they were turned on, then everyone else
   const force = log.filter((e) => standing(log).has(e.id)),
-    turned = [];
-  for (const e of force) {
-    if (e.op === "use" && !turned.includes(e.name)) turned.push(e.name);
-  }
+    turned = new Set(force.filter((e) => e.op === "use").map((e) => e.name));
   const trims = force.filter((e) => e.op === "remove" || e.op === "restore"),
     line = [
-      ...turned.flatMap((n) => trims.filter((e) => e.by === "automation" && e.who === n)),
+      ...[...turned].flatMap((n) => trims.filter((e) => e.by === "automation" && e.who === n)),
       ...trims.filter((e) => e.by !== "automation"),
     ];
   if (!trims.some((e) => e.pick || e.for))
     for (const p of cut.picks.filter((q) => !q.gone && !q.over))
       for (let k = 1; k < 8; k++) {
         const m = Math.floor(p.from + ((p.to - p.from) * k) / 8);
-        let plays = true;
-        for (const e of line)
-          if (e.source === p.source && m >= e.from && m < e.to) plays = e.op === "restore";
-        const does = cut.parts.some((q) => q.pick === p.id && m >= q.from && m < q.to);
+        const said = (x) =>
+          line.findLast((e) => e.source === p.source && x >= e.from && x < e.to)?.op !== "remove";
+        const plays = said(m),
+          does = cut.parts.some((q) => q.pick === p.id && m >= q.from && m < q.to);
         if (does) assert.ok(plays, `s${p.source}@${m} plays though it was taken out`);
         else if (plays) {
           let a = m,
             b = m;
-          const out = (x) => {
-            let y = true;
-            for (const e of line)
-              if (e.source === p.source && x >= e.from && x < e.to) y = e.op === "restore";
-            return !y || x < p.from || x >= p.to;
-          };
+          const out = (x) => !said(x) || x < p.from || x >= p.to;
           while (!out(a - 1) && m - a < 1700) a--;
           while (!out(b) && b - m < 1700) b++;
           assert.ok(b - a < RATE / 30, `s${p.source}@${m} is missing though nothing took it out`);
@@ -302,8 +300,8 @@ test(`${RUNS} random projects`, () => {
       }
       for (const f of videos(log)) holds(all, log, resolve(all, log, f), f);
       assert.deepEqual(
-        [...standing(log)].sort((a, b) => a - b),
-        [...obvious(log)].sort((a, b) => a - b),
+        standing(log),
+        obvious(log),
         "the same edits are in force as working it out one by one",
       );
       const id = log.length + 1,
@@ -348,10 +346,8 @@ const log = (...ops) => ops.map((o, i) => ({ id: i + 1, by: "person", who: "p", 
     to: sec(b),
     ...(after !== undefined && { after }),
   });
-const plays = (...ops) =>
-  resolve(one, log(...ops))
-    .parts.map((p) => [p.from / RATE, p.to / RATE].join("-"))
-    .join(" ");
+const parts = (cut) => cut.parts.map((p) => `${p.from / RATE}-${p.to / RATE}`).join(" "),
+  plays = (...ops) => parts(resolve(one, log(...ops)));
 test("what came after a pick stays where it was when that pick is undone", () => {
   assert.equal(
     plays(keep(0, 10), keep(20, 30), keep(40, 50, 1), keep(60, 70, 3), { op: "undo", edit: 3 }),
@@ -405,10 +401,7 @@ test("each video is what's for all of them and what's for it", () => {
       keep(20, 30),
       { op: "remove", source: 1, from: sec(22), to: sec(24), for: { opening: "b" } },
     ),
-    of = (f) =>
-      resolve(one, all, f)
-        .parts.map((p) => `${p.from / RATE}-${p.to / RATE}`)
-        .join(" ");
+    of = (f) => parts(resolve(one, all, f));
   assert.deepEqual(videos(all), [{ opening: "a" }, { opening: "b" }]);
   assert.equal(of({ opening: "a" }), "0-2 20-30");
   assert.equal(of({ opening: "b" }), "10-12 20-22 24-30");
@@ -428,7 +421,7 @@ test("each video is what's for all of them and what's for it", () => {
 test("a picture can come late, early, or from somewhere else, and the sound never moves", () => {
   const see = (...ops) => {
       const c = resolve(one, log(...ops));
-      assert.equal(c.parts.map((p) => `${p.from / RATE}-${p.to / RATE}`).join(" "), "0-10 20-30");
+      assert.equal(parts(c), "0-10 20-30");
       return c.pictures.map((p) => `${p.start / RATE}: ${p.from / RATE}-${p.to / RATE}`).join(", ");
     },
     two = [keep(0, 10), keep(20, 30)];
@@ -465,9 +458,8 @@ test("another take goes where the first was", () => {
     "0-1 60-62 4-5",
   );
 });
-test("someone keeps their number through a shot, though someone crosses, and not after a cut", async () => {
-  const { follow, EVERY } = await import("../../sdk/edit/look.ts"),
-    at = (i, x, who) => ({ at: i * EVERY, x, y: 0.5, w: 0.2, h: 0.8, who });
+test("someone keeps their number through a shot, though someone crosses, and not after a cut", () => {
+  const at = (i, x, who) => ({ at: i * EVERY, x, y: 0.5, w: 0.2, h: 0.8, who });
   const seen = follow(
       [0, 1, 2, 3, 4, 5].flatMap((i) => [
         at(i, 0.3 + i * 0.03, "a"),
@@ -479,9 +471,8 @@ test("someone keeps their number through a shot, though someone crosses, and not
   assert.deepEqual(ids("a"), [1, 1, 1, 1, 3, 3]);
   assert.deepEqual(ids("b"), [2, 2, 2, 4, 4], "missed once, still the same person");
 });
-test("a shot is about the nearest person, not whoever passes behind", async () => {
-  const { subject, EVERY } = await import("../../sdk/edit/look.ts"),
-    host = (i) => ({
+test("a shot is about the nearest person, not whoever passes behind", () => {
+  const host = (i) => ({
       at: i * EVERY,
       id: 1,
       joints: {},
@@ -519,10 +510,9 @@ test("a shot is about the nearest person, not whoever passes behind", async () =
   );
 });
 /** Two people through a talk: whoever's voice is heard moves their mouth more. */
-const TALK = async () => {
-  const { EVERY } = await import("../../sdk/edit/look.ts"),
-    // who talks, second by second
-    said = [..."AAAAABBBBBAAAAAB"],
+const TALK = () => {
+  // who talks, second by second
+  const said = [..."AAAAABBBBBAAAAAB"],
     voices = said.map((who, i) => ({ who, from: i * RATE, to: (i + 1) * RATE }));
   const person = (id, voice, x, h) =>
     said.flatMap((who, i) =>
@@ -540,9 +530,8 @@ const TALK = async () => {
     people: [...person(1, "A", 0.3, 0.15), ...person(2, "B", 0.7, 0.18)],
   };
 };
-test("the frame is on whoever is talking, and turns when someone else does", async () => {
-  const { subject, turns } = await import("../../sdk/edit/look.ts"),
-    { people, voices } = await TALK(),
+test("the frame is on whoever is talking, and turns when someone else does", () => {
+  const { people, voices } = TALK(),
     s = (n) => n * RATE,
     on = (l) => l.map((t) => [t.from / RATE, t.to / RATE, t.who && +t.who.x.toFixed(1)]);
   assert.equal(subject(people, 0, s(4), voices).id, 1);
@@ -558,9 +547,8 @@ test("the frame is on whoever is talking, and turns when someone else does", asy
   const brief = turns([{ source: 1, from: s(11), to: s(15.5) }], () => ({ people, voices }));
   assert.deepEqual(on(brief[0]), [[11, 15.5, 0.3]]);
 });
-test("a small cut in a shot doesn't move the picture", async () => {
-  const { turns } = await import("../../sdk/edit/look.ts"),
-    { people, voices } = await TALK(),
+test("a small cut in a shot doesn't move the picture", () => {
+  const { people, voices } = TALK(),
     s = (n) => Math.round(n * RATE),
     at = (parts) =>
       turns(
@@ -587,9 +575,8 @@ test("a small cut in a shot doesn't move the picture", async () => {
   ]);
   assert.ok(now - then > 0.15);
 });
-test("only what's quiet in a pause is quiet", async () => {
-  const { quiet } = await import("../../sdk/edit/read.ts"),
-    level = new Int8Array(2000).fill(-50),
+test("only what's quiet in a pause is quiet", () => {
+  const level = new Int8Array(2000).fill(-50),
     put = (from, to, db) => level.fill(db, from * 200, to * 200);
   put(0, 4, -12); // talk
   put(4, 4.2, -20); // its last sound

@@ -1,7 +1,8 @@
 // What a space has learned, in one matrix of its factors with three layers: what others run (research), what was made here
 // (creative), and how that did (results). Only results say something works: what others do is a reason to try it.
 import type { Ads, Posted } from "../ads.ts";
-import type { Factors } from "./cut.ts";
+import { type Factors, fits } from "./cut.ts";
+import { times } from "./report.ts";
 
 /** What an ad account counts of an ad, as a column of results.csv. */
 export const COUNTS = [
@@ -94,17 +95,9 @@ export function chosen(was: Learned, does: string, what: string[], who: string):
       for (const [project, title] of each) {
         let one = list.find((x) => x.kind === kind && x.project === project && x.title === title);
         if (!one) {
-          one = {
-            kind: kind as Liked["kind"],
-            project,
-            title,
-            text: "",
-            factors: {},
-            of: [],
-            who: [],
-          };
-          if (kind === "pattern" && !project)
-            one.factors = Object.fromEntries(title.split("; ").map((x) => x.split("=")));
+          const its = kind === "pattern" && !project ? title.split("; ") : [],
+            factors = Object.fromEntries(its.map((x) => x.split("=")));
+          one = { kind: kind as Liked["kind"], project, title, text: "", factors, of: [], who: [] };
           list.push(one);
         }
         one.who = [...one.who.filter((w) => w !== who), ...(on ? [who] : [])];
@@ -159,11 +152,8 @@ export function chosen(was: Learned, does: string, what: string[], who: string):
 export function overlap(all: Factors[], a: string, b: string) {
   const l = all.filter((f) => f[a] && f[b]),
     n = l.length,
-    count = (key: (f: Factors) => string) => {
-      const by = new Map<string, number>();
-      for (const f of l) by.set(key(f), (by.get(key(f)) ?? 0) + 1);
-      return by;
-    },
+    count = (key: (f: Factors) => string) =>
+      new Map([...Map.groupBy(l, key)].map(([k, its]) => [k, its.length])),
     x = count((f) => f[a]),
     y = count((f) => f[b]),
     both = count((f) => JSON.stringify([f[a], f[b]]));
@@ -407,7 +397,8 @@ const pool = (l: { x: number; v: number }[], mean: number, sd: number) => {
   const w = l.reduce((a, o) => a + 1 / o.v, 1 / sd ** 2);
   return { m: (mean / sd ** 2 + l.reduce((a, o) => a + o.x / o.v, 0)) / w, v: 1 / w };
 };
-const fits = (at: Factors, want: Factors) => Object.entries(want).every(([k, v]) => at[k] === v);
+/** A goal as more of what's wanted for each of what it takes, so what's higher is better. */
+const aimed = (g: Goal) => (g.low ? 1 / g.at : g.at);
 /** One thing that was tried: what it was, how it did as a logarithm, and how far off that may be, squared. */
 type Seen = { at: Factors; x: number; v: number };
 /** How far one post's views land from what its like usually gets: measured on accounts with ten posts and more, it's three
@@ -415,8 +406,7 @@ type Seen = { at: Factors; x: number; v: number };
 const POST = 1.2,
   KIND = 0.5;
 function seenAds(results: Result[], goal: Goal): Seen[] {
-  const rate = goal.low ? 1 / goal.at : goal.at,
-    all = results.flatMap((r) => {
+  const all = results.flatMap((r) => {
       const n = goal.of(r);
       return n ? [{ at: r.factors, n }] : [];
     }),
@@ -425,7 +415,7 @@ function seenAds(results: Result[], goal: Goal): Seen[] {
       0.5 * (all.reduce((a, { n }) => a + n[0], 0) / all.reduce((a, { n }) => a + n[2], 0) || 1);
   return all.map(({ at, n: [got, from, times] }) => ({
     at,
-    x: Math.log((got + half) / (from + half / rate)),
+    x: Math.log((got + half) / (from + half / aimed(goal))),
     v: 1 / (times + 0.5) + AD ** 2,
   }));
 }
@@ -437,7 +427,7 @@ const seenPosts = (posts: Did[]): Seen[] =>
 function judged(l: Seen[], want: number, say: (m: number) => number, line = LINE, pair = PAIR) {
   const middle = pool(l, want, 1).m;
   return (at: Factors): Guess => {
-    const mine = l.filter((o) => fits(o.at, at)),
+    const mine = l.filter((o) => fits(at, o.at)),
       lines = Object.entries(at).map(([k, v]) =>
         pool(
           l.filter((o) => o.at[k] === v),
@@ -463,9 +453,7 @@ function judged(l: Seen[], want: number, say: (m: number) => number, line = LINE
   };
 }
 export const judge = (results: Result[], goal: Goal) =>
-  judged(seenAds(results, goal), Math.log(goal.low ? 1 / goal.at : goal.at), (m) =>
-    Math.exp(goal.low ? -m : m),
-  );
+  judged(seenAds(results, goal), Math.log(aimed(goal)), (m) => Math.exp(goal.low ? -m : m));
 /** The same for posts, against what their own account usually gets. A view isn't a sale, so the two are never added up. */
 export const judgePosts = (posts: Did[]) => judged(seenPosts(posts), 0, Math.exp, KIND, PAIR);
 
@@ -499,7 +487,7 @@ export function trial(
         values = [...new Set(all.flatMap((r) => r.factors[name] ?? []))];
       if (values.length < 2) return [];
       const l = on === "ads" ? seenAds(paid, goal!) : seenPosts(free),
-        middle = pool(l, on === "ads" ? Math.log(goal!.low ? 1 / goal!.at : goal!.at) : 0, 1).m,
+        middle = pool(l, on === "ads" ? Math.log(aimed(goal!)) : 0, 1).m,
         sides = values
           .map((value) => {
             const its = all.filter((r) => r.factors[name] === value),
@@ -550,7 +538,7 @@ export function trial(
             ...s,
             says:
               on === "posts"
-                ? `${x < 10 ? x.toFixed(1) : Math.round(x)}× its usual`
+                ? `${times(x)} its usual`
                 : Number.isFinite(x)
                   ? `${goal!.say(x)} ${goal!.short}`
                   : "none yet",
@@ -651,7 +639,7 @@ function certain(
           (x) =>
             x.g.call === g.call &&
             Object.keys(x.at).length < Object.keys(at).length &&
-            fits(at, x.at),
+            fits(x.at, at),
         ),
     )
     .sort((a, b) => Math.abs(b.g.sure - 0.5) - Math.abs(a.g.sure - 0.5) || b.g.ads - a.g.ads)

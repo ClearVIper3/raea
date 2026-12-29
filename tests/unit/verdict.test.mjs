@@ -1,16 +1,13 @@
 // A test from end to end: two videos that differ in one thing are posted, how they did is read back, and a report says
 // which was better, once.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { clear } from "./clear.mjs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { command } from "../../sdk/edit/commands.ts";
+import { serve } from "../../sdk/serve.ts";
+import { clear, folder, lend } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-verdict-")),
-  put = (at, text) => {
-    mkdirSync(dirname(join(root, at)), { recursive: true });
-    writeFileSync(join(root, at), text);
-  },
+const { root, put } = folder("verdict"),
   page = (data) => Response.json({ data, pagination: { nextCursor: null } }),
   // five of each, and the account's other posts, which are its usual
   seen = (i) => (i < 5 ? 5000 : i < 10 ? 400 : 1000),
@@ -35,27 +32,25 @@ const root = mkdtempSync(join(tmpdir(), "raea-verdict-")),
       if (at.endsWith("/metrics/posts")) return page(posted);
       return Response.json({ items: [], data: [], pagination: {} });
     },
-  }),
-  names = ["RAEA_OUTSIDE", "COMPOSIO_API_KEY", "ZERNIO_API_KEY", "RAEA_MINUTE"],
-  was = names.map((k) => process.env[k]);
-let s;
+  });
+let s, back;
 beforeAll(() => {
-  const outside = `http://localhost:${others.port}`;
-  ["", "test", "test", "50"].forEach((v, i) => (process.env[names[i]] = v || outside));
+  back = lend({
+    RAEA_OUTSIDE: `http://localhost:${others.port}`,
+    COMPOSIO_API_KEY: "test",
+    ZERNIO_API_KEY: "test",
+    RAEA_MINUTE: "50",
+  });
 });
 afterAll(() => {
   s?.stop();
   others.stop(true);
-  for (const [i, k] of names.entries())
-    if (was[i] === undefined) delete process.env[k];
-    else process.env[k] = was[i];
+  back();
   clear(root);
 });
 
 test("which side of a test won is said in a report, once, and there's nothing in it to approve", async () => {
-  const { serve } = await import("../../sdk/serve.ts"),
-    { command } = await import("../../sdk/edit/commands.ts"),
-    may = join(root, "pond/may");
+  const may = join(root, "pond/may");
   put("workspace.md", "---\nname: Oak\n---\n");
   put("people/ann.md", "---\nname: Ann\n---\n");
   put("pond/space.md", "---\nname: Pond\nads: [tiktok/k]\n---\n");

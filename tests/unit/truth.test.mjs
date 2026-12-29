@@ -2,22 +2,36 @@
 // back: each frame and each sample has to be the one the edits say. SEED=n for other cuts.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { onFrames, RATE, sourceAt } from "../../sdk/edit/cut.ts";
 import { open } from "../../sdk/edit/project.ts";
-import { clear, forget } from "./clear.mjs";
+import { ffmpeg } from "../../sdk/ffmpeg.ts";
+import { clear, folder, forget } from "./clear.mjs";
 
 const run = promisify(execFile),
-  root = mkdtempSync(join(tmpdir(), "raea-truth-")),
-  cli = resolve(import.meta.dirname, "../../sdk/cli.mjs"),
-  big = { maxBuffer: 1 << 30, encoding: "buffer" };
+  { root, put } = folder("truth"),
+  cli = resolve(import.meta.dirname, "../../sdk/cli.mjs");
 process.env.RAEA_HOME = root; // its own turns, whatever else this computer is doing
 after(() => clear(root));
-const ff = (...a) => run("ffmpeg", ["-v", "error", "-y", ...a], big),
+/** A film of the cut and nothing else, rendered in its project's folder. */
+const rendered = async (name, is) => {
+    const scene = put(
+        `${name}/s.tsx`,
+        `import { Cut, film } from "raea"; export default film({ ${is}, view: () => <Cut /> });`,
+      ),
+      out = join(root, name, "o.mp4");
+    await run(process.execPath, [cli, "render", scene, out]);
+    return out;
+  },
+  /** What a file sounds like, as whole samples; the first of them is at 0 where `how` says so. */
+  sound = async (file, how = []) => {
+    const as = ["-ac", "1", "-ar", `${RATE}`, "-f", "s16le", "-"];
+    return new Int16Array((await ffmpeg(["-i", file, ...how, ...as])).buffer.slice(0));
+  },
   W = 320,
   H = 64,
   BITS = 10,
@@ -41,54 +55,21 @@ const p = open(join(root, "raea.db")),
 before(async () => {
   await Promise.all(
     Object.entries(FILES).map(async ([name, [rate, drop, late, lag]], k) => {
-      const file = join(root, `${name}.mp4`);
-      await ff(
+      const file = join(root, `${name}.mp4`),
+        made = "-f lavfi -i".split(" ");
+      await ffmpeg([
         ...(late ? ["-itsoffset", `${late}`] : []),
-        "-f",
-        "lavfi",
-        "-i",
+        ...made,
         `color=gray:s=${W}x${H}:r=${rate}:d=${SECONDS},format=yuv420p,${bars}${drop ? `,select='not(eq(mod(n,${drop}),3))+0'` : ""}`,
         ...(lag ? ["-itsoffset", `${lag}`] : []),
-        "-f",
-        "lavfi",
-        "-i",
+        ...made,
         `anoisesrc=d=${SECONDS}:c=pink:r=${RATE}:a=0.3:seed=${k + 1}`,
-        "-fps_mode",
-        "vfr",
-        "-c:v",
-        "libx264",
-        "-g",
-        "48",
-        "-crf",
-        "12",
-        "-preset",
-        "veryfast",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "256k",
-        file,
-      );
-      noise.set(
-        name,
-        new Int16Array(
-          (
-            await ff(
-              "-i",
-              file,
-              "-af",
-              "aresample=async=1:first_pts=0",
-              "-ac",
-              "1",
-              "-ar",
-              `${RATE}`,
-              "-f",
-              "s16le",
-              "-",
-            )
-          ).stdout.buffer.slice(0),
+        ..."-fps_mode vfr -c:v libx264 -g 48 -crf 12 -preset veryfast -c:a aac -b:a 256k".split(
+          " ",
         ),
-      );
+        file,
+      ]);
+      noise.set(name, await sound(file, ["-af", "aresample=async=1:first_pts=0"]));
       const [a, b = 1] = rate.split("/").map(Number);
       shown.set(name, (t) => {
         let n = Math.floor(((t - (late ?? 0)) * a) / b + 1e-6);
@@ -129,21 +110,15 @@ for (const [i, fps] of [30, 24, 60].entries())
     );
     const cut = onFrames(q.cut(), fps);
     q.close();
-    const { mkdirSync, renameSync } = await import("node:fs");
     mkdirSync(dir);
     forget();
     renameSync(join(root, `f${fps}.db`), join(dir, "raea.db"));
     // its files are named from where the project was
-    const db = new (await import("node:sqlite")).DatabaseSync(join(dir, "raea.db"));
+    const db = new DatabaseSync(join(dir, "raea.db"));
     db.exec("UPDATE source SET path = '../' || path");
     db.close();
-    writeFileSync(
-      join(dir, "s.tsx"),
-      `import { Cut, film } from "raea"; export default film({ width: ${W}, height: ${H}, fps: ${fps}, view: () => <Cut /> });`,
-    );
-    await run(process.execPath, [cli, "render", join(dir, "s.tsx"), join(dir, "o.mp4")]);
-    const y = (await ff("-i", join(dir, "o.mp4"), "-pix_fmt", "gray", "-f", "rawvideo", "-"))
-        .stdout,
+    const film = await rendered(`f${fps}`, `width: ${W}, height: ${H}, fps: ${fps}`),
+      y = await ffmpeg(["-i", film, ..."-pix_fmt gray -f rawvideo -".split(" ")]),
       frames = y.length / (W * H),
       said = new Map(names.map((s) => [s.id, s.name]));
     assert.equal(
@@ -164,11 +139,7 @@ for (const [i, fps] of [30, 24, 60].entries())
           `${f}: ${said.get(here.part.source)} ${n}, not ${want}, at ${(here.at / RATE).toFixed(4)} s${at - here.part.start < RATE / fps ? " (first of its part)" : ""}`,
         );
     }
-    const out = new Int16Array(
-        (
-          await ff("-i", join(dir, "o.mp4"), "-ac", "1", "-ar", `${RATE}`, "-f", "s16le", "-")
-        ).stdout.buffer.slice(0),
-      ),
+    const out = await sound(film),
       off = [];
     for (const part of cut.parts) {
       const src = noise.get(said.get(part.source)),
@@ -218,50 +189,23 @@ for (const [i, fps] of [30, 24, 60].entries())
 test("a clip held upright is upright, and its sound stays with it", async () => {
   // stored on its side with a note to turn it, as a phone does: red along what is the top when it's shown
   const flat = join(root, "flat.mp4"),
-    up = join(root, "up.mp4"),
-    { mkdirSync } = await import("node:fs"),
-    dir = join(root, "upright");
-  mkdirSync(dir);
-  await ff(
-    "-f",
-    "lavfi",
-    "-i",
+    up = join(root, "up.mp4");
+  await ffmpeg([
+    ..."-f lavfi -i".split(" "),
     "color=blue:s=320x180:r=30:d=2,drawbox=x=0:y=0:w=60:h=180:c=red:t=fill",
-    "-f",
-    "lavfi",
-    "-i",
-    "sine=d=2",
-    "-c:v",
-    "libx264",
-    "-pix_fmt",
-    "yuv420p",
+    ..."-f lavfi -i sine=d=2 -c:v libx264 -pix_fmt yuv420p".split(" "),
     flat,
-  );
-  await ff("-display_rotation", "-90", "-i", flat, "-c", "copy", up);
-  const u = open(join(dir, "raea.db"));
+  ]);
+  await ffmpeg([..."-display_rotation -90 -i".split(" "), flat, "-c", "copy", up]);
+  mkdirSync(join(root, "upright"));
+  const u = open(join(root, "upright/raea.db"));
   await u.add(up);
   const [{ width, height }] = u.rows();
   assert.deepEqual([width, height], [180, 320]);
   await u.edit({ by: "person", who: "p" }, () => [{ op: "keep", source: 1, from: 0, to: RATE }]);
   u.close();
-  writeFileSync(
-    join(dir, "s.tsx"),
-    `import { Cut, film } from "raea"; export default film({ width: 180, height: 320, view: () => <Cut /> });`,
-  );
-  await run(process.execPath, [cli, "render", join(dir, "s.tsx"), join(dir, "o.mp4")]);
-  const px = (
-      await ff(
-        "-i",
-        join(dir, "o.mp4"),
-        "-frames:v",
-        "1",
-        "-pix_fmt",
-        "rgb24",
-        "-f",
-        "rawvideo",
-        "-",
-      )
-    ).stdout,
+  const film = await rendered("upright", "width: 180, height: 320"),
+    px = await ffmpeg(["-i", film, ..."-frames:v 1 -pix_fmt rgb24 -f rawvideo -".split(" ")]),
     at = (x, y) => [...px.subarray((y * 180 + x) * 3, (y * 180 + x) * 3 + 3)];
   const top = at(90, 20),
     low = at(90, 300);

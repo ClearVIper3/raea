@@ -11,9 +11,11 @@ import {
   type Factors,
   type Ink,
   type Op,
+  plays,
   RATE,
   spoken,
   standing,
+  those,
   without,
   type Word,
 } from "./cut.ts";
@@ -31,11 +33,10 @@ import {
   star,
   finds,
   learned,
-  named,
   open,
+  opened,
   pages,
   type Project,
-  projectsIn,
   Refused,
   follow,
   links,
@@ -60,7 +61,7 @@ import {
   videosOf,
   where,
 } from "./review.ts";
-import { clock, type Span, stretch, talk } from "./say.ts";
+import { clock, seconds, type Span, stretch, talk } from "./say.ts";
 import { flow, now, onward, others, type Stage, stage } from "./steps.ts";
 import type { Way } from "./ways.ts";
 
@@ -94,7 +95,13 @@ const number = (s: string) => {
     if (!/^\d+$/.test(`${s}`)) throw new Refused(`"${s}" isn't a number`);
     return +s;
   },
+  /** the number of something that was made, which goes by r12 */
+  made = (s: string) => number(s.replace(/^r/, "")),
   isPick = (s?: string) => /^p\d+$/.test(s ?? "");
+/** For what no agent decides. */
+const onlyPerson = ({ by }: By, does: string) => {
+  if (by !== "person") throw new Refused(`only a person ${does}`);
+};
 
 /** An edit, and what it did in words. */
 export type Logged = Edit & { did: string };
@@ -234,88 +241,66 @@ function sightings(p: Project, one?: number, want = "") {
   for (const r of p.rows()) {
     if (one && r.id !== one) continue;
     const s = p.seen(r.id),
-      rows = new Map<number, { to: number; place: string; names: string[]; says: string[] }>(),
-      lines: [number, number, string][] = s.sounds.map((h) => [
-        h.from,
-        h.to,
-        `hears ${h.name.toLowerCase()}`,
-      ]);
+      [places, things, writing] = [s.places, s.things, s.writing].map((l) =>
+        Map.groupBy(l, (t) => t.from),
+      ),
+      lines = s.sounds.map(({ from, to, name }) => ({
+        from,
+        to,
+        what: `hears ${name.toLowerCase()}`,
+      }));
     if (s.deaf && !want) out.push({ not: `s${r.id} wasn't listened to: ${s.deaf}` });
     if (s.blind && !want) out.push({ not: `s${r.id} wasn't looked at: ${s.blind}` });
-    for (const [kind, list] of [
-      ["place", s.places],
-      ["names", s.things],
-      ["says", s.writing],
-    ] as const)
-      for (const t of list) {
-        const row = rows.get(t.from) ?? { to: t.to, place: "", names: [], says: [] };
-        rows.set(t.from, row);
-        if (kind === "place") row.place = t.name;
-        else
-          row[kind].push(
-            kind === "says" ? t.name : (t as any).like ? `${t.name} (${(t as any).like})` : t.name,
-          );
-      }
-    for (const [from, row] of rows) {
-      const at = s.people.filter((q) => q.at >= from && q.at < row.to),
-        near = Math.max(
-          0,
-          ...[...new Set(at.map((q) => q.at))].map(
-            (t) => at.filter((q) => q.at === t && q.h > 0.4).length,
-          ),
+    for (const from of new Set([places, things, writing].flatMap((m) => [...m.keys()]))) {
+      const [where = [], names = [], words = []] = [places, things, writing].map((m) =>
+          m.get(from),
         ),
-        line = [
-          row.place,
-          ...(near ? [`${near} ${near === 1 ? "person" : "people"} near`] : []),
-          ...new Set(row.names),
-          ...(row.says.length
-            ? [`says ${[...new Set(row.says)].map((t) => `"${t}"`).join(" ")}`]
-            : []),
-        ]
-          .filter(Boolean)
-          .join("; ");
-      lines.push([from, row.to, line]);
+        { to } = [...where, ...names, ...words][0],
+        close = s.people.filter((q) => q.at >= from && q.at < to && q.h > 0.4),
+        near = Math.max(0, ...[...Map.groupBy(close, (q) => q.at).values()].map((l) => l.length)),
+        says = [...new Set(words.map((t) => `"${t.name}"`))].join(" "),
+        what = [
+          where.at(-1)?.name,
+          near && `${near} ${near === 1 ? "person" : "people"} near`,
+          ...new Set(names.map((t) => ("like" in t && t.like ? `${t.name} (${t.like})` : t.name))),
+          says && `says ${says}`,
+        ];
+      lines.push({ from, to, what: what.filter(Boolean).join("; ") });
     }
-    for (const [from, to, line] of lines.sort((a, b) => a[0] - b[0]))
-      if (!want || line.toLowerCase().includes(want))
-        out.push({ source: r.id, from, to, what: line });
+    for (const l of lines.sort((a, b) => a.from - b.from))
+      if (!want || l.what.toLowerCase().includes(want)) out.push({ source: r.id, ...l });
   }
   return out;
 }
 
-/** Every command here: how it's used, how many words it needs, and what it does. */
 /** What a space has learned, each result with the factors of the video it's of. */
 function ownResults(p: Project): Learned {
   const all = learned(p.space),
-    sent = new Map<string, string>();
+    sent = new Map<string, string>(),
+    made = new Map<string, Factors>(),
+    counts = all.results.some((r) => r.video) || existsSync(join(p.space, "ads.json"));
   let since = Number.POSITIVE_INFINITY;
-  const factorsOf = (video = ""): Factors => ({ ...all.own[video], ...made.get(video) }),
-    made = new Map(
-      all.results.some((r) => r.video) || existsSync(join(p.space, "ads.json"))
-        ? projectsIn(p.space).projects.flatMap(({ name }) =>
-            open(join(p.space, "raea.db"), join(p.space, name))
-              .log()
-              .flatMap((e) => {
-                if (e.op === "share")
-                  for (const [file, id] of Object.entries(e.posts ?? {}))
-                    sent.set(id, `${name}/${file}`);
-                if (e.op === "render") since = Math.min(since, Date.parse(e.when ?? "") || since);
-                return e.op === "render" ? [[`${name}/${e.file}`, e.for] as [string, Factors]] : [];
-              }),
-          )
-        : [],
-    ),
-    { ads, results, posts } = ran(p.space, made, sent, since);
+  for (const [name, q] of counts ? opened(p.space) : [])
+    for (const e of q.log())
+      if (e.op === "share")
+        for (const [file, id] of Object.entries(e.posts ?? {})) sent.set(id, `${name}/${file}`);
+      else if (e.op === "render") {
+        made.set(`${name}/${e.file}`, e.for);
+        since = Math.min(since, Date.parse(e.when ?? "") || since);
+      }
+  const { ads, results, posts } = ran(p.space, made, sent, since),
+    is = (video = ""): Factors => ({ ...all.own[video], ...made.get(video) });
   return {
     ...all,
     ads,
-    posts: posts.flatMap((x) => (x.video ? [{ ...x, factors: factorsOf(x.video) }] : [])),
+    posts: posts.flatMap((x) => (x.video ? { ...x, factors: is(x.video) } : [])),
     results: [...all.results, ...results].map((r) => ({
       ...r,
-      factors: { ...factorsOf(r.video), ...r.factors },
+      factors: { ...is(r.video), ...r.factors },
     })),
   };
 }
+/** Every command here: how it's used, how many words it needs, and what it does. */
 const LIST: {
   [K in keyof Answers]: [
     usage: string,
@@ -358,7 +343,7 @@ const LIST: {
       if (!want && v.seen)
         return { ...nothing, seen: sightings(p, only), none: "nothing was seen" };
       if (!want) {
-        const used = new Set(p.cut().words.flatMap((w) => (w.heard >= 0.5 ? [w.id] : [])));
+        const used = new Set(p.cut().words.flatMap((w) => (plays(w) ? w.id : [])));
         return {
           ...nothing,
           sources: p
@@ -367,12 +352,13 @@ const LIST: {
             .map(({ id, name, length }) => {
               const by = p.voice(id),
                 { words } = all.get(id)!,
-                { places, things, writing } = p.seen(id);
+                { places, things, writing } = p.seen(id),
+                file = relative(p.space, p.file(id));
               return {
                 id,
                 name,
                 /** from the space, if it's in it */
-                file: [relative(p.space, p.file(id))].find((f) => !/^(\.\.|\/)/.test(f)),
+                file: /^(\.\.|\/)/.test(file) ? undefined : file,
                 length,
                 words: words.map((w) => ({ ...w, voice: by(w), used: used.has(w.id) })),
                 seen: [...new Set([...places, ...things, ...writing].map((t) => t.name))],
@@ -438,7 +424,7 @@ const LIST: {
           `${mine.length} words need ${mine.length} stretches: this is ${times.length}`,
         );
       const said = (w: { id: number; text: string; from: number; to: number }) =>
-          `"${w.text}" (${w.id}), at ${(w.from / RATE).toFixed(2)}-${(w.to / RATE).toFixed(2)}`,
+          `"${w.text}" (${w.id}), at ${seconds(w.from)}-${seconds(w.to)}`,
         before = words[a - 1],
         next = words[b + 1];
       if (times) {
@@ -486,31 +472,19 @@ const LIST: {
     1,
     ({ p, args, v, edit }) =>
       edit((cut) => {
-        const only = v.in && factorsOf(v.in),
-          names = only && named(Object.fromEntries(Object.keys(only).map((k) => [k, ""]))),
-          over = v.over && p.ranges(v.over),
+        const only = v.in ? factorsOf(v.in) : undefined,
+          names = (f: Factors = {}) => Object.keys(f).join(),
+          spans = v.over ? p.ranges(v.over) : undefined,
+          over = spans && { ...bare(spans[0]), to: spans.at(-1)!.to },
           first = p.head() + 1;
-        if (over?.some((r: Span) => r.source !== over[0].source))
+        if (spans?.some((r) => r.source !== spans[0].source))
           throw new Refused("--over is one stretch of one source");
         // another opening goes where the openings are
         let at =
           after(v, cut) ??
-          (only &&
-            cut.picks.findLast(
-              (k) =>
-                !k.gone &&
-                named(Object.fromEntries(Object.keys(k.for ?? {}).map((x) => [x, ""]))) === names,
-            )?.id);
+          (only && cut.picks.findLast((k) => !k.gone && names(k.for) === names(only))?.id);
         return p.ranges(args.join(",")).map((r, i) => {
-          const o: Op = {
-            op: "keep",
-            ...bare(r),
-            ...(at !== undefined && { after: at }),
-            ...(only && { for: only }),
-            ...(over && {
-              over: { source: over[0].source, from: over[0].from, to: over.at(-1)!.to },
-            }),
-          };
+          const o: Op = { op: "keep", ...bare(r), after: at, for: only, over };
           if (at !== undefined) at = first + i;
           return o;
         });
@@ -623,7 +597,7 @@ const LIST: {
           .filter((k) => !k.gone)
           .map((k) => {
             const parts = (k.over ? cut.pictures : cut.parts).filter((q) => q.pick === k.id),
-              words = cut.words.filter((w) => w.pick === k.id && w.heard >= 0.5);
+              words = cut.words.filter((w) => w.pick === k.id && plays(w));
             return {
               id: k.id,
               ...bare(k),
@@ -652,12 +626,11 @@ const LIST: {
         posts = existsSync(join(p.space, "ads.json")) ? (ownResults(p).posts ?? []) : [];
       return videosOf(p).map((v) => {
         const its = posts.filter((x) => v.versions.some((r) => x.video === `${name}/${r.file}`));
-        return its.length
-          ? {
-              ...v,
-              posted: its.map(({ on, url, says, went, at }) => ({ on, url, says, went, at })),
-            }
-          : v;
+        if (!its.length) return v;
+        return {
+          ...v,
+          posted: its.map(({ on, url, says, went, at }) => ({ on, url, says, went, at })),
+        };
       });
     },
   ],
@@ -701,7 +674,7 @@ const LIST: {
     "back rN                                the cut and the scene as they were for a video",
     1,
     ({ p, args, edit }) => {
-      const id = number(args[0].replace(/^r/, "")),
+      const id = made(args[0]),
         log = p.log(),
         to =
           entry(log, "render", id) ??
@@ -751,7 +724,7 @@ const LIST: {
       const [from, until] = args[0].split("-").map(moment);
       if (until !== undefined && until <= from) throw new Refused("a stretch ends after it starts");
       return note(p, by, from, args.slice(1).join(" "), {
-        on: v.on === "now" ? "now" : v.on ? number(v.on.replace(/^r/, "")) : re?.on,
+        on: v.on === "now" ? "now" : v.on ? made(v.on) : re?.on,
         ink,
         until,
         re: re?.id,
@@ -763,21 +736,15 @@ const LIST: {
     "answer N TEXT [--like N]              say what was done about note N; --like, if an earlier note said the same",
     2,
     async ({ p, args, v, edit, text }) => {
-      const id = number(args[0]);
-      if (!entry(p.log(), "note", id) && !entry(p.log(), "ask", id))
-        throw new Refused(`there's no note ${id}`);
-      const like = v.like && number(v.like);
+      const id = number(args[0]),
+        asked = entry(p.log(), "ask", id),
+        said = args.slice(1).join(" "),
+        like = v.like ? number(v.like) : undefined;
+      if (!asked && !entry(p.log(), "note", id)) throw new Refused(`there's no note ${id}`);
       if (like && !examples(p, text).some((e) => e.id === like))
         throw new Refused(`${like} isn't an earlier note with an answer: raea brief shows them`);
-      if (entry(p.log(), "ask", id)?.accounts) follow(p.space, links(args.slice(1).join(" ")));
-      return edit(() => [
-        {
-          op: "answer",
-          note: id,
-          text: args.slice(1).join(" "),
-          ...(like && { like }),
-        },
-      ]);
+      if (asked?.accounts) follow(p.space, links(said));
+      return edit(() => [{ op: "answer", note: id, text: said, like }]);
     },
   ],
   made: [
@@ -801,8 +768,8 @@ const LIST: {
     "approve rN...                          a person's yes to a video, or to several",
     1,
     async ({ p, args, by, edit }) => {
-      if (by.by !== "person") throw new Refused("only a person approves: --person NAME");
-      const ids = args.map((a) => number(a.replace(/^r/, ""))),
+      onlyPerson(by, "approves: --person NAME");
+      const ids = args.map(made),
         log = p.log(),
         not = ids.find((id) => !entry(log, "render", id));
       if (not) throw new Refused(`there's no video r${not}`);
@@ -813,8 +780,8 @@ const LIST: {
     "read rN                                a person has read a report, so it's no longer new to them",
     1,
     async ({ p, args: [on], by }) => {
-      if (by.by !== "person") throw new Refused("only a person reads it: --person NAME");
-      const id = number(on.replace(/^r/, ""));
+      onlyPerson(by, "reads it: --person NAME");
+      const id = made(on);
       if (!entry(p.log(), "render", id)) throw new Refused(`there's no r${id}`);
       readBy(p.space, basename(p.dir), id, by.who);
       return { read: readers(p.space, basename(p.dir)) };
@@ -824,8 +791,7 @@ const LIST: {
     "share [off]                            the link whoever it's for watches, comments and approves by, showing what's made so far",
     0,
     async ({ p, args, by, edit }) => {
-      if (by.by !== "person")
-        throw new Refused("only a person sends it to somebody: --person NAME");
+      onlyPerson(by, "sends it to somebody: --person NAME");
       if (args[0] === "off") {
         await edit(() => [{ op: "share", token: "" }]);
         return {};
@@ -841,10 +807,10 @@ const LIST: {
     "stage                                  where it is on its way, and what's been asked",
     0,
     ({ p }) => {
-      const { steps: _, ...s } = stage(p),
+      const { steps, ...s } = stage(p),
         log = p.log(),
         is = shared(log),
-        places = postings(p.space, now(stage(p)));
+        places = postings(p.space, now({ ...s, steps }));
       return {
         ...s,
         ...(places.length && {
@@ -855,7 +821,7 @@ const LIST: {
           shared: {
             link: linkOf(is.token),
             when: log.find((e) => e.id === is.until)?.when,
-            newer: log.some((e) => e.op === "render" && e.id > is.until && standing(log).has(e.id)),
+            newer: those(log, "render").some((e) => e.id > is.until),
           },
         }),
       };
@@ -869,7 +835,7 @@ const LIST: {
         why = args.slice(1).join(" ").trim();
       if (by.by !== "person" && !why)
         throw new Refused(`say why, for whoever has it next: raea step ${args[0]} "..."`);
-      return edit(() => [{ op: "step", to, ...(why && { why }) }]);
+      return edit(() => [{ op: "step", to, why: why || undefined }]);
     },
   ],
   ask: [
@@ -885,9 +851,7 @@ const LIST: {
         );
       if (v.accounts && picks && !picks.every((x) => links(x).length))
         throw new Refused("with --accounts, each --pick is a link: https://oak.example");
-      return edit(() => [
-        { op: "ask", text, ...(picks && { picks }), ...(v.accounts && { accounts: true }) },
-      ]);
+      return edit(() => [{ op: "ask", text, picks, accounts: v.accounts ? true : undefined }]);
     },
   ],
   brief: [
@@ -896,15 +860,14 @@ const LIST: {
     ({ p, text, one }) => {
       const the = job(p),
         root = dirname(p.space),
-        who = the.who && identity(root, the.who),
+        who = the.who ? identity(root, the.who) : undefined,
         way = stage(p),
         at = now(way),
         all = flow(root),
         next = at && way.steps[way.steps.indexOf(at) + 1],
-        log = p.log(),
-        moves = log.filter((e) => e.op === "step" && standing(log).has(e.id)),
-        came = moves.at(-1),
-        from = moves.at(-2),
+        moves = those(p.log(), "step"),
+        why = moves.at(-1)?.why,
+        from = moves.at(-2)?.to ?? way.path[0],
         elsewhere = all.steps.filter((s) => s !== at).flatMap((s) => s.skills);
       return {
         ...the,
@@ -919,24 +882,16 @@ const LIST: {
               title: at.title,
               text: at.text,
               ways: others(way),
-              ...(came?.op === "step" &&
-                came.why && {
-                  why: came.why,
-                  from:
-                    way.steps.find((x) => x.name === (from?.op === "step" ? from.to : way.path[0]))
-                      ?.title ?? "",
-                }),
+              ...(why && { why, from: way.steps.find((x) => x.name === from)?.title ?? "" }),
             },
           }),
           next: next ? next.title : "it's done",
         },
         skills: [
-          ...(who
-            ? [
-                { title: who.title, text: who.about },
-                { title: `What was found about ${who.title}`, text: found(root, who.name) },
-              ].filter((s) => s.text)
-            : []),
+          ...[
+            who && { title: who.title, text: who.about },
+            who && { title: `What was found about ${who.title}`, text: found(root, who.name) },
+          ].flatMap((s) => (s?.text ? s : [])),
           // one that a step names is for that step alone
           ...pages(root, "skills").filter(
             (s) => at?.skills.includes(s.name) || !elsewhere.includes(s.name),
@@ -982,8 +937,7 @@ const LIST: {
     0,
     ({ p, args: [does, ...what], by }) => {
       if (does) {
-        if (by.by !== "person")
-          throw new Refused("only a person says what's added: what's found waits for them");
+        onlyPerson(by, "says what's added: what's found waits for them");
         if (does === "like" || does === "unlike" || does === "pass")
           star(p.space, what, does, by.who);
         else if (does === "add" || does === "leave" || does === "back")
@@ -1042,20 +996,20 @@ const within = (v: any, cut: Cut) =>
 function notes(p: Project, text: (e: Edit) => string, factors: Factors): Noted[] {
   const log = p.log(),
     on = standing(log);
-  return log
-    .filter((e): e is Entry<"note"> => e.op === "note" && on.has(e.id))
-    .map((n) => {
-      const r = n.on && entry(log, "render", n.on),
-        [picture, after] = ["before", "after"].map((w) => join("notes", `${n.id}-${w}.jpg`));
-      return {
-        ...n,
-        now: where(p.cut(r ? r.for : factors), n),
-        ...(r && { render: { id: r.id, for: r.for, file: r.file } }),
-        ...(existsSync(join(p.dir, picture)) && { picture }),
-        ...(existsSync(join(p.dir, after)) && { after }),
-        answers: answers(log, n.id, on).map((e) => ({ ...e, did: text(e) })),
-      };
-    });
+  return those(log, "note", on).map((n) => {
+    const r = n.on ? entry(log, "render", n.on) : undefined,
+      [picture, after] = ["before", "after"]
+        .map((w) => join("notes", `${n.id}-${w}.jpg`))
+        .map((f) => (existsSync(join(p.dir, f)) ? f : undefined));
+    return {
+      ...n,
+      now: where(p.cut(r ? r.for : factors), n),
+      render: r && { id: r.id, for: r.for, file: r.file },
+      picture,
+      after,
+      answers: answers(log, n.id, on).map((e) => ({ ...e, did: text(e) })),
+    };
+  });
 }
 
 /** Runs a command on the project a folder is in, or starts a space there. */
@@ -1107,18 +1061,14 @@ export function loaded(p: Project, factors: Factors = {}) {
     log = p.log();
   p.still = true;
   const files = new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        path: p.file(r.id),
-        width: r.width,
-        height: r.height,
-        ...p.seen(r.id),
-        level: sources.get(r.id)!.level,
-      },
+    rows.map(({ id, width, height }) => [
+      id,
+      { path: p.file(id), width, height, ...p.seen(id), level: sources.get(id)!.level },
     ]),
   );
-  const pointed = (of: string) => {
+  const pointed = (
+    of: string,
+  ): { pick?: number; spans: Span[]; ids?: number[]; on?: boolean; text: string } => {
     const k = of.match(/^p(\d+)$/),
       on = of.match(/^(\d+)-$/);
     if (k) {
@@ -1138,14 +1088,10 @@ export function loaded(p: Project, factors: Factors = {}) {
   };
   const gone = (of: string) => {
     const n = pointed(of),
-      live = standing(log),
       e = n.pick
-        ? log.findLast((x) => live.has(x.id) && x.op === "drop" && x.pick === n.pick)
-        : log.findLast(
-            (x) =>
-              live.has(x.id) &&
-              x.op === "remove" &&
-              n.spans.some((r) => x.source === r.source && x.from < r.to && x.to > r.from),
+        ? those(log, "drop").findLast((x) => x.pick === n.pick)
+        : those(log, "remove").findLast((x) =>
+            n.spans.some((r) => x.source === r.source && x.from < r.to && x.to > r.from),
           );
     return `<During of="${of}">${n.text ? ` ("${n.text}")` : ""} has nothing to follow: ${e ? `edit ${e.id} by ${e.who} was "${text(e)}"${e.why ? ` (${e.why})` : ""}` : "it isn't in the cut"}. Tie it to something else, or make it optional`;
   };

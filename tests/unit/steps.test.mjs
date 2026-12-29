@@ -1,22 +1,27 @@
 // A workflow: what can be asked for, the steps it goes through, whose turn it is, and what holds it up.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { statSync, utimesSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { command } from "../../sdk/edit/commands.ts";
 import { follow, open, page } from "../../sdk/edit/project.ts";
 import { videosOf } from "../../sdk/edit/review.ts";
 import { asked } from "../../sdk/edit/form.ts";
 import { SAY } from "../../sdk/edit/say.ts";
-import { carry, flow } from "../../sdk/edit/steps.ts";
-import { clear } from "./clear.mjs";
+import { carry, faults, flow, moved, undone } from "../../sdk/edit/steps.ts";
+import { IDEATE, named, tree } from "../../ui/tree.ts";
+import { clear, folder } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-steps-")),
+const { root, put } = folder("steps"),
   at = join(root, "garden/spring"),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
+  /** What this says of a project, whose space's file is open only while it does. */
+  told = async (dir, says) => {
+    const p = open(join(dir, "../raea.db"), dir);
+    try {
+      return await says(p);
+    } finally {
+      p.close();
+    }
   };
 after(() => clear(root));
 put(
@@ -55,14 +60,7 @@ put("garden/space.md", "---\nname: Garden\n---\n");
 put("garden/spring/brief.md", "---\nname: Spring\nproduct: talk\n---\nTell them it's spring.\n");
 open(join(root, "garden/raea.db"), at).close();
 const ask = (name, args = [], person) => command(name, args, person ? { person } : {}, at),
-  carried = async () => {
-    const p = open(join(root, "garden/raea.db"), at);
-    try {
-      return await carry(p);
-    } finally {
-      p.close();
-    }
-  };
+  carried = () => told(at, carry);
 
 test("a product's form is a list in its page, and the rest of the page is what raea is told", () => {
   const [, talk] = flow(root).products;
@@ -146,12 +144,11 @@ test("it goes on to whoever is next, who alone hands it on", async () => {
 });
 
 test("raea sends it another way when its step says so, tells why, and doesn't go round for ever", async () => {
-  const { faults } = await import("../../sdk/edit/steps.ts"),
-    look = (to) =>
-      put(
-        "workflow/steps/view.md",
-        `---\nname: Watch it\n---\nWatch it through.\n\n## Goes another way when\n- It isn't what they asked for: ${to}\n- There's nothing to watch: skip\n\n## Has to be so\n- It was watched\n`,
-      );
+  const look = (to) =>
+    put(
+      "workflow/steps/view.md",
+      `---\nname: Watch it\n---\nWatch it through.\n\n## Goes another way when\n- It isn't what they asked for: ${to}\n- There's nothing to watch: skip\n\n## Has to be so\n- It was watched\n`,
+    );
   put("workflow/products/short.md", "---\nname: Short\npath: [film, view, look]\n---\n");
   look("back");
   const step = flow(root).steps.find((s) => s.name === "view");
@@ -163,17 +160,12 @@ test("raea sends it another way when its step says so, tells why, and doesn't go
   put("garden/short/brief.md", "---\nname: Short one\nproduct: short\n---\nA short one.\n");
   const dir = join(root, "garden/short"),
     run = (name, args = [], person) => command(name, args, person ? { person } : {}, dir),
-    on = async (by) => {
-      const p = open(join(root, "garden/raea.db"), dir),
-        { moved } = await import("../../sdk/edit/steps.ts"),
-        was = moved(p);
-      try {
+    on = (by) =>
+      told(dir, async (p) => {
+        const was = moved(p);
         if (by) await run("step", by);
         return [await carry(p, was), (await run("stage")).at];
-      } finally {
-        p.close();
-      }
-    };
+      });
   assert.deepEqual(await on(), [true, "view"]);
   assert.match(
     SAY.brief(await run("brief")),
@@ -235,18 +227,9 @@ test("a video that was copied is still there, and one that was changed isn't", (
     there = () => videosOf(p).flatMap((v) => v.versions.map((r) => r.there));
   utimesSync(file, 1000.678, 1000.678);
   const { size, mtimeMs } = statSync(file);
+  const made = { head: 0, for: {}, length: 1, pictures: [], parts: [], files: {} };
   p.edit({ by: "agent", who: "raea" }, () => [
-    {
-      op: "render",
-      file: "a.mp4",
-      stamp: `${size} ${mtimeMs}`,
-      head: 0,
-      for: {},
-      length: 1,
-      pictures: [],
-      parts: [],
-      files: {},
-    },
+    { op: "render", file: "a.mp4", stamp: `${size} ${mtimeMs}`, ...made },
   ]);
   assert.deepEqual(there(), [true]);
   // most copies keep the time only to the second
@@ -257,28 +240,15 @@ test("a video that was copied is still there, and one that was changed isn't", (
   p.close();
 });
 
-test("the drawing puts a shared step under the products that share it, and nothing on top of anything", async () => {
-  const { tree } = await import("../../ui/tree.ts"),
+test("the drawing puts a shared step under the products that share it, and nothing on top of anything", () => {
+  const both = (name) => ({ name, title: name, text: "" }),
     product = (name, path) => ({
-      name,
-      title: name,
-      text: "",
-      group: "g",
-      makes: "",
-      path,
-      form: [],
-      differs: [],
+      ...both(name),
+      ...{ group: "g", makes: "", path, form: [], differs: [] },
     }),
     step = (name, by = "raea", ways = []) => ({
-      name,
-      title: name,
-      text: "",
-      by,
-      says: "",
-      skills: [],
-      ready: [],
-      to: [],
-      ways,
+      ...both(name),
+      ...{ by, says: "", skills: [], ready: [], to: [], ways },
     }),
     { spots, lines, ways, groups } = tree(
       {
@@ -340,8 +310,7 @@ test("the drawing puts a shared step under the products that share it, and nothi
     groups.map((g) => g.name),
     ["Ask for any of these", "g"],
   );
-  const { named, IDEATE } = await import("../../ui/tree.ts"),
-    all = { spots, lines };
+  const all = { spots, lines };
   assert.equal(named(all, IDEATE).says, "Ideate");
   assert.equal(named(all, "start/monday").is, "starts/monday.md");
   assert.equal(named(all, "way/look/0").is, "steps/look.md: It was filmed badly");
@@ -349,41 +318,26 @@ test("the drawing puts a shared step under the products that share it, and nothi
 });
 
 test("a report is handed in, commented on and approved like a video", async () => {
-  const { videosOf } = await import("../../sdk/edit/review.ts"),
-    dir = join(root, "hand", "in"),
+  const dir = join(root, "hand/in"),
     sam = { person: "sam" };
   put("hand/space.md", "---\nname: Hand\n---\n");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "brief.md"), "---\nname: In\n---\nFind out.\n");
-  writeFileSync(join(dir, "report.md"), "# It works\n");
+  put("hand/in/brief.md", "---\nname: In\n---\nFind out.\n");
+  put("hand/in/report.md", "# It works\n");
   const { id } = await command("made", ["report.md"], {}, dir),
-    stands = () => {
-      const p = open(join(root, "hand", "raea.db"), dir),
-        [v] = videosOf(p);
-      p.close();
-      return v.standing;
-    };
-  assert.equal(stands(), "review");
-  const { undone } = await import("../../sdk/edit/steps.ts"),
-    not = () => {
-      const p = open(join(root, "hand", "raea.db"), dir);
-      try {
-        return undone(p, 0);
-      } finally {
-        p.close();
-      }
-    };
-  assert.equal(not(), undefined);
-  writeFileSync(join(dir, "report.md"), "# It works well\n");
-  assert.match(not(), /handed in as it is now/);
+    stands = () => told(dir, (p) => videosOf(p)[0].standing),
+    not = () => told(dir, (p) => undone(p, 0));
+  assert.equal(await stands(), "review");
+  assert.equal(await not(), undefined);
+  put("hand/in/report.md", "# It works well\n");
+  assert.match(await not(), /handed in as it is now/);
   await command("ask", ["For whom?"], {}, dir);
-  assert.equal(not(), undefined, "a question is an end too");
+  assert.equal(await not(), undefined, "a question is an end too");
   await command("undo", [`${(await command("log", [], {}, dir)).at(-1).id}`], sam, dir);
-  writeFileSync(join(dir, "report.md"), "# It works\n");
+  put("hand/in/report.md", "# It works\n");
   await command("approve", [`r${id}`], sam, dir);
-  assert.equal(stands(), "approved");
+  assert.equal(await stands(), "approved");
   await command("note", ["0", "Say which posts"], { ...sam, on: `r${id}` }, dir);
-  assert.equal(stands(), "changes");
-  assert.equal(not(), "1 note isn't answered");
+  assert.equal(await stands(), "changes");
+  assert.equal(await not(), "1 note isn't answered");
   await assert.rejects(command("made", ["cut.mp4"], {}, dir), /rendered/);
 });

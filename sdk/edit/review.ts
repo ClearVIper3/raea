@@ -13,10 +13,13 @@ import {
   fits,
   type Ink,
   RATE,
+  playing,
   sourceAt,
   standing,
+  those,
 } from "./cut.ts";
 import { answers, type By, job, lineage, named, type Project, Refused } from "./project.ts";
+import { seconds } from "./say.ts";
 
 /** What's written under a project's videos where they're posted: an earlier step's words, or its name. */
 export const caption = (p: Project) => {
@@ -79,14 +82,14 @@ async function keep(
   const file = full(p.dir, r.file);
   if (!r.length || !kept(file, r.stamp)) return false;
   const out = join(p.dir, "notes", `${note.id}-${when}`),
-    seconds = Math.min(at, r.length - RATE / 20) / RATE;
+    s = Math.min(at, r.length - RATE / 20) / RATE;
   mkdirSync(dirname(out), { recursive: true });
   const { width, height } = (await probe(file)).video!,
     high = Math.round((540 * height) / width / 2) * 2,
     ink = when === "before" ? note.ink : undefined;
   ffmpegNow(
     [
-      ...["-ss", `${Math.max(0, seconds)}`, "-i", file],
+      ...["-ss", `${Math.max(0, s)}`, "-i", file],
       ...(ink ? ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `540x${high}`, "-i", "pipe:0"] : []),
       ...["-frames:v", "1", "-filter_complex"],
       `[0:v]scale=540:${high}${ink ? "[a];[a][1:v]overlay" : ""}`,
@@ -95,17 +98,8 @@ async function keep(
     ink && drawn(ink, 540, high),
   );
   ffmpegNow([
-    "-ss",
-    `${Math.max(0, seconds - 1.5)}`,
-    "-t",
-    "3",
-    "-i",
-    file,
-    "-vf",
-    "scale=360:-2",
-    "-pix_fmt",
-    "yuv420p",
-    `${out}.mp4`,
+    ...["-ss", `${Math.max(0, s - 1.5)}`, "-t", "3", "-i", file],
+    ...["-vf", "scale=360:-2", "-pix_fmt", "yuv420p", `${out}.mp4`],
   ]);
   return true;
 }
@@ -124,28 +118,20 @@ export async function rendered(
   files: Files,
 ) {
   const at = full(file),
-    op = {
-      op: "render" as const,
-      file: relative(p.dir, at),
-      stamp: stamp(at),
-      head,
-      for: factors,
-      length,
-      pictures: cut.pictures,
-      parts: cut.parts,
-      files,
-    };
+    is = { file: relative(p.dir, at), stamp: stamp(at), head, for: factors, length, files },
+    { pictures, parts } = cut;
   const {
     ids: [id],
-  } = await p.edit({ by: "agent", who: process.env.RAEA_AGENT ?? "agent" }, () => [op]);
+  } = await p.edit({ by: "agent", who: process.env.RAEA_AGENT ?? "agent" }, () => [
+    { op: "render", ...is, pictures, parts },
+  ]);
   const log = p.log(),
     on = standing(log),
     me = entry(log, "render", id)!,
     last =
       log.findLast((e) => e.op === "render" && e.id < id && named(e.for) === named(factors))?.id ??
       0;
-  for (const n of log) {
-    if (n.op !== "note" || !on.has(n.id)) continue;
+  for (const n of those(log, "note", on)) {
     const from = n.on && entry(log, "render", n.on),
       done = answers(log, n.id, on).at(-1);
     if (
@@ -182,31 +168,25 @@ export async function note(
   text: string,
   o: { on?: number | "now"; ink?: Ink; until?: number; re?: number; for?: Factors } = {},
 ) {
-  const log = p.log(),
-    on = standing(log),
-    all = log.filter((e): e is Entry<"render"> => e.op === "render" && on.has(e.id)),
+  const all = those(p.log(), "render"),
     latest = [...new Map(all.map((r) => [named(r.for), r])).values()];
   const list = () =>
-      latest
-        .slice(-6)
-        .map((r) => `r${r.id} ${r.file}`)
-        .join(", "),
-    was = (r: Entry<"render">) =>
-      JSON.stringify([p.cut(r.for).parts, p.cut(r.for).pictures]) ===
-      JSON.stringify([r.parts, r.pictures]);
+    latest
+      .slice(-6)
+      .map((r) => `r${r.id} ${r.file}`)
+      .join(", ");
   let r = o.on === undefined ? undefined : all.find((e) => e.id === o.on);
   if (typeof o.on === "number" && !r)
     throw new Refused(`there's no video r${o.on}: ${list() || "none was made"}`);
   if (!o.on && latest.length) {
-    if (latest.length > 1 || !was(latest[0]))
+    if (latest.length > 1 || playing(p.cut(latest[0].for)) !== playing(latest[0]))
       throw new Refused(`which video did they watch? --on ${list()}`);
     r = latest[0];
   }
   const factors = r?.for ?? p.videos().find((v) => fits(o.for, { ...job(p).factors, ...v })) ?? {},
     cut = r ?? p.cut(factors),
     seen = sourceAt(cut as Cut, shown, cut.pictures);
-  if (r?.length && shown >= r.length)
-    throw new Refused(`r${r.id} is ${(r.length / RATE).toFixed(2)} s long`);
+  if (r?.length && shown >= r.length) throw new Refused(`r${r.id} is ${seconds(r.length)} s long`);
   const {
     ids: [id],
   } = await p.edit(by, () => [
@@ -215,10 +195,10 @@ export async function note(
       text,
       shown,
       for: o.for ?? { ...job(p).factors, ...factors },
-      ...(r && { on: r.id }),
-      ...(o.ink && { ink: o.ink }),
-      ...(o.until && { until: o.until }),
-      ...(o.re && { re: o.re }),
+      on: r?.id,
+      ink: o.ink,
+      until: o.until,
+      re: o.re,
       ...(seen && { pick: seen.part.pick, source: seen.part.source, at: seen.at }),
     },
   ]);
@@ -255,40 +235,27 @@ export function videosOf(p: Project): Video[] {
     own = job(p).factors,
     now = p.videos({}, log),
     all = new Map<string, Video>();
-  for (const r of log)
-    if (r.op === "render" && on.has(r.id) && now.some((f) => fits(f, r.for))) {
-      const id = named(r.for),
-        v = all.get(id) ?? { id, factors: r.for, versions: [], standing: "review" };
-      const file = full(p.dir, r.file);
-      v.versions.push({
-        id: r.id,
-        file: r.file,
-        length: r.length,
-        there: kept(file, r.stamp),
-      });
-      all.set(id, v);
+  for (const { id, file, length, stamp, for: factors } of those(log, "render", on))
+    if (now.some((f) => fits(f, factors))) {
+      const name = named(factors),
+        v = all.get(name) ?? { id: name, factors, versions: [], standing: "review" };
+      v.versions.push({ id, file, length, there: kept(full(p.dir, file), stamp) });
+      all.set(name, v);
     }
   for (const v of all.values()) {
     const made = entry(log, "render", v.versions.at(-1)!.id)!,
-      yes = log.findLast((e) => e.op === "approve" && on.has(e.id) && e.on === made.id)?.id ?? 0,
-      about = log.filter(
-        (n) =>
-          n.op === "note" &&
-          n.by === "person" &&
-          on.has(n.id) &&
-          n.id > yes &&
-          fits(n.for, { ...own, ...v.factors }),
-      ),
-      cut = p.cut(v.factors, log);
+      yes = those(log, "approve", on).findLast((e) => e.on === made.id)?.id,
+      about = those(log, "note", on).filter(
+        (n) => n.by === "person" && n.id > (yes ?? 0) && fits(n.for, { ...own, ...v.factors }),
+      );
     v.standing = about.some((n) => !answers(log, n.id, on).length)
       ? "changes"
-      : about.some((n) => n.id > made.id) ||
-          JSON.stringify([cut.parts, cut.pictures]) !== JSON.stringify([made.parts, made.pictures])
+      : about.some((n) => n.id > made.id) || playing(p.cut(v.factors, log)) !== playing(made)
         ? "changing"
         : yes
           ? "approved"
           : "review";
-    if (yes) v.yes = yes;
+    v.yes = yes;
   }
   const place = (v: Video) => now.findIndex((f) => fits(f, v.factors));
   return [
@@ -303,10 +270,8 @@ export function videosOf(p: Project): Video[] {
 export const CLIENT = "client:";
 /** The link somebody outside watches a project by, if there is one, and the last thing it shows. */
 export function shared(log: Edit[]) {
-  const on = standing(log),
-    s = log.findLast((e): e is Entry<"share"> => e.op === "share" && on.has(e.id));
-  if (!s?.token) return;
-  return { token: s.token, until: s.id };
+  const s = those(log, "share").at(-1);
+  return s?.token ? { token: s.token, until: s.id } : undefined;
 }
 /** The videos as whoever they're for sees them: only what had been made when they were last sent, and only what they
  *  decided themselves. */
@@ -319,23 +284,15 @@ export function theirs(p: Project): Video[] {
     const versions = v.versions.filter((r) => r.id < until && r.there),
       last = versions.at(-1);
     if (!last) return [];
-    const mine = log.filter((e) => on.has(e.id) && e.who.startsWith(CLIENT)),
-      yes = mine.findLast((e) => e.op === "approve" && e.on === last.id)?.id,
-      open = mine.some(
+    const mine = log.filter((e) => e.who.startsWith(CLIENT)),
+      yes = those(mine, "approve", on).findLast((e) => e.on === last.id)?.id,
+      open = those(mine, "note", on).some(
         (e) =>
-          e.op === "note" &&
           e.id > Math.max(yes ?? 0, last.id) &&
           fits(e.for, { ...own, ...v.factors }) &&
           !answers(log, e.id, on).length,
       );
-    return [
-      {
-        ...v,
-        versions,
-        yes,
-        standing: open ? ("changes" as const) : yes ? ("approved" as const) : ("review" as const),
-      },
-    ];
+    return { ...v, versions, yes, standing: open ? "changes" : yes ? "approved" : "review" };
   });
 }
 
@@ -361,21 +318,20 @@ export function examples(p: Project, says: (e: Edit) => string): Example[] {
   for (const q of p.projects().sort((a, b) => +(a.id === p.id) - +(b.id === p.id))) {
     const log = p.log(q.id),
       on = standing(log);
-    for (const n of log) {
-      if (n.op !== "note" || n.by !== "person" || !on.has(n.id)) continue;
-      const done = answers(log, n.id, on);
-      if (!done.length) continue;
+    for (const { id, text, who, by, for: about } of those(log, "note", on)) {
+      const done = answers(log, id, on);
+      if (by !== "person" || !done.length) continue;
       all.push({
-        id: n.id,
+        id,
         project: q.name,
-        text: n.text,
-        who: n.who,
+        text,
+        who,
         did: done.map((e) => (e.op === "answer" ? e.text : says(e))),
-        for: n.for,
-        like: done.findLast((e): e is Entry<"answer"> => e.op === "answer" && !!e.like)?.like,
-        approved: log.some((a) => a.op === "approve" && on.has(a.id) && a.on > done.at(-1)!.id),
+        for: about,
+        like: those(done, "answer", on).findLast((e) => e.like)?.like,
+        approved: those(log, "approve", on).some((a) => a.on > done.at(-1)!.id),
         pictures: ["before", "after"]
-          .map((w) => join(q.dir, "notes", `${n.id}-${w}.jpg`))
+          .map((w) => join(q.dir, "notes", `${id}-${w}.jpg`))
           .filter((f) => existsSync(f)),
         times: 1,
       });

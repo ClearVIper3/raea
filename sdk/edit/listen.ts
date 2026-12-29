@@ -42,9 +42,10 @@ export function* pieces(
   }
 }
 
+const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** Whether it lost its place and says the same few words over and over, as it does where there's little to hear. */
 export function loops(words: string[]) {
-  const w = words.map((t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
+  const w = words.map(bare);
   for (let n = 1; n <= 8; n++)
     for (let i = n, same = 0; i < w.length; i++) {
       same = w[i] === w[i - n] ? same + 1 : 0;
@@ -137,7 +138,6 @@ async function whisper(file: string, ums: boolean): Promise<Raw[]> {
     }
     // its words can come without the commas and full stops its text has
     const got = (await r.json()) as any,
-      bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
       full = `${got.text ?? ""}`.split(/\s+/);
     let i = 0;
     return (got.words ?? []).map((w: any) => {

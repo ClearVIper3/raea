@@ -3,7 +3,7 @@
 // stopped in the middle rather than found out about at the end.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "./path.ts";
-import { type Edit, standing } from "./edit/cut.ts";
+import { type Edit, those } from "./edit/cut.ts";
 import { job, page, type Project } from "./edit/project.ts";
 import { flow, stage } from "./edit/steps.ts";
 
@@ -16,35 +16,34 @@ const rootOf = (dir: string): string | undefined =>
       ? undefined
       : rootOf(dirname(dir));
 
+/** All that was ever written in a book of what was used: when, whose it was, what it was where that's said, and dollars. */
+export const book = (file: string) =>
+  (existsSync(file) ? readFileSync(file, "utf8").split("\n") : []).flatMap((line) => {
+    const [when, whose, ...rest] = line.split(","),
+      usd = rest.at(-1);
+    return usd ? { when, whose, what: rest[0], usd: +usd } : [];
+  });
+export const thisMonth = ({ when }: { when: string }) =>
+  when.startsWith(new Date().toISOString().slice(0, 7));
 /** What's been used this month, in all, and by each project since it began. */
 export function used(root: string) {
-  const month = new Date().toISOString().slice(0, 7),
-    by: Record<string, number> = {};
-  let all = 0;
-  if (existsSync(join(root, BOOK)))
-    for (const line of readFileSync(join(root, BOOK), "utf8").split("\n")) {
-      const [when, whose, usd] = line.split(",");
-      if (!usd) continue;
-      by[whose] = (by[whose] ?? 0) + +usd;
-      if (when.startsWith(month)) all += +usd;
-    }
-  return { month: all, by };
+  const by: Record<string, number> = {};
+  let month = 0;
+  for (const l of book(join(root, BOOK))) {
+    by[l.whose] = (by[l.whose] ?? 0) + l.usd;
+    if (thisMonth(l)) month += l.usd;
+  }
+  return { month, by };
 }
 /** The most agents may use in a month. */
 export const monthly = (root: string) =>
   +page(join(root, "workspace.md")).factors.agents || Number.POSITIVE_INFINITY;
 
 /** How often somebody has answered that it may go on, having asked in these words. */
-const letOn = (log: Edit[], asks: RegExp) => {
-  const on = standing(log);
-  return log.filter(
-    (e) =>
-      e.op === "ask" &&
-      asks.test(e.text) &&
-      on.has(e.id) &&
-      log.some((a) => a.op === "answer" && a.note === e.id),
+const letOn = (log: Edit[], asks: RegExp) =>
+  those(log, "ask").filter(
+    (e) => asks.test(e.text) && log.some((a) => a.op === "answer" && a.note === e.id),
   ).length;
-};
 /** The same for what's generated, which is money and not tokens. */
 export const letMake = (p: Project) => letOn(p.log(), /^It has generated \$/);
 /** What a project may use before raea asks whether to go on. Every answer to that is as much again. */
@@ -69,20 +68,18 @@ export class Spent extends Error {
 const dollars = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 /** Counts what an agent uses in a folder. It throws once that's all there is. */
 export function meter(dir: string, most?: number) {
-  const root = rootOf(dir);
+  const root = rootOf(dir),
+    whose = root ? relative(root, dir).replaceAll(",", " ") : "";
   let held = 0;
   const put = () => {
     if (root && held)
-      appendFileSync(
-        join(root, BOOK),
-        `${new Date().toISOString()},${relative(root, dir).replaceAll(",", " ")},${held.toFixed(6)}\n`,
-      );
+      appendFileSync(join(root, BOOK), `${new Date().toISOString()},${whose},${held.toFixed(6)}\n`);
     held = 0;
   };
-  const had = root ? used(root) : { month: 0, by: {} },
+  const had: ReturnType<typeof used> = root ? used(root) : { month: 0, by: {} },
     whole = root ? monthly(root) : Number.POSITIVE_INFINITY;
   let month = had.month,
-    here = root ? (had.by[relative(root, dir).replaceAll(",", " ")] ?? 0) : 0;
+    here = had.by[whose] ?? 0;
   const check = () => {
     if (most !== undefined && here >= most)
       throw new Spent(
