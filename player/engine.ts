@@ -8,7 +8,7 @@ import { prepare, rehearse, stage } from "../sdk/stage";
 import type { Bundle } from "./build";
 import { samples } from "./seams/ffmpeg";
 import { answers, bring, read, tell } from "./seams/files";
-import { near, passing, unplanned } from "./seams/footage";
+import { near, passing, unplanned } from "./seams/clips";
 import { back, chip, type Drawn, drawn, pixels, ring, room, show } from "./seams/gpu";
 import { spent } from "./seams/paint";
 

@@ -1,9 +1,15 @@
 // The browser's GPU, and what a frame is drawn into: a ring of pictures, so the engine can be ahead of what's shown.
+import type { VideoSample } from "mediabunny";
+import type { Part } from "../../sdk/footage.ts";
+import type { Look } from "./clips";
+import { apple, TURNED } from "./turned";
+
 const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
 if (!adapter) throw new Error("this browser has no WebGPU, which this film needs");
 export const chip = adapter.info.description || adapter.info.device || adapter.info.vendor;
 export const device = await adapter.requestDevice();
 
+export type Shot = GPUTexture;
 /** A frame, and when the chip was done with it: until then there's nothing to show. */
 export type Drawn = { frame: number; texture: GPUTexture; took?: number };
 const shown = document.querySelector("canvas")!,
@@ -100,4 +106,110 @@ export async function pixels({ texture }: Drawn) {
     }
   read.destroy();
   return new ImageData(to, width, height);
+}
+
+/** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. raea draws footage
+ *  in the colours it's written in, so where the browser has bent them to its screen's curve they're bent back. */
+const DEVELOP = /* wgsl */ `
+struct To { part: vec4f, across: vec4f, corner: vec2f, looks: vec2f, bent: f32 }
+@group(0) @binding(0) var film: texture_external; @group(0) @binding(1) var smooth_: sampler;
+@group(0) @binding(2) var<uniform> to: To;
+struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
+@vertex fn v(@builtin(vertex_index) i: u32) -> V { let p = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1); return V(vec4f(p, 0, 1), vec2f(p.x + 1, 1 - p.y) / 2); }
+@fragment fn f(in: V) -> @location(0) vec4f {
+  let one = vec2f(length(dpdx(in.uv)), length(dpdy(in.uv))); var sum = vec3f(0);
+  for (var y = 0.0; y < to.looks.y; y += 1) { for (var x = 0.0; x < to.looks.x; x += 1) {
+    let on = to.part.xy + to.part.zw * (in.uv + one * ((vec2f(x, y) + 0.5) / to.looks - 0.5));
+    sum += textureSampleBaseClampToEdge(film, smooth_, to.corner + on.x * to.across.xy + on.y * to.across.zw).rgb;
+  } }
+  let c = sum / (to.looks.x * to.looks.y);
+  if (to.bent == 0) { return vec4f(c, 1); }
+  let light = select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+  return vec4f(pow(light, vec3f(1 / 1.961)), 1);
+}`;
+const module = device.createShaderModule({ code: DEVELOP }),
+  develop = device.createRenderPipeline({
+    layout: "auto",
+    vertex: { module },
+    fragment: { module, targets: [{ format: "rgba8unorm" }] },
+  }),
+  sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+const spare = new Map<string, GPUTexture[]>();
+export const blank = ([w, h]: [number, number]) =>
+  spare.get(`${w} ${h}`)?.pop() ??
+  device.createTexture({
+    size: [w, h],
+    format: "rgba8unorm",
+    usage:
+      GPUTextureUsage.RENDER_ATTACHMENT |
+      GPUTextureUsage.TEXTURE_BINDING |
+      GPUTextureUsage.COPY_SRC |
+      GPUTextureUsage.COPY_DST,
+  });
+export function give(t: Shot) {
+  const key = `${t.width} ${t.height}`,
+    kept = spare.get(key) ?? spare.set(key, []).get(key)!;
+  if (kept.length < 12) kept.push(t);
+  else t.destroy();
+}
+
+const settings = device.createBuffer({
+  size: 64,
+  usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+});
+function developed(
+  frame: VideoFrame,
+  texture: GPUTexture,
+  part: Part,
+  of: [number, number],
+  turned: number,
+) {
+  const [ax, ay, dx, dy, cx, cy] = TURNED[turned];
+  const looks = [0, 1].map((i) =>
+    Math.min(4, Math.max(1, Math.round(part[i + 2] / [texture.width, texture.height][i]))),
+  );
+  device.queue.writeBuffer(
+    settings,
+    0,
+    // biome-ignore format: a row for each vector
+    new Float32Array([
+        part[0] / of[0], part[1] / of[1], part[2] / of[0], part[3] / of[1],
+        ax, ay, dx, dy,
+        cx, cy, ...looks,
+        +apple(frame), 0, 0, 0,
+      ]),
+  );
+  const e = device.createCommandEncoder(),
+    p = e.beginRenderPass({
+      colorAttachments: [{ view: texture.createView(), loadOp: "clear", storeOp: "store" }],
+    });
+  p.setPipeline(develop);
+  p.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: develop.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: device.importExternalTexture({ source: frame }) },
+        { binding: 1, resource: sampler },
+        { binding: 2, resource: { buffer: settings } },
+      ],
+    }),
+  );
+  p.draw(3);
+  p.end();
+  device.queue.submit([e.finish()]);
+}
+/** A decoded picture as a texture of its own: a decoder has only so many to give. */
+export function taken(s: VideoSample, { part, size, of }: Look): Shot {
+  const frame = s.toVideoFrame(),
+    texture = blank(size);
+  developed(frame, texture, part, of, s.rotation);
+  frame.close();
+  return texture;
+}
+/** Shows one texture in another's place. */
+export function copy(from: Shot, to: Shot) {
+  const e = device.createCommandEncoder();
+  e.copyTextureToTexture({ texture: from }, { texture: to }, [to.width, to.height]);
+  device.queue.submit([e.finish()]);
 }

@@ -1,7 +1,7 @@
 // paint.ts as it is, but a font is taken once, and frames that are only passed on the way to another aren't painted.
 import { font as take, paint as real } from "../../sdk/paint.ts";
 import type { El } from "../../sdk/scene";
-import { passing } from "./footage";
+import { passing } from "./clips";
 
 export { families, lines } from "../../sdk/paint.ts";
 const fonts = new Map<string, Promise<void>>();
