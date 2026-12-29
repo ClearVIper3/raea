@@ -323,8 +323,9 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && found(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
-  // on a Linux without one, Codex still tries to make its own
-  if (a.unheld && process.platform === "linux" && !sandboxed()) what += `\n${read("unheld.md")}`;
+  // on a Linux without one, Codex tries to make its own whatever it's told, and is let out of it when it asks
+  const linux = process.platform === "linux";
+  if (a.unheld && linux && !sandboxed()) what += `\n${read("unheld.md")}`;
   if (reports) what += `\n${read("report.md")}`;
   const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));
   for (const x of Object.keys(OWN)) if (apps.includes(x)) what += `\n${read(`${x}.md`)}`;
@@ -442,7 +443,7 @@ export async function work(
     });
     model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
-    const asks = (!sandboxed() && a.unheld) || a.asks;
+    const asks = (!sandboxed() && !linux && a.unheld) || a.asks;
     if (asks) {
       if (!modes?.availableModes.some((m: any) => m.id === asks))
         throw new Refused(`${name} can't be made to ask before it does something`);

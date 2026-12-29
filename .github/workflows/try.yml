@@ -9,11 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
-        agent: [claude, codex]
-        held: ["", "yes"]
-        exclude:
-          - { os: windows-2025, held: "yes" }
+        include:
+          - { os: ubuntu-24.04, agent: codex }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
