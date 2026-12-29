@@ -15,6 +15,7 @@ import {
   setPicture,
   type Space,
   still,
+  there,
   whose,
   type Written,
   write,
@@ -43,8 +44,20 @@ import {
 const KINDS = { identities: "Identities", files: "Files", skills: "Skills" } as const;
 type Kind = keyof typeof KINDS;
 /** The identities there are, less those put away. */
-export const known = () => here().identities.filter((i) => !i.archived);
+export const known = () => there(here().identities);
 export const mark = (i: Identity) => (typeof i.logo === "string" ? file(i.logo) : undefined);
+/** One of what's kept: what it looks like, over what it's called. */
+const Card = (p: {
+  art: JSX.Element;
+  look?: string;
+  onOpen: () => void;
+  children: JSX.Element;
+}) => (
+  <button type="button" onClick={() => p.onOpen()}>
+    <span class={["art", p.look ?? ""]}>{p.art}</span>
+    <b>{p.children}</b>
+  </button>
+);
 const Page = (p: { text: string }) => <span class="sheet">{p.text}</span>;
 
 export function Library(p: { kind?: Kind }) {
@@ -70,12 +83,12 @@ export function Library(p: { kind?: Kind }) {
       }
     >
       {(i) => (
-        <button type="button" onClick={() => go("~library", "identities", i().name)}>
-          <span class="art">
-            <Logo src={mark(i())} name={i().title} />
-          </span>
-          <b>{i().title}</b>
-        </button>
+        <Card
+          art={<Logo src={mark(i())} name={i().title} />}
+          onOpen={() => go("~library", "identities", i().name)}
+        >
+          {i().title}
+        </Card>
       )}
     </For>
   );
@@ -90,12 +103,9 @@ export function Library(p: { kind?: Kind }) {
       }
     >
       {(s) => (
-        <button type="button" onClick={() => setSkill(s())}>
-          <span class="art">
-            <Page text={s().text} />
-          </span>
-          <b>{s().title}</b>
-        </button>
+        <Card art={<Page text={s().text} />} onOpen={() => setSkill(s())}>
+          {s().title}
+        </Card>
       )}
     </For>
   );
@@ -157,32 +167,34 @@ export function Library(p: { kind?: Kind }) {
           </div>
         ) : (
           <div class="cards kinds">
-            <button type="button" onClick={() => go("~library", "identities")}>
-              <span class="art logos">
+            <Card
+              look="logos"
+              art={
                 <For each={known().slice(0, 8)} fallback={<Icon name="user" />}>
                   {(i) => <Logo src={mark(i)} name={i.title} />}
                 </For>
-              </span>
-              <b>
-                Identities <small>{known().length}</small>
-              </b>
-            </button>
-            <button type="button" onClick={() => go("~library", "files")}>
-              <span class="art strip">
+              }
+              onOpen={() => go("~library", "identities")}
+            >
+              Identities <small>{known().length}</small>
+            </Card>
+            <Card
+              look="strip"
+              art={
                 <For each={pics().slice(0, 4)} fallback={<Icon name="file" />}>
                   {(s) => <img src={s} alt="" />}
                 </For>
-              </span>
-              <b>Files</b>
-            </button>
-            <button type="button" onClick={() => go("~library", "skills")}>
-              <span class="art">
-                {here().skills[0] ? <Page text={here().skills[0].text} /> : <Icon name="file" />}
-              </span>
-              <b>
-                Skills <small>{here().skills.length}</small>
-              </b>
-            </button>
+              }
+              onOpen={() => go("~library", "files")}
+            >
+              Files
+            </Card>
+            <Card
+              art={here().skills[0] ? <Page text={here().skills[0].text} /> : <Icon name="file" />}
+              onOpen={() => go("~library", "skills")}
+            >
+              Skills <small>{here().skills.length}</small>
+            </Card>
           </div>
         )}
       </div>
@@ -237,8 +249,9 @@ export function Library(p: { kind?: Kind }) {
 function Kept(p: { space: Space }) {
   const clips = createMemo(async () => (await of(p.space.name, "find")).sources);
   return (
-    <button type="button" onClick={() => go(p.space.name, "~assets")}>
-      <span class="art strip">
+    <Card
+      look="strip"
+      art={
         <For
           each={clips()
             .filter((c) => c.file)
@@ -247,12 +260,12 @@ function Kept(p: { space: Space }) {
         >
           {(c) => <img src={`${file(p.space.name, c.file!)}?still=1`} alt="" />}
         </For>
-      </span>
-      <b>
-        <Logo src={logo(p.space)} name={p.space.title} />
-        {p.space.title} <small>{clips().length}</small>
-      </b>
-    </button>
+      }
+      onOpen={() => go(p.space.name, "~assets")}
+    >
+      <Logo src={logo(p.space)} name={p.space.title} />
+      {p.space.title} <small>{clips().length}</small>
+    </Card>
   );
 }
 /** The identities a space is for, to add to and take from. */

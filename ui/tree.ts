@@ -34,7 +34,7 @@ export type Spot = {
   step?: Step;
   start?: Start;
 };
-export type Tree = {
+type Tree = {
   w: number;
   h: number;
   spots: Spot[];

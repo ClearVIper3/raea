@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
-import { file, here, picture, setPicture, whose } from "./api.ts";
+import { file, here, picture, setPicture, there, whose } from "./api.ts";
 import { many } from "./arrange.ts";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -99,7 +99,7 @@ function Home() {
               }
             />
             <small>
-              {many(here().spaces.filter((s) => !s.archived).length, "space")}
+              {many(there(here().spaces).length, "space")}
               {names().length === 1 ? ", one person" : `, ${names().length} people`}
             </small>
           </div>

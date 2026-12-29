@@ -20,6 +20,10 @@ export const appsFor = (
       : [],
   ]);
 
+/** Connects an app, which is done on that app's own page. */
+export const connect = (app: string, open = (link: string) => void (location.href = link)) =>
+  void act(apps<{ link: string }>("connect", { app }).then((r) => open(r.link)));
+
 /** An app: what it's for here, and whether it's connected. */
 const Card = (p: { of: App }) => {
   const on = () => here().apps!.find((x) => x.id === p.of.id);
@@ -54,17 +58,7 @@ const Card = (p: { of: App }) => {
         </button>
       ) : !p.of.soon ? (
         <Show when={here().admin}>
-          <Button
-            onClick={() =>
-              void act(
-                apps<{ link: string }>("connect", { app: p.of.id }).then((r) => {
-                  location.href = r.link;
-                }),
-              )
-            }
-          >
-            Connect
-          </Button>
+          <Button onClick={() => connect(p.of.id)}>Connect</Button>
         </Show>
       ) : (
         <small>Soon</small>
@@ -91,12 +85,10 @@ export function Market() {
     on = (a: App) => here().apps!.some((x) => x.id === a.id),
     // the ones with the most in them first, and what fits nowhere last
     groups = createMemo(() => {
-      const n = new Map<string, number>();
-      for (const a of listed()) n.set(a.group, (n.get(a.group) ?? 0) + 1);
       const place = (g: string) => (g === "More" ? 99 : (ORDER.indexOf(g) + 1 || 50) - 1);
-      return [...n]
-        .sort(([a], [b]) => place(a) - place(b))
-        .map(([name, count]) => ({ name, count }));
+      return [...Map.groupBy(listed(), (a) => a.group)]
+        .map(([name, of]) => ({ name, count: of.length }))
+        .sort((a, b) => place(a.name) - place(b.name));
     }),
     /** what's connected, and then the best known of each kind */
     shelves = () => [

@@ -53,6 +53,7 @@ import {
   Edge,
   Icon,
   IconButton,
+  Listed,
   Names,
   Part,
   Pop,
@@ -95,20 +96,15 @@ export function Learning(p: { space: Space }) {
               Object.entries(at)
                 .filter(([k]) => k !== "size" && k !== "identity")
                 .map(([k, v]) => [k, also.get(`${k}=${v.toLowerCase()}`) ?? v]),
-            );
+            ),
+          on =
+            <L extends Layer>(layer: L) =>
+            <T extends { factors: Group }>(x: T) => ({ ...x, layer, factors: plain(x.factors) });
         return {
           ...known,
           asked: brief.examples.map((e) => ({ ...e, factors: plain(e.for) })),
-          research: known.research.map((r) => ({
-            ...r,
-            layer: "research" as const,
-            factors: plain(r.factors),
-          })),
-          results: known.results.map((r) => ({
-            ...r,
-            layer: "results" as const,
-            factors: plain(r.factors),
-          })),
+          research: known.research.map(on("research")),
+          results: known.results.map(on("results")),
           creative: made.flatMap((from) =>
             from.videos
               .filter((v) => newest(v) && kind(newest(v)!.file) !== "report")
@@ -815,59 +811,43 @@ export function Learning(p: { space: Space }) {
             </For>
           </Part>
         </Show>
-        <Show when={made().length}>
-          <Part title="Execution" n={made().length}>
-            <div class="works">
-              <For each={made()}>
-                {(x) => (
-                  <button
-                    type="button"
-                    data-tip={x.from.project.title}
-                    onClick={() => go(p.space.name, x.from.project.name, x.video.id)}
-                  >
-                    <img src={still(x.from, x.video)} alt="" />
-                    {x.video.standing === "approved" && <Icon name="check" />}
-                  </button>
-                )}
-              </For>
+        <Listed title="Execution" of={made()} counted class="works">
+          {(x) => (
+            <button
+              type="button"
+              data-tip={x().from.project.title}
+              onClick={() => go(p.space.name, x().from.project.name, x().video.id)}
+            >
+              <img src={still(x().from, x().video)} alt="" />
+              {x().video.standing === "approved" && <Icon name="check" />}
+            </button>
+          )}
+        </Listed>
+        <Listed title="What people asked for" of={asked()} counted class="" most={6}>
+          {(e) => (
+            <div class="asked">
+              <Comment who={e().who} text={e().text} />
+              <p>{e().did.at(-1)}</p>
             </div>
-          </Part>
-        </Show>
-        <Show when={asked().length}>
-          <Part title="What people asked for" n={asked().length}>
-            <For each={asked().slice(0, 6)}>
-              {(e) => (
-                <div class="asked">
-                  <Comment who={e.who} text={e.text} />
-                  <p>{e.did.at(-1)}</p>
-                </div>
-              )}
-            </For>
-          </Part>
-        </Show>
-        <Show when={others().length}>
-          <Part title="Research" n={others().length}>
-            <div class="works">
-              <For each={others()}>
-                {(r) => (
-                  <figure>
-                    <button
-                      type="button"
-                      aria-label={`Open ${titled(r)}`}
-                      onClick={() => look(others(), r)}
-                    >
-                      <Pic of={r} />
-                    </button>
-                    <figcaption>
-                      <b>{r.who}</b>
-                      {r.says}
-                    </figcaption>
-                  </figure>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
+          )}
+        </Listed>
+        <Listed title="Research" of={others()} counted class="works">
+          {(r) => (
+            <figure>
+              <button
+                type="button"
+                aria-label={`Open ${titled(r())}`}
+                onClick={() => look(others(), r())}
+              >
+                <Pic of={r()} />
+              </button>
+              <figcaption>
+                <b>{r().who}</b>
+                {r().says}
+              </figcaption>
+            </figure>
+          )}
+        </Listed>
         <For each={m().axes.filter((a) => !(a.name in c.where))}>
           {(a) => {
             const lines = () =>

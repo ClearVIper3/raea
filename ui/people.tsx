@@ -1,7 +1,18 @@
 // Everybody who works here: a card each, and a page behind it with what they're called, what they may do, and what waits
 // for their say. Your own page is one of them, with what only you decide: how it all looks, and signing out.
 import { createSignal, For, Show } from "solid-js";
-import { file, folder, free, here, leave, set, setPicture, write, type Written } from "./api.ts";
+import {
+  file,
+  folder,
+  free,
+  here,
+  leave,
+  set,
+  setPicture,
+  there,
+  write,
+  type Written,
+} from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
@@ -13,8 +24,8 @@ import {
   Glow,
   Icon,
   type IconName,
+  Listed,
   None,
-  Part,
   person,
   Picture,
   put as putIn,
@@ -42,10 +53,7 @@ export const you = (): Written =>
     text: "",
   };
 /** Everyone there is, whoever is looking first. */
-export const everyone = () => [
-  you(),
-  ...here().people.filter((x) => !x.archived && x.name !== you().name),
-];
+export const everyone = () => [you(), ...there(here().people).filter((x) => x.name !== you().name)];
 /** Whether anybody signs in here at all: on a computer of one's own, nobody does. */
 const door = () => !!here().email;
 const may = (x: Written) =>
@@ -60,7 +68,7 @@ const may = (x: Written) =>
 const decides = (x: Written) => here().steps.filter((s) => [x.name, x.title].includes(s.by));
 
 export function People() {
-  const gone = () => here().people.filter((x) => x.archived);
+  const gone = () => (here().admin ? here().people.filter((x) => x.archived) : []);
   return (
     <div class="scroll">
       <Top title="People" onBack={() => go("~settings")}>
@@ -117,28 +125,22 @@ export function People() {
             </div>
           </Show>
         </div>
-        <Show when={here().admin && gone().length}>
-          <Part title="Taken out">
-            <div class="rows">
-              <For each={gone()} keyed={(x) => x.name}>
-                {(x) => (
-                  <Row lead={<Face who={x().name} />} title={x().title} says={x().email}>
-                    <Button
-                      onClick={() =>
-                        void act(
-                          set("archived", undefined, "people", `${x().name}.md`),
-                          `${x().title} is back`,
-                        )
-                      }
-                    >
-                      Let back in
-                    </Button>
-                  </Row>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
+        <Listed title="Taken out" of={gone()} by={(x) => x.name}>
+          {(x) => (
+            <Row lead={<Face who={x().name} />} title={x().title} says={x().email}>
+              <Button
+                onClick={() =>
+                  void act(
+                    set("archived", undefined, "people", `${x().name}.md`),
+                    `${x().title} is back`,
+                  )
+                }
+              >
+                Let back in
+              </Button>
+            </Row>
+          )}
+        </Listed>
       </div>
     </div>
   );
@@ -234,34 +236,32 @@ export function Person(p: { name: string }) {
                 />
               </div>
             </Show>
-            <Show when={decides(is()).length}>
-              <Part title={mine() ? "Waits for you" : "Waits for them"}>
-                <div class="rows">
-                  <For each={decides(is())} keyed={(s) => s.name}>
-                    {(s) => (
-                      <Row
-                        lead={
-                          <span class="round">
-                            <Icon name="eye" />
-                          </span>
-                        }
-                        title={s().title}
-                        says={
-                          here()
-                            .products.filter((x) => x.path.includes(s().name))
-                            .map((x) => x.title)
-                            .join(", ") || undefined
-                        }
-                        opens="Open the engine"
-                        onOpen={() => go("~engine")}
-                      >
-                        <Icon name="next" />
-                      </Row>
-                    )}
-                  </For>
-                </div>
-              </Part>
-            </Show>
+            <Listed
+              title={mine() ? "Waits for you" : "Waits for them"}
+              of={decides(is())}
+              by={(s) => s.name}
+            >
+              {(s) => (
+                <Row
+                  lead={
+                    <span class="round">
+                      <Icon name="eye" />
+                    </span>
+                  }
+                  title={s().title}
+                  says={
+                    here()
+                      .products.filter((x) => x.path.includes(s().name))
+                      .map((x) => x.title)
+                      .join(", ") || undefined
+                  }
+                  opens="Open the engine"
+                  onOpen={() => go("~engine")}
+                >
+                  <Icon name="next" />
+                </Row>
+              )}
+            </Listed>
             <Show when={!mine() && here().admin}>
               <Button
                 kind="ghost"

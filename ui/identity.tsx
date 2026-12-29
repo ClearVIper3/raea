@@ -3,7 +3,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Found, Post } from "../sdk/identity.ts";
 import type { Identity } from "../sdk/edit/project.ts";
-import { ask, busy, changed, file, folder, here, listed, stop, write } from "./api.ts";
+import { ask, busy, changed, file, folder, here, listed, stop, there, write } from "./api.ts";
 import { flipped } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { known, mark } from "./library.tsx";
@@ -70,7 +70,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
   const [who, setWho] = createSignal<string[]>([]),
     [fresh, setFresh] = createSignal(!known().length),
     [where, setWhere] = createSignal(""),
-    weekly = () => here().products.filter((x) => x.weekly && !x.archived),
+    weekly = () => there(here().products).filter((x) => x.weekly),
     // it's called what they are, until somebody says otherwise
     called = () =>
       known().find((i) => i.name === who()[0])?.title ??

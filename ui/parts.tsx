@@ -256,6 +256,38 @@ export const Part = (p: {
     {p.children}
   </section>
 );
+/** A part of a page that's a list, and isn't there while nothing's in it. */
+export const Listed = <T,>(p: {
+  title: string;
+  of: T[];
+  /** says how many there are */
+  counted?: boolean;
+  /** how they stand: in rows, unless they're pictures of works or bring their own look */
+  class?: "works" | "";
+  most?: number;
+  /** what tells one from another, where they're read anew each time */
+  by?: (x: T) => unknown;
+  children: (x: () => T) => JSX.Element;
+}) => {
+  const All = () => (
+    <For each={p.of.slice(0, p.most)} keyed={p.by ?? ((x) => x)}>
+      {(x) => p.children(x)}
+    </For>
+  );
+  return (
+    <Show when={p.of.length}>
+      <Part title={p.title} n={p.counted ? p.of.length : undefined}>
+        {p.class === "" ? (
+          <All />
+        ) : (
+          <div class={p.class ?? "rows"}>
+            <All />
+          </div>
+        )}
+      </Part>
+    </Show>
+  );
+};
 /** One thing in a list: a picture, its name, a word about it, and what can be done with it. */
 export const Row = (p: {
   lead?: JSX.Element;

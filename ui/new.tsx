@@ -3,7 +3,7 @@
 import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
 import { ANYTHING, chosen, lacks, type Picked, type Question } from "../sdk/edit/form.ts";
-import { begin, here, type Space } from "./api.ts";
+import { begin, here, type Space, typed } from "./api.ts";
 import { add, Answer, asksWho, type Given, offered, Who } from "./form.tsx";
 import { cover, hue } from "./flow.tsx";
 import { Ideate } from "./ideate.tsx";
@@ -158,28 +158,23 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
     ),
     means = finds.flatMap((s) => s.means ?? []).join("\n"),
     [making, setMaking] = createSignal(false);
-  const parts = (s: string) =>
-      s
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean),
-    all = () =>
+  const all = () =>
       differs().flatMap((d) => {
-        const values = parts(d.values),
+        const values = typed(d.values),
           name = d.name.trim();
         return name && values.length ? [{ name, values }] : [];
       }),
     count = () => all().reduce((n, d) => n * d.values.length, 1);
   const start = async (e: SubmitEvent) => {
     e.preventDefault();
-    const { "~name": name, ...typed } = Object.fromEntries(
+    const { "~name": name, ...written } = Object.fromEntries(
         [...new FormData(e.currentTarget as HTMLFormElement)].map(([k, v]) => [k, `${v}`.trim()]),
       ) as Record<string, string>,
       wants = {
         product: p.product?.name,
         name,
         identity: given().identity,
-        said: { ...given().said, ...typed },
+        said: { ...given().said, ...written },
         differs: Object.fromEntries(all().map((d) => [d.name, d.values])),
         ...chosen(given().files),
         links: given().links.map((l) => l.link),

@@ -13,8 +13,8 @@ import {
   Glow,
   Icon,
   IconButton,
+  Listed,
   None,
-  Part,
   put,
   Row,
   Say,
@@ -200,25 +200,19 @@ export function Ai() {
             onSwitch={(on) => void put(["workspace.md"], "paused", on ? undefined : "yes")}
           />
         </div>
-        <Show when={did().length}>
-          <Part title="Lately">
-            <div class="rows">
-              <For each={did()} keyed={(x) => x.id}>
-                {(x) => (
-                  <Row
-                    lead={<Cat of={x().project.name} live={x().j.state === "running"} />}
-                    title={x().project.title}
-                    says={x().j.state === "failed" ? x().j.said : STATE[x().j.state]}
-                    opens={`Open ${x().project.title}`}
-                    onOpen={() => go(x().space.name, x().project.name)}
-                  >
-                    <AppLogo of={agent(x().j.args[1]).logo} />
-                  </Row>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
+        <Listed title="Lately" of={did()} by={(x) => x.id}>
+          {(x) => (
+            <Row
+              lead={<Cat of={x().project.name} live={x().j.state === "running"} />}
+              title={x().project.title}
+              says={x().j.state === "failed" ? x().j.said : STATE[x().j.state]}
+              opens={`Open ${x().project.title}`}
+              onOpen={() => go(x().space.name, x().project.name)}
+            >
+              <AppLogo of={agent(x().j.args[1]).logo} />
+            </Row>
+          )}
+        </Listed>
       </div>
     </div>
   );

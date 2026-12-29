@@ -13,6 +13,7 @@ import {
   hold,
   newWorkspace,
   type Space,
+  there,
   whose,
   workspace,
 } from "./api.ts";
@@ -127,7 +128,7 @@ function Rail() {
       <Line name="Search" icon="search" go={() => setMaking("search")} />
       <Line name="All projects" icon="layers" on={!at()[0]} go={() => go("")} />
       <div>
-        <For each={here().spaces.filter((s) => !s.archived)} keyed={(s) => s.name}>
+        <For each={there(here().spaces)} keyed={(s) => s.name}>
           {(s) => (
             <Line name={s().title} space={s()} on={s().name === at()[0]} go={() => go(s().name)} />
           )}

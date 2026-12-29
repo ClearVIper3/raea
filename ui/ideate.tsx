@@ -8,6 +8,7 @@ import { spoken } from "./arrange.ts";
 import { AddFiles, Answer, asksWho, Footage, offered, together, Who } from "./form.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
+import { connect } from "./market.tsx";
 import type { Brought } from "./new.tsx";
 import {
   act,
@@ -465,12 +466,10 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                     {here().admin ? (
                       <Button
                         onClick={() =>
-                          void act(
-                            apps<{ link: string }>("connect", { app: n.app!.id }).then((r) => {
-                              // in a tab of its own, so the talk goes on
-                              if (!window.open(r.link)) location.href = r.link;
-                            }),
-                          )
+                          // in a tab of its own, so the talk goes on
+                          connect(n.app!.id, (link) => {
+                            if (!window.open(link)) location.href = link;
+                          })
                         }
                       >
                         Connect

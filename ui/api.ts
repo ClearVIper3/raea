@@ -450,6 +450,9 @@ export const workOn = (space: string, project: string) =>
   here().jobs.find(
     (j) => j.space === space && j.project === project && ["work", "send"].includes(j.args[0]),
   );
+/** Those that aren't put away. */
+export const there = <T extends object>(l: T[]) =>
+  l.filter((x) => !(x as { archived?: unknown }).archived);
 /** The last thing an agent said it's doing. */
 export const lately = (j?: Job) => j?.said.split("\n\n\n").at(-1)?.replaceAll("**", "");
 export const busy = (j?: Job) => ["waiting", "running"].includes(j?.state ?? "");

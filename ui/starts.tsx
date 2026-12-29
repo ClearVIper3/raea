@@ -3,7 +3,7 @@
 import { For, Show } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
 import type { Start } from "../sdk/starts.ts";
-import { address, ask, busy, free, here, lately, listed, say, set, write } from "./api.ts";
+import { address, ask, busy, free, here, lately, listed, say, set, there, write } from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
@@ -99,7 +99,7 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
       begins(app ? `From ${nameOf(app)}` : KINDS[kind][0], {
         ...how[kind],
         product: p.of.name,
-        space: here().spaces.find((s) => !s.archived)?.name,
+        space: there(here().spaces)[0]?.name,
       }).then(p.onAt),
     );
   };
@@ -107,7 +107,7 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
     <Part title="Starts by itself">
       <div class="rows">
         <For
-          each={here().starts.filter((s) => !s.archived && s.product === p.of.name)}
+          each={there(here().starts).filter((s) => s.product === p.of.name)}
           keyed={(s) => s.name}
           fallback={
             <Row title="Only when asked" says="A day, another app or a form can start it too" />
@@ -261,30 +261,13 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
       </Show>
       <div class="two">
         <Field name="It starts">
-          {pick(
-            "product",
-            p.of.product,
-            here().products.filter((x) => !x.archived),
-            "Anything",
-          )}
+          {pick("product", p.of.product, there(here().products), "Anything")}
         </Field>
         <Field name="For">
-          {pick(
-            "space",
-            p.of.space,
-            here().spaces.filter((x) => !x.archived),
-            p.of.space ? undefined : "Choose",
-          )}
+          {pick("space", p.of.space, there(here().spaces), p.of.space ? undefined : "Choose")}
         </Field>
       </div>
-      <Field name="Who raea asks">
-        {pick(
-          "by",
-          p.of.by,
-          here().people.filter((x) => !x.archived),
-          "Nobody",
-        )}
-      </Field>
+      <Field name="Who raea asks">{pick("by", p.of.by, there(here().people), "Nobody")}</Field>
       <Fill
         name={kind() === "every" ? "What to make each time" : "What raea’s told each time"}
         rows={5}

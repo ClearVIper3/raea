@@ -16,8 +16,10 @@ import {
   say,
   stop,
   write,
+  there,
   tools,
   typed,
+  workOn,
 } from "./api.ts";
 import { flipped } from "./arrange.ts";
 import { go, logo } from "./main.tsx";
@@ -43,6 +45,7 @@ import {
   Row,
   AppLogo,
   Chip,
+  Listed,
   put as putIn,
   Say,
   Switch,
@@ -120,10 +123,10 @@ export function Engine(p: { fresh?: boolean }) {
     if (p.fresh) field.focus();
   });
   const flow = () => ({
-      products: here().products.filter((x) => !x.archived),
+      products: there(here().products),
       steps: here().steps,
     }),
-    starts = () => here().starts.filter((x) => !x.archived),
+    starts = () => there(here().starts),
     drawn = createMemo(() => tree(flow(), starts())),
     // what's different since it was last drawn lights up for a moment
     was = new Map<string, string>(),
@@ -151,7 +154,7 @@ export function Engine(p: { fresh?: boolean }) {
     // what's open is a card, or a row of one
     at = () => drawn().spots.find((s) => s.id === open() || s.rows.some((r) => r.id === open())),
     start = () => starts().find((s) => `start/${s.name}` === open()),
-    all = createMemo(() => load(here().spaces.filter((s) => !s.archived))),
+    all = createMemo(() => load(there(here().spaces))),
     // where each project is, for the ones that are still going
     on = (s: Spot) =>
       s.step
@@ -312,7 +315,7 @@ export function Engine(p: { fresh?: boolean }) {
                   <Show when={on(s()).length}>
                     <span class="cats">
                       <For each={on(s()).slice(0, 2)}>
-                        {(l) => <Cat of={l.id} live={busy(workOf(l))} />}
+                        {(l) => <Cat of={l.id} live={busy(workOn(l.space.name, l.project.name))} />}
                       </For>
                       {on(s()).length > 2 && <small>{on(s()).length}</small>}
                     </span>
@@ -501,11 +504,6 @@ const sentTo = (to: string) => {
       app[0].toUpperCase() + app.slice(1);
   return rest.length ? `${name} ${rest.join(" ").replace(/^the /, "to the ")}` : name;
 };
-const workOf = (l: Loaded) =>
-  here().jobs.find(
-    (j) => j.space === l.space.name && j.project === l.project.name && j.args[0] === "work",
-  );
-
 /** Something without edges, to drag about and come closer to. It fits what's on it until someone moves it. */
 function Canvas(p: {
   w: number;
@@ -702,13 +700,11 @@ const Asks = (p: { q: Question }) => (
 /** Picks the space for something new, and goes there. */
 const startIn = (e: MouseEvent, ...to: string[]) =>
   choices(e, [
-    here()
-      .spaces.filter((s) => !s.archived)
-      .map((s) => ({
-        name: s.title,
-        logo: { src: logo(s), name: s.title },
-        run: () => go(s.name, "~new", ...to),
-      })),
+    there(here().spaces).map((s) => ({
+      name: s.title,
+      logo: { src: logo(s), name: s.title },
+      run: () => go(s.name, "~new", ...to),
+    })),
   ]);
 /** The two ways somebody here asks for something. */
 const Asked = (p: { ideate: boolean }) => (
@@ -770,76 +766,50 @@ function Does(p: { of: Step; on: Loaded[] }) {
         </div>
       </Show>
       <Words of={p.of.text} />
-      <Show when={p.of.ways.length}>
-        <Part title="Goes another way when">
-          <div class="rows">
-            <For each={p.of.ways}>
-              {(w) => (
-                <Row
-                  lead={<Icon name={OUTCOMES[w.to === "skip" ? "past" : "back"]} />}
-                  title={w.when}
-                  says={whereTo(w.to)}
-                />
-              )}
-            </For>
-          </div>
-        </Part>
-      </Show>
-      <Show when={p.of.apps.length}>
-        <Part title="Uses">
-          <div class="rows">
-            <For each={p.of.apps}>
-              {(a) => {
-                const is = tools().find((x) => x.id === a);
-                return (
-                  <Row
-                    lead={<AppLogo of={a} />}
-                    title={is?.name ?? a}
-                    says={is ? undefined : "Not connected yet"}
-                    opens="Open settings"
-                    onOpen={() =>
-                      is && !("logo" in is) ? go("~settings") : go("~settings", "apps")
-                    }
-                  />
-                );
-              }}
-            </For>
-          </div>
-        </Part>
-      </Show>
-      <Show when={p.of.skills.length}>
-        <Part title="Works with">
-          <div class="rows">
-            <For each={here().skills.filter((s) => p.of.skills.includes(s.name))}>
-              {(s) => (
-                <Row
-                  lead={<Icon name="learned" />}
-                  title={s.title}
-                  opens={`Open ${s.title}`}
-                  onOpen={() => go("~library", "skills")}
-                />
-              )}
-            </For>
-          </div>
-        </Part>
-      </Show>
-      <Show when={p.on.length}>
-        <Part title="Here now" n={p.on.length}>
-          <div class="rows">
-            <For each={p.on} keyed={(l) => l.id}>
-              {(l) => (
-                <Row
-                  lead={<Look l={l()} />}
-                  title={l().project.title}
-                  says={l().space.title}
-                  opens={`Open ${l().project.title}`}
-                  onOpen={() => go(l().space.name, l().project.name)}
-                />
-              )}
-            </For>
-          </div>
-        </Part>
-      </Show>
+      <Listed title="Goes another way when" of={p.of.ways}>
+        {(w) => (
+          <Row
+            lead={<Icon name={OUTCOMES[w().to === "skip" ? "past" : "back"]} />}
+            title={w().when}
+            says={whereTo(w().to)}
+          />
+        )}
+      </Listed>
+      <Listed title="Uses" of={p.of.apps}>
+        {(a) => {
+          const is = tools().find((x) => x.id === a());
+          return (
+            <Row
+              lead={<AppLogo of={a()} />}
+              title={is?.name ?? a()}
+              says={is ? undefined : "Not connected yet"}
+              opens="Open settings"
+              onOpen={() => (is && !("logo" in is) ? go("~settings") : go("~settings", "apps"))}
+            />
+          );
+        }}
+      </Listed>
+      <Listed title="Works with" of={here().skills.filter((s) => p.of.skills.includes(s.name))}>
+        {(s) => (
+          <Row
+            lead={<Icon name="learned" />}
+            title={s().title}
+            opens={`Open ${s().title}`}
+            onOpen={() => go("~library", "skills")}
+          />
+        )}
+      </Listed>
+      <Listed title="Here now" of={p.on} counted by={(l) => l.id}>
+        {(l) => (
+          <Row
+            lead={<Look l={l()} />}
+            title={l().project.title}
+            says={l().space.title}
+            opens={`Open ${l().project.title}`}
+            onOpen={() => go(l().space.name, l().project.name)}
+          />
+        )}
+      </Listed>
     </>
   );
 }
