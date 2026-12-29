@@ -13,7 +13,7 @@ import { SECRET } from "./outside.ts";
 import { cost } from "../zoo/prices.ts";
 import { meter } from "./budget.ts";
 import { type May, OWN, relay } from "./relay.ts";
-import { sandboxed } from "./wall.ts";
+import { sandboxed, walls } from "./wall.ts";
 
 type Agent = {
   /** what it runs as here, if it's installed */
@@ -323,8 +323,10 @@ export async function work(
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
     program = a && found(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
-  // on a Linux without one, Codex still tries to make its own
-  if (a.unheld && process.platform === "linux" && !sandboxed()) what += `\n${read("unheld.md")}`;
+  if (name === "codex" && process.platform === "linux" && !walls())
+    throw new Refused(
+      "Codex runs everything in a sandbox, and this Linux doesn't let it make one: Codex's guide to its sandbox says how to allow that. Claude and OpenCode work here as it is",
+    );
   if (reports) what += `\n${read("report.md")}`;
   const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));
   for (const x of Object.keys(OWN)) if (apps.includes(x)) what += `\n${read(`${x}.md`)}`;

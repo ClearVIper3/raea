@@ -15,10 +15,11 @@ let builds: boolean | undefined;
 const can = (must: boolean) =>
   !!bwrap &&
   (must || (builds ??= !spawnSync(bwrap, ["--unshare-all", "--ro-bind", "/", "/", "true"]).status));
+/** Whether there's a wall to be had on this Linux. */
+export const walls = () => can(!!process.env.RAEA_HELD);
 /** Whether an agent's own sandbox can hold what it runs: a Mac has one, and on Linux it's Bubblewrap that does it, with
  *  socat for its way out. */
-export const sandboxed = () =>
-  process.platform === "darwin" || (can(!!process.env.RAEA_HELD) && !!Bun.which("socat"));
+export const sandboxed = () => process.platform === "darwin" || (walls() && !!Bun.which("socat"));
 export type Held = {
   /** folders it may change */
   change: string[];

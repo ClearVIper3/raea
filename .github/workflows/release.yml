@@ -52,11 +52,14 @@ jobs:
         run: bun deploy/app/try.mjs
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -yq xvfb imagemagick mesa-vulkan-drivers
+          sudo apt-get install -yq xvfb imagemagick mesa-vulkan-drivers bubblewrap socat
           xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session bun deploy/app/try.mjs
       # what works in it too, with nobody's account: tests/agents/agents.mjs
       - run: |
-          for a in claude codex; do bun tests/agents/agents.mjs $a deploy/app/raea; done
+          # Claude does without a sandbox, as an Ubuntu has none, and Codex on Linux needs it
+          bun tests/agents/agents.mjs claude deploy/app/raea
+          [ "$RUNNER_OS" != Linux ] || sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          bun tests/agents/agents.mjs codex deploy/app/raea
       - uses: actions/upload-artifact@v4
         if: always()
         with:

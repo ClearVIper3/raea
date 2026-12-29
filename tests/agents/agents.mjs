@@ -58,18 +58,13 @@ const services = {
   codex(body) {
     const told = body.input.filter((i) => /_call_output$/.test(i.type)),
       call_id = `t${told.length}`,
-      // as raea tells it to where its sandbox can't be made
-      alone = /Your sandbox can't be made here/.test(JSON.stringify(body)) && {
-        sandbox_permissions: "require_escalated",
-        justification: "raea said so",
-      },
       // it works by small scripts that use its tools
       input = [
         ...runs.map((r) => {
           const shell = JSON.stringify(body).includes("tools.shell_command")
             ? "shell_command"
             : "exec_command";
-          return `text(await tools.${shell}(${JSON.stringify({ [shell === "exec_command" ? "cmd" : "command"]: r, ...alone })}))`;
+          return `text(await tools.${shell}(${JSON.stringify({ [shell === "exec_command" ? "cmd" : "command"]: r })}))`;
         }),
         `text(await tools.apply_patch(${JSON.stringify("*** Begin Patch\n*** Add File: notes.md\n+It wrote this.\n*** End Patch")}))`,
       ][told.length],
