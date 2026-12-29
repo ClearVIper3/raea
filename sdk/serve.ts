@@ -47,7 +47,7 @@ import { drawn } from "./edit/report.ts";
 import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
-import type { Ink } from "./edit/cut.ts";
+import { RATE } from "./edit/cut.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
 import { type News, news, tell as write } from "./send.ts";
@@ -95,15 +95,13 @@ const guestOf = (name: string) =>
     .replace(/[^\p{L}\p{N} .'-]/gu, "")
     .trim()
     .slice(0, 40)}`;
-/** A line around a point on a picture. */
+/** A line around a point on a picture, as `note` takes it. */
 const ring = (x: number, y: number) =>
-  [
-    Array.from({ length: 13 }, (_, i) =>
-      [x + 0.05 * Math.cos((i * Math.PI) / 6), y + 0.03 * Math.sin((i * Math.PI) / 6)].map((n) =>
-        Math.min(1, Math.max(0, n)),
-      ),
-    ),
-  ] as Ink;
+  Array.from({ length: 13 }, (_, i) =>
+    [x + 0.05 * Math.cos((i * Math.PI) / 6), y + 0.03 * Math.sin((i * Math.PI) / 6)]
+      .map((n) => Math.min(1, Math.max(0, n)).toFixed(3))
+      .join(","),
+  ).join(" ");
 /** Every file of a workspace worth a copy: not what's only for a while, nor what a database is still writing. */
 const whole = (root: string) =>
   readdirSync(root, { recursive: true, withFileTypes: true })
@@ -952,17 +950,18 @@ function workspace(root: string, socket = false) {
       if (seen.get(h.key) || !spacesIn(root).includes(space)) continue;
       if (!project || !existsSync(join(inside(space), project))) continue;
       const p = projectAt(space, project),
-        on = shared(p.log())?.sent[h.of];
+        log = p.log(),
+        on = shared(log)?.sent[h.of],
+        video = log.find((e) => e.id === on);
       p.close();
-      if (!on) continue; // it was made on another computer
-      saw.run(h.key);
+      if (video?.op !== "render") continue; // it was made on another computer
       const who = guestOf(h.who);
       try {
         if (h.text === undefined) await approves(space, project, who, [`r${on}`]);
         else
           await command(
             "note",
-            [`${h.at ?? 0}`, h.text],
+            [`${Math.min(h.at ?? 0, Math.max(0, video.length / RATE - 0.05)).toFixed(3)}`, h.text],
             {
               on: `r${on}`,
               ink: h.x === undefined ? undefined : ring(h.x, h.y ?? 0.5),
@@ -970,6 +969,7 @@ function workspace(root: string, socket = false) {
             },
             inside(space, project),
           );
+        saw.run(h.key);
         tell({ changed: space });
       } catch (e: any) {
         console.error(`${h.who} said something that couldn't be kept: ${e.message}`);

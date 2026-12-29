@@ -87,9 +87,9 @@ export async function look() {
     has: {
       plan: b.voice.plan,
       voice: b.voice.unlimited ? 1e6 : b.voice.included,
-      lookups: b.pool.included_cents > 0 || b.account.admin,
-      posts: b.included.publish,
-      links: b.included.share,
+      lookups: b.pool.included_cents > 0 || b.voice.unlimited,
+      posts: b.included.publish || b.voice.unlimited,
+      links: b.included.share || b.voice.unlimited,
       bytes: b.included.storage_gb * 1024 ** 3,
       used: b.usage.storage_bytes,
     },
@@ -302,8 +302,9 @@ export async function heard(): Promise<Heard[]> {
       now = `${l.guest_comments} ${l.last_guest_comment_at} ${l.approved?.at}`;
     if (!l.item?.startsWith("raea-2/") || !project || asked.get(id) === now) continue;
     if (l.guest_comments)
+      // it says a yes as a comment too
       for (const c of (await ask(`v1/review-links/${id}`)).comments)
-        if (c.guest)
+        if (c.guest && !/^Approved v\d+$/.test(c.body))
           out.push({
             key: c.id,
             project,

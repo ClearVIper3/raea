@@ -84,6 +84,8 @@ export async function shows(p: Project) {
   if (!account.own()) return { op: "share" as const, token: was ?? newToken() };
   if (!account.mine())
     throw new Refused("a link others can open needs a raea account: sign in under Settings");
+  if (account.mine()!.has?.links === false)
+    throw new Refused("a link others can open comes with raea Pro: Settings, Your account");
   const made = videosOf(p).flatMap((v) => {
       const r = v.versions.findLast((x) => x.there);
       return r && account.shows(r.file) ? [{ v, r }] : [];

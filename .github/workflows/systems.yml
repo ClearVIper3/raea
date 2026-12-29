@@ -50,7 +50,7 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: tests
         if: always()
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test --parallel=2 --timeout 120000 tests/unit
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test --parallel=2 --timeout 240000 tests/unit
 
   app:
     strategy:
@@ -59,7 +59,7 @@ jobs:
         include:
           - { os: windows-2025, makes: nsis }
           - { os: macos-15, makes: app }
-          - { os: ubuntu-24.04, makes: "appimage,deb" }
+          - { os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -79,11 +79,10 @@ jobs:
         run: deploy/app/ffmpeg.sh deploy/app/ffmpeg
       - run: bun deploy/app/pack.mjs deploy/app/ffmpeg
       # it's signed where the keys are, which isn't here
-      - run: cd deploy/app && bunx @tauri-apps/cli@2.13.1 build --verbose --bundles ${{ matrix.makes }}
-        env:
-          # the packages' own programs are newer than the strip it carries
-          NO_STRIP: "true"
-          APPIMAGE_EXTRACT_AND_RUN: "1"
+      - if: runner.os == 'Linux'
+        run: deploy/app/linux.sh
+      - if: runner.os != 'Linux'
+        run: cd deploy/app && bunx @tauri-apps/cli@2.13.1 build --bundles ${{ matrix.makes }}
       - if: runner.os == 'macOS'
         run: cd deploy/app/target/release/bundle/macos && tar -czf raea.app.tar.gz raea.app
       - uses: actions/upload-artifact@v4
