@@ -18,7 +18,7 @@ export type Options = {
 /** A scene bundled with the cut it's in, if there is one. */
 export async function scene(file: string, { which, env, memory }: Options = {}) {
   const db = find(dirname(resolve(file))),
-    p = db && open(db, dirname(resolve(file)));
+    p = db ? open(db, dirname(resolve(file))) : undefined;
   try {
     const factors = p ? p.videos(factorsOf(which))[0] : factorsOf(which);
     return await bundle(file, { project: p && loaded(p, factors), factors, env, memory });

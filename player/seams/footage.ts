@@ -147,7 +147,10 @@ export class Reader {
   #full?: () => void;
   #wrong?: Error;
   #uniform = settings();
-  constructor(readonly of: Planned) {}
+  readonly of: Planned;
+  constructor(of: Planned) {
+    this.of = of;
+  }
   #came() {
     for (const go of this.#wanted.splice(0)) go();
   }
@@ -341,7 +344,7 @@ export async function advance(c: Clip) {
     next = await r.at(world.frame - from);
   if (!c.values) {
     fronts.set(c, blank(size));
-    c.picture.sourceTexture = fronts.get(c);
+    c.picture.sourceTexture = fronts.get(c)!;
     const film = (on: any) => texture(c.picture, on.mul(c.part.zw).add(c.part.xy)).rgb,
       here = vec2(uv().x, uv().y.oneMinus()),
       picture: Picture = { uv: here, sample: film, rgb: film(here) };

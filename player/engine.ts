@@ -3,16 +3,17 @@
 import type { Film } from "../sdk/index";
 import type { Event } from "../sdk/input";
 import { world } from "../sdk/scene";
-import { limiter, load as hear, mix, mixer, RATE, ready } from "../sdk/sound";
+import { limiter, load as hear, mixer, RATE, ready } from "../sdk/sound";
 import { prepare, rehearse, stage } from "../sdk/stage";
 import type { Bundle } from "./build";
-import { answers, bring, tell } from "./seams/files";
+import { samples } from "./seams/ffmpeg";
+import { answers, bring, read, tell } from "./seams/files";
 import { near, passing, unplanned } from "./seams/footage";
-import { back, chip, type Drawn, drawn, pixels, ring, room, settled, show } from "./seams/gpu";
+import { back, chip, type Drawn, drawn, pixels, ring, room, show } from "./seams/gpu";
 import { spent } from "./seams/paint";
 
 /** Browsers read a model's pictures themselves; model.ts brings its own way for where there's none. */
-const { createImageBitmap } = window;
+const { createImageBitmap } = globalThis;
 void import("../sdk/model").then(() => Object.assign(globalThis, { createImageBitmap }));
 
 type Playing = {
@@ -43,7 +44,18 @@ const ring_ = () => {
   rung?.();
   rung = undefined;
 };
-const counts = { drawn: 0, shown: 0, due: 0, late: 0, jumps: 0, step: 0, draw: 0, worst: 0 };
+const counts = {
+  drawn: 0,
+  shown: 0,
+  due: 0,
+  late: 0,
+  jumps: 0,
+  step: 0,
+  draw: 0,
+  worst: 0,
+  chip: 0,
+  apart: 0,
+};
 
 /** What the speaker is playing at a moment, in its own seconds. Its clock comes in steps, so the computer's is used and
  *  kept to it; without a speaker the computer's is all there is. */
@@ -153,10 +165,52 @@ async function take(bundle: Bundle) {
     t,
   };
 }
+let mixing: Promise<Worker> | undefined,
+  job = 0;
+const mixed = new Map<number, (r: { made?: Float32Array[]; error?: string }) => void>();
+/** The thread that mixes. It's kept, and what it has heard with it, so a changed cut only reads what's new. */
+async function another() {
+  const code = await read("player:mixing.js", 0),
+    w = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+  w.onmessage = async ({ data }) => {
+    if (data.job) {
+      mixed.get(data.job)!(data);
+      return mixed.delete(data.job);
+    }
+    const sound = await samples(data.file, data.how).catch((e) => {
+      wrong(e);
+      return new Float32Array(2);
+    });
+    w.postMessage({ id: data.id, sound }, [sound.buffer]);
+  };
+  return w;
+}
 async function sounds(p: Playing) {
   if (!p.known?.heard.length) return;
   const t = performance.now(),
-    made = await mix(p.known.heard, p.fps, p.frames, p.film.lufs);
+    heard = await Promise.all(
+      p.known.heard.map(async ({ props, from, volume, kind }) => {
+        const { src, start, loop, stretch } = props;
+        return {
+          props: {
+            src: typeof src === "string" ? src : { sound: await hear(src) },
+            start,
+            loop,
+            stretch: stretch && { ...stretch },
+          },
+          from,
+          volume,
+          kind,
+        };
+      }),
+    ),
+    w = await (mixing ??= another()),
+    mine = ++job;
+  w.postMessage({ job: mine, heard, fps: p.fps, frames: p.frames, lufs: p.film.lufs });
+  const { made, error } = await new Promise<{ made?: Float32Array[]; error?: string }>((go) =>
+    mixed.set(mine, go),
+  );
+  if (!made) throw new Error(error);
   if (on !== p) return;
   const b = new AudioBuffer({ length: made[0].length, numberOfChannels: 2, sampleRate: RATE });
   made.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
@@ -165,9 +219,6 @@ async function sounds(p: Playing) {
   if (rolling) speak();
 }
 
-const empty = () => {
-  for (const d of waiting.splice(0)) back(d);
-};
 /** What's drawn next, and when it's too late to draw it: it goes on from where the sound is by now. */
 async function ahead() {
   for (;;) {
@@ -181,11 +232,14 @@ async function ahead() {
         on = made.made;
         t = made.t;
       }
-      empty();
       hush();
       rolling = undefined;
       shown = -1;
-      next = Math.min(Math.max(0, Math.round(place)), (on?.frames ?? 1) - 1);
+      const to = Math.min(Math.max(0, Math.round(place)), (on?.frames ?? 1) - 1),
+        have = w.bundle ? -1 : waiting.findIndex((d) => d.frame === to);
+      if (have < 0) next = to;
+      // one that's been drawn ahead is as good as there
+      for (const d of waiting.splice(0, have < 0 ? Infinity : have)) back(d);
       first = { ...w, t };
       if (w.bundle && on) void sounds(on).catch(wrong);
       continue;
@@ -233,12 +287,15 @@ async function played(p: Playing, f: number) {
     join = limiter();
     spoken = 0;
   }
-  near(f, 0);
-  await p.live.step(
-    f,
-    events.splice(0).map(([, ...e]) => [f, ...e] as Event),
-  );
-  p.at = f;
+  if (f !== p.at + 1) await go(p, f);
+  else {
+    near(f, 0);
+    await p.live.step(
+      f,
+      events.splice(0).map(([, ...e]) => [f, ...e] as Event),
+    );
+    p.at = f;
+  }
   for (const h of world.heard) if (!h.sound) await ready(h);
   const [l, r] = join(blend(f, world.heard));
   world.heard = world.heard.filter((h) => !h.ended || h.from + h.volume.length > f + 1);
@@ -270,20 +327,13 @@ function tick(now: number) {
     if (on.known) speak();
   }
   const f = rolling ? Math.floor(due(now)) : Infinity;
-  trace.push([
-    +now.toFixed(1),
-    +(performance.now() - now).toFixed(1),
-    rolling ? +due(now).toFixed(2) : -1,
-    waiting[0]?.frame ?? -1,
-    waiting.length,
-    +(drift ?? 0).toFixed(1),
-  ]);
-  while (waiting.length > 1 && waiting[1].frame <= f && rolling) {
+  while (waiting.length > 1 && waiting[1].frame <= f && waiting[1].took && rolling) {
     counts.late++;
     back(waiting.shift()!);
   }
   const d = waiting[0];
-  if (d && d.frame <= f) {
+  if (d?.took && d.frame <= f) {
+    counts.chip = Math.max(counts.chip, d.took);
     waiting.shift();
     show(d);
     if (last) back(last);
@@ -299,6 +349,13 @@ function tick(now: number) {
   }
   if (rolling) {
     counts.due = Math.min(f, on.frames - 1) - rolling.from + 1;
+    const { contextTime = 0, performanceTime = 0 } = speaker.getOutputTimestamp(),
+      said = contextTime + (now - performanceTime) / 1000 - rolling.began;
+    if (contextTime && f < on.frames)
+      counts.apart = Math.max(
+        counts.apart,
+        Math.abs(said - (shown - rolling.from + 0.5) / on.fps) * 1000,
+      );
     if (shown >= on.frames - 1) {
       stop();
       tell("ended");
@@ -318,9 +375,7 @@ const ask = (w: Pick<NonNullable<typeof wish>, "at" | "bundle">) =>
     wish = { ...wish, ...w, went: performance.now(), done };
     ring_();
   });
-const trace: any[] = [];
 answers({
-  trace: () => trace,
   /** Takes a film in, from a frame of it or, over another, from where that one is. */
   load: (bundle: Bundle, at?: number) => ask({ bundle, at }),
   seek: (at: number) => ask({ at }),
@@ -350,12 +405,11 @@ answers({
     heap: (performance as any).memory?.usedJSHeapSize,
     ...counts,
     ...spent,
-    chip,
+    on: chip,
   }),
   /** The picture that's shown, as it was drawn. */
   picture: async () => (last ? pixels(last) : undefined),
   heard: () => on?.sound && [0, 1].map((c) => on!.sound!.getChannelData(c).slice()),
-  settled,
 });
 const point = (what: "move" | "press" | "release") => (e: PointerEvent) => {
   const c = document.querySelector("canvas")!,
@@ -372,10 +426,10 @@ addEventListener("pointermove", point("move"));
 addEventListener("pointerdown", point("press"));
 addEventListener("pointerup", point("release"));
 const key = (e: KeyboardEvent) => (e.key === " " ? "space" : e.key.toLowerCase());
-addEventListener("keydown", (e) => e.repeat || events.push([0, "down", key(e)]));
-addEventListener("keyup", (e) => events.push([0, "up", key(e)]));
-addEventListener("error", (e) => wrong(e.error ?? e.message));
-addEventListener("unhandledrejection", (e) => wrong(e.reason));
+window.addEventListener("keydown", (e) => e.repeat || events.push([0, "down", key(e)]));
+window.addEventListener("keyup", (e) => events.push([0, "up", key(e)]));
+window.addEventListener("error", (e) => wrong(e.error ?? e.message));
+window.addEventListener("unhandledrejection", (e) => wrong(e.reason));
 
 requestAnimationFrame(tick);
 const run = (): Promise<void> =>

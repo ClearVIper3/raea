@@ -4,7 +4,8 @@ if (!adapter) throw new Error("this browser has no WebGPU, which this film needs
 export const chip = adapter.info.description || adapter.info.device || adapter.info.vendor;
 export const device = await adapter.requestDevice();
 
-export type Drawn = { frame: number; texture: GPUTexture };
+/** A frame, and when the chip was done with it: until then there's nothing to show. */
+export type Drawn = { frame: number; texture: GPUTexture; took?: number };
 const shown = document.querySelector("canvas")!,
   format = navigator.gpu.getPreferredCanvasFormat();
 let free: GPUTexture[] = [],
@@ -55,9 +56,11 @@ export function ring(width: number, height: number, deep: number) {
 export const room = () => free.length > 0;
 /** Draws a frame into a free picture of the ring. */
 export function drawn(frame: number, draw: () => void): Drawn {
-  now = free.pop()!;
+  const began = performance.now(),
+    d: Drawn = { frame, texture: (now = free.pop()!) };
   draw();
-  return { frame, texture: now };
+  void device.queue.onSubmittedWorkDone().then(() => (d.took = performance.now() - began));
+  return d;
 }
 /** Gives a picture back, once it's been shown or passed over. */
 export const back = (d: Drawn) => {
@@ -98,5 +101,3 @@ export async function pixels({ texture }: Drawn) {
   read.destroy();
   return new ImageData(to, width, height);
 }
-/** The work given to the GPU so far is done. */
-export const settled = () => device.queue.onSubmittedWorkDone();

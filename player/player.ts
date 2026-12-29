@@ -19,7 +19,6 @@ const policy = (engine: string) =>
     `script-src ${engine} blob: 'unsafe-inline' 'wasm-unsafe-eval'`,
     "style-src 'unsafe-inline'",
     "worker-src blob:",
-    "webrtc 'block'",
   ].join("; ");
 
 export function mount(

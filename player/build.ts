@@ -115,7 +115,28 @@ export async function engine() {
       jsx(join(sdk, "scene.ts")),
     ],
   });
-  const files = new Map<string, Uint8Array>(outputFiles.map((f) => [basename(f.path), f.contents]));
+  const thread = await build({
+    entryPoints: [join(here, "mixing.ts")],
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2024",
+    minify: true,
+    write: false,
+    logLevel: "error",
+    plugins: [
+      {
+        name: "mixing",
+        setup(b) {
+          b.onResolve({ filter: /^\.\/(ffmpeg\.ts|music)$/ }, () => ({ path: seam("mixed") }));
+        },
+      },
+    ],
+  });
+  const files = new Map<string, Uint8Array>([
+    ...outputFiles.map((f) => [basename(f.path), f.contents] as const),
+    ["mixing.js", thread.outputFiles[0].contents],
+  ]);
   const wasm = packages
     .map((p) => join(p, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm"))
     .find((p) => existsSync(p));
