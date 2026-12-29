@@ -5,25 +5,45 @@ on:
 permissions:
   contents: read
 jobs:
-  agents:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, agent: codex }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+  update:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      R: https://github.com/shinyobjectz/raea/releases/download
+      TO: 2.0.0-rc1
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.2 }
-      - run: bun install --frozen-lockfile
-      - if: matrix.held
+      - name: raea 0.1.16 is installed and has been used
         run: |
-          sudo apt-get install -qqy bubblewrap socat
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - if: runner.os == 'Windows'
-        shell: bash
-        run: mkdir bin && cp "$(which bun)" bin/bun.exe && rustc -O deploy/app/raea.rs -o sdk/bin/raea.exe
-      - run: bun tests/agents/agents.mjs ${{ matrix.agent }}
-        env: { TRY: "${{ matrix.try }}" }
+          curl -fsSL -o old.zip $R/v0.1.16/raea-0.1.16-macos-arm64.app.zip
+          ditto -x -k old.zip /Applications
+          mkdir -p ~/.raea/local-cloud/files/bots/someone && echo kept > ~/.raea/local-cloud/files/bots/someone/file
+          RAEA_UPDATE_URL=$R/v$TO/raea-app.json nohup /Applications/raea.app/Contents/MacOS/raea >old.log 2>&1 &
+      - name: it finds the new one and has it ready
+        run: |
+          ask() { curl -sf -m 20 -X POST -H 'content-type: application/json' -d "{\"op\":\"$1\"}" "$(jq -r .url ~/.raea/app-host.json)/host/update"; }
+          for _ in $(seq 120); do ask status && break; sleep 1; done
+          ask check
+          for _ in $(seq 240); do
+            s=$(ask status || true)
+            case "$s" in *'"ready"'*|*'"failed"'*) break ;; esac
+            sleep 1
+          done
+          echo; echo "$s"
+          case "$s" in *'"ready"'*) ;; *) exit 1 ;; esac
+          screencapture -x before.png
+          ask restart
+      - name: the new one is running in its place
+        run: |
+          for _ in $(seq 120); do curl -sf -m 5 -o page http://127.0.0.1:47232/ && break; sleep 1; done
+          is=$(plutil -extract CFBundleShortVersionString raw /Applications/raea.app/Contents/Info.plist)
+          echo "it is $is"; [ "$is" = "$TO" ]
+          pgrep -fl raea-app
+          grep -h "update:" ~/Library/Logs/raea/app.log | tail -2
+          spctl -a -vv /Applications/raea.app
+          cat ~/.raea/local-cloud/files/bots/someone/file
+          sleep 6; screencapture -x after.png
+      - if: always()
+        run: tail -20 old.log ~/Library/Logs/raea/app.log ~/Library/Logs/io.raea.app/raea.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shot, path: "*.png" }
