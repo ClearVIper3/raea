@@ -7,12 +7,13 @@ import { once } from "node:events";
 import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { chip, still, video } from "./gpu";
+import { chip, part, still, video } from "./gpu";
 import type { Film } from "./index";
 import type { Event } from "./input";
+import { apart, type Box, type Patch, quick, room, takes } from "./lane";
 import { layout } from "./layout";
 import type { Told } from "./live";
-import { joined, shelf, soundName } from "./pieces";
+import { joined, type Made, shelf, soundName } from "./pieces";
 import { type Heard, world } from "./scene";
 import { mix, wav } from "./sound";
 import { Lost, prepare, rehearse, stage } from "./stage";
@@ -54,6 +55,7 @@ export async function tried(film: Film) {
     ),
   ];
 }
+const within = (a: Box, b: Box) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
 /** What a file is called until it's whole. Two renders may be making the same one. */
 const unfinished = (file: string) => `${file}.${randomUUID()}.part`;
 /** Comes back when FFmpeg has written all there was. */
@@ -145,7 +147,7 @@ export async function write(film: Film, out: string, how: How) {
 
   const kept = shelf(how.pieces),
     // a game is another each time it's played
-    all = known?.pieces ?? [{ from: 0, to: frames, name: `${randomUUID()}.mp4` }],
+    all: Made[] = known?.pieces ?? [{ from: 0, to: frames, name: `${randomUUID()}.mp4` }],
     /** The sound as the video has it, kept as its pieces are. */
     encode = async (name: string, heard: Heard[]) => {
       if (kept.has(name) && !prints) return;
@@ -169,13 +171,21 @@ export async function write(film: Film, out: string, how: How) {
     seen: string[] = [],
     cost = { step: 0, draw: 0, out: 0 };
   if (tell) for (const p of all) if (!todo.some((q) => q.name === p.name)) tell({ there: p.name });
-  if (todo.length) {
-    const { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, todo),
-      writers = todo.map((p) => {
+  /** Draws these, and says which turned out to have too much over their footage for the quick way. */
+  const make = async (todo: Made[], fast: (p: Made) => boolean) => {
+    const slow = todo.filter((p) => !fast(p)),
+      large: Made[] = [],
+      { target, skip, step, draw, pages, end } = await stage(film, known?.cuts, known?.depth, slow),
+      writers = slow.map((p) => {
         let w: ReturnType<typeof writer> | undefined;
         return () => (w ??= writer(kept.at(p.name), W, H, fps));
       }),
-      ends: Promise<void>[] = [];
+      ends: Promise<void>[] = [],
+      ending = (name: string, end: Promise<void>) => {
+        const said = end.then(() => tell?.({ there: name }));
+        said.catch(() => {});
+        ends.push(said);
+      };
     let last = performance.now(),
       way: ReturnType<typeof video> | undefined,
       f = 0,
@@ -188,7 +198,7 @@ export async function write(film: Film, out: string, how: How) {
       last = now;
     };
     const take = async (planes: Buffer) => {
-      const { from, to, name } = todo[into],
+      const { from, to, name } = slow[into],
         w = writers[into]();
       writers[into + 1]?.();
       if (prints) seen.push(md5(planes));
@@ -196,13 +206,57 @@ export async function write(film: Film, out: string, how: How) {
       if (from + ++n < to) return;
       n = 0;
       into++;
-      const end = w.end().then(() => tell?.({ there: name }));
-      end.catch(() => {});
-      ends.push(end);
+      ending(name, w.end());
     };
-    for (const { from, to } of todo) {
-      for (; f < from; f++) skip(f);
-      for (; f < to; f++) {
+    /** What's over the footage in each frame of a piece, by the boxes that changed. */
+    const over = async (p: Made) => {
+      const frames: Promise<Patch>[][] = [];
+      let had: { is: string; patch: Promise<Patch> }[] = [],
+        // as much as its frames would be, brought here and back
+        left = Math.max(W * H * 1.5 * (p.to - p.from), W * H * 8);
+      for (; f < p.to; f++) {
+        if (left < 0) {
+          skip(f);
+          continue;
+        }
+        const { on, draw } = await pages(f);
+        let drawn = false;
+        had = apart(on.map((s) => s.box)).map((box) => {
+          const is = [box, ...on.filter((s) => within(s.box, box)).map((s) => s.is)].join(" "),
+            same = had.find((h) => h.is === is);
+          if (same) return same;
+          if (!drawn) draw();
+          drawn = true;
+          left -= (box[2] - box[0]) * (box[3] - box[1]) * 4;
+          return { is, patch: part(target, box).then((dots) => ({ box, dots })) };
+        });
+        frames.push(had.map((h) => h.patch));
+      }
+      const all = await Promise.all(frames.map((l) => Promise.all(l)));
+      return left < 0 ? undefined : all;
+    };
+    for (const p of todo) {
+      for (; f < p.from; f++) skip(f);
+      if (fast(p)) {
+        await room();
+        const { clip, first } = p.over!,
+          patches = await over(p),
+          to = unfinished(kept.at(p.name));
+        if (patches)
+          ending(
+            p.name,
+            quick(
+              to,
+              clip === undefined ? undefined : { plan: known!.cuts[clip], first },
+              patches,
+              film,
+            ).then(() => renameSync(to, kept.at(p.name))),
+          );
+        else large.push(p);
+        lap("draw");
+        continue;
+      }
+      for (; f < p.to; f++) {
         await step(f, events(f));
         lap("step");
         draw(f);
@@ -211,8 +265,28 @@ export async function write(film: Film, out: string, how: How) {
         lap("out");
       }
     }
-    await way!.done();
+    await way?.done();
     await Promise.all(ends);
+    if (known) end();
+    return large;
+  };
+  const fast = (p: Made) =>
+    !!p.over &&
+    !prints &&
+    takes(W, p.over.clip === undefined ? undefined : known!.cuts[p.over.clip]);
+  let drawn = 0,
+    stayed = 0;
+  for (let left = todo; left.length; ) {
+    // what another is making is waited for, once there's nothing else to do
+    const mine = prints ? left : left.filter((p) => !kept.has(p.name) && kept.mine(p.name));
+    if (mine.length) {
+      const large = await make(mine, fast),
+        long = (l: Made[]) => l.reduce((sum, p) => sum + p.to - p.from, 0);
+      if (large.length) await make(large, () => false);
+      drawn += long(mine);
+      stayed += long(mine.filter(fast)) - long(large);
+    } else await new Promise((r) => setTimeout(r, 50));
+    left = left.filter((p) => !mine.includes(p) && !kept.has(p.name));
   }
   if (!known && world.heard.length) sound = encode((name = `${randomUUID()}.m4a`), world.heard);
   const heard = await sound;
@@ -235,8 +309,9 @@ export async function write(film: Film, out: string, how: How) {
   }
   if (!known) for (const f of [all[0].name, name]) if (f) rmSync(kept.at(f), { force: true });
   kept.tidy();
-  const drawn = todo.reduce((sum, p) => sum + p.to - p.from, 0);
-  return `${frames} frames in ${seconds()} on ${chip} (${drawn} drawn: ${Object.entries(cost)
+  return `${frames} frames in ${seconds()} on ${chip} (${drawn} drawn${stayed ? `, ${stayed} without leaving its video part` : ""}: ${Object.entries(
+    cost,
+  )
     .map(([k, v]) => `${k} ${(v / Math.max(drawn, 1)).toFixed(1)} ms`)
     .join(", ")})`;
 }

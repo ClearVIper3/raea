@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ffmpeg, probe } from "../../sdk/ffmpeg.ts";
+import { ffmpeg, probe, samples } from "../../sdk/ffmpeg.ts";
 import { clear } from "./clear.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "raea-test-")),
@@ -85,3 +85,10 @@ for (const [name, how, seconds, hears, video] of [
   });
 
 test("says what it can't read", () => assert.rejects(probe(fileURLToPath(import.meta.url))));
+
+test("a video with no sound in it has none to give, and what isn't there is still said", async () => {
+  await make(`${picture} ${h264}`, "silent.mp4");
+  assert.equal((await samples(at("silent.mp4"), { channels: 2, seconds: 1 })).length, 0);
+  assert.ok((await samples(at("plain.mp4"), { seconds: 1 })).some((x) => Math.abs(x) > 0.05));
+  await assert.rejects(samples(at("nowhere.mp4")));
+});

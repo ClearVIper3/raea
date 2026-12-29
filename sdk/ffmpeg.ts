@@ -81,6 +81,8 @@ export type Probed = {
     space?: string;
   };
 };
+/** The chip's video part, for what's done on it. */
+export const onChip = () => ["-init_hw_device", `vaapi=va:${DEVICE}`];
 /** How a chip's video part reads a file, if it can: one held as it was filmed, in the kinds it knows. Its frames stay with it
  *  until `toChip` has made them small, so only what's wanted is copied out. */
 export const chip = (v: NonNullable<Probed["video"]>) =>
@@ -89,16 +91,7 @@ export const chip = (v: NonNullable<Probed["video"]>) =>
   v.range !== "pc" &&
   /^yuv420p/.test(v.format) &&
   /^(h264|hevc)$/.test(v.codec)
-    ? [
-        "-init_hw_device",
-        `vaapi=va:${DEVICE}`,
-        "-hwaccel",
-        "vaapi",
-        "-hwaccel_device",
-        "va",
-        "-hwaccel_output_format",
-        "vaapi",
-      ]
+    ? [...onChip(), "-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi"]
     : undefined;
 export const offChip = (w: number, h: number) =>
   `scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12`;
@@ -155,7 +148,7 @@ export async function samples(
   // from a whole second a little before: a seek goes by the picture, and a codec needs the packet before to get going
   const begin = from < 10 ? 0 : Math.floor(from) - 1,
     skip = Math.round((from - begin) * rate) * channels,
-    b = await ffmpeg([
+    read = ffmpeg([
       ...(begin ? ["-ss", `${begin}`] : []),
       ...(seconds ? ["-t", `${from - begin + seconds + 0.01}`] : []),
       "-i",
@@ -171,6 +164,11 @@ export async function samples(
       "f32le",
       "-",
     ]),
+    // one with no sound in it has none to give
+    b = await read.catch(async (e) => {
+      if ((await probe(file)).hears) throw e;
+      return Buffer.alloc(0);
+    }),
     all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3)));
   return all.subarray(skip, seconds ? skip + Math.round(seconds * rate) * channels : undefined);
 }

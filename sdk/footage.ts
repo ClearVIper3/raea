@@ -128,7 +128,9 @@ export async function plan(clips: Clip[]) {
         Math.min(even(b - y), i.height - even(y)),
       ];
       const size: [number, number] = [even(part[2] * k), even(part[3] * k)],
-        { src, start = 0 } = c.props;
+        { src, start = 0 } = c.props,
+        last = Math.max(start, i.times.at(-1) ?? Infinity),
+        at = (first: number) => Math.min(start + first / world.fps, last);
       return {
         from: c.from,
         src,
@@ -137,17 +139,12 @@ export async function plan(clips: Clip[]) {
         part,
         size,
         shown: all,
+        onChip: onChip(i),
+        /** how the chip reads it from one of its frames on */
+        cue: (first: number) => cue(at(first), i, part),
         /** so many of its frames, from one on: past the file's end, that's its last picture, which stays up */
-        open: (first: number, frames: number) => {
-          const last = Math.max(start, i.times.at(-1) ?? Infinity);
-          return open(
-            { src, start: Math.min(start + first / world.fps, last) },
-            i,
-            part,
-            size,
-            frames,
-          );
-        },
+        open: (first: number, frames: number) =>
+          open({ src, start: at(first) }, i, part, size, frames),
       };
     }),
   );
@@ -166,9 +163,22 @@ export async function openWhole(c: Clip) {
     [even(i.width * k), even(i.height * k)],
   );
 }
+/** How a file's colours are written. One that doesn't say is as players take it: by its size. Left to guess, each machine
+ *  shows other colours. */
+const spaceOf = (i: Info) => i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709");
+/** The chip hands colours on as they're written, so it has only those that need nothing done. */
+const onChip = (i: Info) => (spaceOf(i) === "bt709" ? chip(i) : undefined);
 // Every frame of it is the picture that was up at that moment, whatever the file's own rate: it reads from the keyframe
 // before, and nothing is rounded to the nearest. A seek can land just past where it was sent,
 // so it's sent a little early. The millisecond is what a file's clock can be out by.
+function cue(start: number, i: Info, [x, y, w, h]: Part) {
+  const early = Math.ceil(world.fps / 4) / world.fps,
+    says = i.format.startsWith("yuv") ? `setparams=colorspace=${spaceOf(i)},` : "";
+  return {
+    seek: ["-noaccurate_seek", "-ss", `${(start + 0.001 - early).toFixed(6)}`],
+    picture: `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${says}crop=${w}:${h}:${x}:${y}:exact=1`,
+  };
+}
 function open(
   p: VideoProps,
   i: Info,
@@ -176,31 +186,23 @@ function open(
   [w, h]: [number, number],
   frames?: number,
 ): Reader {
-  // one that doesn't say how its colours are written is as players take it: by its size. Left to guess, each machine
-  // shows other colours
-  const space = i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709"),
-    // the chip hands colours on as they're written, so it has only those that need nothing done
-    onChip = space === "bt709" ? chip(i) : undefined,
-    says = i.format.startsWith("yuv") ? `setparams=colorspace=${space},` : "",
-    crop = `${says}crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}:exact=1`;
-  const scale = onChip
-    ? `${crop},${offChip(w, h)}`
-    : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
-  const hw = onChip ?? (APPLE ? ["-hwaccel", "videotoolbox"] : []);
-  const early = Math.ceil(world.fps / 4) / world.fps;
+  const chip = onChip(i),
+    { seek, picture } = cue(p.start ?? 0, i, part),
+    scale = chip
+      ? offChip(w, h)
+      : `scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`,
+    hw = chip ?? (APPLE ? ["-hwaccel", "videotoolbox"] : []);
   const child = ffmpegPipe(
     [
       "-v",
       "error",
       ...hw,
-      "-noaccurate_seek",
-      "-ss",
-      `${((p.start ?? 0) + 0.001 - early).toFixed(6)}`,
+      ...seek,
       "-i",
       p.src,
       "-an",
       "-vf",
-      `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${scale}`,
+      `${picture},${scale}`,
       ...(frames ? ["-frames:v", `${frames}`] : []),
       "-fps_mode",
       "passthrough",

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -541,6 +542,8 @@ const all = (p) => async (film) => {
         .map((f) => [named(f), f]),
     ).values(),
   ];
+  // what several of them show is made once, by whichever comes to it first
+  const together = randomUUID();
   const next = async () => {
     for (let f; (f = each.shift()); ) {
       const to = out.replace(
@@ -559,7 +562,7 @@ const all = (p) => async (film) => {
             to,
             ...(named(f) ? ["--in", named(f)] : []),
           ],
-          { stdio: "inherit" },
+          { stdio: "inherit", env: { ...process.env, RAEA_TOGETHER: together } },
         ),
         "close",
       );

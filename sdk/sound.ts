@@ -60,7 +60,7 @@ export function mixer(fps: number) {
       under = [new Float32Array(n), new Float32Array(n)];
     for (const { from: at, volume, sound, even = 1, kind, props, ended } of heard) {
       const k = f - at;
-      if (!sound || k < 0 || k >= volume.length) continue;
+      if (!sound?.length || k < 0 || k >= volume.length) continue;
       const to = kind === "music" ? under : talk,
         first = from - (props.stretch?.at ?? Math.round(at * each)),
         have = sound.length >> 1,

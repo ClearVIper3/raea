@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   utimesSync,
+  writeFileSync,
 } from "node:fs";
 import type { Info, Planned } from "./footage";
 import type { Film } from "./index";
@@ -17,7 +18,15 @@ import { join } from "./path.ts";
 import { type El, type Heard, sharp, world } from "./scene";
 
 /** One frame, before it's known what of each clip is read: its pages in words, and which frame of which clips it has. */
-type Look = { pages: string; clips: [clip: number, frame: number][]; plain: boolean };
+type Look = {
+  pages: string;
+  clips: [clip: number, frame: number][];
+  plain: boolean;
+  /** it's pages, over nothing or over one clip that's all of the frame */
+  over: boolean;
+};
+/** `over`: only pages change in it, over a clip from one of its frames on, or over nothing. */
+export type Made = Piece & { over?: { clip?: number; first: number } };
 
 const hash = (...of: unknown[]) =>
   createHash("md5")
@@ -70,7 +79,20 @@ export function look(scene: any): Look {
       translate,
     ];
   });
+  const [only] = world.clips,
+    s = only?.box ?? {};
   return {
+    over:
+      !world.clips.size ||
+      (world.clips.size === 1 &&
+        [...world.surfaces].every(
+          (p) =>
+            p.clip || written.indexOf(p.el) > written.findIndex((n) => n.surface?.clip === only),
+        ) &&
+        s.width === world.W &&
+        s.height === world.H &&
+        ![s.left, s.top, s.borderRadius, s.translate, s.rotate].some(Boolean) &&
+        [s.opacity, s.scale].every((n) => Number(n ?? 1) === 1)),
     pages: hash(pages),
     clips: [...world.clips].map((c) => [world.filmed.indexOf(c), world.frame - c.from]),
     plain:
@@ -104,8 +126,8 @@ export const soundName = (film: Film, heard: Heard[]) =>
       [start, loop, stretch, from, volume, kind],
     ]),
   )}.m4a`;
-/** Where the pieces are: a new one wherever other footage comes in, so what moves in time as a whole keeps its pieces. */
-export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boolean): Piece[] {
+/** Where the pieces are: a new one wherever footage comes in or goes, so what moves in time as a whole keeps its pieces. */
+export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boolean): Made[] {
   const { fps = 30 } = film,
     { code, project } = (globalThis as any).raea ?? {},
     all = hash(base(film), depth),
@@ -125,12 +147,27 @@ export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boole
         }),
       ),
     ),
-    out: Piece[] = [];
+    out: Made[] = [];
   for (let from = 0, to = 1; from < looks.length; from = to++) {
-    while (to < looks.length && to - from < fps * 2 && !looks[to].clips.some(([, k]) => k === 0))
+    while (
+      to < looks.length &&
+      to - from < fps * 2 &&
+      !looks[to].clips.some(([, k]) => k === 0) &&
+      looks[to].clips.length === looks[from].clips.length
+    )
       to++;
-    const plain = looks.slice(from, to).every((l) => l.plain);
+    const plain = looks.slice(from, to).every((l) => l.plain),
+      [[clip, first] = [undefined, 0]] = looks[from].clips,
+      held = (k: number) => `${clips[clip!].shown[first + k]}` === `${clips[clip!].shown[first]}`;
     out.push({
+      ...(plain &&
+        looks
+          .slice(from, to)
+          .every(
+            (l, k) => l.over && l.clips[0]?.[0] === clip && (clip === undefined || held(k)),
+          ) && {
+          over: { clip, first },
+        }),
       from,
       to,
       name: `${hash(all, plain ? "" : [whole, from], ...names.slice(from, to))}.mp4`,
@@ -175,9 +212,29 @@ const ROOM = 4e9;
 /** Where pieces are kept. Those that were used least lately make room. */
 export function shelf(dir: string) {
   mkdirSync(dir, { recursive: true });
-  const at = (name: string) => join(dir, name);
+  const at = (name: string) => join(dir, name),
+    making = new Set<string>();
+  let saying: ReturnType<typeof setInterval> | undefined;
   return {
     at,
+    /** Whether a piece is this render's to make. Of those started together for a film's videos, one makes what several have,
+     *  and says so while it does; one that hasn't for a while has stopped. */
+    mine(name: string) {
+      if (!process.env.RAEA_TOGETHER) return true;
+      const by = `${at(name)}.${process.env.RAEA_TOGETHER}`;
+      try {
+        writeFileSync(by, "", { flag: "wx" });
+      } catch {
+        const s = statSync(by, { throwIfNoEntry: false });
+        if (s && Date.now() - s.mtimeMs < 10e3) return false;
+        writeFileSync(by, "");
+      }
+      making.add(by);
+      saying ??= setInterval(() => {
+        for (const f of making) if (existsSync(f)) utimesSync(f, new Date(), new Date());
+      }, 1000);
+      return true;
+    },
     has(name: string) {
       if (!existsSync(at(name))) return false;
       const now = new Date();
@@ -185,9 +242,15 @@ export function shelf(dir: string) {
       return true;
     },
     tidy() {
+      clearInterval(saying);
+      for (const f of making) rmSync(f, { force: true });
       let left = ROOM;
       for (const f of readdirSync(dir)
-        .map((name) => ({ name, ...statSync(at(name)) }))
+        // another render's own notes come and go meanwhile
+        .flatMap((name) => {
+          const s = statSync(at(name), { throwIfNoEntry: false });
+          return s ? { name, size: s.size, mtimeMs: s.mtimeMs } : [];
+        })
         .sort((a, b) => b.mtimeMs - a.mtimeMs))
         if ((left -= f.size) < 0) rmSync(at(f.name), { force: true });
     },

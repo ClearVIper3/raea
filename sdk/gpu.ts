@@ -122,8 +122,10 @@ export function video(source: any, take: (planes: Buffer) => Promise<void> | voi
     done: () => last,
   };
 }
-export async function still(source: any): Promise<Buffer> {
-  const { width, height } = source,
+/** What's drawn in a box of it, from its left and top to its right and bottom, as the chip has it: blue comes first. It's
+ *  taken at once, however late it comes. */
+export async function part(source: any, [x, y, r, b]: number[]): Promise<Buffer> {
+  const [width, height] = [r - x, b - y],
     row = Math.ceil((width * 4) / 256) * 256,
     texture = source.getContext().getCurrentTexture(),
     read = device.createBuffer({
@@ -131,22 +133,26 @@ export async function still(source: any): Promise<Buffer> {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
   const e = device.createCommandEncoder();
-  e.copyTextureToBuffer({ texture }, { buffer: read, bytesPerRow: row }, [width, height]);
+  e.copyTextureToBuffer({ texture, origin: [x, y] }, { buffer: read, bytesPerRow: row }, [
+    width,
+    height,
+  ]);
   device.queue.submit([e.finish()]);
   await read.mapAsync(GPUMapMode.READ);
   const from = new Uint8Array(read.getMappedRange()),
     to = Buffer.alloc(width * height * 4);
   for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const i = y * row + x * 4,
-        o = (y * width + x) * 4;
-      to[o] = from[i + 2];
-      to[o + 1] = from[i + 1];
-      to[o + 2] = from[i];
-      to[o + 3] = 255;
-    }
+    to.set(from.subarray(y * row, y * row + width * 4), y * width * 4);
   read.destroy();
   return to;
+}
+export async function still(source: any): Promise<Buffer> {
+  const dots = await part(source, [0, 0, source.width, source.height]);
+  for (let i = 0; i < dots.length; i += 4) {
+    [dots[i], dots[i + 2]] = [dots[i + 2], dots[i]];
+    dots[i + 3] = 255;
+  }
+  return dots;
 }
 
 /** Shows the canvas in a native window, as large as fits. */
