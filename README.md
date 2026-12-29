@@ -4,27 +4,33 @@
 
 <p align="center">
   <a href="https://renderanything.ai">renderanything.ai</a> ·
-  <a href="#get-it">Download</a> ·
+  <a href="#get-it">Install</a> ·
   <a href="#why-raea-2">Why raea 2</a> ·
   <a href="skills/raea/SKILL.md">What an agent reads</a> ·
   <a href="https://github.com/shinyobjectz/raea/releases">Releases</a>
 </p>
 
-**raea** is the Render Anything Engine: an app where your AI agent makes videos, ads, motion graphics and games, and you say what to change. It runs on your own computer, with the Claude, ChatGPT or Gemini you already pay for, or a free model.
+**raea** is the Render Anything Engine: it makes videos, ads, motion graphics and games from code, on your own computer. Your AI agent writes the code and edits the footage, and you say what to change. It works with Claude Code, Codex, and anything else that can run a command.
 
 The picture above is a film raea drew, 180 frames in 0.8 seconds. [This is all of its code](.github/readme/banner.tsx).
 
 ## Get it
 
-| | Download | |
-|---|---|---|
-| **Mac**, Apple silicon | [raea for Mac](https://raea.io/download/mac) | 88 MB |
-| **Windows** 10 and 11 | [raea for Windows](https://raea.io/download/windows) | 78 MB |
-| **Linux**, x86_64 | [raea for Linux](https://raea.io/download/linux) | 155 MB, or 84 MB as a `.deb` |
+Mac (Apple silicon) and Linux (x86_64):
 
-Open it, choose an AI, and say what you want to make. The app is free and needs no account.
+```sh
+curl -fsSL https://raea.io/install | sh
+```
 
-Coming from raea 0.1? The app moves you to this one, and [your projects stay as they are](#raea-1).
+Windows 10 and 11, in PowerShell:
+
+```powershell
+irm https://raea.io/install.ps1 | iex
+```
+
+That adds the `raea` command, and a skill that tells your agent how to use it. Then ask your agent for something: *“Cut these clips into a 15-second ad with captions.”* It's free and needs no account. On Linux it uses the system's FFmpeg.
+
+Coming from raea 0? [Read this first](#raea-1).
 
 ## What you do with it
 
@@ -32,7 +38,7 @@ Coming from raea 0.1? The app moves you to this one, and [your projects stay as 
 
 - **Give it footage, and cut by the words.** raea hears who says what, and your agent cuts by picking lines, not timecodes. No word is cut in half, and captions and pictures follow the words when the cut changes.
 - **Make every version at once.** An opening, an offer or a size is a factor. Ten versions share one cut, so a change to it reaches all ten.
-- **Comment on the picture.** Pause, point, and write. The agent answers each note with what it was and what it is now.
+- **Comment on the picture.** `raea serve` opens your projects in a browser. Pause, point, and write. The agent answers each note with what it was and what it is now.
 - **See what works.** Watch what others in your field post, find what their best ones have in common, and use that in the next brief.
 - **Set up a workflow.** Do the research, make the draft and stop for your approval, every Monday if you like.
 
@@ -68,9 +74,16 @@ export default film({ width: 1080, height: 1080, fps: 30, frames: 90, view: Oran
 
 It's [Solid](https://www.solidjs.com) and [Three.js](https://threejs.org), which agents already write well. A game is the same thing with no length.
 
-## With your own agent
+## With your agent, or in what you're building
 
-raea's window has Claude Code, Codex, OpenCode, Gemini, Kimi and Qwen in it. To work from one of them outside it instead, open **Settings**, then **Work on it from elsewhere**. That adds raea to Claude Code or Codex, or gives you the lines for anything else that speaks MCP. The agent makes and changes things while you watch in the window. Approving, sharing and sending stay with you.
+An agent that can run commands needs nothing more than the skill. For one that speaks MCP:
+
+```sh
+claude mcp add raea -- raea mcp     # Claude Code
+codex mcp add raea -- raea mcp      # Codex
+```
+
+In your own product, call `raea render scene.tsx out.mp4`. A scene reads what differs from a table, so one file can make every size, offer and language. Approving, sharing and sending stay with a person.
 
 ## Why raea 2
 
@@ -81,20 +94,25 @@ raea 2 starts again with one scene. Solid runs a component once and then changes
 | | raea 1 | raea 2 |
 |---|---|---|
 | The same 10-second ad, start to finish | 5.3 s | **2.1 s** |
-| Mac download | 600 MB | **88 MB** |
-| Windows download | 512 MB | **78 MB** |
+| Mac download | 328 MB | **83 MB** |
 
-<sub>The ad is 1080 × 1920 at 30 frames a second: footage with a slow zoom, a caption for each word and a card. Each is the middle of three runs of the whole command on an M5 Pro, raea 0.2.0 against 2.0.0. Downloads are the app, 0.1.16 against 2.0.0.</sub>
+<sub>The ad is 1080 × 1920 at 30 frames a second: footage with a slow zoom, a caption for each word and a card. Each is the middle of three runs of the whole command on an M5 Pro, raea 0.2.0 against 2.0.0.</sub>
+
+**There's no desktop app for raea 2.** raea turned out to be most useful with an agent, or inside something else, so that's what we work on. The work we'd done on an app is on the [`desktop-app`](https://github.com/shinyobjectz/raea/tree/desktop-app) branch, and the raea 1 app still runs.
 
 ## raea 1
 
-Everything raea 1 was is on the [`raea-1`](https://github.com/shinyobjectz/raea/tree/raea-1) branch, and its releases can still be downloaded. raea 2 can't open a raea 1 project, because those are written in React. It lists them in Settings and plays the videos you made, and never changes them.
+Everything raea 1 was is on the [`raea-1`](https://github.com/shinyobjectz/raea/tree/raea-1) branch, and its releases can still be downloaded. raea 2 can't run a raea 1 project, because those are written in React. The installer puts raea 2 in raea 1's place and leaves your projects alone. To go back:
 
-Some things are only in raea 1: moving parts of a 3D scene by hand, the drag-and-drop timeline, Bevy plugins and Blender, playable ad exports, and searching your own folders and Apple Photos by picture.
+```sh
+curl -fsSL https://raea.io/install | RAEA_VERSION=0.2.0 sh
+```
 
-## Plans
+Some things are only in raea 1: the desktop app, moving parts of a 3D scene by hand, the drag-and-drop timeline, Bevy plugins and Blender, playable ad exports, and searching your own folders and Apple Photos by picture.
 
-The app is free, with everything it makes on your own computer. [Pro and Studio](https://raea.io/pricing/) add review links for clients, backup, publishing and research, at the same prices as before. Teams who want to work in one place in the cloud can [ask for access](https://renderanything.ai).
+## For teams
+
+raea is free on your own computer. Teams who want to make, compare and approve in one place in the cloud can [ask for access](https://renderanything.ai).
 
 ## Work on raea
 

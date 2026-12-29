@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The FFmpeg the app carries, in FOLDER: LGPL, with nothing of anyone else's in it but what's named here. A Mac's is built
+# The FFmpeg raea carries, in FOLDER: LGPL, with nothing of anyone else's in it but what's named here. A Mac's is built
 # from FFmpeg's own release and writes H.264 with the Mac's own chip. Windows' was built the same way by raea 1's
-# tools/release/ffmpeg-win.sh, whose source is published beside it. A Linux has a package for it, so the app carries none.
-#   deploy/app/ffmpeg.sh FOLDER
+# tools/release/ffmpeg-win.sh, whose source is published beside it. A Linux has a package for it, so raea carries none there.
+#   deploy/engine/ffmpeg.sh FOLDER
 set -euo pipefail
 to=$(mkdir -p "${1:?FOLDER}" && cd "$1" && pwd)
 v=9.0.2

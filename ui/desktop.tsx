@@ -1,4 +1,4 @@
-// What there is only in the app (deploy/app): the folder it works in, and the raea that's ready to go in.
+// What there is only in the app (the branch desktop-app): the folder it works in, and the raea that's ready to go in.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { account, give, here, oldVideo, raea1, set } from "./api.ts";
 import { agent } from "./ai.tsx";

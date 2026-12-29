@@ -1,18 +1,29 @@
-// What the app holds besides its window: raea as it is here, the packages it runs on without what nobody runs, Bun, and
-// FFmpeg from the folder that's given. It goes in raea/ beside this, for `tauri build` to take.
+// raea as somebody installs it: raea itself, the packages it runs on without what nobody runs, Bun, and FFmpeg from the
+// folder that's given. It goes in deploy/out/raea, as the installers at raea.io unpack it: bin/raea and share/raea.
 //
-//   bun deploy/app/pack.mjs FFMPEG_FOLDER
-import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+//   bun deploy/engine/pack.mjs FFMPEG_FOLDER
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 
 const [ffmpeg] = process.argv.slice(2),
   here = import.meta.dir,
   repo = resolve(here, "../.."),
-  to = join(here, "raea"),
+  out = join(repo, "deploy/out/raea"),
+  to = join(out, "share/raea"),
   exe = process.platform === "win32" ? ".exe" : "";
-if (!ffmpeg) throw new Error("bun deploy/app/pack.mjs FFMPEG_FOLDER");
-rmSync(to, { recursive: true, force: true });
+if (!ffmpeg) throw new Error("bun deploy/engine/pack.mjs FFMPEG_FOLDER");
+rmSync(out, { recursive: true, force: true });
 mkdirSync(join(to, "bin"), { recursive: true });
+mkdirSync(join(out, "bin"));
 for (const f of [
   "sdk",
   "ui",
@@ -54,10 +65,16 @@ for (const f of readdirSync(packages, { recursive: true }))
     rmSync(join(packages, f), { force: true });
 
 if (process.platform === "win32") {
-  const line = ["rustc", "-O", join(import.meta.dirname, "raea.rs"), "-o"];
-  if (!Bun.spawnSync([...line, join(to, "sdk/bin/raea.exe")], { stderr: "inherit" }).success)
+  const raea = join(out, "bin/raea.exe"),
+    line = ["rustc", "-O", "-C", "target-feature=+crt-static", join(here, "raea.rs"), "-o", raea];
+  if (!Bun.spawnSync(line, { stderr: "inherit" }).success)
     throw new Error("raea.exe couldn't be made");
-}
+  cpSync(raea, join(to, "sdk/bin/raea.exe"));
+} else cpSync(join(here, "raea.sh"), join(out, "bin/raea"));
+writeFileSync(
+  join(out, "README.txt"),
+  "raea, the Render Anything Engine. Start with: raea help\nhttps://github.com/shinyobjectz/raea\n",
+);
 for (const [from, name] of [
   [process.execPath, "bun"],
   // a Linux has a package for it
@@ -83,4 +100,4 @@ if (process.env.APPLE_SIGNING_IDENTITY)
 const size = readdirSync(to, { recursive: true })
   .map((f) => statSync(join(to, f)))
   .reduce((n, s) => n + (s.isFile() ? s.size : 0), 0);
-console.log(`${Math.round(size / 1e6)} MB in ${to}`);
+console.log(`${Math.round(size / 1e6)} MB in ${out}`);

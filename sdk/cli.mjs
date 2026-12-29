@@ -17,6 +17,7 @@ import { turn } from "./turns.ts";
 
 const OPTIONS = {
   at: { type: "string" },
+  out: { type: "string", short: "o" },
   input: { type: "string" },
   record: { type: "string" },
   hidden: { type: "boolean" },
@@ -98,7 +99,7 @@ const {
     values: v,
     positionals: [command, ...args],
   } = given,
-  [file, out] = args;
+  [file, out = v.out] = args;
 if (!command || command === "help") {
   const show = (...f) =>
       f

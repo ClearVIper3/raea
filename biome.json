@@ -1,15 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "files": {
-    "includes": [
-      "**",
-      "!**/*.lock",
-      "!tests/scratch",
-      "!deploy/app/raea",
-      "!deploy/app/gen",
-      "!tests/unit/films/*.json",
-      "!**/*.md"
-    ]
+    "includes": ["**", "!**/*.lock", "!tests/scratch", "!tests/unit/films/*.json", "!**/*.md"]
   },
   "formatter": {
     "indentStyle": "space",
