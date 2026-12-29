@@ -39,6 +39,7 @@ Coming from raea 0? [Read this first](#raea-1).
 - **Give it footage, and cut by the words.** raea hears who says what, and your agent cuts by picking lines, not timecodes. No word is cut in half, and captions and pictures follow the words when the cut changes.
 - **Make every version at once.** An opening, an offer or a size is a factor. Ten versions share one cut, so a change to it reaches all ten.
 - **Comment on the picture.** `raea serve` opens your projects in a browser. Pause, point, and write. The agent answers each note with what it was and what it is now.
+- **Watch it being made.** Open a project while your agent works on it, and it plays as it is now. A change shows a second or two later, while it plays, and only the parts it's in are made again.
 - **See what works.** Watch what others in your field post, find what their best ones have in common, and use that in the next brief.
 - **Set up a workflow.** Do the research, make the draft and stop for your approval, every Monday if you like.
 
