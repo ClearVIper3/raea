@@ -1,7 +1,7 @@
 // The agents that do the work, each on a subscription everyone here shares: signing one in, choosing which works, and
 // whether it has been working.
 import { createSignal, For, Show } from "solid-js";
-import { here, picture, set, setUnsigned, signIn, signOut, unsigned } from "./api.ts";
+import { fetchAgent, here, picture, set, setUnsigned, signIn, signOut, unsigned } from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
@@ -20,11 +20,14 @@ import {
   Top,
 } from "./parts.tsx";
 
-/** Whose each is, and the logo it goes by. */
+/** Whose plan each is on, and the logo it goes by. */
 const OF: Record<string, { name: string; by: string; logo: string; free?: boolean }> = {
-  claude: { name: "Claude", by: "Anthropic", logo: "claude" },
-  codex: { name: "Codex", by: "OpenAI", logo: "openai" },
+  claude: { name: "Claude", by: "Claude", logo: "claude" },
+  codex: { name: "Codex", by: "ChatGPT", logo: "openai" },
   opencode: { name: "OpenCode", by: "OpenCode", logo: "opencode", free: true },
+  gemini: { name: "Gemini", by: "Google AI", logo: "gemini" },
+  kimi: { name: "Kimi", by: "Kimi", logo: "kimi" },
+  qwen: { name: "Qwen", by: "Qwen", logo: "qwen", free: true },
 };
 export const agent = (a: string): (typeof OF)[string] => OF[a] ?? { name: a, by: "", logo: a };
 export const signedIn = (a: string) => a in here().accounts;
@@ -138,6 +141,26 @@ function Card(p: { of: string }) {
     </article>
   );
 }
+/** One that isn't on this computer, and could be. */
+const Could = (p: { of: string }) => (
+  <article>
+    <header>
+      <AppLogo of={agent(p.of).logo} />
+    </header>
+    <div class="says">
+      <div>
+        <b>{agent(p.of).name}</b>
+        <small>
+          {agent(p.of).free ? "Free models, no sign-in" : `Your ${agent(p.of).by} subscription`}
+        </small>
+      </div>
+    </div>
+    <Button onClick={() => act(fetchAgent(p.of), `${agent(p.of).name} is here`)}>
+      <Icon name="download" />
+      Get {agent(p.of).name}
+    </Button>
+  </article>
+);
 const STATE: Record<string, string> = {
   waiting: "Waiting to start",
   running: "Working",
@@ -163,13 +186,16 @@ export function Ai() {
           <For
             each={here().agents}
             fallback={
-              <None>
-                There’s no agent on this computer: install Claude Code, Codex or OpenCode.
-              </None>
+              <Show when={!here().fetched.length}>
+                <None>
+                  There’s no agent on this computer: install Claude Code, Codex or OpenCode.
+                </None>
+              </Show>
             }
           >
             {(a) => <Card of={a} />}
           </For>
+          <For each={here().fetched}>{(a) => <Could of={a} />}</For>
         </div>
         <div class="rows">
           <label class="row">
@@ -181,7 +207,9 @@ export function Ai() {
               <small>
                 {here().paused
                   ? "Paused. What’s asked for waits."
-                  : "Everyone here works on the same sign-in"}
+                  : here().account
+                    ? "What’s asked for starts by itself"
+                    : "Everyone here works on the same sign-in"}
               </small>
             </div>
             <input

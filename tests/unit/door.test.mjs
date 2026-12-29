@@ -76,7 +76,7 @@ test("nobody goes in without signing in, and then only where there's a page for 
   const bo = await signIn("bo@oak.example");
   assert.equal(bo.to, "/@oak/");
   const is = await (await get("@oak/api", bo.cookie)).json();
-  assert.deepEqual([is.person, is.admin, is.name], ["bo", false, "Oak"]);
+  assert.deepEqual([is.person, is.admin, is.name], ["bo", false, "Oak"], JSON.stringify(is));
   assert.equal((await get("@elm/api", bo.cookie)).status, 404, "it isn't even said to be there");
   assert.deepEqual(
     (await (await get("@oak/api/workspaces", bo.cookie)).json()).map((w) => w.name),

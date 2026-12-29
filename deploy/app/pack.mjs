@@ -30,6 +30,9 @@ const got = Bun.spawnSync([process.execPath, "install", "--production", "--froze
 });
 if (!got.success) throw new Error("its packages couldn't be installed");
 
+// what a shell would find them by, and what a Linux of another kind would run
+for (const f of ["node_modules/.bin", "node_modules/@takumi-rs/core-linux-x64-musl"])
+  rmSync(join(to, f), { recursive: true, force: true });
 const packages = join(to, "node_modules"),
   system = `${process.platform}-${process.arch}`;
 /** What of a package is never run here. */

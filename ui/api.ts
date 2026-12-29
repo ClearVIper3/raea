@@ -58,6 +58,8 @@ export type Workspace = Flow & {
   /** who does the work, of the agents there are */
   agent: string;
   agents: string[];
+  /** the ones raea could fetch for them */
+  fetched: string[];
   /** the ones signed in, and as whom */
   accounts: Record<string, string>;
   /** nothing new starts */
@@ -200,6 +202,12 @@ export const signIn = (agent: string, code?: string): Promise<{ link: string; co
 /** Asks something of the account at raea: begin, leave, look, copy, computers or restore. */
 export const account = <T = null>(what: string, body: object = {}): Promise<T> =>
   fetch(`${HOME}api/account/${what}`, { method: "POST", body: JSON.stringify(body) }).then(answer);
+/** Has an agent that isn't on this computer fetched. */
+export const fetchAgent = (agent: string) =>
+  fetch(`${HOME}api/signin/${agent}`, {
+    method: "POST",
+    body: JSON.stringify({ fetch: true }),
+  }).then(answer);
 export const signOut = (agent: string) =>
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
     answer,

@@ -107,23 +107,29 @@ function Home() {
               }
             />
             <small>
-              {many(here().spaces.filter((s) => !s.archived).length, "space")},{" "}
-              {names().length === 1 ? "one person" : `${names().length} people`}
+              {many(here().spaces.filter((s) => !s.archived).length, "space")}
+              {here().account
+                ? ""
+                : names().length === 1
+                  ? ", one person"
+                  : `, ${names().length} people`}
             </small>
           </div>
         </header>
         <div class="tiles">
           <Tile
-            wide
+            wide={!here().account}
             name="AI"
             says={
               works()
                 ? `${agent(works()!).name} does the work`
-                : "Not signed in, so nothing can start"
+                : here().agents.length
+                  ? "Not signed in, so nothing can start"
+                  : "Choose who does the work"
             }
             onOpen={() => go("~settings", "ai")}
           >
-            <For each={here().agents}>
+            <For each={[...here().agents, ...here().fetched].slice(0, 3)}>
               {(a) => (
                 <span class={["plate", { off: !signedIn(a) }]}>
                   <Glow src={picture(agent(a).logo)} />
@@ -132,14 +138,17 @@ function Home() {
               )}
             </For>
           </Tile>
-          <Tile
-            name="People"
-            says={names().join(", ")}
-            art="crowd"
-            onOpen={() => go("~settings", "people")}
-          >
-            <For each={everyone().slice(0, 5)}>{(x) => <Face who={x.name} />}</For>
-          </Tile>
+          {/* nobody else is on somebody's own computer */}
+          <Show when={!here().account}>
+            <Tile
+              name="People"
+              says={names().join(", ")}
+              art="crowd"
+              onOpen={() => go("~settings", "people")}
+            >
+              <For each={everyone().slice(0, 5)}>{(x) => <Face who={x.name} />}</For>
+            </Tile>
+          </Show>
           <Show when={here().apps}>
             {(on) => (
               <Tile
@@ -172,7 +181,7 @@ function Home() {
             </Tile>
           </Show>
           <Tile
-            wide
+            wide={!here().account}
             name="Spending"
             says={here().limit ? `Stops at ${dollars(here().limit!)} a month` : "This month"}
             art="sum"

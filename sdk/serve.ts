@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
-import { agents } from "./agent.ts";
+import { agents, FETCHED, fetched } from "./agent.ts";
 import { door } from "./door.ts";
 import {
   identities,
@@ -436,7 +436,14 @@ function workspace(root: string, socket = false) {
       tell({ changed: "workspace.md" });
     };
   for (const a of agents()) void look(a);
-  async function signing(agent: string, { code, out }: { code?: string; out?: boolean }) {
+  async function signing(
+    agent: string,
+    { code, out, fetch }: { code?: string; out?: boolean; fetch?: boolean },
+  ) {
+    if (fetch) {
+      await fetched(agent);
+      return look(agent);
+    }
     if (out) {
       await signOut(agent);
       return look(agent);
@@ -456,6 +463,8 @@ function workspace(root: string, socket = false) {
       logo: factors.logo,
       agent: factors.agent ?? all.find((a) => accounts.has(a)) ?? all[0] ?? "",
       agents: all,
+      // on somebody's own computer, what they could have
+      fetched: account.own() ? Object.keys(FETCHED).filter((a) => !all.includes(a)) : [],
       paused: factors.paused === "yes",
       copies: factors.copies === "yes",
       limit: +factors.limit || undefined,
@@ -575,6 +584,8 @@ function workspace(root: string, socket = false) {
 
   /** An app's own picture, from whoever keeps them. It says when it has none. */
   async function picture(name: string) {
+    if (name === "opencode")
+      return new Response(Bun.file(new URL("../ui/opencode.svg", import.meta.url)));
     const r = /^\w+$/.test(name)
       ? await fetch(`${process.env.RAEA_LOGOS ?? "https://logos.composio.dev/api"}/${name}`, {
           signal: AbortSignal.timeout(20e3),

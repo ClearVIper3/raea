@@ -24,6 +24,7 @@ import {
 import { day, days, many, STANDS, summary } from "./arrange.ts";
 import { Look, Subject } from "./subject.tsx";
 import { go, logo, newSpace } from "./main.tsx";
+import { works } from "./ai.tsx";
 import {
   None,
   act,
@@ -320,16 +321,32 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
         <Show
           when={p.one || here().spaces.length}
           fallback={
-            <None
-              does={
-                <Button kind="main" icon="plus" onClick={newSpace}>
-                  New space
-                </Button>
+            <Show
+              when={!here().account || works()}
+              fallback={
+                <None
+                  does={
+                    <Button kind="main" onClick={() => go("~settings", "ai")}>
+                      Choose an AI
+                    </Button>
+                  }
+                >
+                  First, who does the work: the Claude, ChatGPT or Gemini you already pay for, or a
+                  free one.
+                </None>
               }
             >
-              Start with a space: somewhere for one brand’s projects, its files and what works for
-              it.
-            </None>
+              <None
+                does={
+                  <Button kind="main" icon="plus" onClick={newSpace}>
+                    New space
+                  </Button>
+                }
+              >
+                Start with a space: somewhere for one brand’s projects, its files and what works for
+                it.
+              </None>
+            </Show>
           }
         >
           <Show when={!p.one}>

@@ -12,6 +12,8 @@ const HOW: Record<
     link: RegExp;
     code?: RegExp;
     status: string[];
+    /** what its status says of somebody signed in, where it doesn't fail for nobody */
+    is?: RegExp;
     who: (said: string) => string;
     out: string[];
   }
@@ -31,6 +33,22 @@ const HOW: Record<
     who: () => "",
     out: ["codex", "logout"],
   },
+  gemini: {
+    asks: ["agy", "login", "--no-browser"],
+    link: /https:\/\/accounts\.google\.com\/[^\s\x07\x1b]+/,
+    status: ["agy", "login", "--status"],
+    who: (said) => /[^\s<(]+@[^\s>)]+/.exec(said)?.[0] ?? "",
+    out: ["agy", "logout"],
+  },
+  kimi: {
+    asks: ["kimi", "login"],
+    link: /https:\/\/www\.kimi\.(?:com|ai)\/[^\s\x07\x1b]*authorize_device[^\s\x07\x1b]*/,
+    code: /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/,
+    status: ["kimi", "provider", "list"],
+    is: /source=/,
+    who: () => "",
+    out: ["kimi", "provider", "remove", "managed:kimi-code"],
+  },
 };
 /** Its line, as it's started here: on Windows a script needs something to run it. */
 function line([program, ...rest]: string[]) {
@@ -40,10 +58,10 @@ function line([program, ...rest]: string[]) {
 /** Who an agent is signed in as, "" if it doesn't say or needs no sign-in, or nothing if it isn't signed in. */
 export async function signedIn(agent: string): Promise<string | undefined> {
   if (!Object.hasOwn(HOW, agent)) return "";
-  const { status, who } = HOW[agent],
+  const { status, is, who } = HOW[agent],
     p = Bun.spawn(line(status), { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
     said = await new Response(p.stdout).text();
-  if (await p.exited) return;
+  if ((await p.exited) || (is && !is.test(said))) return;
   try {
     return who(said);
   } catch {
@@ -101,7 +119,9 @@ export function signIn(agent: string, ended: (wrong?: string) => void): Promise<
 export function signInCode(agent: string, code: string) {
   const s = open.get(agent);
   if (!s) throw new Refused("that sign-in has ended: start again");
-  if (!/^[\w#.~-]{10,600}$/.test(code)) throw new Refused("that isn't the code the page shows");
+  // Google's may be the address its page ends on
+  if (!/^[\w#.~/:?&=%+-]{10,2000}$/.test(code))
+    throw new Refused("that isn't the code the page shows");
   s.say(code);
 }
 export const stopSignIns = () => {

@@ -3,9 +3,9 @@
 // raea, and the project's own files. That keeps an honest agent in its place; what holds one that isn't is the container
 // it's in, since a scene is code.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, found, join, real, resolve, sep } from "./path.ts";
+import { basename, delimiter, dirname, found, join, real, resolve, sep } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { muddled } from "./edit/learned.ts";
 import { learned, missed, Refused, start } from "./edit/project.ts";
@@ -88,9 +88,67 @@ export const AGENTS: Record<string, Agent> = {
       }),
     }),
   },
+  // Google's, on a Gemini plan
+  gemini: {
+    program: "agy",
+    bridge: ["acp"],
+    asks: "default",
+    env: () => ({}),
+  },
+  kimi: { program: "kimi", bridge: ["acp"], asks: "default", env: () => ({}) },
+  // on a key of its own, which its program is given
+  qwen: { program: "qwen", bridge: ["--acp"], asks: "default", env: () => ({}) },
 };
-/** The agents there are here. */
-export const agents = () => Object.keys(AGENTS).filter((a) => found(AGENTS[a].program));
+/** What raea can fetch for somebody who has none of them, from whoever makes it. */
+export const FETCHED: Record<string, string> = {
+  claude: "@anthropic-ai/claude-code",
+  codex: "@openai/codex",
+  opencode: "opencode-ai",
+};
+const kept = (name: string) => join(HOME, "agents", `${name}-here`);
+/** The agents there are here: one that was fetched is found like any other. */
+export function agents() {
+  const at = process.env.PATH!.split(delimiter);
+  for (const name of Object.keys(FETCHED)) {
+    const file = join(kept(name), "at");
+    if (!existsSync(file)) continue;
+    const dir = readFileSync(file, "utf8");
+    if (!at.includes(dir)) at.push(dir);
+  }
+  process.env.PATH = at.join(delimiter);
+  return Object.keys(AGENTS).filter((a) => found(AGENTS[a].program));
+}
+/** Fetches one. None of what comes with it is run: its program is there as it is. */
+export async function fetched(name: string) {
+  if (!Object.hasOwn(FETCHED, name)) throw new Refused(`raea can't fetch ${name}`);
+  const dir = kept(name),
+    half = `${dir}.${process.pid}`;
+  await Bun.write(join(half, "package.json"), "{}");
+  const add = Bun.spawn([process.execPath, "add", "--ignore-scripts", "--exact", FETCHED[name]], {
+      cwd: half,
+      stdout: "ignore",
+      stderr: "pipe",
+      timeout: 15 * 60e3,
+    }),
+    said = await new Response(add.stderr).text();
+  const program = `${name}${process.platform === "win32" ? ".exe" : ""}`,
+    at =
+      !(await add.exited) &&
+      // the plainest of what's there for this kind of computer
+      readdirSync(join(half, "node_modules"), { recursive: true })
+        .map((f) => `${f}`.replaceAll("\\", "/"))
+        .filter(
+          (f) => basename(f) === program && Bun.file(join(half, "node_modules", f)).size > 1e7,
+        )
+        .sort((a, b) => a.length - b.length)[0];
+  if (!at) {
+    rmSync(half, { recursive: true, force: true });
+    throw new Refused(`${name} couldn't be fetched: ${said.trim().split("\n").at(-1)}`);
+  }
+  await Bun.write(join(half, "at"), dirname(join(dir, "node_modules", at)));
+  rmSync(dir, { recursive: true, force: true });
+  renameSync(half, dir);
+}
 
 /** The line that has an agent speak ACP. */
 async function bridge(name: string, program: string): Promise<string[]> {
@@ -217,7 +275,8 @@ export async function work(
 ) {
   const uses = meter(dir, most);
   uses.check();
-  name ??= agents()[0];
+  const all = agents();
+  name ??= all[0];
   if (!name)
     throw new Refused(`there's no agent here: install ${Object.keys(AGENTS).join(" or ")}`);
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
@@ -309,7 +368,11 @@ export async function work(
     else if (waiting.has(m.id)) {
       const { yes, no } = waiting.get(m.id)!;
       waiting.delete(m.id);
-      m.error ? no(new Refused(m.error.data?.message ?? m.error.message)) : yes(m.result);
+      if (!m.error) yes(m.result);
+      // the protocol's own number for it
+      else if (m.error.code === -32000)
+        no(new Refused(`${name} isn't signed in: that's under Settings, AI`));
+      else no(new Refused(m.error.data?.message ?? m.error.message));
     }
   };
   let line = "";

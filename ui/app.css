@@ -5729,8 +5729,8 @@ footer.columns {
   position: relative;
   display: grid;
   place-items: center;
-  width: 112px;
-  height: 112px;
+  width: min(112px, 28%);
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--large);
   background: var(--raised);
