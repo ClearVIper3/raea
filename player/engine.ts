@@ -100,7 +100,7 @@ async function go(p: Playing, to: number) {
     return;
   }
   if (to < p.at) {
-    p.live.end();
+    leave(p);
     p.live = await stage(p.film, undefined, p.known?.depth);
     p.at = -1;
   }
@@ -113,6 +113,18 @@ async function go(p: Playing, to: number) {
   for (const s of world.surfaces) s.stale = true;
   near(to, 1.5);
   await p.live.step(++p.at);
+}
+
+/** Clears a scene away, with what it has on the graphics chip. */
+function leave({ live }: Playing) {
+  let scene: any = [...world.surfaces][0]?.mesh ?? [...world.models][0];
+  while (scene?.parent) scene = scene.parent;
+  for (const s of world.surfaces) s.texture?.dispose();
+  scene?.traverse((o: any) => {
+    o.geometry?.dispose();
+    for (const m of [o.material ?? []].flat()) m.dispose();
+  });
+  live.end();
 }
 
 /** Takes a film's code in, in place of whatever was playing. */
@@ -144,7 +156,7 @@ async function take(bundle: Bundle) {
   await prepare(film, bundle.models);
   lap("fonts");
   unplanned();
-  on?.live.end();
+  if (on) leave(on);
   on = undefined;
   const known = film.frames ? await rehearse(film) : undefined;
   lap("rehearse");
@@ -165,28 +177,26 @@ async function take(bundle: Bundle) {
     t,
   };
 }
-let mixing: Promise<Worker> | undefined,
-  job = 0;
-const mixed = new Map<number, (r: { made?: Float32Array[]; error?: string }) => void>();
+let thread: Promise<Worker> | undefined,
+  /** the end of the mix that's being made: one at a time, and only for the newest cut */
+  made: Promise<unknown> = Promise.resolve();
 /** The thread that mixes. It's kept, and what it has heard with it, so a changed cut only reads what's new. */
-async function another() {
+async function mixes() {
   const code = await read("player:mixing.js", 0),
     w = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-  w.onmessage = async ({ data }) => {
-    if (data.job) {
-      mixed.get(data.job)!(data);
-      return mixed.delete(data.job);
-    }
-    const sound = await samples(data.file, data.how).catch((e) => {
+  w.addEventListener("message", async ({ data: { file, how, id } }) => {
+    if (!file) return;
+    const sound = await samples(file, how).catch((e) => {
       wrong(e);
       return new Float32Array(2);
     });
-    w.postMessage({ id: data.id, sound }, [sound.buffer]);
-  };
+    w.postMessage({ id, sound }, [sound.buffer]);
+  });
   return w;
 }
 async function sounds(p: Playing) {
-  if (!p.known?.heard.length) return;
+  await made;
+  if (on !== p || !p.known?.heard.length) return;
   const t = performance.now(),
     heard = await Promise.all(
       p.known.heard.map(async ({ props, from, volume, kind }) => {
@@ -204,16 +214,19 @@ async function sounds(p: Playing) {
         };
       }),
     ),
-    w = await (mixing ??= another()),
-    mine = ++job;
-  w.postMessage({ job: mine, heard, fps: p.fps, frames: p.frames, lufs: p.film.lufs });
-  const { made, error } = await new Promise<{ made?: Float32Array[]; error?: string }>((go) =>
-    mixed.set(mine, go),
-  );
-  if (!made) throw new Error(error);
+    w = await (thread ??= mixes()),
+    { sides, error } = await new Promise<{ sides?: Float32Array[]; error?: string }>((go) => {
+      w.addEventListener("message", function done({ data }) {
+        if (data.file) return;
+        w.removeEventListener("message", done);
+        go(data);
+      });
+      w.postMessage({ heard, fps: p.fps, frames: p.frames, lufs: p.film.lufs });
+    });
+  if (!sides) throw new Error(error);
   if (on !== p) return;
-  const b = new AudioBuffer({ length: made[0].length, numberOfChannels: 2, sampleRate: RATE });
-  made.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+  const b = new AudioBuffer({ length: sides[0].length, numberOfChannels: 2, sampleRate: RATE });
+  sides.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
   p.sound = b;
   tell("sound", { took: performance.now() - t });
   if (rolling) speak();
@@ -241,7 +254,7 @@ async function ahead() {
       // one that's been drawn ahead is as good as there
       for (const d of waiting.splice(0, have < 0 ? Infinity : have)) back(d);
       first = { ...w, t };
-      if (w.bundle && on) void sounds(on).catch(wrong);
+      if (w.bundle && on) made = sounds(on).catch(wrong);
       continue;
     }
     if (!on || next >= on.frames || !room()) {
