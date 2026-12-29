@@ -18,6 +18,7 @@ import { plays, RATE } from "./edit/cut.ts";
 import { shape } from "./edit/learned.ts";
 import { said } from "./edit/listen.ts";
 import { filesIn, json, learned, opened, page, type Project, Refused } from "./edit/project.ts";
+import { times } from "./edit/report.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
 import { ffmpeg, probe } from "./ffmpeg.ts";
 import { has } from "./outside.ts";
@@ -257,8 +258,7 @@ const lasted = (p: Post, now = Date.now()) => (p.until ?? now) - p.at;
  *  once it's a week old; an ad by how long it ran, since nobody pays for long for one that doesn't work. YouTube says only
  *  how often something was seen, and ads are seen there too, so nothing's made of that. */
 export function scored(posts: Post[], now = Date.now()): Post[] {
-  const times = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}×`,
-    ran = (x: Post) => lasted(x, now) / DAY,
+  const ran = (x: Post) => lasted(x, now) / DAY,
     // an ad that ran in twenty copies is one ad
     each = posts.filter((x) => !x.same);
   return posts.map(({ times: _, score: __, says: ___, went: ____, ...p }) => {

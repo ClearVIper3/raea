@@ -4,33 +4,11 @@ import { For } from "solid-js";
 import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
 import type { Shader, Values } from "../shader";
-import { type Cut as Worked, type Factors, RATE, sourceAt, spans } from "./cut";
-import { type Box, type Person, type Spot, spot, type Thing, turns } from "./look";
+import type { loaded } from "./commands";
+import { type Cut as Worked, end, plays, RATE, sourceAt, spans } from "./cut";
+import { type Box, type Spot, spot, turns } from "./look";
 
-export type Loaded = {
-  cut: Worked;
-  files: Map<
-    number,
-    {
-      path: string;
-      level: Int8Array;
-      width: number;
-      height: number;
-      people: Person[];
-      things: Thing[];
-      voices?: { from: number; to: number; who: string }[];
-    }
-  >;
-  factors: Factors /** what a string like "212-240" names */;
-  named: (of: string) => {
-    pick?: number;
-    spans: { source: number; from: number; to: number }[];
-    ids?: number[];
-    on?: boolean;
-    text: string;
-  };
-  gone: (of: string) => string;
-};
+export type Loaded = ReturnType<typeof loaded>;
 export const project = (): Loaded => {
   const p = (globalThis as any).raea?.project;
   if (!p) throw new Error("this needs a project with footage in it: raea add FILE");
@@ -89,16 +67,13 @@ export function Cut(props: {
   values?: Values | ((now: Now) => Values);
 }) {
   const { cut, files } = project(),
-    at = useFrame(),
-    end = (p: { start: number; from: number; to: number }) => p.start + p.to - p.from;
+    at = useFrame();
   const pictures = cut.pictures
     .map((p) => ({ ...p, first: frame(p.start), frames: frame(end(p)) - frame(p.start) }))
     .filter((p) => p.frames > 0 && files.get(p.source)!.width);
   const talks = turns(pictures, (id) => files.get(id)!);
   // where one part carries straight on from another there's no cut to hear
-  const heard = cut.parts.reduce<
-    { source: number; from: number; to: number; start: number; pick: number }[]
-  >((l, p) => {
+  const heard = cut.parts.reduce<typeof cut.parts>((l, p) => {
     const last = l.at(-1);
     if (last && last.source === p.source && last.to === p.from) last.to = p.to;
     else l.push({ ...p });
@@ -173,11 +148,9 @@ export function Cut(props: {
 
 /** When a pick is on: from its first part to its last. */
 const showing = (cut: Worked, pick: number): [number, number][] => {
-  const l = (cut.picks.find((k) => k.id === pick)?.over ? cut.pictures : cut.parts).filter(
-      (p) => p.pick === pick,
-    ),
-    z = l.at(-1);
-  return z ? [[l[0].start, z.start + z.to - z.from]] : [];
+  const all = cut.picks.find((k) => k.id === pick)?.over ? cut.pictures : cut.parts,
+    l = all.filter((p) => p.pick === pick);
+  return l.length ? [[l[0].start, end(l.at(-1)!)]] : [];
 };
 export type Shown = { from: number; frames: number; text: string };
 /** When something is on, in frames, once for every time it is: "212" or "212-240" for words, "212-" from a word to the end
@@ -185,26 +158,20 @@ export type Shown = { from: number; frames: number; text: string };
 export function when(of: string): Shown[] {
   const { cut, named } = project(),
     n = named(of),
-    out: { from: number; to: number; text: string }[] = [],
-    end = (pick: number) => {
-      const p = cut.parts.findLast((q) => q.pick === pick)!;
-      return p.start + p.to - p.from;
-    };
+    out: { from: number; to: number; text: string }[] = [];
   if (n.ids) {
     const ids = new Set(n.ids);
     let was = -2;
-    cut.words
-      .filter((w) => w.heard >= 0.5)
-      .forEach((w, i) => {
-        if (!ids.has(w.id)) return;
-        const last = out.at(-1),
-          to = n.on ? end(w.pick) : w.to;
-        if (last && was === i - 1) {
-          last.to = to;
-          last.text += ` ${w.text}`;
-        } else out.push({ from: w.from, to, text: w.text });
-        was = i;
-      });
+    cut.words.filter(plays).forEach((w, i) => {
+      if (!ids.has(w.id)) return;
+      const last = out.at(-1),
+        to = n.on ? showing(cut, w.pick)[0][1] : w.to;
+      if (last && was === i - 1) {
+        last.to = to;
+        last.text += ` ${w.text}`;
+      } else out.push({ from: w.from, to, text: w.text });
+      was = i;
+    });
   } else
     for (const [from, to] of n.pick
       ? showing(cut, n.pick)
@@ -279,7 +246,7 @@ export function Captions(props: {
     most = Math.max(1, props.words ?? 5),
     ends = (w: { text: string }, by: RegExp) => by.test(w.text);
   const words = cut.words
-      .filter((w) => w.heard >= 0.5)
+      .filter(plays)
       .map((w) => ({ ...w, first: frame(w.from), last: Math.max(frame(w.from) + 1, frame(w.to)) }))
       .filter((w) => !only || only.some((o) => w.first >= o.from && w.first < o.from + o.frames)),
     groups: (typeof words)[] = [];
@@ -313,7 +280,7 @@ export function Captions(props: {
       to = Math.min(
         lines[i + 1]?.[0].first ?? Infinity,
         l.at(-1)!.last + Math.round((props.after ?? 0.25) * world.fps),
-        frame(shot.start + shot.to - shot.from),
+        frame(end(shot)),
       );
     return {
       text: l.map((w) => w.text).join(" "),
