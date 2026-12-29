@@ -5171,83 +5171,74 @@ footer.columns {
   }
 }
 
-/* the three layers, each standing on the wider one below. The open one takes the room, and none of them changes place */
-.sheets {
-  --edge-size: 52px;
-  --step: 16px;
+/* the three levels, a step up each to the right, over the one matrix. The open one is of a piece with it */
+.levels {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  > section {
-    position: relative;
-    z-index: calc(3 - var(--down));
+  container-type: inline-size;
+  > nav {
     display: flex;
-    flex: 0 0 var(--edge-size);
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    margin-inline: calc((2 - var(--down)) * var(--step));
-    overflow: hidden;
-    border-radius: var(--large);
-    background: color-mix(in oklab, var(--card), var(--frame) 34%);
-    box-shadow: var(--rise);
-    transition:
-      flex-grow 0.5s var(--ease),
-      background 0.5s var(--ease);
-    /* the one below comes out from under it */
-    + section {
-      flex-basis: calc(var(--edge-size) + 12px);
-      margin-top: -12px;
-      padding-top: 12px;
-    }
-    &.front {
-      flex-grow: 1;
-      background: var(--card);
-      box-shadow: var(--float);
-    }
-    &.shut:not(.front) {
-      background: var(--frame);
-      box-shadow: inset 0 0 0 1px var(--line);
-    }
-    > :is(header, button) {
-      display: flex;
-      flex: none;
-      gap: 12px;
-      align-items: center;
-      width: 100%;
-      height: var(--edge-size);
-      padding: 0 16px;
-    }
+    flex: none;
+    align-items: end;
     > button {
+      position: relative;
+      display: flex;
+      flex: 0 1 224px;
+      flex-direction: column;
+      justify-content: end;
+      min-width: 0;
+      height: calc(56px + var(--up) * 12px);
+      margin: 0 -1px -1px 0;
+      padding: 0 16px 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--large) var(--large) 0 0;
+      background: var(--frame);
       color: var(--soft);
-      transition: color var(--quick);
+      text-align: left;
+      transition:
+        background var(--quick),
+        color var(--quick);
       &:hover {
         color: var(--ink);
       }
-      p {
-        flex: 1;
+      &[aria-current] {
+        z-index: 1;
+        border-bottom-color: transparent;
+        background: var(--card);
+        color: var(--ink);
       }
     }
-    > header {
-      padding-right: 8px;
-      .does {
-        margin-left: auto;
-      }
+    b {
+      display: flex;
+      gap: 6px;
+      align-items: center;
     }
-    h2 {
-      flex: none;
-    }
-    p {
-      min-width: 0;
+    small {
       overflow: hidden;
       color: var(--soft);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .does {
+      flex: none;
+      margin: 0 0 8px auto;
+    }
+  }
+  > section {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--large);
+    border-top-left-radius: 0;
+    background: var(--card);
     > .matrix {
       margin: 0;
-      padding: 4px 16px 16px;
+      padding: 16px;
       animation: arrive 0.4s var(--ease);
     }
   }
@@ -5255,35 +5246,38 @@ footer.columns {
     margin-left: -12px;
     box-shadow: 0 0 0 2px var(--card);
   }
-  /* on a phone, what it comes to has a line of its own */
-  @media (width < 640px) {
-    --step: 6px;
-    > .front > header {
+  /* where there's little room, what's done with a level has a line of its own over them */
+  @container (width < 720px) {
+    > nav {
       flex-wrap: wrap;
-      gap: 0 12px;
-      height: auto;
-      padding: 8px 8px 8px 16px;
-      p {
+      > button {
+        flex: 1 1 0;
+        &:last-of-type {
+          margin-right: 0;
+        }
+      }
+      .does {
+        order: -1;
         flex: 1 0 100%;
-        order: 1;
-        white-space: normal;
+        justify-content: end;
       }
     }
-    > button .small {
-      display: none;
+    > section {
+      border-top-right-radius: 0;
     }
   }
-  /* how much of the grid is filled */
-  .small {
-    display: grid;
-    flex: none;
-    grid-auto-rows: 3px;
-    gap: 1px;
-    i {
-      border-radius: 3px;
-      background: var(--line);
-      &.on {
-        background: var(--soft);
+  @container (width < 480px) {
+    > nav {
+      > button {
+        justify-content: start;
+        height: calc(72px + var(--up) * 12px);
+        padding: calc(8px + var(--up) * 12px) 8px 0;
+      }
+      b svg {
+        width: 12px;
+      }
+      small {
+        white-space: normal;
       }
     }
   }
@@ -5294,7 +5288,7 @@ footer.columns {
     translate: 0 8px;
   }
 }
-/* a layer that's asking for what it needs, over the grid it'll be */
+/* a level that's asking for what it needs, over the grid it'll be */
 .begin {
   position: relative;
   display: grid;
@@ -5306,7 +5300,7 @@ footer.columns {
   animation: arrive 0.4s var(--ease);
   > div:first-child {
     position: absolute;
-    inset: 4px 16px 16px;
+    inset: 16px;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     grid-template-rows: repeat(4, 1fr);

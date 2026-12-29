@@ -1,5 +1,5 @@
 // What each layer of a space's matrix needs before it can say anything: who's watched, what counts as working, and where
-// its videos run. Each is asked on the layer it's for while there's nothing there, and under a button from then on.
+// its videos run. Each is asked at the level it's for while there's nothing there, and under a button from then on.
 import { createSignal, For, Show } from "solid-js";
 import type { Ads } from "../sdk/ads.ts";
 import { goalOf, goals, money } from "../sdk/edit/learned.ts";

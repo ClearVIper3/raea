@@ -1,7 +1,6 @@
-// What a space has learned: one matrix of its factors in three layers, each standing on the one below. Research is the
-// base, execution is what's been made from it, and performance is how that did: the higher, the surer. They're all the
-// same grid, so a square is in the same place on each, and one that's empty shows what's in the layer below. A layer
-// keeps its place whichever is open, and one that can't be filled yet is only an outline.
+// What a space has learned: one matrix of its factors, at three levels. Research is what everything starts from, execution
+// is what's been made from it, and performance is how that did: the further right, the higher and the surer. They're all
+// the same grid, so a square is in the same place at each, and one that's empty shows what's at the level before.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import {
@@ -52,8 +51,8 @@ import {
 } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
-/** The layers, from the top down to the one everything stands on. */
-const LAYERS = { results: "Performance", creative: "Execution", research: "Research" } as const;
+/** The levels, from the one everything starts from. */
+const LAYERS = { research: "Research", creative: "Execution", results: "Performance" } as const;
 const ORDER = Object.keys(LAYERS) as Layer[];
 /** How a call looks. */
 const LOOKS = { works: "wins", not: "fails", early: "early" } as const;
@@ -258,25 +257,19 @@ export function Learning(p: { space: Space }) {
         return x?.g.call === "works" ? [{ where, ...x }] : [];
       })
       .sort((a, b) => b.g.sure - a.g.sure)[0];
-    return (
-      x &&
-      `${Object.values(x.where).map(spoken).join(" with ")} works best, at ${x.says} ${x.from}`.replace(
-        /^./,
-        (c) => c.toUpperCase(),
-      )
-    );
+    return x && `${x.says} ${x.from.split(",")[0]} at best`;
   };
   const waiting = () => all().proposed.research.length,
-    /** whether a layer has something to show */
+    /** whether a level has something to show */
     any = (l: Layer) =>
       l === "results" ? all().results.length + (all().posts?.length ?? 0) > 0 : all()[l].length > 0,
     /** and whether what's on it can be told apart by anything yet */
     laid = () => m().column !== undefined,
-    /** the highest layer with something on it that's worth looking at first */
+    /** the highest level with something on it that's worth looking at first */
     front = (): Layer =>
       fronts()[p.space.name] ??
       (any("results") ? "results" : any("creative") && laid() ? "creative" : "research"),
-    /** what a layer comes to, in a line */
+    /** what a level comes to, in a line */
     comes = (l: Layer): string => {
       if (l === "research") {
         if (looking(p.space)) return "Looking now";
@@ -302,7 +295,7 @@ export function Learning(p: { space: Space }) {
     },
     shut = (l: Layer) =>
       !any(l) && (l === "creative" ? !any("research") : l === "results" && !any("creative"));
-  /** The picture on a square of a layer: the best post of others, or the newest video made here. */
+  /** The picture on a square of a level: the best post of others, or the newest video made here. */
   const shows = (l: Layer, g: Group) => {
     if (l === "research") {
       const top = (has("research", g) as Research[])
@@ -318,7 +311,7 @@ export function Learning(p: { space: Space }) {
       x = () => (l === "results" ? did(c.where) : undefined),
       n = () => (l === "research" ? who(c.where) : has(l, c.where).length),
       on = () => (l === "results" ? !!x() : n() > 0),
-      /** what's on it, or else what's in the layer below, faintly */
+      /** what's on it, or else what's at the level before, faintly */
       picture = () =>
         l !== "results" && on()
           ? shows(l, c.where)
@@ -395,53 +388,55 @@ export function Learning(p: { space: Space }) {
         />
       </Show>
       <div class={["learning", { open: !!at() || liked() }]} style={dragged("close")}>
-        <div class="sheets">
-          <For each={ORDER}>
-            {(l) => (
-              <section
-                class={{ front: front() === l, shut: shut(l) }}
-                style={{ "--down": ORDER.indexOf(l) }}
-                aria-label={LAYERS[l]}
-              >
-                <Show
-                  when={front() === l}
-                  fallback={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAt();
-                        setFronts((x) => ({ ...x, [p.space.name]: l }));
-                      }}
-                    >
-                      <Name of={l} />
-                    </button>
-                  }
+        <div class="levels">
+          <nav aria-label="Levels">
+            <For each={ORDER}>
+              {(l, n) => (
+                <button
+                  type="button"
+                  class={{ shut: shut(l) }}
+                  style={{ "--up": n() }}
+                  aria-current={front() === l ? "true" : undefined}
+                  onClick={() => {
+                    setAt();
+                    setFronts((x) => ({ ...x, [p.space.name]: l }));
+                  }}
                 >
-                  <header>
-                    <Name of={l} />
-                    <Tools of={l} />
-                  </header>
-                  <Show
-                    when={any(l) || l === "creative" ? laid() : false}
-                    fallback={<Begin of={l} />}
+                  <b>
+                    {LAYERS[l]}
+                    <Show when={shut(l)}>
+                      <Icon name="lock" />
+                    </Show>
+                  </b>
+                  <small>{comes(l)}</small>
+                </button>
+              )}
+            </For>
+            <Tools of={front()} />
+          </nav>
+          <For each={[front()]}>
+            {(l) => (
+              <section aria-label={LAYERS[l]}>
+                <Show
+                  when={any(l) || l === "creative" ? laid() : false}
+                  fallback={<Begin of={l} />}
+                >
+                  <Frame
+                    m={m()}
+                    view={view()}
+                    onView={(v) => {
+                      setAt();
+                      setViews((x) => ({ ...x, [p.space.name]: v }));
+                    }}
+                    at={at()}
+                    onPick={pick}
+                    least={[104, 96, 72]}
+                    means={(name, value) => all().meanings[name]?.[value]?.means}
                   >
-                    <Frame
-                      m={m()}
-                      view={view()}
-                      onView={(v) => {
-                        setAt();
-                        setViews((x) => ({ ...x, [p.space.name]: v }));
-                      }}
-                      at={at()}
-                      onPick={pick}
-                      least={[104, 96, 72]}
-                      means={(name, value) => all().meanings[name]?.[value]?.means}
-                    >
-                      <For each={pairs()}>
-                        {(c) => <Square where={c.where} row={c.row} col={c.col} />}
-                      </For>
-                    </Frame>
-                  </Show>
+                    <For each={pairs()}>
+                      {(c) => <Square where={c.where} row={c.row} col={c.col} />}
+                    </For>
+                  </Frame>
                 </Show>
               </section>
             )}
@@ -458,29 +453,7 @@ export function Learning(p: { space: Space }) {
     </div>
   );
 
-  /** A layer's name, what it comes to, and how much of the grid is filled on it. */
-  function Name(n: { of: Layer }) {
-    const full = (g: Group) => (n.of === "results" ? !!did(g) : has(n.of, g).length > 0);
-    return (
-      <>
-        <Show when={shut(n.of)}>
-          <Icon name="lock" />
-        </Show>
-        <h2>{LAYERS[n.of]}</h2>
-        <p>{comes(n.of)}</p>
-        <Show when={laid() && front() !== n.of && m().rows < 12}>
-          <span
-            class="small"
-            aria-hidden="true"
-            style={{ "grid-template-columns": `repeat(${m().columns.length}, 6px)` }}
-          >
-            <For each={pairs()}>{(c) => <i class={{ on: full(c.where) }} />}</For>
-          </span>
-        </Show>
-      </>
-    );
-  }
-  /** What a layer goes by, to look at or change. While it's still asked for on the layer, it isn't here too. */
+  /** What a level goes by, to look at or change. While it's still asked for at the level, it isn't here too. */
   function Tools(t: { of: Layer }) {
     return (
       <span class="does">
@@ -539,7 +512,7 @@ export function Learning(p: { space: Space }) {
       </span>
     );
   }
-  /** A layer with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
+  /** A level with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
   function Begin(b: { of: Layer }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
       <div class="card">
@@ -550,7 +523,7 @@ export function Learning(p: { space: Space }) {
         <Show when={!here().guest}>{c.children}</Show>
       </div>
     );
-    /** the grid as it'll be: with what's waiting to go on it, where there is any, or what's in the layer below */
+    /** the grid as it'll be: with what's waiting to go on it, where there is any, or what's at the level before */
     const ghosts = (): (string | undefined)[] => {
       const from =
         b.of === "research"

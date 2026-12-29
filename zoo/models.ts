@@ -94,6 +94,12 @@ export async function model(name: keyof typeof FILES): Promise<string> {
     [url, hash] = FILES[name],
     file = join(dir, `${hash.slice(0, 12)}-${name}`);
   if (existsSync(file)) return file;
+  // a workspace on a server can't put one here: the server is fetching it
+  if (process.env.RAEA_HELD) {
+    for (const from = Date.now(); !existsSync(file); await new Promise((r) => setTimeout(r, 1000)))
+      if (Date.now() - from > 1_200_000) throw new Error(`${name} isn't here yet`);
+    return file;
+  }
   const r = await fetch(url, { signal: AbortSignal.timeout(1_200_000) });
   if (!r.ok) throw new Error(`${url} answered ${r.status}`);
   const got = Buffer.from(await r.arrayBuffer());

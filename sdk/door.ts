@@ -230,13 +230,16 @@ export function door(
       setTimeout(() => !over && existsSync(folder) && begin(name), 1000);
     });
   }
-  // what every one of them reads and none can change
-  const ready = asks ? models(process.env.GROQ_API_KEY ? /^parakeet/ : undefined) : undefined;
-  void Promise.resolve(ready)
-    .catch((e) => console.error(`some models aren't here: ${e.message}`))
-    .then(() => {
-      if (!over) for (const n of names()) if (!running.has(n)) begin(n);
-    });
+  // what every one of them reads and none can change. They don't wait for it to be here: only what needs one of them does
+  mkdirSync(MODELS, { recursive: true });
+  if (asks)
+    void models(process.env.GROQ_API_KEY ? /^parakeet/ : undefined).catch((e) =>
+      console.error(`some models aren't here: ${e.message}`),
+    );
+  // once the server that's below has its address
+  queueMicrotask(() => {
+    for (const n of names()) if (!running.has(n)) begin(n);
+  });
 
   async function pass(name: string, who: Person | undefined, req: Request, path: string) {
     const headers = new Headers(req.headers);
