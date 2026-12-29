@@ -13,13 +13,13 @@ from=$(mktemp -d)
 trap 'rm -rf "${from:?}"' EXIT
 gh run download "$run" -R "${RAEA_REPO:-shinyobjectz/raea}" -D "$from" -n windows-x86_64 -n linux-x86_64
 cp "$(find "$from" -name '*.zip')" "$to/raea-$version-windows-x86_64.zip"
-cp "$(find "$from" -name '*.tar.gz')" "$to/raea-$version-linux-x86_64.tar.gz"
+cp "$(find "$from" -name '*.tar.xz')" "$to/raea-$version-linux-x86_64.tar.xz"
 [ -x deploy/out/ffmpeg/ffmpeg ] || deploy/engine/ffmpeg.sh deploy/out/ffmpeg
 bun deploy/engine/pack.mjs deploy/out/ffmpeg
 ditto -c -k --keepParent deploy/out/raea "$from/mac.zip"
 xcrun notarytool submit "$from/mac.zip" --wait --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" | tee "$from/said"
 grep -q "status: Accepted" "$from/said"
-cp deploy/out/raea.tar.gz "$to/raea-$version-macos-arm64.tar.gz"
+cp deploy/out/raea.tar.xz "$to/raea-$version-macos-arm64.tar.xz"
 cd "$to"
-for f in "raea-$version"-*.zip "raea-$version"-*.tar.gz; do shasum -a 256 "$f" >"$f.sha256"; done
+for f in "raea-$version"-*.zip "raea-$version"-*.tar.xz; do shasum -a 256 "$f" >"$f.sha256"; done
 ls -l

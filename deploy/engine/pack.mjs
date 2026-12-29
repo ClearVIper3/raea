@@ -1,6 +1,6 @@
 // raea as somebody installs it: raea itself, the packages it runs on without what nobody runs, Bun, and the FFmpeg in
 // the folder that's given, from ffmpeg.sh. It goes in deploy/out/raea, as the installers at raea.io unpack it: bin/raea
-// and share/raea. Then it's tried, and put in deploy/out/raea.tar.gz, or raea.zip on Windows.
+// and share/raea. Then it's tried, and put in deploy/out/raea.tar.xz, or raea.zip on Windows.
 //
 //   bun deploy/engine/pack.mjs FFMPEG_FOLDER [render]     render: only what makes a film into a video, for a server
 import {
@@ -136,9 +136,10 @@ if (!only) {
 }
 rmSync(tried, { recursive: true });
 
-const archive = `${out}${exe ? ".zip" : ".tar.gz"}`,
+const archive = `${out}${exe ? ".zip" : ".tar.xz"}`,
   cwd = resolve(out, "..");
 rmSync(archive, { force: true });
+// an older Windows opens nothing smaller than a zip by itself
 if (exe) run(["7z", "a", "-tzip", "-mx=9", "-bso0", archive, "raea"], { cwd });
 else {
   // without what a Mac adds to a file, which a tar elsewhere would leave beside it
@@ -146,7 +147,7 @@ else {
     cwd,
     env: { ...env, COPYFILE_DISABLE: "1" },
   }).stdout;
-  writeFileSync(archive, Bun.gzipSync(tar, { library: "libdeflate", level: 12 }));
+  run(["xz", "-9e", "-c"], { stdio: [tar, Bun.file(archive), "inherit"] });
 }
 /** What a download may be, in MB: a little over what it is. More is for a reason, or a mistake. */
 const MOST = { darwin: 56, linux: 66, win32: 79 }[platform],
