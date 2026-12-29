@@ -129,6 +129,8 @@ export type Pick = Range & {
 /** A stretch that plays without a break: `start` is where it is in the finished video. */
 export type Part = Range & { pick: number; start: number };
 export type Said = Word & { pick: number; heard: number };
+/** Whether enough of a word is left for it to count as said. */
+export const plays = (w: Said) => w.heard >= 0.5;
 export type Cut = {
   picks: Pick[] /** what's heard, which is what sets the length */;
   parts: Part[] /** what's seen */;

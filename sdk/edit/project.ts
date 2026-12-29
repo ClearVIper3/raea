@@ -23,6 +23,7 @@ import {
   around,
   type Cut,
   type Edit,
+  end,
   type Factors,
   type Files,
   type Lists,
@@ -35,6 +36,8 @@ import {
   spoken,
   standing,
   named,
+  plays,
+  those,
   usedAs,
   videos,
   type Who,
@@ -45,6 +48,7 @@ import { type Ran, runAutomation, type View } from "./automate.ts";
 import type { Seen } from "./look.ts";
 import { hashOf, quiet, readFile, Refused } from "./read.ts";
 import { pieces, report } from "./report.ts";
+import { seconds } from "./say.ts";
 
 const VERSION = 4,
   ID = 0x72616561;
@@ -216,30 +220,26 @@ export function follow(space: string, whom: string[]) {
  *  what each of them has. A space's are there for its projects, and a project's own go over them. */
 export type Given = Record<string, Record<string, Record<string, string>>>;
 function given(dir: string): Given {
-  const at = path(dir, "factors");
-  if (!existsSync(at)) return {};
+  const at = path(dir, "factors"),
+    cell = (v = "") => (v && existsSync(path(at, v)) ? path(at, v) : v);
   return Object.fromEntries(
-    readdirSync(at)
-      .filter((f) => f.endsWith(".csv"))
-      .map((f) => {
-        const [[, ...names], ...rows] = cells(readFileSync(path(at, f), "utf8"));
-        return [
-          basename(f, ".csv"),
-          Object.fromEntries(
-            rows.map(([value, ...has]) => [
-              value,
-              Object.fromEntries(
-                names.map((n, i) => {
-                  const file = path(at, has[i] || ".");
-                  return [n, has[i] && existsSync(file) ? file : (has[i] ?? "")];
-                }),
-              ),
-            ]),
-          ),
-        ];
-      }),
+    filesIn(at, ".csv").map((f) => {
+      const [[, ...names] = [], ...rows] = cells(readFileSync(path(at, f), "utf8")),
+        row = (has: string[]) => Object.fromEntries(names.map((n, i) => [n, cell(has[i])]));
+      return [
+        basename(f, ".csv"),
+        Object.fromEntries(rows.map(([value, ...has]) => [value, row(has)])),
+      ];
+    }),
   );
 }
+/** The files in a folder that end like this, by name. None, if there's no such folder. */
+export const filesIn = (dir: string, like = "") =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith(like))
+        .sort()
+    : [];
 /** A table as spreadsheets write it: a cell with a comma, a quote or a new line in it is in quotes. */
 function cells(text: string) {
   const rows: string[][] = [[]];
@@ -315,7 +315,7 @@ export function learned(space: string): Learned {
   for (const dir of finds(space)) {
     const file = path(dir, "found.json");
     const who = page(path(dir, "identity.md")).title,
-      kept = new Set(existsSync(path(dir, "posts")) ? readdirSync(path(dir, "posts")) : []);
+      kept = new Set(filesIn(path(dir, "posts")));
     const { posts: all, comments = [] } = JSON.parse(readFileSync(file, "utf8"));
     heard.push(...comments);
     for (const { on: _, cover: __, kept: ___, sources: ____, files, ...post } of all)
@@ -336,16 +336,14 @@ export function learned(space: string): Learned {
       Object.fromEntries(
         Object.entries(row).filter(([k, v]) => k && v && v !== UNKNOWN && !not.includes(k)),
       ),
-    given: Record<string, Meaning> = {},
-    folder = path(space, "factors");
-  for (const f of existsSync(folder) ? readdirSync(folder).sort() : [])
-    if (f.endsWith(".csv"))
-      given[basename(f, ".csv")] = Object.fromEntries(
-        table(path(folder, f)).map((r) => [
-          Object.values(r)[0],
-          { means: r.means || undefined, also: r.also || undefined },
-        ]),
-      );
+    known: Record<string, Meaning> = {};
+  for (const [k, values] of Object.entries(given(space)))
+    known[k] = Object.fromEntries(
+      Object.entries(values).map(([v, { means, also }]) => [
+        v,
+        { means: means || undefined, also: also || undefined },
+      ]),
+    );
   const rows = table(path(space, "research.csv")).flatMap((r) => {
     // one of an ad's copies being sorted is all of them
     const post = posts.get(as(r.id));
@@ -355,7 +353,7 @@ export function learned(space: string): Learned {
   });
   const { research, proposed, left, meanings } = sorted(
     rows,
-    given,
+    known,
     new Map(table(path(space, "picks.csv")).map((r) => [as(r.what), r.is])),
   );
   const starred = new Map<string, Liked & { not: string[] }>();
@@ -560,18 +558,12 @@ export const pages = (root: string, folder: "people" | "skills") =>
     /** whether they're written to when something waits for them */
     mail: factors.mail !== "no",
   }));
-export const written = (root: string, folder: string) => {
-  const at = path(root, folder);
-  if (!existsSync(at)) return [];
-  return readdirSync(at)
-    .filter((f) => f.endsWith(".md"))
-    .sort()
-    .map((f) => {
-      const is = page(path(at, f)),
-        name = basename(f, ".md");
-      return { ...is, name, title: is.title === folder ? name : is.title };
-    });
-};
+export const written = (root: string, folder: string) =>
+  filesIn(path(root, folder), ".md").map((f) => {
+    const is = page(path(root, folder, f)),
+      name = basename(f, ".md");
+    return { ...is, name, title: is.title === folder ? name : is.title };
+  });
 
 export class Project {
   readonly db: DatabaseSync;
@@ -869,9 +861,7 @@ export class Project {
           to = Math.round(+span[3] * RATE);
         if (to <= from) no(`${piece} ends before it starts`);
         if (to > s.length + RATE / 100)
-          no(
-            `${piece} runs past the end of s${s.id}, which is ${(s.length / RATE).toFixed(2)} s long`,
-          );
+          no(`${piece} runs past the end of s${s.id}, which is ${seconds(s.length)} s long`);
         out.push({ source: s.id, from, to: Math.min(to, s.length) });
       } else if (run) {
         const [a, b] = [+run[1], +(run[2] ?? run[1])].map((id) => {
@@ -930,13 +920,12 @@ export class Project {
       const head = this.head(),
         log = this.log(),
         before = this.cut(undefined, log),
-        ops = make(before, log);
+        ops = make(before, log),
+        back = ops.some((o) => o.op === "back");
       if (!ops.length) no("that changes nothing");
       if (
         by.note !== undefined &&
-        !log.some(
-          (e) => e.id === by.note && ["note", "ask"].includes(e.op) && standing(log).has(e.id),
-        )
+        ![...those(log, "note"), ...those(log, "ask")].some((e) => e.id === by.note)
       )
         no(`there's no note ${by.note}`);
       const mine: Edit[] = ops.map(
@@ -955,22 +944,22 @@ export class Project {
       if (by.by === "agent" && by.note === undefined) this.mind(log, mine);
       const next = [...log, ...mine],
         settled =
-          (quiet && !ops.some((o) => ["use", "say"].includes(o.op))) ||
-          ops.some((o) => o.op === "back")
+          (quiet && !ops.some((o) => ["use", "say"].includes(o.op))) || back
             ? { rows: [], ran: [] }
-            : await this.automate(next);
+            : await this.automate(next),
+        all = [...next, ...settled.rows];
       for (const o of ops) {
         const r = o.op === "use" && settled.ran.find((x) => x.name === usedAs(o));
         if (r && r.error) no(`${r.name} can't be turned on: ${r.error}`);
       }
-      const after = resolve(this.sources(), [...next, ...settled.rows]);
+      const after = resolve(this.sources(), all);
       const unsaid = ops.every(
         (o) => o.op === "undo" && QUIET.includes(log.find((e) => e.id === o.edit)!.op),
       );
       if (
         !quiet &&
         !unsaid &&
-        !ops.some((o) => o.op === "back") &&
+        !back &&
         same(before, after) &&
         same(resolve(this.sources(), next), before) &&
         // it can change some videos and not what they share
@@ -979,12 +968,7 @@ export class Project {
             f,
             ...ops.flatMap((o) => ("for" in o && o.for ? [{ ...f, ...o.for }] : [])),
           ])
-          .every((f) =>
-            same(
-              resolve(this.sources(), log, f),
-              resolve(this.sources(), [...next, ...settled.rows], f),
-            ),
-          )
+          .every((f) => same(this.cut(f, log), this.cut(f, all)))
       )
         no("that changes nothing: it's how the cut already is");
       const done = this.whole(() => {
@@ -1024,28 +1008,17 @@ export class Project {
   }
   /** What a person decided stays, unless a person has asked for it to change. */
   private mind(log: Edit[], mine: Edit[]) {
-    const on = standing(log);
+    const on = standing(log),
+      theirs = log.filter((p) => p.by === "person" && on.has(p.id));
     for (const e of mine) {
-      const against =
-        e.op === "undo"
-          ? log.find((p) => p.id === e.edit && p.by === "person")
-          : e.op === "back"
-            ? log.find(
-                (p) => p.id > e.to && p.by === "person" && on.has(p.id) && !PASSED.includes(p.op),
-              )
-            : e.op === "remove" || e.op === "restore"
-              ? log.findLast(
-                  (p) =>
-                    on.has(p.id) &&
-                    p.by === "person" &&
-                    p.op === (e.op === "remove" ? "restore" : "remove") &&
-                    p.source === e.source &&
-                    p.from < e.to &&
-                    p.to > e.from,
-                )
-              : e.op === "drop"
-                ? log.find((p) => on.has(p.id) && p.by === "person" && p.id === e.pick)
-                : undefined;
+      let against: Edit | undefined;
+      if (e.op === "undo") against = theirs.find((p) => p.id === e.edit);
+      else if (e.op === "drop") against = theirs.find((p) => p.id === e.pick);
+      else if (e.op === "back") against = theirs.find((p) => p.id > e.to && !PASSED.includes(p.op));
+      else if (e.op === "remove" || e.op === "restore")
+        against = those(theirs, e.op === "remove" ? "restore" : "remove", on).findLast(
+          (p) => p.source === e.source && p.from < e.to && p.to > e.from,
+        );
       if (against)
         no(
           `${against.who} decided that in edit ${against.id}${against.why ? ` ("${against.why}")` : ""}. Change it only for a note: --note N`,
@@ -1076,29 +1049,23 @@ export class Project {
         r.error = e.message;
         continue;
       }
-      const emptied = cut.picks
-        .filter(
-          (p) =>
-            !p.gone &&
-            cut.parts.some((q) => q.pick === p.id) &&
-            !got.rows.some((r) => r?.shot === p.id),
-        )
-        .find((p) => {
-          const trial = resolve(
-            this.sources(),
-            [
-              ...now.filter((e) => e.who !== use.who || e.by !== "automation"),
-              ...want.map(
-                (o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.who }) as Edit,
-              ),
-            ],
-            use.for,
-            i + 1,
-          );
-          return !trial.parts.some((q) => q.pick === p.id);
-        });
+      const trial = resolve(
+          this.sources(),
+          [
+            ...now.filter((e) => e.who !== use.who || e.by !== "automation"),
+            ...want.map(
+              (o, k) => ({ ...o, id: id + 1 + k, by: "automation", who: use.who }) as Edit,
+            ),
+          ],
+          use.for,
+          i + 1,
+        ),
+        emptied = cut.parts.find(
+          ({ pick }) =>
+            !got.rows.some((r) => r?.shot === pick) && !trial.parts.some((q) => q.pick === pick),
+        );
       if (emptied) {
-        r.error = `it would leave nothing of pick ${emptied.id}`;
+        r.error = `it would leave nothing of pick ${emptied.pick}`;
         continue;
       }
       const on = standing(now),
@@ -1131,13 +1098,13 @@ export class Project {
   }
   /** What an automation is shown: the words said, in the order they're said, and the pauses between them. */
   view(cut: Cut): View {
-    const words = cut.words.filter((w) => w.heard >= 0.5),
+    const words = cut.words.filter(plays),
       gaps: View["gaps"] = [],
       talks = new Set(words.map((w) => w.pick));
     words.forEach((w, i) => {
       const n = words[i + 1];
       if (!n || n.from <= w.to) return;
-      const between = cut.parts.filter((p) => p.start < n.from && p.start + p.to - p.from > w.to);
+      const between = cut.parts.filter((p) => p.start < n.from && end(p) > w.to);
       if (between.every((p) => talks.has(p.pick)))
         gaps.push({
           from: w.to / RATE,
@@ -1162,37 +1129,20 @@ export class Project {
             }, []),
         });
     });
-    const shots = cut.picks.flatMap((k) => {
-      const parts = cut.parts.filter((p) => p.pick === k.id),
-        last = parts.at(-1);
-      return last
-        ? [
-            {
-              pick: k.id,
-              source: k.source,
-              from: parts[0].start / RATE,
-              to: (last.start + last.to - last.from) / RATE,
-            },
-          ]
-        : [];
+    const shots = cut.picks.flatMap(({ id: pick, source }) => {
+      const parts = cut.parts.filter((p) => p.pick === pick);
+      if (!parts.length) return [];
+      return { pick, source, from: parts[0].start / RATE, to: end(parts.at(-1)!) / RATE };
     });
     // what was seen and heard in the footage, where the cut shows it
-    const voices = new Map(
-      [...talks]
-        .map((k) => cut.picks.find((q) => q.id === k)!.source)
-        .map((s) => {
+    const spoken = this.spoken(),
+      voices = new Map(
+        [...new Set(words.map((w) => w.source))].flatMap((s) => {
           const by = this.voice(s);
-          return [
-            s,
-            new Map(
-              this.spoken()
-                .get(s)!
-                .words.map((w) => [w.id, by(w)]),
-            ),
-          ];
+          return spoken.get(s)!.words.map((w) => [w.id, by(w)] as const);
         }),
-    );
-    const shown = cut.parts.map((p) => ({
+      ),
+      shown = cut.parts.map((p) => ({
         p,
         seen: this.seen(p.source),
         on: { pick: p.pick, source: p.source },
@@ -1220,12 +1170,9 @@ export class Project {
       writing: held((s) => s.writing),
       places: held((s) => s.places),
       sounds: held((s) => s.sounds),
-      words: words.map((w) => ({
-        id: w.id,
-        text: w.text,
-        pick: w.pick,
-        source: w.source,
-        voice: voices.get(w.source)?.get(w.id),
+      words: words.map(({ heard: _, ...w }) => ({
+        ...w,
+        voice: voices.get(w.id),
         from: w.from / RATE,
         to: w.to / RATE,
       })),
@@ -1234,7 +1181,9 @@ export class Project {
     };
   }
   private meant(cut: Cut, row: any): (Op & { why?: string })[] {
-    const why = typeof row?.why === "string" ? { why: row.why } : {};
+    const why = typeof row?.why === "string" ? { why: row.why } : {},
+      remove = (source: number, from: number, to: number, pick: number) =>
+        ({ op: "remove", source, from, to, pick, ...why }) as const;
     if (Array.isArray(row?.words) && row.words.length)
       return row.words.map((id: any) => {
         const said =
@@ -1248,36 +1197,19 @@ export class Project {
     if (Number.isFinite(row?.shot)) {
       const parts = cut.parts.filter((p) => p.pick === row.shot);
       if (!parts.length) no(`it asked to remove shot ${row.shot}, which isn't in the cut`);
-      return parts.map(({ source, from, to, pick }) => ({
-        op: "remove",
-        source,
-        from,
-        to,
-        pick,
-        ...why,
-      }));
+      return parts.map((p) => remove(p.source, p.from, p.to, p.pick));
     }
     if (row?.gap && Number.isFinite(row.gap.from) && Number.isFinite(row.gap.to)) {
       const leave = Number.isFinite(row.leave) && row.leave >= 0 ? row.leave : 0,
         a = Math.round((row.gap.from + leave / 2) * RATE),
         b = Math.round((row.gap.to - leave / 2) * RATE);
-      if (cut.words.some((w) => w.heard >= 0.5 && w.from < b - 1 && w.to > a + 1))
+      if (cut.words.some((w) => plays(w) && w.from < b - 1 && w.to > a + 1))
         no("it asked to remove a pause that has words in it");
-      return cut.parts.flatMap((p): any[] => {
+      return cut.parts.flatMap((p) => {
         const x = Math.max(a, p.start),
-          y = Math.min(b, p.start + p.to - p.from);
-        return y > x
-          ? [
-              {
-                op: "remove",
-                source: p.source,
-                from: p.from + x - p.start,
-                to: p.from + y - p.start,
-                pick: p.pick,
-                ...why,
-              },
-            ]
-          : [];
+          y = Math.min(b, end(p)),
+          at = p.from - p.start;
+        return y > x ? remove(p.source, at + x, at + y, p.pick) : [];
       });
     }
     return no(
@@ -1288,9 +1220,7 @@ export class Project {
   undoing(log: Edit[], id?: number | string): Op[] {
     const on = standing(log);
     if (typeof id === "string") {
-      const all = log.filter(
-        (x) => x.op === "use" && [x.name, usedAs(x)].includes(id) && on.has(x.id),
-      );
+      const all = those(log, "use", on).filter((x) => [x.name, usedAs(x)].includes(id));
       return all.length ? all.map((x) => ({ op: "undo", edit: x.id })) : no(`${id} isn't on`);
     }
     const e =
@@ -1299,19 +1229,11 @@ export class Project {
         : log.find((x) => x.id === id);
     if (!e) return no(id === undefined ? "there's nothing to undo" : `there's no edit ${id}`);
     if (!on.has(e.id)) no(`edit ${e.id} is already undone`);
-    if (e.by === "automation")
-      return e.op === "remove"
-        ? [
-            {
-              op: "restore",
-              source: e.source,
-              from: e.from,
-              to: e.to,
-              ...(e.pick && { pick: e.pick }),
-              ...(e.for && { for: e.for }),
-            },
-          ]
-        : no(`edit ${e.id} is ${e.who}'s own`);
+    if (e.by === "automation") {
+      if (e.op !== "remove") return no(`edit ${e.id} is ${e.who}'s own`);
+      const { source, from, to, pick } = e;
+      return [{ op: "restore", source, from, to, pick, for: e.for }];
+    }
     // the last is all that one command did
     return (
       id === undefined && e.with ? log.filter((x) => x.with === e.with && on.has(x.id)) : [e]
@@ -1339,8 +1261,8 @@ export class Project {
           "look",
           `there's no identity ${name}: it would be identities/${name}/identity.md, beside the space`,
         );
-    for (const n of log)
-      if (n.op === "note" && on.has(n.id) && !answers(log, n.id, on).length)
+    for (const n of those(log, "note", on))
+      if (!answers(log, n.id, on).length)
         say("look", `note ${n.id} from ${n.who} isn't answered: "${n.text}"`);
     return out;
   }
@@ -1396,14 +1318,14 @@ export class Project {
           for (const j of [i - d, i + d])
             if (j > 0 && j < level.length && level[j] < loud - 12) {
               const k = cut.picks.find((q) => q.id === p.pick)!,
-                t = (n: number) => (n / RATE).toFixed(2);
+                t = seconds;
               return `. The nearest quiet is at ${t(j * 240)}${(what === "starts" ? k.from : k.to) === at ? ` (raea replace p${k.id} s${k.source}:${what === "starts" ? `${t(j * 240)}-${t(k.to)}` : `${t(k.from)}-${t(j * 240)}`})` : ""}`;
             }
         return ", and nowhere near is quiet";
       };
       for (const [at, then, what] of [
         [p.from, p.start, "starts"],
-        [p.to, p.start + p.to - p.from, "ends"],
+        [p.to, end(p), "ends"],
       ] as const)
         if (
           at > 0 &&
@@ -1416,7 +1338,7 @@ export class Project {
         )
           say(
             "look",
-            `s${p.source} ${what} in the middle of a sound, at ${(at / RATE).toFixed(2)}: a word, or someone talking over it, is cut through${better(at, what)}`,
+            `s${p.source} ${what} in the middle of a sound, at ${seconds(at)}: a word, or someone talking over it, is cut through${better(at, what)}`,
             then,
           );
     }
