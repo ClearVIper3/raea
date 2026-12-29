@@ -502,11 +502,13 @@ try {
 }
 const played = v.input && JSON.parse(readFileSync(v.input, "utf8")),
   db = find(dirname(resolve(file)));
+// a page looks for them in its space, which may have no database yet
+const space = db ? dirname(db) : v.live && dirname(dirname(resolve(file)));
 const { files, ...by } = await made(
   file,
   command === "play"
     ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
-    : `import { write } from "./render"; const { all, done, models, tell } = globalThis.raea; if (!(await all?.(film))) { const how = await write(film, ${said(path(out ?? ""))}, { ...${said({ ...at, played, prints: path(v.prints), pieces: db ? join(dirname(db), ".pieces") : dir })}, models, tell }); if (!tell) console.log(how); await done?.(film); } process.exit(0);`,
+    : `import { write } from "./render"; const { all, done, models, tell } = globalThis.raea; if (!(await all?.(film))) { const how = await write(film, ${said(path(out ?? ""))}, { ...${said({ ...at, played, prints: path(v.prints), pieces: space ? join(space, ".pieces") : dir })}, models, tell }); if (!tell) console.log(how); await done?.(film); } process.exit(0);`,
 );
 if (command === "render" && !v.all && v.at === undefined) await mine();
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running

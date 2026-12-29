@@ -204,6 +204,18 @@ test("a video is watched while it's made, and only what a change is about is mad
   assert.equal(now.names[0], was.names[0], "what's as it was is the same piece");
   assert.notEqual(now.names.at(-1), was.names.at(-1));
   await lines.cancel();
+  // in a space that's as new as can be
+  for (const f of ["space.md", "one/brief.md"]) await put(`fir/${f}`, "---\n---\n");
+  await put("fir/one/video.tsx", seen("green"));
+  const fresh = await fetch(new URL("api/fir/live?project=one", s.url));
+  let said = "";
+  for await (const part of fresh.body.pipeThrough(new TextDecoderStream()))
+    if ((said += part).includes('"there"')) break;
+  const [, name] = /"there":"([^"]+)"/.exec(said);
+  assert.ok(
+    (await fetch(new URL(`api/fir/pieces/${name}`, s.url))).ok,
+    "it's where the page looks",
+  );
 });
 
 test("nothing outside the workspace is read or written, and no other site can ask", async () => {
