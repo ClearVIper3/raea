@@ -3851,7 +3851,9 @@ dialog.seen[open] {
 section.watch {
   gap: 8px;
 }
-.which[hidden] {
+/* a shape above says how it's laid out, and would show it */
+.which[hidden],
+.player[hidden] {
   display: none;
 }
 .which {
