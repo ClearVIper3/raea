@@ -67,6 +67,7 @@ export const AGENTS: Record<string, Agent> = {
                 ),
                 HOME,
                 here(".."),
+                dirname(process.execPath),
               ],
             },
           },
