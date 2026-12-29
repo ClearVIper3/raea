@@ -9,4 +9,4 @@ export const TURNED: Record<number, number[]> = {
 /** Chrome on a Mac gives WebGPU what the chip decodes through Apple's own curve for video, a gamma of 1.961, and only
  *  that: WebGL, and a picture decoded in software, have it as it's written. */
 export const apple = ({ format }: VideoFrame) =>
-  format === "NV12" && /Mac OS X.* Chrome\//.test(navigator.userAgent);
+  format === "NV12" && /Mac OS X.*Chrome\//.test(navigator.userAgent);

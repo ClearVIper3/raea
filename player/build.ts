@@ -189,7 +189,7 @@ const KEEPS =
 const PAGE =
   /^(div|span|p|b|i|em|strong|u|s|small|br|h[1-6]|ul|ol|li|section|header|footer|main|article|a|label|img|video|sound|music)$/;
 const isFlat = (code: string) =>
-  !/from "three\/|\b(shader|depth|onClick)\b|\b(grade|lut|game)\(/.test(code) &&
+  !/from ?"three\/|\b(shader|depth|onClick)\b|\b(grade|lut|game)\(/.test(code) &&
   [...code.matchAll(/\bcreateElement\d*\("([^"]+)"/g)].every(([, tag]) => PAGE.test(tag));
 
 /** A film's code for the player, and the files it may read, each by a name that says nothing of this computer. */
@@ -228,6 +228,8 @@ export async function bundle(
     format: "esm",
     platform: "browser",
     target: "es2024",
+    // it would say each file's place on this computer in a comment
+    minifyWhitespace: true,
     logLevel: "error",
     external: Object.keys(NAMES),
     nodePaths: [modules],

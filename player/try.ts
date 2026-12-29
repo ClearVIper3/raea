@@ -130,7 +130,7 @@ const player = (window.player = mount($("film"), {
     window.bytes += all.byteLength;
     return all;
   },
-  told: (what, more) => { if (what === "frame") $("at").value = more.frame; else { heard.push({ what, ...more }); if (what === "wrong") $("said").textContent = more.why; if (what === "ended") $("play").textContent = "Play"; } },
+  told: (what, more) => { if (what === "frame") { window.firstAt ??= performance.now(); $("at").value = more.frame; } else { heard.push({ what, ...more }); if (what === "wrong") $("said").textContent = more.why; if (what === "ended") $("play").textContent = "Play"; } },
 }));
 window.bundle = async (scene) => { const r = await fetch("/bundle" + (scene ? "?scene=" + encodeURIComponent(scene) : "")); if (!r.ok) throw new Error(await r.text());
   return JSON.parse(await r.text(), (_, v) => Array.isArray(v?.map) ? new Map(v.map) : Array.isArray(v?.bytes) ? Int8Array.from(v.bytes) : v); };
