@@ -1,7 +1,7 @@
 // The flat player's drawing, in WebGL, which every browser has: pictures one over another, into the same kind of ring.
 import type { VideoSample } from "mediabunny";
 import type { Look } from "../clips";
-import { TURNED } from "../turned";
+import { done, numbers, page, told } from "../planes";
 import type { Clip } from "./footage";
 import type { DataTexture } from "./three";
 
@@ -117,14 +117,17 @@ function program(corner: string, colour: string) {
 /** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. */
 const develop = program(
   `out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; uv = (p + 1.) / 2.; gl_Position = vec4(p, 0, 1); }`,
-  `in vec2 uv; out vec4 c; uniform sampler2D film; uniform vec4 part; uniform vec4 across; uniform vec2 corner; uniform vec2 looks;
+  `in vec2 uv; out vec4 c; uniform sampler2D one; uniform sampler2D two; uniform bool made;
+uniform vec4 part; uniform vec4 across; uniform vec4 tint; uniform vec2 corner; uniform vec2 looks; uniform vec2 light;
 void main() {
-  vec2 one = fwidth(uv); vec3 sum = vec3(0);
+  vec2 step_ = fwidth(uv); vec3 a = vec3(0); vec2 b = vec2(0);
   for (float y = 0.; y < looks.y; y++) for (float x = 0.; x < looks.x; x++) {
-    vec2 on = part.xy + part.zw * (uv + one * ((vec2(x, y) + .5) / looks - .5));
-    sum += textureLod(film, corner + on.x * across.xy + on.y * across.zw, 0.).rgb;
+    vec2 on = part.xy + part.zw * (uv + step_ * ((vec2(x, y) + .5) / looks - .5)), at = corner + on.x * across.xy + on.y * across.zw;
+    a += textureLod(one, at, 0.).rgb; b += textureLod(two, at, 0.).rg;
   }
-  c = vec4(sum / (looks.x * looks.y), 1);
+  a /= looks.x * looks.y; b = b / (looks.x * looks.y) - 128. / 255.;
+  float l = (a.r - light.x) * light.y;
+  c = vec4(made ? a : vec3(l + b.y * tint.x, l + dot(b, tint.yz), l + b.x * tint.w), 1);
 }`,
 );
 /** A picture over what's there: words with their edges already mixed, or a part of a clip. */
@@ -140,7 +143,7 @@ void main() {
 gl.bindVertexArray(gl.createVertexArray());
 
 const spare = new Map<string, Shot[]>(),
-  coming = gl.createTexture();
+  coming = [gl.createTexture(), gl.createTexture()];
 export function give(s: Shot) {
   const key = `${s.width} ${s.height}`,
     kept = spare.get(key) ?? spare.set(key, []).get(key)!;
@@ -149,27 +152,45 @@ export function give(s: Shot) {
 }
 /** A decoded picture as a texture of its own: a decoder has only so many to give. Its first line is at the bottom, as WebGL
  *  has pictures it's given. */
-export function taken(s: VideoSample, { part, size: [w, h], of }: Look): Shot {
+export async function taken(s: VideoSample, look: Look): Promise<Shot> {
   const frame = s.toVideoFrame(),
-    to = spare.get(`${w} ${h}`)?.pop() ?? shot(w, h),
-    [ax, ay, dx, dy, cx, cy] = TURNED[s.rotation],
-    looks = [part[2] / w, part[3] / h].map((n) => Math.min(4, Math.max(1, Math.round(n))));
-  gl.bindTexture(gl.TEXTURE_2D, coming);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-  smooth();
+    n = await numbers(frame, s, look),
+    { looks, light, corner, ...fours } = told(s, look, frame, n),
+    [w, h] = look.size,
+    to = spare.get(`${w} ${h}`)?.pop() ?? shot(w, h);
+  gl.useProgram(develop.p);
+  coming.forEach((t, i) => {
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    if (n) {
+      const { offset, stride } = n.planes[i],
+        [kept, given] = i ? [gl.RG8, gl.RG] : [gl.R8, gl.RED],
+        size = [n.width, n.height].map((x) => (x + i) >> i);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, stride >> i);
+      gl.texImage2D(
+        ...([gl.TEXTURE_2D, 0, kept, size[0], size[1], 0, given, gl.UNSIGNED_BYTE] as const),
+        n.data,
+        offset,
+      );
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    } else if (!i)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, page(frame));
+    smooth();
+  });
+  gl.activeTexture(gl.TEXTURE0);
+  if (n) done(n);
+  frame.close();
   gl.bindFramebuffer(gl.FRAMEBUFFER, to.into);
   gl.viewport(0, 0, w, h);
   gl.disable(gl.BLEND);
-  gl.useProgram(develop.p);
-  gl.uniform4f(
-    develop.at("part"),
-    ...([part[0] / of[0], part[1] / of[1], part[2] / of[0], part[3] / of[1]] as const),
-  );
-  gl.uniform4f(develop.at("across"), ax, ay, dx, dy);
-  gl.uniform2f(develop.at("corner"), cx, cy);
-  gl.uniform2f(develop.at("looks"), looks[0], looks[1]);
+  gl.uniform1i(develop.at("two"), 1);
+  gl.uniform1i(develop.at("made"), n ? 0 : 1);
+  for (const [name, four] of Object.entries(fours)) gl.uniform4fv(develop.at(name), four);
+  for (const [name, two] of Object.entries({ looks, light, corner }))
+    gl.uniform2fv(develop.at(name), two);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  frame.close();
   return to;
 }
 

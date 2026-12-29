@@ -1,8 +1,7 @@
 // The browser's GPU, and what a frame is drawn into: a ring of pictures, so the engine can be ahead of what's shown.
 import type { VideoSample } from "mediabunny";
-import type { Part } from "../../sdk/footage.ts";
 import type { Look } from "./clips";
-import { apple, TURNED } from "./turned";
+import { done, numbers, page, told } from "./planes";
 
 const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
 if (!adapter) throw new Error("this browser has no WebGPU, which this film needs");
@@ -108,24 +107,24 @@ export async function pixels({ texture }: Drawn) {
   return new ImageData(to, width, height);
 }
 
-/** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. raea draws footage
- *  in the colours it's written in, so where the browser has bent them to its screen's curve they're bent back. */
+/** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. */
 const DEVELOP = /* wgsl */ `
-struct To { part: vec4f, across: vec4f, corner: vec2f, looks: vec2f, bent: f32 }
-@group(0) @binding(0) var film: texture_external; @group(0) @binding(1) var smooth_: sampler;
-@group(0) @binding(2) var<uniform> to: To;
+struct To { part: vec4f, across: vec4f, tint: vec4f, corner: vec2f, looks: vec2f, light: vec2f, made: f32 }
+@group(0) @binding(0) var one: texture_2d<f32>; @group(0) @binding(1) var two: texture_2d<f32>;
+@group(0) @binding(2) var smooth_: sampler; @group(0) @binding(3) var<uniform> to: To;
 struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 @vertex fn v(@builtin(vertex_index) i: u32) -> V { let p = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1); return V(vec4f(p, 0, 1), vec2f(p.x + 1, 1 - p.y) / 2); }
 @fragment fn f(in: V) -> @location(0) vec4f {
-  let one = vec2f(length(dpdx(in.uv)), length(dpdy(in.uv))); var sum = vec3f(0);
+  let step = vec2f(length(dpdx(in.uv)), length(dpdy(in.uv))); var a = vec3f(0); var b = vec2f(0);
   for (var y = 0.0; y < to.looks.y; y += 1) { for (var x = 0.0; x < to.looks.x; x += 1) {
-    let on = to.part.xy + to.part.zw * (in.uv + one * ((vec2f(x, y) + 0.5) / to.looks - 0.5));
-    sum += textureSampleBaseClampToEdge(film, smooth_, to.corner + on.x * to.across.xy + on.y * to.across.zw).rgb;
+    let on = to.part.xy + to.part.zw * (in.uv + step * ((vec2f(x, y) + 0.5) / to.looks - 0.5));
+    let at = to.corner + on.x * to.across.xy + on.y * to.across.zw;
+    a += textureSampleLevel(one, smooth_, at, 0).rgb; b += textureSampleLevel(two, smooth_, at, 0).rg;
   } }
-  let c = sum / (to.looks.x * to.looks.y);
-  if (to.bent == 0) { return vec4f(c, 1); }
-  let light = select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-  return vec4f(pow(light, vec3f(1 / 1.961)), 1);
+  a /= to.looks.x * to.looks.y;
+  if (to.made > 0) { return vec4f(a, 1); }
+  let c = b / (to.looks.x * to.looks.y) - 128.0 / 255; let l = (a.r - to.light.x) * to.light.y;
+  return vec4f(l + c.y * to.tint.x, l + dot(c, to.tint.yz), l + c.x * to.tint.w, 1);
 }`;
 const module = device.createShaderModule({ code: DEVELOP }),
   develop = device.createRenderPipeline({
@@ -135,11 +134,11 @@ const module = device.createShaderModule({ code: DEVELOP }),
   }),
   sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 const spare = new Map<string, GPUTexture[]>();
-export const blank = ([w, h]: [number, number]) =>
-  spare.get(`${w} ${h}`)?.pop() ??
+export const blank = ([w, h]: [number, number], format: GPUTextureFormat = "rgba8unorm") =>
+  spare.get(`${w} ${h} ${format}`)?.pop() ??
   device.createTexture({
     size: [w, h],
-    format: "rgba8unorm",
+    format,
     usage:
       GPUTextureUsage.RENDER_ATTACHMENT |
       GPUTextureUsage.TEXTURE_BINDING |
@@ -147,39 +146,44 @@ export const blank = ([w, h]: [number, number]) =>
       GPUTextureUsage.COPY_DST,
   });
 export function give(t: Shot) {
-  const key = `${t.width} ${t.height}`,
+  const key = `${t.width} ${t.height} ${t.format}`,
     kept = spare.get(key) ?? spare.set(key, []).get(key)!;
   if (kept.length < 12) kept.push(t);
   else t.destroy();
 }
 
 const settings = device.createBuffer({
-  size: 64,
+  size: 80,
   usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 });
-function developed(
-  frame: VideoFrame,
-  texture: GPUTexture,
-  part: Part,
-  of: [number, number],
-  turned: number,
-) {
-  const [ax, ay, dx, dy, cx, cy] = TURNED[turned];
-  const looks = [0, 1].map((i) =>
-    Math.min(4, Math.max(1, Math.round(part[i + 2] / [texture.width, texture.height][i]))),
-  );
+/** A decoded picture as a texture of its own: a decoder has only so many to give. */
+export async function taken(s: VideoSample, look: Look): Promise<Shot> {
+  const frame = s.toVideoFrame(),
+    n = await numbers(frame, s, look),
+    { part, across, tint, corner, looks, light } = told(s, look, frame, n),
+    [w, h] = n ? [n.width, n.height] : [frame.displayWidth, frame.displayHeight],
+    films = n
+      ? [blank([w, h], "r8unorm"), blank([(w + 1) >> 1, (h + 1) >> 1], "rg8unorm")]
+      : [blank([w, h])];
+  if (n) {
+    films.forEach((texture, i) => {
+      const { offset, stride: bytesPerRow } = n.planes[i];
+      device.queue.writeTexture({ texture }, n.data, { offset, bytesPerRow }, [
+        texture.width,
+        texture.height,
+      ]);
+    });
+    done(n);
+  } else
+    device.queue.copyExternalImageToTexture({ source: page(frame) }, { texture: films[0] }, [w, h]);
+  frame.close();
   device.queue.writeBuffer(
     settings,
     0,
-    // biome-ignore format: a row for each vector
-    new Float32Array([
-        part[0] / of[0], part[1] / of[1], part[2] / of[0], part[3] / of[1],
-        ax, ay, dx, dy,
-        cx, cy, ...looks,
-        +apple(frame), 0, 0, 0,
-      ]),
+    new Float32Array([...part, ...across, ...tint, ...corner, ...looks, ...light, n ? 0 : 1, 0]),
   );
-  const e = device.createCommandEncoder(),
+  const texture = blank(look.size),
+    e = device.createCommandEncoder(),
     p = e.beginRenderPass({
       colorAttachments: [{ view: texture.createView(), loadOp: "clear", storeOp: "store" }],
     });
@@ -189,22 +193,17 @@ function developed(
     device.createBindGroup({
       layout: develop.getBindGroupLayout(0),
       entries: [
-        { binding: 0, resource: device.importExternalTexture({ source: frame }) },
-        { binding: 1, resource: sampler },
-        { binding: 2, resource: { buffer: settings } },
+        { binding: 0, resource: films[0].createView() },
+        { binding: 1, resource: films.at(-1)!.createView() },
+        { binding: 2, resource: sampler },
+        { binding: 3, resource: { buffer: settings } },
       ],
     }),
   );
   p.draw(3);
   p.end();
   device.queue.submit([e.finish()]);
-}
-/** A decoded picture as a texture of its own: a decoder has only so many to give. */
-export function taken(s: VideoSample, { part, size, of }: Look): Shot {
-  const frame = s.toVideoFrame(),
-    texture = blank(size);
-  developed(frame, texture, part, of, s.rotation);
-  frame.close();
+  films.forEach(give);
   return texture;
 }
 /** Shows one texture in another's place. */

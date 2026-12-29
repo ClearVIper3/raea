@@ -4,10 +4,10 @@ import { texture, uniform, uv, vec2 } from "three/tsl";
 import { type Clip as Native, lit } from "../../sdk/footage.ts";
 import type { Style, VideoProps } from "../../sdk/scene";
 import { nodes, type Picture } from "../../sdk/shader";
-import { type Clip as Read, current, living, passing } from "./clips";
+import { type Clip as Read, current, living } from "./clips";
 import { blank, copy, give, type Shot } from "./gpu";
 
-export { openWhole, plan } from "./clips";
+export { info, openWhole, plan } from "./clips";
 export { lit };
 export type Clip = Read & Pick<Native, "part" | "values" | "show"> & { picture?: Shot };
 
@@ -20,7 +20,6 @@ export const clip = (props: VideoProps, box?: Style): Clip => ({
 });
 /** Shows the frame of a clip that's on now, held where it's held now. */
 export async function advance(c: Clip) {
-  if (passing.on) return;
   const { shot, held } = await current(c);
   if (!c.values) {
     const front = (c.picture = blank(c.reader!.of.size)),

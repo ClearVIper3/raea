@@ -9,7 +9,8 @@ export async function samples(
   { from = 0, seconds = 0 }: { channels?: number; from?: number; seconds?: number } = {},
 ): Promise<Float32Array> {
   const { audio } = await opened(file);
-  if (!audio?.decodes) throw new Error(`this browser can't play the sound of ${file}`);
+  if (!audio) return new Float32Array(Math.round(seconds * RATE) * 2);
+  if (!audio.decodes) throw new Error(`this browser can't play the sound of ${file}`);
   const parts: { at: number; rate: number; sides: Float32Array[] }[] = [];
   // a codec needs the packet before to get going
   for await (const s of audio.sink.samples(
@@ -62,4 +63,12 @@ async function resampled(sides: Float32Array[], rate: number, length: number) {
 const none = (): never => {
   throw new Error("a player has no FFmpeg");
 };
-export { none as chip, none as ffmpeg, none as ffmpegPipe, none as offChip, none as probe };
+export {
+  none as APPLE,
+  none as chip,
+  none as ffmpeg,
+  none as ffmpegPipe,
+  none as frameTimes,
+  none as offChip,
+  none as probe,
+};

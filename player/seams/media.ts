@@ -37,6 +37,7 @@ async function open(file: string) {
       width: await picture.getDisplayWidth(),
       height: await picture.getDisplayHeight(),
       decodes: await picture.canDecode(),
+      space: (await picture.getColorSpace()).matrix,
     },
     audio: sound && { sink: new AudioSampleSink(sound), decodes: await sound.canDecode() },
   };

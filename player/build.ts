@@ -3,9 +3,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { transform } from "@solidjs/compiler";
-import { build, type Plugin } from "esbuild";
-import { basename, dirname, join, resolve } from "../sdk/path.ts";
 import { fileURLToPath } from "node:url";
+import type { BuildConfig, BunPlugin } from "bun";
+import { basename, dirname, join, resolve } from "../sdk/path.ts";
 import type { Loaded } from "../sdk/edit/timeline";
 
 const here = dirname(fileURLToPath(import.meta.url)),
@@ -25,6 +25,7 @@ const SEAMS: Record<string, string> = {
   [join(sdk, "ffmpeg")]: seam("ffmpeg"),
   [join(sdk, "footage")]: seam("footage"),
   [join(sdk, "paint")]: seam("paint"),
+  [join(sdk, "pieces")]: seam("pieces"),
   [join(here, "../zoo/models")]: seam("models"),
 };
 /** The names a film's code has for the engine, and what each is. */
@@ -43,12 +44,12 @@ const FLAT: Record<string, string> = {
   [join(sdk, "footage")]: seam("flat/footage"),
   [join(sdk, "model")]: seam("flat/model"),
 };
-const jsx = (moduleName: string): Plugin => ({
+const jsx = (moduleName: string): BunPlugin => ({
   name: "jsx",
   setup(b) {
-    b.onLoad({ filter: /\.tsx$/ }, (a) => ({
-      contents: transform(readFileSync(a.path, "utf8"), {
-        filename: a.path,
+    b.onLoad({ filter: /\.tsx$/ }, ({ path }) => ({
+      contents: transform(readFileSync(path, "utf8"), {
+        filename: path,
         generate: "universal",
         moduleName,
       }).code,
@@ -56,21 +57,7 @@ const jsx = (moduleName: string): Plugin => ({
     }));
   },
 });
-const threes: Plugin = {
-  name: "three",
-  setup(b) {
-    b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
-      path:
-        a.importer.endsWith("sdk/stage.ts") && a.path === "three/webgpu"
-          ? seam("three")
-          : three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
-    }));
-    b.onResolve({ filter: /^three\/addons\// }, (a) => ({
-      path: three(a.path.replace("three/addons", "../examples/jsm")),
-    }));
-  },
-};
-const seams = (flat: boolean): Plugin => ({
+const seams = (flat: boolean): BunPlugin => ({
   name: "seams",
   setup(b) {
     b.onResolve({ filter: /^\.{1,2}\// }, (a) => {
@@ -83,83 +70,75 @@ const seams = (flat: boolean): Plugin => ({
       )
         return;
       const path = (flat ? FLAT : SEAMS)[at];
-      return path ? { path, sideEffects: path !== seam("models") } : undefined;
+      return path ? { path } : undefined;
     });
-    b.onResolve({ filter: /^node:/ }, () => ({ path: seam("node"), sideEffects: false }));
+    b.onResolve({ filter: /^node:/ }, () => ({ path: seam("node") }));
     b.onResolve({ filter: /^@takumi-rs\/core$/ }, () => ({ path: seam("takumi") }));
     b.onResolve({ filter: /^standardized-audio-context$/ }, () => ({
       path: join(sdk, "tone-host.ts"),
     }));
     b.onResolve({ filter: /^node-web-audio-api$/ }, () => ({ path: seam("webaudio") }));
-    if (flat) b.onResolve({ filter: /^three/ }, () => ({ path: seam("flat/three") }));
+    b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
+      path: flat
+        ? seam("flat/three")
+        : a.importer === join(sdk, "stage.ts") && a.path === "three/webgpu"
+          ? seam("three")
+          : three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
+    }));
+    b.onResolve({ filter: /^three\/addons\// }, (a) => ({
+      path: flat ? seam("flat/three") : three(a.path.replace("three/addons", "../examples/jsm")),
+    }));
+    b.onResolve({ filter: /^(mediabunny|@takumi-rs\/wasm)$/ }, (a) => ({
+      path: Bun.resolveSync(a.path, packages.find((p) => existsSync(join(p, a.path))) ?? here),
+    }));
   },
 });
+const built = async (options: BuildConfig) => {
+  const { outputs } = await Bun.build({
+    target: "browser",
+    define: { "process.env.NODE_ENV": '"production"' },
+    ...options,
+  });
+  return Promise.all(outputs.map(async (o) => [basename(o.path), new Uint8Array(await o.arrayBuffer())] as const));
+};
 
 /** The engine for a browser, as files by name, with a list of the names a film's code takes it by. */
 export async function engine(flat = false) {
-  const names = Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three"));
-  const { outputFiles, metafile } = await build({
-    entryPoints: [
-      { in: join(here, "start.ts"), out: "start" },
-      ...names.map((n) => ({ in: `name:${n}`, out: n.replace("/", "-") })),
-    ],
-    outdir: "/",
-    bundle: true,
-    splitting: true,
-    format: "esm",
-    platform: "browser",
-    target: "es2024",
-    minify: true,
-    metafile: true,
-    write: false,
-    logLevel: "error",
-    define: { "process.env.NODE_ENV": '"production"' },
-    inject: [seam("process")],
-    nodePaths: packages,
-    plugins: [
-      {
-        name: "names",
-        setup(b) {
-          b.onResolve({ filter: /^name:/ }, (a) => ({ path: a.path.slice(5), namespace: "name" }));
-          b.onLoad({ filter: /.*/, namespace: "name" }, (a) => ({
-            contents: NAMES[a.path],
-            resolveDir: here,
-          }));
+  const names = Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three")),
+    /** there are no such files: `files` has them */
+    named = Object.fromEntries(
+      names.map((n) => [join(here, `${n.replace("/", "-")}.ts`), NAMES[n]]),
+    );
+  const [all, thread] = await Promise.all([
+    built({
+      entrypoints: [join(here, "start.ts"), ...Object.keys(named)],
+      files: named,
+      splitting: true,
+      minify: true,
+      naming: { entry: "[name].[ext]", chunk: "[hash].[ext]" },
+      plugins: [seams(flat), jsx(join(sdk, "scene.ts"))],
+    }),
+    built({
+      entrypoints: [join(here, "mixing.ts")],
+      minify: true,
+      format: "iife",
+      plugins: [
+        {
+          name: "mixing",
+          setup(b) {
+            b.onResolve({ filter: /^\.\/(ffmpeg\.ts|music)$/ }, () => ({ path: seam("mixed") }));
+          },
         },
-      },
-      seams(flat),
-      threes,
-      jsx(join(sdk, "scene.ts")),
-    ],
-  });
-  const thread = await build({
-    entryPoints: [join(here, "mixing.ts")],
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    target: "es2024",
-    minify: true,
-    write: false,
-    logLevel: "error",
-    plugins: [
-      {
-        name: "mixing",
-        setup(b) {
-          b.onResolve({ filter: /^\.\/(ffmpeg\.ts|music)$/ }, () => ({ path: seam("mixed") }));
-        },
-      },
-    ],
-  });
-  const files = new Map<string, Uint8Array>([
-    ...outputFiles.map((f) => [basename(f.path), f.contents] as const),
-    ["mixing.js", thread.outputFiles[0].contents],
+      ],
+    }),
   ]);
+  const files = new Map<string, Uint8Array>([...all, ...thread]);
   const wasm = packages
     .map((p) => join(p, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm"))
     .find((p) => existsSync(p));
   if (!wasm) throw new Error("the player needs the package @takumi-rs/wasm");
   files.set("takumi.wasm", readFileSync(wasm));
-  return { files, names, metafile };
+  return { files, names };
 }
 
 type Told = Omit<Loaded, "named" | "gone"> & {
@@ -221,20 +200,12 @@ export async function bundle(
     files.set(id, path);
     return id;
   };
-  const { outputFiles } = await build({
-    entryPoints: [resolve(scene)],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "browser",
-    target: "es2024",
+  const [[, own]] = await built({
+    entrypoints: [resolve(scene)],
     // it would say each file's place on this computer in a comment
-    minifyWhitespace: true,
-    logLevel: "error",
+    minify: { whitespace: true },
     external: Object.keys(NAMES),
-    nodePaths: [modules],
-    define: { "process.env.NODE_ENV": '"production"' },
-    banner: { js: `const process={env:${JSON.stringify(env)}};` },
+    banner: `const process={env:${JSON.stringify(env)}};`,
     plugins: [
       {
         name: "film",
@@ -250,21 +221,20 @@ export async function bundle(
             },
             (a) => {
               const path = resolve(a.resolveDir, a.path);
-              return existsSync(path)
-                ? { path, namespace: "media" }
-                : { errors: [{ text: `there's no file ${a.path}` }] };
+              if (!existsSync(path)) throw new Error(`there's no file ${a.path}`);
+              return { path, namespace: "media" };
             },
           );
           b.onLoad({ filter: /.*/, namespace: "media" }, (a) => {
             media.push(name(a.path));
-            return { contents: `export default ${JSON.stringify(media.at(-1))}` };
+            return { contents: `export default ${JSON.stringify(media.at(-1))}`, loader: "js" };
           });
         },
       },
       jsx("raea/scene"),
     ],
   });
-  const code = outputFiles[0].text,
+  const code = new TextDecoder().decode(own),
     of = (kind: RegExp) => media.filter((f) => kind.test(f));
   return {
     files,

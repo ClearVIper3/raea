@@ -8,7 +8,7 @@ import { prepare, rehearse, stage } from "../sdk/stage";
 import type { Bundle } from "./build";
 import { samples } from "./seams/ffmpeg";
 import { answers, bring, read, tell } from "./seams/files";
-import { near, passing, unplanned } from "./seams/clips";
+import { near, unplanned } from "./seams/clips";
 import { back, chip, type Drawn, drawn, pixels, ring, room, show } from "./seams/gpu";
 import { spent } from "./seams/paint";
 
@@ -114,13 +114,7 @@ async function go(p: Playing, to: number) {
     p.live = await stage(p.film, undefined, p.known?.depth);
     p.at = -1;
   }
-  passing.on = true;
-  try {
-    while (p.at < to - 1) await p.live.step(++p.at);
-  } finally {
-    passing.on = false;
-  }
-  for (const s of world.surfaces) s.stale = true;
+  while (p.at < to - 1) p.live.skip(++p.at);
   near(to, 1.5);
   await p.live.step(++p.at);
 }

@@ -6,8 +6,6 @@ import { give, type Shot, taken } from "./gpu";
 import { opened } from "./media";
 
 export type Clip = Pick<Native, "props" | "box" | "from" | "parts"> & { reader?: Reader };
-/** Frames that are only passed on the way to another: the scene moves, and nothing is read or painted. */
-export const passing = { on: false };
 
 export const info = async (src: string) => {
   const { video } = await opened(src);
@@ -18,8 +16,11 @@ export const info = async (src: string) => {
 
 const AHEAD = 8;
 export type Planned = { from: number; frames: number; src: string; start: number } & Look;
-/** The part of a file's picture that's drawn, the size it's drawn at, and the size of the whole. */
-export type Look = { part: Part; size: [number, number]; of: [number, number] };
+/** The part of a file's picture that's drawn, the size it's drawn at, the size of the whole, and how its colours are
+ *  written: one that doesn't say is taken as a render takes it. */
+export type Look = { part: Part; size: [number, number]; of: [number, number]; colours: string };
+const coloured = (i: { space?: string | null; width: number; height: number }) =>
+  i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709");
 type Seen = { n: number; texture?: Shot };
 export class Reader {
   used = true;
@@ -62,8 +63,13 @@ export class Reader {
           s?.close();
           return;
         }
-        this.#have.push({ n: this.#next++, texture: s ? taken(s, this.of) : undefined });
+        const texture = s ? await taken(s, this.of) : undefined;
         s?.close();
+        if (run !== this.#run) {
+          if (texture) give(texture);
+          return;
+        }
+        this.#have.push({ n: this.#next++, texture });
         this.#came();
         while (this.#have.length >= AHEAD && run === this.#run)
           await new Promise<void>((go) => (this.#full = go));
@@ -153,6 +159,7 @@ export async function plan(clips: Clip[]) {
         part,
         size: [even(part[2] * k), even(part[3] * k)] as [number, number],
         of: [i.width, i.height] as [number, number],
+        colours: coloured(i),
       };
     }),
   );
@@ -203,6 +210,7 @@ export async function openWhole(c: Clip): Promise<Reader> {
       part: [0, 0, ...of],
       size: [even(i.width * k), even(i.height * k)],
       of,
+      colours: coloured(i),
     };
   }
   const r = reader(p);
