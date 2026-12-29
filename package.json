@@ -19,6 +19,8 @@
     "@solidjs/universal": "2.0.6",
     "@solidjs/web": "2.0.6",
     "@takumi-rs/core": "2.24.1",
+    "@takumi-rs/wasm": "2.24.1",
+    "mediabunny": "1.66.8",
     "node-web-audio-api": "2.3.0",
     "onnxruntime-web": "1.31.1",
     "solid-js": "2.0.6",

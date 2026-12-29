@@ -70,6 +70,8 @@ const forPeople = [
   "@kmamal/sdl",
   `@kmamal/sdl-${system}`,
   "@solidjs/web",
+  "@takumi-rs/wasm",
+  "mediabunny",
   "onnxruntime-common",
   "onnxruntime-web",
 ];
@@ -80,6 +82,8 @@ const some = {
   "@solidjs/signals": /^dist\/prod\//,
   "@solidjs/universal": /^dist\/universal\.js$/,
   "@solidjs/web": /^dist\/web\.js$/,
+  "@takumi-rs/wasm": /^(dist\/.*\.mjs|pkg\/.*\.wasm)$/,
+  mediabunny: /^dist\/modules\/(src|shared)\/.*\.js$/,
   "node-web-audio-api": RegExp(`^(js/.*|[\\w-]+\\.js|.*\\.${system}[\\w-]*\\.node)$`),
   "onnxruntime-common": /^dist\/esm\//,
   "onnxruntime-web": /^dist\/(ort\.node\.min\.mjs|ort-wasm-simd-threaded\.(wasm|mjs))$/,
@@ -126,7 +130,10 @@ if (env.APPLE_SIGNING_IDENTITY)
 const tried = mkdtempSync(join(tmpdir(), "raea-tried-"));
 cpSync(join(here, "try.tsx"), join(tried, "try.tsx"));
 run([join(out, `bin/raea${exe}`), "render", "try.tsx", "try.mp4"], { cwd: tried });
-if (!only) run([join(to, `bin/bun${exe}`), join(here, "try.mjs"), to]);
+if (!only) {
+  run([join(out, `bin/raea${exe}`), "page", "try.tsx", "page"], { cwd: tried });
+  run([join(to, `bin/bun${exe}`), join(here, "try.mjs"), to]);
+}
 rmSync(tried, { recursive: true });
 
 const archive = `${out}${exe ? ".zip" : ".tar.gz"}`,
@@ -142,7 +149,7 @@ else {
   writeFileSync(archive, Bun.gzipSync(tar, { library: "libdeflate", level: 12 }));
 }
 /** What a download may be, in MB: a little over what it is. More is for a reason, or a mistake. */
-const MOST = { darwin: 56, linux: 64, win32: 76 }[platform],
+const MOST = { darwin: 56, linux: 66, win32: 79 }[platform],
   size = statSync(archive).size / 1e6,
   whole = filesOf(out).reduce((n, f) => n + statSync(join(out, f)).size, 0) / 1e6;
 console.log(`${size.toFixed(1)} MB to download and ${whole.toFixed(1)} MB in place: ${archive}`);
