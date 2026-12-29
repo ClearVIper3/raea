@@ -24,11 +24,12 @@ import { DatabaseSync } from "node:sqlite";
 import { RATE } from "../../sdk/edit/cut.ts";
 import { open, eyes } from "../../sdk/edit/project.ts";
 import { transcript } from "../../sdk/edit/read.ts";
+import { clear, forget } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-project-")),
   cli = resolve(import.meta.dirname, "../../sdk/cli.mjs");
 process.env.RAEA_HOME = root; // its own turns, whatever else this computer is doing
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 const words = (list) => JSON.stringify(list.map(([text, from, to]) => ({ text, from, to })));
 const SAID = [
   ["This", 0.5, 0.8],
@@ -287,7 +288,7 @@ test("damage is said, never guessed at", async () => {
   chmodSync(locked, 0o444);
   const r = open(locked);
   assert.equal(r.cut().length, 9 * RATE);
-  if (process.getuid())
+  if (process.getuid?.())
     await assert.rejects(
       r.edit(me, () => [{ op: "drop", pick: 1 }]),
       /nothing was written: .*readonly/,
@@ -832,6 +833,7 @@ test("five things people do: openings, a late note, another take, going back, an
   const space = join(root, "space"),
     dir = join(space, "may"),
     sam = ["--person", "sam"];
+  forget();
   renameSync(made, space);
   mkdirSync(dir);
   writeFileSync(join(space, "space.md"), "Sells cedar.");

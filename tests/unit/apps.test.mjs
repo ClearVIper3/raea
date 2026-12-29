@@ -1,10 +1,11 @@
 // The apps a workspace uses: one list of them, what an agent may do in one, a folder that's kept up with, and work that
 // starts from anywhere. The two services behind them are one small made-up one.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { merge } from "../../sdk/market.ts";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-apps-")),
   put = (file, text) => {
@@ -97,7 +98,7 @@ afterAll(() => {
     else process.env[k] = was[k];
   s.stop();
   others.stop(true);
-  rmSync(root, { recursive: true });
+  clear(root);
 });
 const until = async (what) => {
   for (let i = 0; !what(); i++) {

@@ -1,8 +1,8 @@
 // Pictures, film, voices, music and sounds that a model makes: raea generate. made.app has the models, behind a key that's
 // raea's own, so a workspace has nothing to connect: what it used is a line in its spent.csv, at the price made.app asked.
 // Each is priced before it's made, and never costs more than that.
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, real, resolve, sep } from "./path.ts";
 import { Spent } from "./budget.ts";
 import { Refused } from "./edit/project.ts";
 import { ledger, purse } from "./identity.ts";
@@ -53,10 +53,10 @@ const ask = async (path: string, body?: object, method = body ? "POST" : "GET") 
 /** A file of the project's own, and nowhere else, whatever a link in it points at. */
 export const own = (dir: string, f: string) => {
   const at = resolve(dir, f),
-    inside = existsSync(dirname(at)) && join(realpathSync(dirname(at)), basename(at));
-  if (!inside || !inside.startsWith(realpathSync(dir) + sep))
+    inside = existsSync(dirname(at)) && join(real(dirname(at)), basename(at));
+  if (!inside || !inside.startsWith(real(dir) + sep))
     throw new Refused(`${f} isn't in this project`);
-  if (existsSync(at) && !realpathSync(at).startsWith(realpathSync(dir) + sep))
+  if (existsSync(at) && !real(at).startsWith(real(dir) + sep))
     throw new Refused(`${f} isn't in this project`);
   return at;
 };

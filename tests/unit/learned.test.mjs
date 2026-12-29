@@ -6,6 +6,7 @@ import { learned, missed } from "../../sdk/edit/project.ts";
 import { command } from "../../sdk/edit/commands.ts";
 import { chosen, compared, goalOf, judge, sorted, standing } from "../../sdk/edit/learned.ts";
 import { open, start } from "../../sdk/edit/project.ts";
+import { clear } from "./clear.mjs";
 
 const ad = (opening, spend, sales) => ({ name: opening, factors: { opening }, spend, sales });
 
@@ -75,7 +76,7 @@ test("a space's three layers come together, and an agent is told only what's sur
     const brief = await command("brief", [], { person: "sam" }, join(at, "space", "may"));
     expect(brief.known).toEqual(got.known);
   } finally {
-    rmSync(at, { recursive: true, force: true });
+    clear(at);
   }
 });
 
@@ -249,7 +250,7 @@ test("what research found waits for a person, who adds it all, picks, or leaves 
     await expect(learn(["like", "pattern", "", "dogs"])).rejects.toThrow("no pattern");
     await expect(learn(["like", "reference", "tiktok-99"])).rejects.toThrow("no reference");
   } finally {
-    rmSync(at, { recursive: true, force: true });
+    clear(at);
   }
 });
 
@@ -314,7 +315,7 @@ test("a report is new to each person until they've read it, version by version",
     await expect(run("read", [`r${id}`], {})).rejects.toThrow("only a person");
     await expect(run("read", ["r99"], { person: "sam" })).rejects.toThrow("no r99");
   } finally {
-    rmSync(at, { recursive: true, force: true });
+    clear(at);
   }
 });
 

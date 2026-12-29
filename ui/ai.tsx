@@ -21,11 +21,12 @@ import {
 } from "./parts.tsx";
 
 /** Whose each is, and the logo it goes by. */
-const OF: Record<string, { name: string; by: string; logo: string }> = {
+const OF: Record<string, { name: string; by: string; logo: string; free?: boolean }> = {
   claude: { name: "Claude", by: "Anthropic", logo: "claude" },
   codex: { name: "Codex", by: "OpenAI", logo: "openai" },
+  opencode: { name: "OpenCode", by: "OpenCode", logo: "opencode", free: true },
 };
-export const agent = (a: string) => OF[a] ?? { name: a, by: "", logo: a };
+export const agent = (a: string): (typeof OF)[string] => OF[a] ?? { name: a, by: "", logo: a };
 export const signedIn = (a: string) => a in here().accounts;
 /** Who does the work: the one that was chosen, or else the one that's signed in. */
 export const works = () =>
@@ -53,14 +54,18 @@ function Card(p: { of: string }) {
         <div>
           <b>{is().name}</b>
           <small>
-            {signedIn(p.of) ? here().accounts[p.of] || "Signed in" : `Your ${is().by} subscription`}
+            {is().free
+              ? "Free models, no sign-in"
+              : signedIn(p.of)
+                ? here().accounts[p.of] || "Signed in"
+                : `Your ${is().by} subscription`}
           </small>
         </div>
         <Show when={signedIn(p.of)}>
           <Chip on={p.of === works()} onPick={() => void act(set("agent", p.of, "workspace.md"))}>
             {p.of === works() ? "In use" : "Use"}
           </Chip>
-          <Show when={here().admin}>
+          <Show when={here().admin && !is().free}>
             <IconButton
               icon="more"
               name="More"
@@ -157,7 +162,11 @@ export function Ai() {
         <div class="agents">
           <For
             each={here().agents}
-            fallback={<None>There’s no agent on this computer: install Claude Code or Codex.</None>}
+            fallback={
+              <None>
+                There’s no agent on this computer: install Claude Code, Codex or OpenCode.
+              </None>
+            }
           >
             {(a) => <Card of={a} />}
           </For>

@@ -12,12 +12,11 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, real } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { models, MODELS } from "../zoo/models.ts";
 import { page as told, pages } from "./edit/project.ts";
@@ -36,7 +35,7 @@ export function door(
   root: string,
   { port = 4100, person, socket }: { port?: number; person: string; socket?: string },
 ) {
-  root = realpathSync(root);
+  root = real(root);
   const {
       WORKOS_API_KEY: secret,
       WORKOS_CLIENT_ID: client,
@@ -207,6 +206,7 @@ export function door(
         change: [folder, home, at, turns],
         see: [MODELS],
         net: true,
+        must: !!asks,
       }),
       child = spawn(first, line, {
         stdio: ["ignore", "inherit", "inherit"],
@@ -216,6 +216,7 @@ export function door(
           HOME: asks ? home : process.env.HOME,
           RAEA_HOME: join(home, ".raea"),
           RAEA_MODELS: MODELS,
+          ...(asks && { RAEA_HELD: "1" }),
           RAEA_TURNS: turns,
           RAEA_DOOR: join(at, "door.sock"),
           RAEA_HAS: KINDS.filter((k) => has(k, name)).join(),

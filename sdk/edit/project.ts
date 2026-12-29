@@ -17,7 +17,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join as path, relative, resolve as full } from "node:path";
+import { basename, dirname, join as path, relative, resolve as full } from "../path.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
   around,
@@ -171,7 +171,7 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
  *  `name` is what it's called, where a folder's name won't do, `due` is a date, `by` is who asked for it, and
  *  `archived: yes` puts it away. */
 export function page(file: string) {
-  const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "",
+  const text = existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n").trim() : "",
     head = text.match(/^---\n([\s\S]*?)\n---\n?/),
     factors: Factors = {},
     lists: Lists = {};

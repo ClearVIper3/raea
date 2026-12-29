@@ -3,7 +3,7 @@
 // paid for twice, and the workspace's index has them all to search. With no index here, they're all compared each time.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join } from "./path.ts";
 import { has, outside } from "./outside.ts";
 import { ffmpeg, probe } from "./ffmpeg.ts";
 

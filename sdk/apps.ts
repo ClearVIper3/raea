@@ -12,7 +12,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join } from "./path.ts";
 import { Refused } from "./edit/project.ts";
 import { app as ask } from "./outside.ts";
 

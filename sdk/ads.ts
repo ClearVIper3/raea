@@ -3,7 +3,7 @@
 // An ad is the video its name says, as the file was named, or the one a person said. One that fits two, or none, counts for
 // nothing.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join } from "./path.ts";
 import type { Factors } from "./edit/cut.ts";
 import { COUNTS, type Counts, type Result } from "./edit/learned.ts";
 import { page, Refused } from "./edit/project.ts";

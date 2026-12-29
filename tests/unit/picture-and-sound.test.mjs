@@ -2,16 +2,18 @@
 // game played live is the video it exports.
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { clear } from "./clear.mjs";
 
 const run = promisify(execFile),
   dir = mkdtempSync(join(tmpdir(), "raea-test-")),
   at = (n) => join(dir, n),
-  here = (n) => new URL(n, import.meta.url).pathname,
+  here = (n) => fileURLToPath(new URL(n, import.meta.url)),
   big = { maxBuffer: 1 << 29, encoding: "buffer" };
 const ffmpeg = async (...a) => (await run("ffmpeg", ["-v", "error", "-y", ...a], big)).stdout;
 const raea = (args, env) =>
@@ -143,7 +145,7 @@ function card(png) {
   ]);
 }
 process.env.RAEA_HOME = dir; // its own turns, whatever else this computer is doing
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => clear(dir));
 
 test("sound lands on its sample and its picture", async () => {
   const f = await film("timing"),

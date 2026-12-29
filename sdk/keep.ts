@@ -17,7 +17,7 @@ import {
   utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "./path.ts";
 import { DatabaseSync } from "node:sqlite";
 import type { S3Client } from "bun";
 
@@ -133,7 +133,8 @@ export function keeper(root: string, to: S3Client, { long = LONG, big = BIG, old
       const { bavail, blocks } = statfsSync(root);
       return bavail / blocks;
     };
-    if (free() >= least) return 0;
+    // Windows would keep the room of what isn't in it
+    if (process.platform === "win32" || free() >= least) return 0;
     const could = all()
       .filter((k) => !k.away && +k.stamp.split(" ")[0] > big && !k.path.endsWith(".db"))
       .map((k) => ({ ...k, when: +k.stamp.split(" ")[1], file: join(root, k.path) }))

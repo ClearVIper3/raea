@@ -1,9 +1,10 @@
 // The door: who may go into which workspace, as what, and that taking somebody out is the end of it.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-doors-")),
   put = (file, text) => {
@@ -43,7 +44,7 @@ after(() => {
   s.stop();
   workos.stop(true);
   for (const k of ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_API"]) delete process.env[k];
-  rmSync(root, { recursive: true, force: true });
+  clear(root);
 });
 const get = (path, cookie, o = {}) =>
     fetch(new URL(path, s.url), { redirect: "manual", ...o, headers: { cookie, ...o.headers } }),

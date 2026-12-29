@@ -1,10 +1,11 @@
 // A link to one project: what whoever it's for sees, what they can do, and what goes out by itself. Everybody else's
 // servers are one small made-up one.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-shared-")),
   put = (file, text) => {
@@ -141,7 +142,7 @@ after(() => {
   process.chdir(tmpdir());
   for (const k of ["RAEA_OUTSIDE", "RESEND_API_KEY", "COMPOSIO_API_KEY", "ZERNIO_API_KEY"])
     delete process.env[k];
-  rmSync(root, { recursive: true, force: true });
+  clear(root);
 });
 const ask = async (path, body, who) => {
     const r = await fetch(new URL(`@oak/${path}`, s.url), {

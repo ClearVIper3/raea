@@ -3,9 +3,9 @@
 // raea, and the project's own files. That keeps an honest agent in its place; what holds one that isn't is the container
 // it's in, since a scene is code.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
+import { delimiter, dirname, join, real, resolve, sep } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { muddled } from "./edit/learned.ts";
 import { learned, missed, Refused, start } from "./edit/project.ts";
@@ -17,10 +17,10 @@ import { type May, OWN, relay } from "./relay.ts";
 type Agent = {
   /** what it runs as here, if it's installed */
   program: string;
-  /** what speaks ACP for it, which raea fetches the first time */
-  bridge: string;
-  /** the way of working in which it asks first */
-  asks: string;
+  /** what speaks ACP for it, which raea fetches the first time, or how it does so itself */
+  bridge: string | string[];
+  /** the way of working in which it asks first, for one that isn't told to by `env` */
+  asks?: string;
   /** its sandbox holds whatever it runs, and it only asks to be let out for raea render and check */
   held?: boolean;
   /** what tells the bridge where the program is */
@@ -76,14 +76,28 @@ export const AGENTS: Record<string, Agent> = {
     asks: "workspace-write",
     env: (p) => ({ CODEX_PATH: p }),
   },
+  // works with no account too, on models that are free
+  opencode: {
+    program: "opencode",
+    bridge: ["acp"],
+    env: () => ({
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        permission: { "*": "ask" },
+        share: "disabled",
+        autoupdate: false,
+      }),
+    }),
+  },
 };
 /** The agents there are here. */
 export const agents = () => Object.keys(AGENTS).filter((a) => Bun.which(AGENTS[a].program));
 
-async function bridge(name: string) {
+/** The line that has an agent speak ACP. */
+async function bridge(name: string, program: string): Promise<string[]> {
   const home = join(HOME, "agents"),
-    { bridge } = AGENTS[name],
-    dir = join(home, bridge.replace(/\W+/g, "-")),
+    { bridge } = AGENTS[name];
+  if (typeof bridge !== "string") return [program, ...bridge];
+  const dir = join(home, bridge.replace(/\W+/g, "-")),
     [, short] = /\/([^@]+)@/.exec(bridge)!;
   if (!existsSync(dir)) {
     const half = `${dir}.${process.pid}`;
@@ -95,7 +109,7 @@ async function bridge(name: string) {
     if (existsSync(dir)) rmSync(half, { recursive: true });
     else renameSync(half, dir);
   }
-  return join(dir, "node_modules/@agentclientprotocol", short, "dist/index.js");
+  return [process.execPath, join(dir, "node_modules/@agentclientprotocol", short, "dist/index.js")];
 }
 
 /** The line in `/bin/zsh -lc 'raea check'`, when it's exactly that: a shell, one line for it in quotes, and nothing more. */
@@ -105,13 +119,6 @@ function inShell(line: string): string {
     [];
   return one ?? two?.replace(/\\(.)/g, "$1") ?? line;
 }
-/** Where a path really is, by what's there of it: a link leads to what it's a link to. */
-const real = (path: string): string =>
-  existsSync(path)
-    ? realpathSync(path)
-    : dirname(path) === path
-      ? path
-      : join(real(dirname(path)), basename(path));
 /** Whether it may do something it asks to. It writes in its own folder, and may look at all there is in `space`. */
 export function allowed(call: any, dir: string, held = false, space = dir): boolean {
   const input = call?.rawInput ?? {},
@@ -119,7 +126,9 @@ export function allowed(call: any, dir: string, held = false, space = dir): bool
     looks =
       call?.kind === "read" &&
       !call.content?.some((c: any) => c.type === "diff") &&
-      Object.keys(input).every((k) => ["file_path", "offset", "limit", "pages"].includes(k)),
+      Object.keys(input).every((k) =>
+        ["file_path", "path", "offset", "limit", "pages"].includes(k),
+      ),
     of = real(looks ? space : dir),
     inside = (f: unknown) => `${real(resolve(dir, `${f}`))}${sep}`.startsWith(of + sep);
   if (line !== undefined) {
@@ -146,7 +155,7 @@ export function allowed(call: any, dir: string, held = false, space = dir): bool
   const files = [
     ...(call?.locations ?? []).map((l: any) => l.path),
     ...(call?.content ?? []).filter((c: any) => c.type === "diff").map((c: any) => c.path),
-    ...(input.file_path ? [input.file_path] : []),
+    ...[input.file_path, input.path].filter(Boolean),
   ];
   return files.length > 0 && files.every(inside);
 }
@@ -221,7 +230,7 @@ export async function work(
     what += `\n${read("apps.md")
       .replace("{apps}", theirs.join(", "))
       .replace(/^(read|change): (.*)\n/gm, (_, how, line) => (how === may ? `${line}\n` : ""))}`;
-  const speaks = await bridge(name),
+  const [speaks, ...args] = await bridge(name, program),
     out = relay(dir, apps, may, (id, args) =>
       OWN[id](dir, args, made).catch((e) => {
         // what's been spent is for somebody to say something about, so it's the end of this
@@ -232,7 +241,7 @@ export async function work(
         throw e;
       }),
     );
-  const child = spawn(process.execPath, [speaks], {
+  const child = spawn(speaks, args, {
     cwd: dir,
     env: {
       ...process.env,
@@ -326,9 +335,11 @@ export async function work(
     });
     model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
-    if (!modes?.availableModes.some((m: any) => m.id === a.asks))
-      throw new Refused(`${name} can't be made to ask before it does something`);
-    await request("session/set_mode", { sessionId, modeId: a.asks });
+    if (a.asks) {
+      if (!modes?.availableModes.some((m: any) => m.id === a.asks))
+        throw new Refused(`${name} can't be made to ask before it does something`);
+      await request("session/set_mode", { sessionId, modeId: a.asks });
+    }
     let stopReason = "",
       sent = 0;
     for (let next = what, tries = 0; next && tries < 20; tries++) {

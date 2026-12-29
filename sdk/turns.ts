@@ -2,7 +2,7 @@
 // held by a lock on a file, which the system lets go of when whoever holds it ends, however it ends.
 import { mkdirSync } from "node:fs";
 import { cpus, homedir, totalmem } from "node:os";
-import { join } from "node:path";
+import { join } from "./path.ts";
 import { DatabaseSync } from "node:sqlite";
 
 /** How much fits: reading a long 4K clip has taken 4.7 GB, and drawing keeps several cores busy. */

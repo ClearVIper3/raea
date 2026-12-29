@@ -1,6 +1,6 @@
 // A film to a file: rehearsed once for its cuts and sounds, then drawn frame by frame while FFmpeg writes. A game is drawn
 // from a recording of someone playing it.
-import { DEVICE, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
+import { DEVICE, encoder, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
@@ -89,11 +89,7 @@ export async function write(
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
   const silent = `${out}.silent.mp4`;
-  const codec = DEVICE
-    ? ["-vf", "hwupload", "-c:v", "h264_vaapi", "-compression_level", "1", "-g", "60"]
-    : process.platform === "darwin"
-      ? ["-c:v", "h264_videotoolbox"]
-      : ["-c:v", "libx264"];
+  const codec = await encoder();
   const hw = DEVICE ? ["-vaapi_device", DEVICE] : [];
   const file = ffmpegPipe(
     [

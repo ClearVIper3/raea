@@ -3,7 +3,7 @@
 // name the same step share it, and nobody draws the whole. A step says itself when it goes another way than on (ways.ts).
 // Where a project is follows from its log.
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join } from "../path.ts";
 import type { Posting } from "../ads.ts";
 import { type Edit, standing } from "./cut.ts";
 import type { Question } from "./form.ts";

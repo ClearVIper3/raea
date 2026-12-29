@@ -7,12 +7,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import {
   begin,
@@ -31,11 +30,12 @@ import {
 import { open } from "../../sdk/edit/project.ts";
 import { ffmpeg, probe } from "../../sdk/ffmpeg.ts";
 import { signedIn, signIn, signInCode } from "../../sdk/signin.ts";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-identity-")),
   DAY = 86400e3,
   now = Date.UTC(2027, 0, 1);
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 
 test("a link is a site, an app or a channel, and nothing else", () => {
   assert.deepEqual(linked("www.acme.com/about?x=1"), { site: "acme.com" });
@@ -198,15 +198,29 @@ test("an agent signs in with the code its page shows, and a wrong one says so", 
   mkdirSync(bin);
   // stands in for Claude Code: it prints its page as that does, and takes one code
   writeFileSync(
-    join(bin, "claude"),
-    `#!/bin/sh
-if [ "$2" = status ]; then test -f "${root}/in" && echo '{"email":"sam@acme.com"}'; exit $?; fi
-printf 'visit:\\n\\033]8;;https://claude.ai/oauth/authorize?state=x\\007https://claude.ai/oauth/authorize?state=x\\033]8;;\\007\\nPaste code > '
-read code; if [ "$code" = right-code-1 ]; then touch "${root}/in"; else echo 'Invalid code'; exit 1; fi
-`,
+    join(bin, "claude.mjs"),
+    `import { existsSync, writeFileSync } from "node:fs";
+const file = ${JSON.stringify(join(root, "in"))}, page = "https://claude.ai/oauth/authorize?state=x";
+if (process.argv[3] === "status") {
+  if (!existsSync(file)) process.exit(1);
+  console.log('{"email":"sam@acme.com"}');
+  process.exit();
+}
+process.stdout.write("visit:\\n\\x1b]8;;" + page + "\\x07" + page + "\\x1b]8;;\\x07\\nPaste code > ");
+for await (const code of console) {
+  if (code.trim() !== "right-code-1") {
+    console.log("Invalid code");
+    process.exit(1);
+  }
+  writeFileSync(file, "");
+  process.exit();
+}`,
   );
+  const mjs = join(bin, "claude.mjs");
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${mjs}" "$@"\n`);
+  writeFileSync(join(bin, "claude.cmd"), `@"${process.execPath}" "${mjs}" %*\r\n`);
   chmodSync(join(bin, "claude"), 0o755);
-  process.env.PATH = `${bin}:${path}`;
+  process.env.PATH = `${bin}${delimiter}${path}`;
   try {
     const go = async (code) => {
       let ended;

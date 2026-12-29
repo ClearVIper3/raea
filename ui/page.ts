@@ -1,6 +1,6 @@
 // The page as a browser gets it. It's made when raea serve starts and when a file of it changes, so there's no build to run.
 import { statSync } from "node:fs";
-import { join } from "node:path";
+import { join } from "../sdk/path.ts";
 import { transform } from "@solidjs/compiler";
 
 const here = import.meta.dir;
@@ -18,7 +18,7 @@ async function script() {
       {
         name: "solid",
         setup: (b) => {
-          b.onLoad({ filter: /\/ui\/.*\.tsx$/ }, async ({ path }) => ({
+          b.onLoad({ filter: /[\\/]ui[\\/].*\.tsx$/ }, async ({ path }) => ({
             contents: transform(await Bun.file(path).text(), { filename: path }).code,
             loader: "ts",
           }));

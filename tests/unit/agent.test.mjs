@@ -99,3 +99,11 @@ test("it may look at its whole space, and write only in its own folder", () => {
     assert.ok(!ask(kind, path, more), `${kind} ${path}`);
   rmSync(top, { recursive: true });
 });
+
+test("one that says a path its own way is held to the same folders", () => {
+  const reads = (path) => allowed({ kind: "read", rawInput: { path } }, "/w/s/p", false, "/w/s"),
+    writes = (path) => allowed({ kind: "edit", rawInput: { path, content: "x" } }, "/w/s/p");
+  assert.ok(reads("brief.md") && reads("../space.md"));
+  assert.ok(!reads("../../other/brief.md") && !reads("/etc/passwd"));
+  assert.ok(writes("scene.tsx") && !writes("../space.md") && !writes("/etc/x"));
+});

@@ -2,7 +2,7 @@
 // for each project, in its product or its own brief. It's counted as it's used, in the workspace's agents.csv, so work is
 // stopped in the middle rather than found out about at the end.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "./path.ts";
 import { type Edit, standing } from "./edit/cut.ts";
 import { job, page, type Project } from "./edit/project.ts";
 import { flow, stage } from "./edit/steps.ts";

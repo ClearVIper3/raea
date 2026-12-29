@@ -4,7 +4,7 @@
 // end of an address where somebody fills in the product's form, or another app sends it. What's written under it goes in
 // every brief. The apps are asked every few minutes, since that works on any computer, with nothing to set up in them.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join } from "./path.ts";
 import { isLink, reaches } from "./apps.ts";
 import { ANYTHING, brief, type Filled, folder, lacks } from "./edit/form.ts";
 import { follow, links, projectsIn, Refused, written } from "./edit/project.ts";

@@ -1,10 +1,11 @@
 // Ideate's side of the talk, with a stand-in for the model and for Cartesia: what the model is told, what comes of its
 // tools, what it's told back, what is counted, and that the brief it leaves starts a project as a form does.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-ideate-")),
   put = (file, text) => {
@@ -76,7 +77,7 @@ after(() => {
   s.stop();
   others.stop(true);
   for (const k of Object.keys(env)) delete process.env[k];
-  rmSync(root, { recursive: true, force: true });
+  clear(root);
 });
 const post = (path, body) =>
     fetch(new URL(`api/cedar/${path}`, s.url), { method: "POST", body: JSON.stringify(body) }),

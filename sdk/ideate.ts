@@ -3,7 +3,7 @@
 // sentence or two and writes the brief with a few tools, and skills/raea/ideate.md is all it's told. When it's out loud
 // the page talks to Cartesia itself, by a pass that's good for a minute: Ink says when somebody has finished, Sonic speaks.
 import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join } from "./path.ts";
 import { ANYTHING, chosen, type Draft, filled, lacks, rewritten, wordsOf } from "./edit/form.ts";
 import { known } from "./edit/learned.ts";
 import { found, identity, learned, pages, projectsIn, Refused, whose } from "./edit/project.ts";

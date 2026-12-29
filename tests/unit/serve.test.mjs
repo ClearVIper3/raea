@@ -3,9 +3,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-serve-")),
   cli = resolve(import.meta.dirname, "../../sdk/cli.mjs");
@@ -15,7 +16,7 @@ const { serve } = await import("../../sdk/serve.ts");
 let s = serve(root, { port: 0, person: "sam" });
 after(() => {
   s.stop();
-  for (const d of [root, process.env.RAEA_HOME]) rmSync(d, { recursive: true, force: true });
+  clear(root, process.env.RAEA_HOME);
 });
 const ask = async (path, body, method = body === undefined ? "GET" : "POST", headers = {}) => {
     const r = await fetch(new URL(path, s.url), {
@@ -157,7 +158,7 @@ test("jobs go one at a time, can be stopped, and outlive the server", async () =
 });
 
 test("nothing outside the workspace is read or written, and no other site can ask", async () => {
-  symlinkSync("/etc", join(root, "cedar/way-out"));
+  symlinkSync(homedir(), join(root, "cedar/way-out"));
   writeFileSync(join(root, "..", "raea-secret"), "x");
   const no = async (says, ...a) => {
     const r = await ask(...a);

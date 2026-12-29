@@ -1,20 +1,19 @@
 // raea serve: a workspace over HTTP, the same in the cloud and on a computer of your own. A workspace is a folder of
 // spaces, and what's asked of a space is a raea command, so there's nothing here that the command line doesn't have. A
 // folder of workspaces has a door (door.ts), which says who's asking.
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmSync,
   statSync,
   watch,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, real, relative, resolve, sep } from "./path.ts";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
@@ -129,9 +128,7 @@ function workspace(root: string, socket = false) {
   /** A path in the workspace, and never out of it, by a link either. */
   const inside = (...parts: string[]) => {
     const at = resolve(root, ...parts);
-    let real = at;
-    while (!existsSync(real)) real = dirname(real);
-    if (![at, realpathSync(real)].every((p) => p === root || p.startsWith(root + sep)))
+    if (![at, real(at)].every((p) => p === root || p.startsWith(root + sep)))
       throw new Refused("that's outside the workspace");
     return at;
   };
@@ -173,7 +170,8 @@ function workspace(root: string, socket = false) {
         cwd: inside(j.space, j.project),
         env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
         stdio: ["ignore", "pipe", "pipe"],
-        detached: true, // with whatever it starts, so all of it can be stopped
+        // with whatever it starts, so all of it can be stopped; on Windows that would open a window
+        detached: process.platform !== "win32",
       });
       running.set(j.id, child);
       mark(j.id, "running", "");
@@ -215,6 +213,8 @@ function workspace(root: string, socket = false) {
     gathering.delete(space);
   }
   const halt = (child: ChildProcess) => {
+    if (process.platform === "win32")
+      return void spawnSync("taskkill", ["/pid", `${child.pid}`, "/t", "/f"], { stdio: "ignore" });
     try {
       process.kill(-child.pid!, "SIGKILL");
     } catch {} // it had just ended
@@ -1030,7 +1030,7 @@ export function serve(
     socket,
   }: { port?: number; person?: string; socket?: string } = {},
 ) {
-  root = realpathSync(root);
+  root = real(root);
   // the folder is one workspace, unless there are workspaces in it
   const several = readdirSync(root).some(
     (d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")),

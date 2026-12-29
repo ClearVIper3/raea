@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-made-")),
   dir = join(root, "cedar/may"),
@@ -67,7 +68,7 @@ afterAll(() => {
     if (was[k] === undefined) delete process.env[k];
     else process.env[k] = was[k];
   made.stop(true);
-  rmSync(root, { recursive: true });
+  clear(root);
 });
 const book = join(root, "spent.csv");
 beforeEach(() => {
@@ -120,7 +121,8 @@ test("a dear one isn't made, nor one past what the project or the month may spen
   expect((await one(1)).project).toBe("$15.50 of $30.00");
 });
 test("nothing outside the project goes in or out", async () => {
-  symlinkSync("/etc/hosts", join(dir, "link.png"));
+  writeFileSync(join(root, "theirs.png"), "x");
+  symlinkSync(join(root, "theirs.png"), join(dir, "link.png"));
   for (const w of [
     { out: "../a.png" },
     { out: "/tmp/a.png" },

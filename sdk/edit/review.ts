@@ -1,7 +1,7 @@
 // What was made and what was said about it: renders, notes on their moments, and what a note teaches the next job. It's
 // all in the log; beside it, in notes/, is what each note was about to look at, before and after.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve as full } from "node:path";
+import { dirname, join, relative, resolve as full } from "../path.ts";
 import type { Posted } from "../ads.ts";
 import { ffmpegNow, probe } from "../ffmpeg.ts";
 import {

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-verdict-")),
   put = (at, text) => {
@@ -48,7 +49,7 @@ afterAll(() => {
   for (const [i, k] of names.entries())
     if (was[i] === undefined) delete process.env[k];
     else process.env[k] = was[i];
-  rmSync(root, { recursive: true, force: true });
+  clear(root);
 });
 
 test("which side of a test won is said in a report, once, and there's nothing in it to approve", async () => {

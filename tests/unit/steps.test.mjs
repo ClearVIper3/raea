@@ -1,6 +1,6 @@
 // A workflow: what can be asked for, the steps it goes through, whose turn it is, and what holds it up.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -10,6 +10,7 @@ import { videosOf } from "../../sdk/edit/review.ts";
 import { asked } from "../../sdk/edit/form.ts";
 import { SAY } from "../../sdk/edit/say.ts";
 import { carry, flow } from "../../sdk/edit/steps.ts";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-steps-")),
   at = join(root, "garden/spring"),
@@ -17,7 +18,7 @@ const root = mkdtempSync(join(tmpdir(), "raea-steps-")),
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 put(
   "workflow/products/talk.md",
   `---

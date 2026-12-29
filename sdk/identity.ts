@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { execFile } from "node:child_process";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join } from "./path.ts";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
 import { copies, learn, see, snap, vectors } from "./alike.ts";

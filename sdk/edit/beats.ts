@@ -1,6 +1,6 @@
 // Where a song's beats are, by Beat This: heard once for each file, when something asks.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join } from "../path.ts";
 import { samples } from "../ffmpeg.ts";
 import { fft } from "./listen.ts";
 import { session, tensor } from "../../zoo/models.ts";

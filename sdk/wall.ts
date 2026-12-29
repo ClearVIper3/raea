@@ -1,13 +1,20 @@
 // What holds a program in, on Linux: it sees the folders it's given and nothing else of the computer, since the rest isn't
-// there to see. Bubblewrap does it, with no more rights than anyone has. On a Mac there's no wall: raea there is for
-// whoever's computer it is.
+// there to see. Bubblewrap does it, with no more rights than anyone has. On a Mac or Windows there's no wall, nor on a Linux
+// that won't let Bubblewrap build one, as Ubuntu won't: raea there is for whoever's computer it is. A server goes without
+// for nothing: RAEA_HELD, which the door says, has it stop instead.
+import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname } from "./path.ts";
 import { fileURLToPath } from "node:url";
 
 const bwrap = process.platform === "linux" ? Bun.which("bwrap") : null,
   /** raea itself */
   program = dirname(fileURLToPath(new URL(".", import.meta.url)));
+let builds: boolean | undefined;
+/** Whether there's a wall to be had here. */
+const can = (must: boolean) =>
+  !!bwrap &&
+  (must || (builds ??= !spawnSync(bwrap, ["--unshare-all", "--ro-bind", "/", "/", "true"]).status));
 export type Held = {
   /** folders it may change */
   change: string[];
@@ -15,10 +22,17 @@ export type Held = {
   see?: string[];
   /** whether it can reach the internet */
   net?: boolean;
+  /** whether it may not run without one */
+  must?: boolean;
 };
 /** A command, behind a wall. */
-export function walled(line: string[], { change, see = [], net = false }: Held): string[] {
-  if (!bwrap) return line;
+export function walled(
+  line: string[],
+  { change, see = [], net = false, must = !!process.env.RAEA_HELD }: Held,
+): string[] {
+  if (must && !bwrap && process.platform === "linux")
+    throw new Error("there's no Bubblewrap here to hold this in");
+  if (!can(must) || !bwrap) return line;
   const only = (how: string, l: string[]) => l.filter(existsSync).flatMap((f) => [how, f, f]);
   return [
     bwrap,

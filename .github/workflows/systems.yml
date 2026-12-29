@@ -32,6 +32,7 @@ jobs:
             macOS) brew install ffmpeg ;;
             Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers libasound2-dev bubblewrap ;;
           esac
+      # Ubuntu lets nobody build a wall unless it's told to: a film is made as on anyone's computer, then the rest with walls
       - run: bun install --frozen-lockfile
       - name: types
         run: bunx tsc -p . && bunx tsc -p ui
@@ -44,6 +45,9 @@ jobs:
           bun sdk/cli.mjs render hello.tsx hello.png --at 0:00
           bun sdk/cli.mjs render hello.tsx hello.mp4
           ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv hello.mp4
+      - name: walls
+        if: always() && runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: tests
         if: always()
         run: bun test --parallel=2 --timeout 120000 tests/unit

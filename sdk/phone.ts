@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join } from "./path.ts";
 import { Refused } from "./edit/project.ts";
 import { outside } from "./outside.ts";
 

@@ -1,10 +1,11 @@
 // Work that starts by itself: a day that comes round, another app's task, a form somebody outside fills in. And where what
 // agents use comes to an end. The apps are one small made-up one.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-starts-")),
   put = (file, text) => {
@@ -71,7 +72,7 @@ after(() => {
     else process.env[k] = was[k];
   s.stop();
   others.stop(true);
-  rmSync(root, { recursive: true });
+  clear(root);
 });
 const until = async (what) => {
     for (let i = 0; !what(); i++) {

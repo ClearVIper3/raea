@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join } from "./path.ts";
 import { Refused } from "./edit/project.ts";
 import { generate, own } from "./generate.ts";
 import { app } from "./outside.ts";

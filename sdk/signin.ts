@@ -31,10 +31,16 @@ const HOW: Record<
     out: ["codex", "logout"],
   },
 };
-/** Who an agent is signed in as, "" if it doesn't say, or nothing if it isn't signed in. */
+/** Its line, with the program found the way Windows wants it: there one from npm is a claude.cmd. */
+const line = ([program, ...rest]: string[]) => [
+  Bun.which(program, { PATH: process.env.PATH }) ?? program,
+  ...rest,
+];
+/** Who an agent is signed in as, "" if it doesn't say or needs no sign-in, or nothing if it isn't signed in. */
 export async function signedIn(agent: string): Promise<string | undefined> {
+  if (!Object.hasOwn(HOW, agent)) return "";
   const { status, who } = HOW[agent],
-    p = Bun.spawn(status, { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
+    p = Bun.spawn(line(status), { env: { ...process.env }, stderr: "ignore", timeout: 20e3 }),
     said = await new Response(p.stdout).text();
   if (await p.exited) return;
   try {
@@ -47,7 +53,7 @@ export async function signedIn(agent: string): Promise<string | undefined> {
 /** Signs an agent out, for everyone here. */
 export async function signOut(agent: string) {
   if (!Object.hasOwn(HOW, agent)) throw new Refused(`there's no signing out of ${agent}`);
-  const p = Bun.spawn(HOW[agent].out, { stdout: "ignore", stderr: "ignore", timeout: 20e3 });
+  const p = Bun.spawn(line(HOW[agent].out), { stdout: "ignore", stderr: "ignore", timeout: 20e3 });
   if (await p.exited) throw new Refused(`${agent} didn't sign out`);
 }
 export type SignIn = { link: string; code?: string };
@@ -57,7 +63,8 @@ export function signIn(agent: string, ended: (wrong?: string) => void): Promise<
   if (!Object.hasOwn(HOW, agent)) throw new Refused(`there's no signing in to ${agent}`);
   open.get(agent)?.stop();
   const { asks, link, code } = HOW[agent],
-    child = spawn(asks[0], asks.slice(1), {
+    [program, ...rest] = line(asks),
+    child = spawn(program, rest, {
       // the page is opened by whoever is signing in, on their own computer
       env: { ...process.env, BROWSER: "true", NO_COLOR: "1" },
       timeout: 15 * 60e3,

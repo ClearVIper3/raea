@@ -3,7 +3,7 @@
 // none, Parakeet does, on this computer. Times are in seconds until read.ts has put them right.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join } from "../path.ts";
 import { align } from "./align.ts";
 import { ffmpeg, probe, samples } from "../ffmpeg.ts";
 import { has, outside } from "../outside.ts";

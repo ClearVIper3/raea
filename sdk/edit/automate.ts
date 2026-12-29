@@ -4,9 +4,9 @@ import { build } from "esbuild";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, real } from "../path.ts";
 import { type Beats, beatsOf } from "./beats.ts";
 import type { Person, Seen, Thing } from "./look.ts";
 import { walled } from "../wall.ts";
@@ -85,7 +85,7 @@ export async function runAutomation(
               b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({ contents: HELPERS }));
               // what it's made of is its space's, or raea's own
               b.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
-                [dirname(dir), own].some((d) => realpathSync(path).startsWith(realpathSync(d)))
+                [dirname(dir), own].some((d) => real(path).startsWith(real(d)))
                   ? undefined
                   : { errors: [{ text: `${path} is outside its space` }] },
               );
@@ -101,7 +101,8 @@ export async function runAutomation(
   // a process of its own: whatever it does with time or memory, it's stopped and nothing else is
   const main = `import { readFileSync, writeFileSync } from "node:fs"; const { text, view, options } = JSON.parse(readFileSync(0, "utf8"));
 let n = 1; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; Date.now = () => 0; performance.now = () => 0;
-const answer = (a) => { writeFileSync(3, JSON.stringify(a)); process.exit(0); };
+for (const k in console) if (typeof console[k] === "function") console[k] = () => {}; // what it prints isn't its answer
+const answer = (a) => { writeFileSync(1, JSON.stringify(a)); process.exit(0); };
 try {
   const run = (await import("data:text/javascript;base64," + text)).default; if (typeof run !== "function") throw new Error("it has no default export made with automation()");
   const rows = await run(view, options); if (!Array.isArray(rows)) throw new Error("it didn't return a list"); answer({ rows });
@@ -109,7 +110,7 @@ try {
   const [run, ...line] = walled([process.execPath, "--input-type=module", "-e", main], {
       change: [],
     }),
-    child = spawn(run, line, { stdio: ["pipe", "ignore", "ignore", "pipe"] });
+    child = spawn(run, line, { stdio: ["pipe", "pipe", "ignore"] });
   let said = "",
     error = "it stopped without an answer";
   const stop = (why: string) => {
@@ -136,7 +137,7 @@ try {
       }),
     100,
   );
-  child.stdio[3]!.on("data", (d) => (said += d));
+  child.stdout.on("data", (d) => (said += d));
   child.stdin!.on("error", () => {}); // one that's gone already has no use for it
   child.stdin!.end(
     JSON.stringify({ text: Buffer.from(text).toString("base64"), view, options: use.options }),

@@ -2,20 +2,21 @@
 // back: each frame and each sample has to be the one the edits say. SEED=n for other cuts.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { RATE, sourceAt } from "../../sdk/edit/cut.ts";
 import { open } from "../../sdk/edit/project.ts";
+import { clear, forget } from "./clear.mjs";
 
 const run = promisify(execFile),
   root = mkdtempSync(join(tmpdir(), "raea-truth-")),
   cli = resolve(import.meta.dirname, "../../sdk/cli.mjs"),
   big = { maxBuffer: 1 << 30, encoding: "buffer" };
 process.env.RAEA_HOME = root; // its own turns, whatever else this computer is doing
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 const ff = (...a) => run("ffmpeg", ["-v", "error", "-y", ...a], big),
   W = 320,
   H = 64,
@@ -130,6 +131,7 @@ for (const [i, fps] of [30, 24, 60].entries())
     q.close();
     const { mkdirSync, renameSync } = await import("node:fs");
     mkdirSync(dir);
+    forget();
     renameSync(join(root, `f${fps}.db`), join(dir, "raea.db"));
     // its files are named from where the project was
     const db = new (await import("node:sqlite")).DatabaseSync(join(dir, "raea.db"));

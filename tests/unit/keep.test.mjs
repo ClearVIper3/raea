@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { keeper, restore } from "../../sdk/keep.ts";
+import { clear } from "./clear.mjs";
 
 // as much of S3 as is asked for
 const objects = new Map(),
@@ -76,7 +77,7 @@ const objects = new Map(),
   };
 after(() => {
   s3.stop(true);
-  for (const d of [root, other]) rmSync(d, { recursive: true, force: true });
+  clear(root, other);
 });
 
 test("everything is kept as it changes, and is back as it was at a time", async () => {
@@ -113,7 +114,9 @@ test("everything is kept as it changes, and is back as it was at a time", async 
   assert.equal(before - objects.size, 3);
 });
 
-test("a big old file can be only in the bucket, and is back whole when it's asked for", async () => {
+test("a big old file can be only in the bucket, and is back whole when it's asked for", {
+  skip: process.platform === "win32",
+}, async () => {
   const clip = Buffer.alloc(9e6, "footage ");
   put("oak/cedar/clip.mp4", clip, 86400);
   const k = keeper(root, to, { big: 1e6, old: 1000 }),

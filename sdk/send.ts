@@ -1,7 +1,7 @@
 // What leaves a workspace: what a step sends, and word to whoever something waits for. Both are only ever a line or two
 // and a link, since what's worth seeing is on the page it leads to.
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join } from "./path.ts";
 import { postsTo } from "./ads.ts";
 import { put } from "./apps.ts";
 import { linkOf, newToken } from "./edit/commands.ts";

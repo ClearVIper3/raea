@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copies, keep, like, near } from "../../sdk/alike.ts";
@@ -8,6 +8,7 @@ import { open, start } from "../../sdk/edit/project.ts";
 import { ffmpeg } from "../../sdk/ffmpeg.ts";
 import { gather, OURS } from "../../sdk/identity.ts";
 import { gate } from "../../sdk/outside.ts";
+import { clear } from "./clear.mjs";
 
 test("an ad's copies are found, and something posted twice isn't one", () => {
   const v = (...x) => Float32Array.from(x),
@@ -117,7 +118,7 @@ test("the index says the same as reading them all, and is only ever the workspac
       if (was[k] === undefined) delete process.env[k];
       else process.env[k] = was[k];
     others.stop(true);
-    rmSync(root, { recursive: true, force: true });
+    clear(root);
   }
 });
 
@@ -182,7 +183,7 @@ test("footage is found by what's said and seen every ten seconds, and nothing is
       if (was[k] === undefined) delete process.env[k];
       else process.env[k] = was[k];
     brain.stop(true);
-    rmSync(root, { recursive: true, force: true });
+    clear(root);
   }
 }, 60000);
 
@@ -200,5 +201,5 @@ test("who says just those words comes first, however they're written, with nothi
   expect(await of("its half the price")).toEqual(["tiktok-2"]);
   expect(await of("half")).toEqual([]);
   if (was !== undefined) process.env.OPENROUTER_API_KEY = was;
-  rmSync(dir, { recursive: true });
+  clear(dir);
 });

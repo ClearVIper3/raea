@@ -1,6 +1,6 @@
 // The page: that it builds, how a matrix is laid out, and where a video stands as it's made, sent back, changed and approved.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -8,9 +8,10 @@ import { open } from "../../sdk/edit/project.ts";
 import { videosOf } from "../../sdk/edit/review.ts";
 import { arrange, axes, entries, named, spoken, summary } from "../../ui/arrange.ts";
 import { page } from "../../ui/page.ts";
+import { clear } from "./clear.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "raea-page-"));
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 
 test("the page builds, and is for a browser", async () => {
   // each by when it last changed, so an old one isn't kept
