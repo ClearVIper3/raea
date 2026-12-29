@@ -190,11 +190,11 @@ test("only what a change shows in is drawn again, and the rest is as it was", as
   const dir = join(root, "kept");
   mkdirSync(dir);
   open(join(dir, "raea.db"), dir).close();
-  /** Renders it with such an end: how many frames were drawn, and what's in the middle of each half. */
+  /** Renders it with such an end, which is there from the start and not seen: how many frames were drawn, and what's in the middle of each half. */
   const made = async (end) => {
     put(
       "kept/s.tsx",
-      `import { film, useFrame } from "raea"; export default film({ width: 64, height: 64, fps: 30, frames: 120, view: () => { const f = useFrame(); return <div style={{ width: 64, height: 64, background: f() < 60 ? "#ff0000" : "${end}" }} />; } });`,
+      `import { film, useFrame } from "raea"; const all = { position: "absolute", left: 0, top: 0, width: 64, height: 64 } as const; export default film({ width: 64, height: 64, fps: 30, frames: 120, view: () => { const f = useFrame(); return <><div style={{ ...all, background: "#ff0000" }} /><div style={{ ...all, background: "${end}", opacity: f() < 60 ? 0 : 1 }} /></>; } });`,
     );
     const { stdout } = await run(process.execPath, [cli, "render", "s.tsx", "o.mp4"], { cwd: dir }),
       rgb = await ffmpeg([

@@ -50,6 +50,8 @@ export function look(scene: any): Look {
     media: string[] = (globalThis as any).raea?.media ?? [];
   const pages = [...world.surfaces].map((s) => {
     sharp(s);
+    // what's wholly see-through is there and not seen
+    if (Number(s.el.props.style?.opacity ?? 1) <= 0) return 0;
     if (s.stale || !said.has(s)) {
       const { width, height, borderRadius } = s.el.props.style ?? {},
         is = JSON.stringify(s.clip ? [width, height, borderRadius] : painted(s.el));
