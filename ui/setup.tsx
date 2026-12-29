@@ -4,8 +4,8 @@ import { createSignal, For, Show } from "solid-js";
 import type { Ads } from "../sdk/ads.ts";
 import { goalOf, goals, money } from "../sdk/edit/learned.ts";
 import { NETWORKS } from "../sdk/market.ts";
-import { act as change, ask, busy, here, type Space, set } from "./api.ts";
-import { many } from "./arrange.ts";
+import { act as change, ask, busy, here, listed, type Space, set } from "./api.ts";
+import { many, seenAt } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { act, AppLogo, Button, Chip, Field, IconButton, Part, Row, Say } from "./parts.tsx";
 import { Whom } from "./subject.tsx";
@@ -17,8 +17,7 @@ export const looking = (space: Space) => busy(lookUp(space));
 
 /** Whose posts and ads are the research. */
 export const Watched = (p: { watch: string[]; space: Space }) => {
-  const put = (l: string[]) =>
-      set("watch", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md"),
+  const put = (l: string[]) => set("watch", listed(l), p.space.name, "space.md"),
     start = () => ask(p.space.name, "research"),
     named = (link: string) => p.space.watching?.find((w) => w.link === link);
   return (
@@ -113,12 +112,7 @@ export const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says
     known = (id: string) => [...p.is.accounts, ...(choices() ?? [])].find((a) => a.id === id),
     left = () => (choices() ?? []).filter((a) => !picked().includes(a.id)),
     again = () => change(p.space.name, "ads", { args: ["read"] }),
-    put = (l: string[]) =>
-      act(
-        set("ads", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md").then(
-          again,
-        ),
-      ),
+    put = (l: string[]) => act(set("ads", listed(l), p.space.name, "space.md").then(again)),
     on = (id: string) => <AppLogo of={id.split("/")[0]} />;
   return (
     <>
@@ -128,11 +122,7 @@ export const Accounts = (p: { is: Ads; space: Space; videos: [file: string, says
           <Row
             lead={on(a)}
             title={known(a)?.name ?? a}
-            says={
-              p.is.read
-                ? `Read ${new Date(p.is.read).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`
-                : "Not read yet"
-            }
+            says={p.is.read ? `Read ${seenAt(p.is.read)}` : "Not read yet"}
           >
             <IconButton
               icon="close"

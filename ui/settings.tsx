@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
-import { file, here, picture, set, whose, write } from "./api.ts";
+import { file, here, picture, setPicture, whose } from "./api.ts";
 import { many } from "./arrange.ts";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -19,6 +19,7 @@ import {
   Part,
   person,
   Picture,
+  put,
   Row,
   Top,
 } from "./parts.tsx";
@@ -84,15 +85,7 @@ function Home() {
           <Picture
             name="Change the logo"
             src={here().logo && file(here().logo!)}
-            onPick={(f) =>
-              void act(
-                (async () => {
-                  const name = `logo${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
-                  await write(f, name);
-                  await set("logo", name, "workspace.md");
-                })(),
-              )
-            }
+            onPick={(f) => void act(setPicture("logo", f, "logo", "workspace.md"))}
           />
           <div>
             <input
@@ -102,7 +95,7 @@ function Home() {
               readonly={!here().admin}
               onChange={(e) =>
                 e.currentTarget.value.trim() &&
-                void act(set("name", e.currentTarget.value, "workspace.md"))
+                void put(["workspace.md"], "name", e.currentTarget.value)
               }
             />
             <small>
@@ -224,7 +217,7 @@ const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
         readonly={!here().admin}
         value={p.is ?? ""}
         onChange={(e) =>
-          void act(set(p.key, e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"))
+          void put(["workspace.md"], p.key, e.currentTarget.value.replace(/[^\d.]/g, ""))
         }
       />
     </span>

@@ -21,7 +21,7 @@ import {
   toRead,
   unread,
 } from "./api.ts";
-import { day, days, many, STANDS, summary } from "./arrange.ts";
+import { day, days, flipped, many, STANDS, summary } from "./arrange.ts";
 import { Look, Subject } from "./subject.tsx";
 import { go, logo, newSpace } from "./main.tsx";
 import { works } from "./ai.tsx";
@@ -251,14 +251,7 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
               {(c) => (
                 <Chip
                   on={p.pick.on.includes(c().id)}
-                  onPick={() => {
-                    const { on } = p.pick,
-                      { id } = c();
-                    p.onPick({
-                      ...p.pick,
-                      on: on.includes(id) ? on.filter((x) => x !== id) : [...on, id],
-                    });
-                  }}
+                  onPick={() => p.onPick({ ...p.pick, on: flipped(p.pick.on, c().id) })}
                 >
                   {c().who && <Face who={c().who!} />}
                   {c().name}

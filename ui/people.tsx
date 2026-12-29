@@ -1,14 +1,15 @@
 // Everybody who works here: a card each, and a page behind it with what they're called, what they may do, and what waits
 // for their say. Your own page is one of them, with what only you decide: how it all looks, and signing out.
 import { createSignal, For, Show } from "solid-js";
-import { file, folder, here, leave, set, write, type Written } from "./api.ts";
+import { file, folder, free, here, leave, set, setPicture, write, type Written } from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
   Address,
+  away,
   Button,
   Face,
-  Field,
+  Fill,
   Glow,
   Icon,
   type IconName,
@@ -16,9 +17,11 @@ import {
   Part,
   person,
   Picture,
+  put as putIn,
   Row,
   Say,
   Seg,
+  Switch,
   tell,
   Top,
 } from "./parts.tsx";
@@ -104,10 +107,9 @@ export function People() {
                     go("~settings", "people", had.name);
                     return;
                   }
-                  let page = folder(name);
-                  while (here().people.some((x) => x.name === page)) page += "-2";
+                  const page = `${free(name, here().people)}.md`;
                   return act(
-                    write(`---\nname: ${name}\nemail: ${email}\n---\n`, "people", `${page}.md`),
+                    write(`---\nname: ${name}\nemail: ${email}\n---\n`, "people", page),
                     `${name} can sign in with that email now. Send them the link.`,
                   );
                 }}
@@ -152,8 +154,7 @@ export function Person(p: { name: string }) {
   const x = () => everyone().find((w) => w.name === p.name),
     mine = () => p.name === you().name,
     page = () => ["people", `${p.name}.md`],
-    put = (name: string, value?: string) => act(set(name, value, ...page())),
-    away = (is: boolean) => set("archived", is ? "yes" : undefined, ...page());
+    put = (name: string, value?: string) => void putIn(page(), name, value);
   return (
     <div class="scroll">
       <Top
@@ -171,42 +172,29 @@ export function Person(p: { name: string }) {
                 name="Change photo"
                 class="round"
                 src={is().photo && file(is().photo!)}
-                onPick={(f) =>
-                  void act(
-                    (async () => {
-                      const name = `${p.name}${/\.\w+$/.exec(f.name)?.[0] ?? ".jpg"}`;
-                      await write(f, "people", name);
-                      await set("photo", name, ...page());
-                    })(),
-                  )
-                }
+                onPick={(f) => void act(setPicture("photo", f, p.name, ...page()))}
               >
                 <Icon name="user" />
               </Picture>
               <small>{may(is())}</small>
             </header>
-            <Field name="Name">
-              <input
-                value={is().title}
-                readonly={!here().admin && !mine()}
-                onChange={(e) =>
-                  e.currentTarget.value.trim() && void put("name", e.currentTarget.value.trim())
-                }
+            <Fill
+              name="Name"
+              value={is().title}
+              must
+              fixed={!here().admin && !mine()}
+              onPut={(t) => put("name", t)}
+            />
+            {(door() || is().email) && (
+              <Fill
+                name="Signs in with"
+                type="email"
+                placeholder="name@company.com"
+                value={is().email}
+                fixed={!here().admin || mine()}
+                onPut={(t) => put("email", t.toLowerCase())}
               />
-            </Field>
-            <Show when={door() || is().email}>
-              <Field name="Signs in with">
-                <input
-                  type="email"
-                  placeholder="name@company.com"
-                  value={is().email ?? ""}
-                  readonly={!here().admin || mine()}
-                  onChange={(e) =>
-                    void put("email", e.currentTarget.value.trim().toLowerCase() || undefined)
-                  }
-                />
-              </Field>
-            </Show>
+            )}
             <Show when={mine()}>
               <div class="field">
                 <span>Look</span>
@@ -232,24 +220,18 @@ export function Person(p: { name: string }) {
                     { is: "admin", says: "Run the workspace" },
                   ]}
                   at={is().role === "admin" ? "admin" : ""}
-                  onPick={(to) => void put("role", to || undefined)}
+                  onPick={(to) => put("role", to)}
                 />
               </div>
             </Show>
             <Show when={is().email && (mine() || here().admin)}>
               <div class="rows">
-                <label class="row">
-                  <div>
-                    <b>{mine() ? "Email me" : "Email them"}</b>
-                    <small>When something has waited for a few minutes</small>
-                  </div>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={is().mail}
-                    onChange={(e) => void put("mail", e.currentTarget.checked ? undefined : "no")}
-                  />
-                </label>
+                <Switch
+                  title={mine() ? "Email me" : "Email them"}
+                  says="When something has waited for a few minutes"
+                  on={is().mail}
+                  onSwitch={(on) => put("mail", on ? undefined : "no")}
+                />
               </div>
             </Show>
             <Show when={decides(is()).length}>
@@ -283,13 +265,9 @@ export function Person(p: { name: string }) {
             <Show when={!mine() && here().admin}>
               <Button
                 kind="ghost"
-                onClick={() =>
-                  void act(
-                    away(true).then(() => go("~settings", "people")),
-                    `${is().title} was taken out`,
-                    () => void act(away(false)),
-                  )
-                }
+                onClick={async () => {
+                  if (await away(page(), `${is().title} was taken out`)) go("~settings", "people");
+                }}
               >
                 Take {is().title} out
               </Button>

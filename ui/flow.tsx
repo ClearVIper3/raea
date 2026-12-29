@@ -7,25 +7,31 @@ import {
   ask,
   busy,
   file,
-  folder,
+  free,
   here,
+  lately,
+  listed,
   type Loaded,
   load,
   say,
-  set,
   stop,
   write,
   tools,
+  typed,
 } from "./api.ts";
+import { flipped } from "./arrange.ts";
 import { go, logo } from "./main.tsx";
 import { appsFor } from "./market.tsx";
 import {
   act,
+  away,
   Button,
   Cat,
   choices,
   Face,
   Field,
+  Fill,
+  Held,
   Icon,
   IconButton,
   type IconName,
@@ -36,7 +42,9 @@ import {
   Row,
   AppLogo,
   Chip,
+  put as putIn,
   Say,
+  Switch,
   Top,
   Words,
 } from "./parts.tsx";
@@ -94,15 +102,14 @@ const KINDS: Record<Question["kind"], [string, IconName]> = {
   date: ["A day", "calendar"],
   accounts: ["Accounts to look at", "eye"],
 };
-export const list = (l: string[]) => (l.length ? `[${l.join(", ")}]` : undefined),
-  line = (q: Question) => {
-    const about = [
-      q.kind === "one" ? q.of.join(" | ") : q.kind,
-      q.needed && "needed",
-      q.usual && `usually ${q.usual}`,
-    ].filter(Boolean);
-    return `- ${q.name.replace(/[()]/g, "")} (${about.join(", ")})${q.says ? `: ${q.says}` : ""}`;
-  };
+const line = (q: Question) => {
+  const about = [
+    q.kind === "one" ? q.of.join(" | ") : q.kind,
+    q.needed && "needed",
+    q.usual && `usually ${q.usual}`,
+  ].filter(Boolean);
+  return `- ${q.name.replace(/[()]/g, "")} (${about.join(", ")})${q.says ? `: ${q.says}` : ""}`;
+};
 
 /** `fresh` is on the way here from a new project that nothing fits: it asks for something new to make. */
 export function Engine(p: { fresh?: boolean }) {
@@ -133,8 +140,7 @@ export function Engine(p: { fresh?: boolean }) {
     [pointing, setPointing] = createSignal(false),
     [picks, setPicks] = createSignal<string[]>([]),
     parts = () => picks().map((id) => ({ id, ...named(drawn(), id) })),
-    flip = (id: string) =>
-      setPicks((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
+    flip = (id: string) => setPicks((l) => flipped(l, id)),
     quit = () => {
       setPicks([]);
       setPointing(false);
@@ -157,9 +163,7 @@ export function Engine(p: { fresh?: boolean }) {
       setOpen(open() === id ? undefined : id);
     };
   const add = async (kind: "products" | "steps", title: string, more = "") => {
-    let name = folder(title);
-    const taken = (n: string) => here()[kind].some((x) => x.name === n);
-    for (let i = 2, first = name; taken(name); i++) name = `${first}-${i}`;
+    const name = free(title, here()[kind]);
     await write(`---\nname: ${title}\n${more}---\n`, "workflow", kind, `${name}.md`);
     return name;
   };
@@ -390,7 +394,7 @@ export function Engine(p: { fresh?: boolean }) {
         <Show when={job() && (busy(job()) || job()!.state === "failed")}>
           <p class={{ wrong: job()!.state === "failed" }} aria-live="polite">
             <Cat of="workflow" live={busy(job())} />
-            <span>{job()!.said.split("\n\n\n").at(-1)?.replaceAll("**", "") || "Reading it"}</span>
+            <span>{lately(job()) || "Reading it"}</span>
             {busy(job()) && (
               <IconButton icon="stop" name="Stop" onClick={() => void act(stop(job()!.id))} />
             )}
@@ -399,16 +403,7 @@ export function Engine(p: { fresh?: boolean }) {
         <Show when={parts().length}>
           <div class="chips">
             <For each={parts()} keyed={(x) => x.id}>
-              {(x) => (
-                <span class="chip">
-                  <span>{x().says}</span>
-                  <IconButton
-                    icon="close"
-                    name={`Leave out ${x().says}`}
-                    onClick={() => flip(x().id)}
-                  />
-                </span>
-              )}
+              {(x) => <Held name={x().says} onOut={() => flip(x().id)} />}
             </For>
           </div>
         </Show>
@@ -860,7 +855,7 @@ function Change(p: {
   onGone: () => void;
 }) {
   const at = () => ["workflow", "products", `${p.of.name}.md`],
-    put = (name: string, value?: string) => void act(set(name, value, ...at())),
+    put = (name: string, value?: string) => void putIn(at(), name, value),
     body = (text: string, form: Question[]) =>
       act(
         say(
@@ -875,45 +870,29 @@ function Change(p: {
         p.of.text,
         p.of.form.map((q, k) => (k === i ? { ...q, ...more } : q)),
       ),
-    path = (l: string[]) => put("path", list(l)),
+    path = (l: string[]) => put("path", listed(l)),
     swap = <T,>(l: T[], i: number) => l.toSpliced(i - 1, 2, l[i], l[i - 1]);
   return (
     <>
-      <Field name="Name">
-        <input
-          value={p.of.title}
-          onChange={(e) => e.currentTarget.value.trim() && put("name", e.currentTarget.value)}
-        />
-      </Field>
-      <Field name="What it is">
-        <input value={p.of.makes} onChange={(e) => put("makes", e.currentTarget.value)} />
-      </Field>
-      <Field name="Agents may use, on each project">
-        <input
-          inputmode="decimal"
-          placeholder="No limit"
-          value={p.of.budget ? `$${p.of.budget}` : ""}
-          onChange={(e) => put("budget", e.currentTarget.value.replace(/[^\d.]/g, ""))}
-        />
-      </Field>
+      <Fill name="Name" value={p.of.title} must onPut={(t) => put("name", t)} />
+      <Fill name="What it is" value={p.of.makes} onPut={(t) => put("makes", t)} />
+      <Fill
+        name="Agents may use, on each project"
+        mode="decimal"
+        placeholder="No limit"
+        value={p.of.budget ? `$${p.of.budget}` : ""}
+        onPut={(t) => put("budget", t.replace(/[^\d.]/g, ""))}
+      />
       <div class="rows">
-        <label class="row">
-          <div>
-            <b>Comments beside it</b>
-            <small>Off, they’re out of the way until somebody opens them</small>
-          </div>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={!p.of.hushed}
-            onChange={(e) => put("comments", e.currentTarget.checked ? undefined : "hidden")}
-          />
-        </label>
+        <Switch
+          title="Comments beside it"
+          says="Off, they’re out of the way until somebody opens them"
+          on={!p.of.hushed}
+          onSwitch={(on) => put("comments", on ? undefined : "hidden")}
+        />
       </div>
       <div class="two">
-        <Field name="Group">
-          <input value={p.of.group} onChange={(e) => put("group", e.currentTarget.value)} />
-        </Field>
+        <Fill name="Group" value={p.of.group} onPut={(t) => put("group", t)} />
         <fieldset class="hues">
           <legend>Colour</legend>
           <For each={Object.entries(HUES)}>
@@ -1000,14 +979,7 @@ function Change(p: {
                 <input
                   aria-label="The choices"
                   value={q().of.join(", ")}
-                  onChange={(e) =>
-                    form(i, {
-                      of: e.currentTarget.value
-                        .split(",")
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    })
-                  }
+                  onChange={(e) => form(i, { of: typed(e.currentTarget.value) })}
                 />
               </Show>
               <small>{q().needed ? "Must have" : KINDS[q().kind][0]}</small>
@@ -1075,23 +1047,18 @@ function Change(p: {
           Add a step
         </Button>
       </Part>
-      <Field name="What raea keeps to">
-        <textarea
-          rows="6"
-          value={p.of.text}
-          onChange={(e) => void body(e.currentTarget.value, p.of.form)}
-        />
-      </Field>
+      <Fill
+        name="What raea keeps to"
+        rows={6}
+        value={p.of.text}
+        onPut={(t) => void body(t, p.of.form)}
+      />
       <Button
         kind="ghost"
         icon="archive"
         onClick={() => {
           p.onGone();
-          void act(
-            set("archived", "yes", ...at()),
-            "Taken out",
-            () => void act(set("archived", undefined, ...at())),
-          );
+          void away(at(), "Taken out");
         }}
       >
         Stop offering it
@@ -1109,7 +1076,7 @@ const whereTo = (to: string) =>
 /** A step, to change. */
 function Alter(p: { of: Step }) {
   const at = () => ["workflow", "steps", `${p.of.name}.md`],
-    put = (name: string, value?: string) => void act(set(name, value, ...at())),
+    put = (name: string, value?: string) => void putIn(at(), name, value),
     body = (text: string, ways: Way[]) => void act(say(withWays(text, ways), ...at())),
     way = (i: number, more: Partial<Way>) =>
       body(
@@ -1118,12 +1085,7 @@ function Alter(p: { of: Step }) {
       );
   return (
     <>
-      <Field name="Name">
-        <input
-          value={p.of.title}
-          onChange={(e) => e.currentTarget.value.trim() && put("name", e.currentTarget.value)}
-        />
-      </Field>
+      <Fill name="Name" value={p.of.title} must onPut={(t) => put("name", t)} />
       <Field name="Who does it">
         <select value={p.of.by} onChange={(e) => put("by", e.currentTarget.value)}>
           <option value="raea">raea</option>
@@ -1132,27 +1094,18 @@ function Alter(p: { of: Step }) {
           <option value="send">Nobody, it’s sent</option>
         </select>
       </Field>
-      <Field name="What a project says while it’s here">
-        <input value={p.of.says} onChange={(e) => put("says", e.currentTarget.value)} />
-      </Field>
+      <Fill
+        name="What a project says while it’s here"
+        value={p.of.says}
+        onPut={(t) => put("says", t)}
+      />
       <Show when={p.of.by !== "raea"}>
-        <Field name={p.of.by === "send" ? "Where it goes" : "How they’re told"}>
-          <input
-            value={p.of.to.join(", ")}
-            placeholder="email, slack #ads"
-            onChange={(e) =>
-              put(
-                "to",
-                list(
-                  e.currentTarget.value
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                ),
-              )
-            }
-          />
-        </Field>
+        <Fill
+          name={p.of.by === "send" ? "Where it goes" : "How they’re told"}
+          value={p.of.to.join(", ")}
+          placeholder="email, slack #ads"
+          onPut={(t) => put("to", listed(typed(t)))}
+        />
       </Show>
       <Show when={p.of.by === "raea" && (here().apps || tools().length)}>
         <fieldset class="chips">
@@ -1165,7 +1118,7 @@ function Alter(p: { of: Step }) {
                 <IconButton
                   icon="close"
                   name="Take it out"
-                  onClick={() => put("apps", list(p.of.apps.filter((x) => x !== a)))}
+                  onClick={() => put("apps", listed(p.of.apps.filter((x) => x !== a)))}
                 />
               </span>
             )}
@@ -1175,7 +1128,7 @@ function Alter(p: { of: Step }) {
               appsFor(
                 e,
                 tools().filter((x) => !p.of.apps.includes(x.id)),
-                (id) => put("apps", list([...p.of.apps, id])),
+                (id) => put("apps", listed([...p.of.apps, id])),
               )
             }
           >
@@ -1184,13 +1137,7 @@ function Alter(p: { of: Step }) {
           </Chip>
         </fieldset>
       </Show>
-      <Field name="What’s done here">
-        <textarea
-          rows="14"
-          value={p.of.text}
-          onChange={(e) => body(e.currentTarget.value, p.of.ways)}
-        />
-      </Field>
+      <Fill name="What’s done here" rows={14} value={p.of.text} onPut={(t) => body(t, p.of.ways)} />
       <Show when={p.of.by !== "send"}>
         <Part title="Goes another way when">
           <For each={p.of.ways} keyed={false}>

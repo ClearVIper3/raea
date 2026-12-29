@@ -3,7 +3,7 @@ import { type Block, type Line, type Inline, marked, report } from "../sdk/edit/
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import "./pip.js";
-import { file, here, picture, settled } from "./api.ts";
+import { file, here, picture, set, settled } from "./api.ts";
 import type { Axis } from "./arrange.ts";
 import { spoken, tone } from "./arrange.ts";
 import { ICONS } from "./icons.ts";
@@ -96,9 +96,9 @@ export const Chip = (p: {
   </button>
 );
 /** Something that goes with what's being made, and can be left out. */
-export const Held = (p: { icon: IconName; name: string; says?: string; onOut: () => void }) => (
+export const Held = (p: { icon?: IconName; name: string; says?: string; onOut: () => void }) => (
   <span class="chip">
-    <Icon name={p.icon} />
+    {p.icon && <Icon name={p.icon} />}
     <span>{p.name}</span>
     {p.says && <small>{p.says}</small>}
     <IconButton icon="close" name={`Leave out ${p.name}`} onClick={() => p.onOut()} />
@@ -159,6 +159,68 @@ export const Field = (p: { name: string; must?: boolean; children: JSX.Element }
       {p.must && <small>Must have</small>}
     </span>
     {p.children}
+  </label>
+);
+/** A field that's written down as soon as it's left. One that `must` have something in it isn't, while it's empty. */
+export const Fill = (p: {
+  name: string;
+  value?: string;
+  must?: boolean;
+  /** how many lines it has, if it's more than one */
+  rows?: number;
+  type?: string;
+  mode?: "decimal";
+  placeholder?: string;
+  fixed?: boolean;
+  onPut: (text: string) => unknown;
+}) => {
+  const put = (e: { currentTarget: { value: string } }) => {
+    const text = e.currentTarget.value;
+    if (text.trim() || !p.must) p.onPut(text);
+  };
+  return (
+    <Field name={p.name}>
+      {p.rows ? (
+        <textarea rows={p.rows} placeholder={p.placeholder} value={p.value ?? ""} onChange={put} />
+      ) : (
+        <input
+          type={p.type}
+          inputmode={p.mode}
+          placeholder={p.placeholder}
+          readonly={p.fixed}
+          value={p.value ?? ""}
+          onChange={put}
+        />
+      )}
+    </Field>
+  );
+};
+/** Something that's either so or not, with a word on what that means. */
+export const Switch = (p: {
+  lead?: JSX.Element;
+  title: JSX.Element;
+  says?: string;
+  on?: boolean;
+  off?: boolean;
+  /** what it's called in the form it's in */
+  name?: string;
+  onSwitch?: (on: boolean) => void;
+}) => (
+  <label class="row">
+    {p.lead}
+    <div>
+      <b>{p.title}</b>
+      <small>{p.says}</small>
+    </div>
+    <input
+      type="checkbox"
+      role="switch"
+      name={p.name}
+      value={p.name && "yes"}
+      disabled={p.off}
+      checked={p.on}
+      onChange={(e) => p.onSwitch?.(e.currentTarget.checked)}
+    />
   </label>
 );
 /** A search over what's on the page. */
@@ -452,11 +514,11 @@ export const Badge = (p: { of: Sign }) => (
     <Icon name={p.of.icon} />
   </span>
 );
-/** Factors by their values, each in its colour. Two at most, unless there's room. */
 /** How something stands, in a word on its own colour. */
 export const Tag = (p: { tone?: Tone; children: JSX.Element }) => (
   <span class={["pill", p.tone ?? "calm"]}>{p.children}</span>
 );
+/** Factors by their values, each in its colour. Two at most, unless there's room. */
 export const Names = (p: {
   of: { name: string; value: string }[];
   all: Axis[];
@@ -702,6 +764,11 @@ export async function act(what: Promise<unknown>, says?: string, undo?: () => vo
     return false;
   }
 }
+/** Writes one of the first lines of a page, or takes it away. */
+export const put = (page: string[], name: string, value?: string) => act(set(name, value, ...page));
+/** Puts what a page is about away, with the way back. */
+export const away = (page: string[], says: string) =>
+  act(set("archived", "yes", ...page), says, () => void put(page, "archived"));
 /** The menu that's open and the word that's being said, if there are any. */
 export const Said = () => (
   <>

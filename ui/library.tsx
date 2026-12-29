@@ -1,5 +1,6 @@
 // What a workspace keeps: who it works for, every space's files, and what every agent here is told. And a page about one of
 // them: an identity, or a space.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Identity } from "../sdk/edit/project.ts";
 import {
@@ -7,10 +8,11 @@ import {
   file,
   folder,
   here,
+  listed,
   load,
   of,
   say,
-  set,
+  setPicture,
   type Space,
   still,
   whose,
@@ -30,6 +32,7 @@ import {
   Logo,
   Part,
   Picture,
+  put,
   Say,
   Sheet,
   tell,
@@ -42,12 +45,6 @@ type Kind = keyof typeof KINDS;
 /** The identities there are, less those put away. */
 export const known = () => here().identities.filter((i) => !i.archived);
 export const mark = (i: Identity) => (typeof i.logo === "string" ? file(i.logo) : undefined);
-/** Writes a picture beside a page, and names it there. */
-const picture = async (f: File, as: string, ...page: string[]) => {
-  const name = `${as}${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
-  await write(f, ...page.slice(0, -1), name);
-  await set(as === "logo" ? "logo" : "photo", name, ...page);
-};
 const Page = (p: { text: string }) => <span class="sheet">{p.text}</span>;
 
 export function Library(p: { kind?: Kind }) {
@@ -58,16 +55,18 @@ export function Library(p: { kind?: Kind }) {
     pics = createMemo(async () =>
       (await load(here().spaces)).flatMap((l) => still(l, face(l)) ?? []),
     );
+  const Empty = (e: { what?: string; children: JSX.Element }) => (
+    <None>{q().trim() ? `${e.what ?? "Nothing"} found for “${q().trim()}”.` : e.children}</None>
+  );
   const Identities = () => (
     <For
       each={known().filter((i) => has(i.title))}
       keyed={(i) => i.name}
       fallback={
-        <None>
-          {q().trim()
-            ? `Nobody found for “${q().trim()}”.`
-            : "Nobody yet. An identity is who the work is for: their logo, colours, voice and what they sell."}
-        </None>
+        <Empty what="Nobody">
+          Nobody yet. An identity is who the work is for: their logo, colours, voice and what they
+          sell.
+        </Empty>
       }
     >
       {(i) => (
@@ -85,11 +84,9 @@ export function Library(p: { kind?: Kind }) {
       each={here().skills.filter((s) => has(`${s.title} ${s.text}`))}
       keyed={(s) => s.name}
       fallback={
-        <None>
-          {q().trim()
-            ? `Nothing found for “${q().trim()}”.`
-            : "Nothing yet. A skill is something every agent here should know, in your words."}
-        </None>
+        <Empty>
+          Nothing yet. A skill is something every agent here should know, in your words.
+        </Empty>
       }
     >
       {(s) => (
@@ -108,11 +105,7 @@ export function Library(p: { kind?: Kind }) {
       keyed={(s) => s.name}
       fallback={
         <Show when={p.kind}>
-          <None>
-            {q().trim()
-              ? `Nothing found for “${q().trim()}”.`
-              : "Nothing yet. Each space keeps its own files, and they’re all here."}
-          </None>
+          <Empty>Nothing yet. Each space keeps its own files, and they’re all here.</Empty>
         </Show>
       }
     >
@@ -271,7 +264,7 @@ function Kept(p: { space: Space }) {
 function Whom(p: { space: Space }) {
   const [making, setMaking] = createSignal(false),
     is = () => whose(p.space),
-    put = (l: string[]) => act(set("identity", forWhom(l), p.space.name, "space.md"));
+    give = (l: string[]) => put([p.space.name, "space.md"], "identity", forWhom(l));
   return (
     <Part title="Who it’s for">
       <div class="rows">
@@ -292,7 +285,7 @@ function Whom(p: { space: Space }) {
               <IconButton
                 icon="close"
                 name={`Take ${i().title} out`}
-                onClick={() => void put(is().filter((x) => x !== i().name))}
+                onClick={() => void give(is().filter((x) => x !== i().name))}
               />
             </Row>
           )}
@@ -307,7 +300,7 @@ function Whom(p: { space: Space }) {
               .map((i) => ({
                 name: i.title,
                 logo: { src: mark(i), name: i.title },
-                run: () => void put([...is(), i.name]),
+                run: () => void give([...is(), i.name]),
               })),
             [{ name: "Somebody new", icon: "plus", run: () => setMaking(true) }],
           ])
@@ -316,7 +309,7 @@ function Whom(p: { space: Space }) {
         Add an identity
       </Button>
       {making() && (
-        <NewIdentity onClose={() => setMaking(false)} onMade={(n) => put([...is(), n])} />
+        <NewIdentity onClose={() => setMaking(false)} onMade={(n) => give([...is(), n])} />
       )}
     </Part>
   );
@@ -343,8 +336,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
       const c = p.identity?.colors ?? p.identity?.colours ?? [];
       return [c].flat();
     },
-    paint = (l: string[]) =>
-      act(set("colors", l.length ? `[${l.join(", ")}]` : undefined, ...at())),
+    paint = (l: string[]) => put(at(), "colors", listed(l)),
     work = createMemo(async () => {
       // read before anything's waited for: after that, it's as it was on the page before
       const { space, identity } = p;
@@ -370,7 +362,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
           <Picture
             name="Change the logo"
             src={is().logo}
-            onPick={(f) => void act(picture(f, "logo", ...at()))}
+            onPick={(f) => void act(setPicture("logo", f, "logo", ...at()))}
           >
             {is().title[0]?.toUpperCase()}
           </Picture>
@@ -380,8 +372,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
               aria-label="Name"
               value={is().title}
               onChange={(e) =>
-                e.currentTarget.value.trim() &&
-                void act(set("name", e.currentTarget.value, ...at()))
+                e.currentTarget.value.trim() && void put(at(), "name", e.currentTarget.value)
               }
             />
             <textarea

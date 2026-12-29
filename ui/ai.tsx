@@ -1,7 +1,7 @@
 // The agents that do the work, each on a subscription everyone here shares: signing one in, choosing which works, and
 // whether it has been working.
 import { createSignal, For, Show } from "solid-js";
-import { fetchAgent, here, picture, set, setUnsigned, signIn, signOut, unsigned } from "./api.ts";
+import { here, picture, setUnsigned, signIn, unsigned } from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
@@ -15,8 +15,10 @@ import {
   IconButton,
   None,
   Part,
+  put,
   Row,
   Say,
+  Switch,
   Top,
 } from "./parts.tsx";
 
@@ -36,7 +38,8 @@ export const works = () =>
   signedIn(here().agent) ? here().agent : Object.keys(here().accounts)[0];
 
 type Open = { link: string; code?: string };
-function Card(p: { of: string }) {
+/** One of them. One that isn't on this computer `could` be. */
+function Card(p: { of: string; could?: boolean }) {
   const [open, setOpen] = createSignal<Open>(),
     is = () => agent(p.of),
     wrong = () => unsigned()?.signin === p.of && !signedIn(p.of) && unsigned()!.wrong,
@@ -50,7 +53,7 @@ function Card(p: { of: string }) {
   return (
     <article class={{ on: signedIn(p.of) }}>
       <header>
-        <Glow src={picture(is().logo)} />
+        {!p.could && <Glow src={picture(is().logo)} />}
         <AppLogo of={is().logo} />
       </header>
       <div class="says">
@@ -65,7 +68,7 @@ function Card(p: { of: string }) {
           </small>
         </div>
         <Show when={signedIn(p.of)}>
-          <Chip on={p.of === works()} onPick={() => void act(set("agent", p.of, "workspace.md"))}>
+          <Chip on={p.of === works()} onPick={() => void put(["workspace.md"], "agent", p.of)}>
             {p.of === works() ? "In use" : "Use"}
           </Chip>
           <Show when={here().admin && !is().free}>
@@ -81,7 +84,7 @@ function Card(p: { of: string }) {
                       danger: true,
                       run: () => {
                         setOpen();
-                        void act(signOut(p.of), `${is().name} is signed out`);
+                        void act(signIn(p.of, { out: true }), `${is().name} is signed out`);
                       },
                     },
                   ],
@@ -91,7 +94,15 @@ function Card(p: { of: string }) {
           </Show>
         </Show>
       </div>
-      <Show when={!signedIn(p.of)}>
+      <Show when={p.could}>
+        <Button
+          icon="download"
+          onClick={() => act(signIn(p.of, { fetch: true }), `${is().name} is here`)}
+        >
+          Get {is().name}
+        </Button>
+      </Show>
+      <Show when={!p.could && !signedIn(p.of)}>
         <Show
           when={open()}
           fallback={
@@ -122,7 +133,7 @@ function Card(p: { of: string }) {
                       placeholder="Paste the code it shows"
                       does="Sign in"
                       icon="check"
-                      onSay={(code) => void act(signIn(p.of, code), "Signing in")}
+                      onSay={(code) => void act(signIn(p.of, { code }), "Signing in")}
                     />
                   }
                 >
@@ -139,26 +150,6 @@ function Card(p: { of: string }) {
     </article>
   );
 }
-/** One that isn't on this computer, and could be. */
-const Could = (p: { of: string }) => (
-  <article>
-    <header>
-      <AppLogo of={agent(p.of).logo} />
-    </header>
-    <div class="says">
-      <div>
-        <b>{agent(p.of).name}</b>
-        <small>
-          {agent(p.of).free ? "Free models, no sign-in" : `Your ${agent(p.of).by} subscription`}
-        </small>
-      </div>
-    </div>
-    <Button onClick={() => act(fetchAgent(p.of), `${agent(p.of).name} is here`)}>
-      <Icon name="download" />
-      Get {agent(p.of).name}
-    </Button>
-  </article>
-);
 const STATE: Record<string, string> = {
   waiting: "Waiting to start",
   running: "Working",
@@ -193,31 +184,25 @@ export function Ai() {
           >
             {(a) => <Card of={a} />}
           </For>
-          <For each={here().fetched}>{(a) => <Could of={a} />}</For>
+          <For each={here().fetched}>{(a) => <Card of={a} could />}</For>
         </div>
         <div class="rows">
-          <label class="row">
-            <span class="round">
-              <Icon name={here().paused ? "pause" : "play"} />
-            </span>
-            <div>
-              <b>Start new work</b>
-              <small>
-                {here().paused
-                  ? "Paused. What’s asked for waits."
-                  : "Everyone here works on the same sign-in"}
-              </small>
-            </div>
-            <input
-              type="checkbox"
-              role="switch"
-              disabled={!here().admin}
-              checked={!here().paused}
-              onChange={(e) =>
-                void act(set("paused", e.currentTarget.checked ? undefined : "yes", "workspace.md"))
-              }
-            />
-          </label>
+          <Switch
+            lead={
+              <span class="round">
+                <Icon name={here().paused ? "pause" : "play"} />
+              </span>
+            }
+            title="Start new work"
+            says={
+              here().paused
+                ? "Paused. What’s asked for waits."
+                : "Everyone here works on the same sign-in"
+            }
+            off={!here().admin}
+            on={!here().paused}
+            onSwitch={(on) => void put(["workspace.md"], "paused", on ? undefined : "yes")}
+          />
         </div>
         <Show when={did().length}>
           <Part title="Lately">

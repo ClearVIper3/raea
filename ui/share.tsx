@@ -1,7 +1,7 @@
 // Work going out of a workspace, and footage coming in: the link a client has to a project and who it's sent to, and what's
 // behind a link to an app.
 import { createSignal, For, Show } from "solid-js";
-import { act as change, apps, type Behind, file, here, set, type Space, write } from "./api.ts";
+import { act as change, apps, type Behind, file, here, listed, type Space, write } from "./api.ts";
 import { many, named } from "./arrange.ts";
 import { go } from "./main.tsx";
 import {
@@ -13,6 +13,7 @@ import {
   Icon,
   IconButton,
   Pop,
+  put,
   Row,
   Say,
   tell,
@@ -26,8 +27,7 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
   const does = (off = false) =>
       change(p.space.name, "share", { project: p.project, args: off ? ["off"] : [] }),
     who = () => p.space.lists.clients ?? [],
-    write = (l: string[]) =>
-      act(set("clients", l.length ? `[${l.join(", ")}]` : undefined, p.space.name, "space.md")),
+    write = (l: string[]) => put([p.space.name, "space.md"], "clients", listed(l)),
     /** what a step of this workspace needs to be told of a space */
     sends = (how: string) =>
       here().steps.some((s) => s.to.some((t) => t === how || t.startsWith(`${how} `)));
@@ -35,10 +35,9 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
     <Pop
       class="share"
       button={(id) => (
-        <button type="button" class="quiet" popovertarget={id} aria-label="Share" data-tip="Share">
-          <Icon name="share" />
+        <IconButton icon="share" name="Share" opens={id}>
           {p.is?.newer && <i class="dot" />}
-        </button>
+        </IconButton>
       )}
     >
       <header>
@@ -205,9 +204,7 @@ const Put = (p: { space: Space; name: string; says: string; like: string }) => (
       autocomplete="off"
       placeholder={p.like}
       value={p.space.factors[p.name] ?? ""}
-      onChange={(e) =>
-        void act(set(p.name, e.currentTarget.value.trim() || undefined, p.space.name, "space.md"))
-      }
+      onChange={(e) => void put([p.space.name, "space.md"], p.name, e.currentTarget.value)}
     />
   </label>
 );
