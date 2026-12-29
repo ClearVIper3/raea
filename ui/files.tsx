@@ -228,11 +228,7 @@ function Shelf(p: {
           <For each={folders()}>
             {(f) => (
               <Row
-                lead={
-                  <Show when={from(f)?.app} fallback={<Icon name="folder" />}>
-                    <AppLogo of={from(f)!.app} />
-                  </Show>
-                }
+                lead={from(f)?.app ? <AppLogo of={from(f)!.app} /> : <Icon name="folder" />}
                 title={f}
                 says={
                   from(f)?.wrong ? (
@@ -275,13 +271,15 @@ function Shelf(p: {
                 onClick={() => (p.picks.length || !p.onOpen ? flip(i().id) : p.onOpen(i().id))}
               >
                 <span>
-                  <Show when={i().pic} fallback={i().text ?? <Icon name="file" />}>
+                  {i().pic ? (
                     <img
                       src={i().pic}
                       alt=""
                       class={{ whole: i().folder === "Brand" || /\.svg$/i.test(i().name) }}
                     />
-                  </Show>
+                  ) : (
+                    (i().text ?? <Icon name="file" />)
+                  )}
                   {!!i().length && <small>{clock(i().length!)}</small>}
                 </span>
                 {i().name}
@@ -485,26 +483,20 @@ export function Files(p: { space: Space }) {
               <Sheet name={i().name} onClose={() => setOpen()}>
                 <div class="seen">
                   <h2>{i().name}</h2>
-                  <Show when={i().src} fallback={<p>{i().text}</p>}>
-                    <Show
-                      when={PIC.test(i().src!)}
-                      fallback={
-                        <Show
-                          when={FILM.test(i().src!)}
-                          fallback={
-                            <a class="solid" href={i().src} download={i().name}>
-                              <Icon name="download" />
-                              Download
-                            </a>
-                          }
-                        >
-                          <video src={i().src} poster={i().pic} controls playsinline />
-                        </Show>
-                      }
-                    >
+                  {i().src ? (
+                    PIC.test(i().src!) ? (
                       <img src={i().src} alt="" />
-                    </Show>
-                  </Show>
+                    ) : FILM.test(i().src!) ? (
+                      <video src={i().src} poster={i().pic} controls playsinline />
+                    ) : (
+                      <a class="solid" href={i().src} download={i().name}>
+                        <Icon name="download" />
+                        Download
+                      </a>
+                    )
+                  ) : (
+                    <p>{i().text}</p>
+                  )}
                 </div>
               </Sheet>
             }
@@ -530,14 +522,16 @@ export function Clip(p: { space: string; clip: Said; from?: number; onClose: () 
   return (
     <Sheet name={p.clip.name} class="wide" onClose={p.onClose}>
       <div class="clip">
-        <Show when={p.clip.file} fallback={<p>This clip is somewhere the page can't reach.</p>}>
+        {p.clip.file ? (
           <video
             ref={video}
             src={`${file(p.space, p.clip.file!)}#t=${now()}`}
             controls
             onTimeUpdate={() => setNow(video.currentTime)}
           />
-        </Show>
+        ) : (
+          <p>This clip is somewhere the page can't reach.</p>
+        )}
         <p>
           <For each={p.clip.words} fallback="Nothing is said in it.">
             {(w, i) => (

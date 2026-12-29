@@ -155,10 +155,7 @@ export function Answer(p: Of & { q: Question; form: Question[]; guest?: boolean 
           {q.name}
           {q.needed && <small>Must have</small>}
         </legend>
-        <Show
-          when={q.kind === "one"}
-          fallback={q.kind === "briefs" ? <Briefs {...p} /> : <Footage {...p} />}
-        >
+        {q.kind === "one" ? (
           <For each={q.of}>
             {(v) => (
               <Chip on={is() === v} onPick={() => put(is() === v ? (q.usual ?? "") : v)}>
@@ -167,7 +164,11 @@ export function Answer(p: Of & { q: Question; form: Question[]; guest?: boolean 
               </Chip>
             )}
           </For>
-        </Show>
+        ) : q.kind === "briefs" ? (
+          <Briefs {...p} />
+        ) : (
+          <Footage {...p} />
+        )}
         {q.says && <small>{q.says}</small>}
       </fieldset>
     );

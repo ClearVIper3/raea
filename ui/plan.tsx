@@ -101,27 +101,24 @@ export function Plan(p: { l: Loaded }) {
         <footer>
           <Icon name="calendar" />
           <span>{start() ? says(start()!) : "Runs once"}</span>
-          <Show
-            when={start()}
-            fallback={
-              <Button
-                onClick={() =>
-                  void act(
-                    begins(
-                      p.l.project.title,
-                      { every: "monday 09:00", product: product()!.name, space: p.l.space.name },
-                      p.l.project.text,
-                    ),
-                    "Every Monday from now on",
-                  )
-                }
-              >
-                Make it weekly
-              </Button>
-            }
-          >
+          {start() ? (
             <Button onClick={() => go("~engine")}>Change</Button>
-          </Show>
+          ) : (
+            <Button
+              onClick={() =>
+                void act(
+                  begins(
+                    p.l.project.title,
+                    { every: "monday 09:00", product: product()!.name, space: p.l.space.name },
+                    p.l.project.text,
+                  ),
+                  "Every Monday from now on",
+                )
+              }
+            >
+              Make it weekly
+            </Button>
+          )}
         </footer>
       </Show>
     </section>

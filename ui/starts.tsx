@@ -195,9 +195,7 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
         <IconButton icon="back" name="Back" onClick={p.onBack} />
         {p.of.title}
       </h2>
-      <Show when={p.of.wrong} fallback={<p>{says(p.of)}</p>}>
-        <p class="wrong">{p.of.wrong}</p>
-      </Show>
+      {p.of.wrong ? <p class="wrong">{p.of.wrong}</p> : <p>{says(p.of)}</p>}
       <Show when={kind() === "link"}>
         <Address of={address(p.of.link!)} />
         <small>

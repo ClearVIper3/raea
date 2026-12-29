@@ -238,9 +238,7 @@ export const Find = (p: { name: string; placeholder?: string; onText: (text: str
 /** A small picture that stands for a video or a file. */
 export const Thumb = (p: { src?: string; icon?: IconName; says?: string }) => (
   <span class="thumb">
-    <Show when={p.src} fallback={<Icon name={p.icon ?? "clapper"} />}>
-      <img src={p.src} alt={p.says ?? ""} />
-    </Show>
+    {p.src ? <img src={p.src} alt={p.says ?? ""} /> : <Icon name={p.icon ?? "clapper"} />}
   </span>
 );
 /** A part of a page under its own heading, and how many are in it. */
@@ -335,9 +333,7 @@ export function Tips() {
 /** A space's or an identity's logo, or its first letter until it has one. */
 export const Logo = (p: { src?: string; name: string; class?: string }) => (
   <span class={["logo", p.class ?? ""]}>
-    <Show when={p.src} fallback={p.name[0]?.toUpperCase()}>
-      <Mark src={p.src!} />
-    </Show>
+    {p.src ? <Mark src={p.src!} /> : p.name[0]?.toUpperCase()}
   </span>
 );
 
@@ -351,12 +347,14 @@ export const AppLogo = (p: { of: string }) => {
   const [none, setNone] = createSignal(false);
   return (
     <span class="logo app">
-      <Show when={p.of && !OURS[p.of] && !none()} fallback={<Icon name={OURS[p.of] ?? "plug"} />}>
+      {p.of && !OURS[p.of] && !none() ? (
         <Mark
           src={picture(here().apps?.find((a) => a.id === p.of)?.logo ?? p.of)}
           onNone={() => setNone(true)}
         />
-      </Show>
+      ) : (
+        <Icon name={OURS[p.of] ?? "plug"} />
+      )}
     </span>
   );
 };
@@ -402,9 +400,7 @@ export const person = (who: string): { name: string; photo?: string; client?: bo
 };
 export const Face = (p: { who: string }) => (
   <span class="face">
-    <Show when={person(p.who).photo} fallback={<Icon name="user" />}>
-      <img src={person(p.who).photo} alt="" />
-    </Show>
+    {person(p.who).photo ? <img src={person(p.who).photo} alt="" /> : <Icon name="user" />}
   </span>
 );
 
@@ -589,18 +585,15 @@ export const Top = (p: {
   return (
     <header class={["top", { tabbed: !!p.tabs }]} onContextMenu={(e) => p.onMenu?.(e)}>
       {p.onBack && <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />}
-      <Show
-        when={p.onTitle}
-        fallback={
-          <span class="who">
-            <Name />
-          </span>
-        }
-      >
+      {p.onTitle ? (
         <button type="button" class="who" title={p.about} onClick={() => p.onTitle!()}>
           <Name />
         </button>
-      </Show>
+      ) : (
+        <span class="who">
+          <Name />
+        </span>
+      )}
       {p.by}
       {p.tabs}
       <span class="does">{p.children}</span>
@@ -689,9 +682,11 @@ export const Picture = (p: {
     <label class={["pick", p.class ?? ""]} data-tip={p.name}>
       <Show when={mine() ?? p.src} fallback={p.children ?? <Icon name="image" />}>
         {/* a person's is a photo, and anything else a logo */}
-        <Show when={p.class !== "round"} fallback={<img src={mine() ?? p.src} alt="" />}>
+        {p.class !== "round" ? (
           <Mark src={(mine() ?? p.src)!} />
-        </Show>
+        ) : (
+          <img src={mine() ?? p.src} alt="" />
+        )}
       </Show>
       <input
         type="file"

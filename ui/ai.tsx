@@ -106,14 +106,13 @@ function Card(p: { of: string; could?: boolean }) {
         <Show
           when={open()}
           fallback={
-            <Show
-              when={here().admin}
-              fallback={<p>Somebody who runs the workspace signs it in.</p>}
-            >
+            here().admin ? (
               <Button kind="main" onClick={() => void begin()}>
                 Sign in to {is().name}
               </Button>
-            </Show>
+            ) : (
+              <p>Somebody who runs the workspace signs it in.</p>
+            )
           }
         >
           {(o) => (
@@ -125,22 +124,19 @@ function Card(p: { of: string; could?: boolean }) {
                 </a>
               </li>
               <li>
-                <Show
-                  when={o().code}
-                  fallback={
-                    <Say
-                      name="The code it shows"
-                      placeholder="Paste the code it shows"
-                      does="Sign in"
-                      icon="check"
-                      onSay={(code) => void act(signIn(p.of, { code }), "Signing in")}
-                    />
-                  }
-                >
+                {o().code ? (
                   <p>
                     Type <code>{o().code}</code> there
                   </p>
-                </Show>
+                ) : (
+                  <Say
+                    name="The code it shows"
+                    placeholder="Paste the code it shows"
+                    does="Sign in"
+                    icon="check"
+                    onSay={(code) => void act(signIn(p.of, { code }), "Signing in")}
+                  />
+                )}
               </li>
             </ol>
           )}

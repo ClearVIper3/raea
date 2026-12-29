@@ -1,7 +1,6 @@
 // What somebody said. It's the only thing on the page with a speech bubble, and it looks the same wherever it is: the frame
 // it was said of, the person on its corner, and their words coming out of them.
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
 import { here } from "./api.ts";
 import { Face, person, Thumb } from "./parts.tsx";
 
@@ -33,11 +32,13 @@ export const Comment = (p: {
         {person(p.who).client && !here().guest && <span class="tone">Client</span>}
         {p.tags}
       </span>
-      <Show when={p.onOpen} fallback={<span class="text">{p.text}</span>}>
+      {p.onOpen ? (
         <button type="button" class="text" onClick={() => p.onOpen!()}>
           {p.text}
         </button>
-      </Show>
+      ) : (
+        <span class="text">{p.text}</span>
+      )}
     </div>
     <span class="more">{p.children}</span>
   </div>

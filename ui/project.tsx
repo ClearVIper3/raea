@@ -603,10 +603,7 @@ export function Project(p: {
         onBack={guest() ? undefined : () => p.onBack()}
         logo={<Logo src={logo(p.space)} name={p.space.title} />}
         title={
-          <Show
-            when={naming()}
-            fallback={<h1 onDblClick={() => !guest() && setNaming(true)}>{card()?.title}</h1>}
-          >
+          naming() ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -623,7 +620,9 @@ export function Project(p: {
                 onBlur={(e) => naming() && rename(e.currentTarget.value)}
               />
             </form>
-          </Show>
+          ) : (
+            <h1 onDblClick={() => !guest() && setNaming(true)}>{card()?.title}</h1>
+          )
         }
         by={
           <>
@@ -749,26 +748,23 @@ export function Project(p: {
           </Pop>
           {/* before anything's made, what's next is on the card in the middle */}
           <Show when={!quiet() || (place().mine && !place().asked && !working())}>
-            <Show
-              when={working()}
-              fallback={
-                <Show when={!waiting().length && loaded().stage.posting} fallback={<Next />}>
-                  {(is) => (
-                    <Posting
-                      space={p.space}
-                      project={p.name}
-                      is={is()}
-                      onPost={work}
-                      onDone={() => step()}
-                    />
-                  )}
-                </Show>
-              }
-            >
+            {working() ? (
               <Button icon="stop" onClick={() => void act(stop(job()!.id), "Stopped")}>
                 Stop
               </Button>
-            </Show>
+            ) : (
+              <Show when={!waiting().length && loaded().stage.posting} fallback={<Next />}>
+                {(is) => (
+                  <Posting
+                    space={p.space}
+                    project={p.name}
+                    is={is()}
+                    onPost={work}
+                    onDone={() => step()}
+                  />
+                )}
+              </Show>
+            )}
           </Show>
         </Show>
         <Show when={!quiet()}>
@@ -813,17 +809,14 @@ export function Project(p: {
           <Show
             when={version()}
             fallback={
-              <Show
-                when={!video()?.versions.length}
-                fallback={
-                  <div class="nothing">
-                    <h2>Its file is gone</h2>
-                    <p>{video()!.versions.at(-1)!.file}</p>
-                  </div>
-                }
-              >
+              !video()?.versions.length ? (
                 <Before l={loaded()} guest={guest()} onStart={() => void work()} />
-              </Show>
+              ) : (
+                <div class="nothing">
+                  <h2>Its file is gone</h2>
+                  <p>{video()!.versions.at(-1)!.file}</p>
+                </div>
+              )
             }
           >
             <div class="which" hidden={reads() && made().length < 2}>
@@ -903,35 +896,7 @@ export function Project(p: {
                 )
               }
             >
-              <Show
-                when={is() === "video"}
-                fallback={
-                  <Piece
-                    space={loaded().space}
-                    project={p.name}
-                    review={
-                      reads()
-                        ? {
-                            approved: approved(),
-                            declined: !!p.space.projects.find((x) => x.name === p.name)?.archived,
-                            onApprove: () => approve(picked()),
-                            onDecline: (away) =>
-                              set(
-                                "archived",
-                                away ? "yes" : undefined,
-                                ...[p.space.name, p.name, "brief.md"],
-                              ),
-                          }
-                        : undefined
-                    }
-                    kind={is()}
-                    slide={slide()}
-                    onSlide={setSlide}
-                    src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
-                    wide={size()}
-                  />
-                }
-              >
+              {is() === "video" ? (
                 <Player
                   ref={(h) => (player = h)}
                   src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
@@ -993,7 +958,32 @@ export function Project(p: {
                     </Show>
                   )}
                 </Player>
-              </Show>
+              ) : (
+                <Piece
+                  space={loaded().space}
+                  project={p.name}
+                  review={
+                    reads()
+                      ? {
+                          approved: approved(),
+                          declined: !!p.space.projects.find((x) => x.name === p.name)?.archived,
+                          onApprove: () => approve(picked()),
+                          onDecline: (away) =>
+                            set(
+                              "archived",
+                              away ? "yes" : undefined,
+                              ...[p.space.name, p.name, "brief.md"],
+                            ),
+                        }
+                      : undefined
+                  }
+                  kind={is()}
+                  slide={slide()}
+                  onSlide={setSlide}
+                  src={`${file(p.space.name, p.name, version()!.file)}?r=${version()!.id}`}
+                  wide={size()}
+                />
+              )}
             </div>
           </Show>
         </section>
@@ -1055,12 +1045,11 @@ export function Project(p: {
                           {timed(n()) && <time>{moment(n())}</time>}
                           {/* what it's about, if that's more than this video */}
                           <Show when={called(n().for, all()).length < all().length}>
-                            <Show
-                              when={called(n().for, all()).length}
-                              fallback={<span class="tone">Everything</span>}
-                            >
+                            {called(n().for, all()).length ? (
                               <Names of={called(n().for, all())} all={all()} most={2} />
-                            </Show>
+                            ) : (
+                              <span class="tone">Everything</span>
+                            )}
                           </Show>
                         </>
                       }
@@ -1075,16 +1064,7 @@ export function Project(p: {
                             onClick={() => setReply({ to: n().id })}
                           />
                         </Show>
-                        <Show
-                          when={n().answers.length}
-                          fallback={
-                            <IconButton
-                              icon="check"
-                              name="Mark as done"
-                              onClick={() => void finish(n())}
-                            />
-                          }
-                        >
+                        {n().answers.length ? (
                           <Show when={reopen(n())}>
                             <IconButton
                               icon="undo"
@@ -1092,7 +1072,13 @@ export function Project(p: {
                               onClick={() => void act(undo(reopen(n())!.id))}
                             />
                           </Show>
-                        </Show>
+                        ) : (
+                          <IconButton
+                            icon="check"
+                            name="Mark as done"
+                            onClick={() => void finish(n())}
+                          />
+                        )}
                       </Show>
                     </Comment>
                     {!guest() && <Answered n={n()} />}
@@ -1208,21 +1194,17 @@ export function Project(p: {
                     </button>
                   </Show>
                   <span class={["whom", { lots: wide() }]}>
-                    <Show
-                      when={wide()}
-                      fallback={
-                        <span class="tone">
-                          {is() === "report" ? `Slide ${slide() + 1}` : `Cut ${number(video())}`}
-                        </span>
-                      }
-                    >
-                      <Show
-                        when={Object.keys(group()!).length}
-                        fallback={<span class="tone">Everything</span>}
-                      >
+                    {wide() ? (
+                      Object.keys(group()!).length ? (
                         <Whole />
-                      </Show>
-                    </Show>
+                      ) : (
+                        <span class="tone">Everything</span>
+                      )
+                    ) : (
+                      <span class="tone">
+                        {is() === "report" ? `Slide ${slide() + 1}` : `Cut ${number(video())}`}
+                      </span>
+                    )}
                   </span>
                 </>
               }

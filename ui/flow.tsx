@@ -191,15 +191,7 @@ export function Engine(p: { fresh?: boolean }) {
           New product
         </Button>
       </Top>
-      <Show
-        when={flow().products.length}
-        fallback={
-          <None>
-            Nothing here yet. Say below what you make for people, and what happens on the way, and
-            raea draws it.
-          </None>
-        }
-      >
+      {flow().products.length ? (
         <Canvas
           w={drawn().w}
           h={drawn().h}
@@ -346,7 +338,12 @@ export function Engine(p: { fresh?: boolean }) {
             )}
           </For>
         </Canvas>
-      </Show>
+      ) : (
+        <None>
+          Nothing here yet. Say below what you make for people, and what happens on the way, and
+          raea draws it.
+        </None>
+      )}
       <Show when={at()}>
         {(s) => (
           <aside class="panel" aria-label={at() && named(drawn(), open()!).says}>
@@ -965,23 +962,20 @@ function Change(p: {
                   ])
                 }
               />
-              <Show
-                when={q().kind === "one"}
-                fallback={
-                  <input
-                    aria-label="A word of help"
-                    placeholder="A word of help"
-                    value={q().says ?? ""}
-                    onChange={(e) => form(i, { says: e.currentTarget.value.trim() })}
-                  />
-                }
-              >
+              {q().kind === "one" ? (
                 <input
                   aria-label="The choices"
                   value={q().of.join(", ")}
                   onChange={(e) => form(i, { of: typed(e.currentTarget.value) })}
                 />
-              </Show>
+              ) : (
+                <input
+                  aria-label="A word of help"
+                  placeholder="A word of help"
+                  value={q().says ?? ""}
+                  onChange={(e) => form(i, { says: e.currentTarget.value.trim() })}
+                />
+              )}
               <small>{q().needed ? "Must have" : KINDS[q().kind][0]}</small>
             </div>
           )}

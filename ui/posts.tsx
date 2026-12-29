@@ -428,33 +428,30 @@ const Shown = (p: { space: Space; of: Research }) => (
   <Show
     when={film(p.of)}
     fallback={
-      <Show
-        when={p.of.files?.length}
-        fallback={
-          <Show
-            when={player(p.of)}
-            fallback={
-              <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
-                {(src) => <img src={src()} alt="" />}
-              </Show>
-            }
-          >
-            {(src) => (
-              <iframe
-                title={`${p.of.who}’s post`}
-                src={src()}
-                sandbox="allow-scripts allow-same-origin allow-presentation"
-                allow="fullscreen; encrypted-media"
-                referrerpolicy="strict-origin-when-cross-origin"
-              />
-            )}
-          </Show>
-        }
-      >
+      p.of.files?.length ? (
         <div class="slides">
           <For each={p.of.files}>{(f) => <img src={beside(p.of, f)} alt="" />}</For>
         </div>
-      </Show>
+      ) : (
+        <Show
+          when={player(p.of)}
+          fallback={
+            <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
+              {(src) => <img src={src()} alt="" />}
+            </Show>
+          }
+        >
+          {(src) => (
+            <iframe
+              title={`${p.of.who}’s post`}
+              src={src()}
+              sandbox="allow-scripts allow-same-origin allow-presentation"
+              allow="fullscreen; encrypted-media"
+              referrerpolicy="strict-origin-when-cross-origin"
+            />
+          )}
+        </Show>
+      )
     }
   >
     {(f) => <video src={beside(p.of, f())} poster={pic(p.of)} controls autoplay loop playsinline />}

@@ -142,10 +142,7 @@ export function Posting(p: {
       <header>
         <b>{many(p.is.files.length, "video")} to post</b>
       </header>
-      <Show
-        when={p.is.files.length}
-        fallback={<p>Approve a video first. Anybody can see it once it’s posted.</p>}
-      >
+      {p.is.files.length ? (
         <ul class="strip">
           <For each={p.is.files}>
             {(f) => (
@@ -155,7 +152,9 @@ export function Posting(p: {
             )}
           </For>
         </ul>
-      </Show>
+      ) : (
+        <p>Approve a video first. Anybody can see it once it’s posted.</p>
+      )}
       <For each={p.is.places}>
         {(x) => (
           <Row

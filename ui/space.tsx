@@ -305,39 +305,30 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       <Head space={p.one ? p.spaces[0] : undefined} />
       {all().length > 0 && <Sift pick={pick()} chips={chips()} onPick={setPick} />}
       <Show when={!all().length}>
-        <Show
-          when={p.one || here().spaces.length}
-          fallback={
-            <Show
-              when={!here().admin || works()}
-              fallback={
-                <None
-                  does={
-                    <Button kind="main" onClick={() => go("~settings", "ai")}>
-                      Choose an AI
-                    </Button>
-                  }
-                >
-                  First, who does the work: the Claude, ChatGPT or Gemini you already pay for, or a
-                  free one.
-                </None>
-              }
-            >
-              <None
-                does={
-                  <Button kind="main" icon="plus" onClick={newSpace}>
-                    New space
-                  </Button>
-                }
-              >
-                Start with a space: somewhere for one brand’s projects, its files and what works for
-                it.
-              </None>
-            </Show>
-          }
-        >
-          {!p.one && <None>Nothing’s been made yet. Open a space to start its first project.</None>}
-        </Show>
+        {p.one || here().spaces.length ? (
+          !p.one && <None>Nothing’s been made yet. Open a space to start its first project.</None>
+        ) : !here().admin || works() ? (
+          <None
+            does={
+              <Button kind="main" icon="plus" onClick={newSpace}>
+                New space
+              </Button>
+            }
+          >
+            Start with a space: somewhere for one brand’s projects, its files and what works for it.
+          </None>
+        ) : (
+          <None
+            does={
+              <Button kind="main" onClick={() => go("~settings", "ai")}>
+                Choose an AI
+              </Button>
+            }
+          >
+            First, who does the work: the Claude, ChatGPT or Gemini you already pay for, or a free
+            one.
+          </None>
+        )}
       </Show>
       <section class="stories" aria-label="Projects">
         <Show when={p.one && !narrowed()}>
@@ -365,9 +356,11 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
               <For each={kept().slice(0, 3)}>
                 {(l, i) => (
                   <i style={{ "--i": i(), "--n": Math.min(3, kept().length) }}>
-                    <Show when={still(l, face(l))} fallback={<Subject l={l} small />}>
+                    {still(l, face(l)) ? (
                       <img src={still(l, face(l))} alt="" />
-                    </Show>
+                    ) : (
+                      <Subject l={l} small />
+                    )}
                   </i>
                 )}
               </For>
@@ -551,9 +544,7 @@ function Story(p: { l: Loaded; whose: boolean }) {
         )
       }
     >
-      <Show when={pic()} fallback={<Subject l={p.l} />}>
-        <img src={pic()} alt="" />
-      </Show>
+      {pic() ? <img src={pic()} alt="" /> : <Subject l={p.l} />}
       <Show when={over() && pic()}>
         <video
           src={file(p.l.space.name, p.l.project.name, newest(face(p.l))!.file)}

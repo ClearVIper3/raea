@@ -26,26 +26,7 @@ const Card = (p: { of: App }) => {
   return (
     <article class={{ soon: !!p.of.soon }}>
       <AppLogo of={p.of.logo} />
-      <Show
-        when={on()}
-        fallback={
-          <Show when={!p.of.soon} fallback={<small>Soon</small>}>
-            <Show when={here().admin}>
-              <Button
-                onClick={() =>
-                  void act(
-                    apps<{ link: string }>("connect", { app: p.of.id }).then((r) => {
-                      location.href = r.link;
-                    }),
-                  )
-                }
-              >
-                Connect
-              </Button>
-            </Show>
-          </Show>
-        }
-      >
+      {on() ? (
         <button
           type="button"
           class="versions"
@@ -71,7 +52,23 @@ const Card = (p: { of: App }) => {
           <Icon name="check" />
           Connected
         </button>
-      </Show>
+      ) : !p.of.soon ? (
+        <Show when={here().admin}>
+          <Button
+            onClick={() =>
+              void act(
+                apps<{ link: string }>("connect", { app: p.of.id }).then((r) => {
+                  location.href = r.link;
+                }),
+              )
+            }
+          >
+            Connect
+          </Button>
+        </Show>
+      ) : (
+        <small>Soon</small>
+      )}
       <b>{p.of.name}</b>
       <p>{p.of.says}</p>
     </article>

@@ -179,21 +179,18 @@ function Asked(p: { title: string }) {
   return (
     <>
       <main class="guest">
-        <Show
-          when={!sent()}
-          fallback={
-            <None does={<Button onClick={() => setSent(false)}>Send another</Button>}>
-              Sent. {here().name} has it, and will be in touch if anything’s missing.
-            </None>
-          }
-        >
+        {!sent() ? (
           <Fill
             space={here().spaces[0]}
             product={here().products[0]}
             title={p.title}
             onDone={() => setSent(true)}
           />
-        </Show>
+        ) : (
+          <None does={<Button onClick={() => setSent(false)}>Send another</Button>}>
+            Sent. {here().name} has it, and will be in touch if anything’s missing.
+          </None>
+        )}
       </main>
       <Said />
       <Tips />

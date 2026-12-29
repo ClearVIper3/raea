@@ -35,14 +35,16 @@ export const Site = (p: { of: string }) => {
     host = () => bare(p.of).split("/")[0];
   return (
     <span class="logo">
-      <Show when={!none()} fallback={host()[0]?.toUpperCase()}>
+      {!none() ? (
         <img
           src={`https://${host()}/favicon.ico`}
           alt=""
           referrerpolicy="no-referrer"
           onError={() => setNone(true)}
         />
-      </Show>
+      ) : (
+        host()[0]?.toUpperCase()
+      )}
     </span>
   );
 };
@@ -123,9 +125,7 @@ export function Subject(p: { l: Loaded; small?: boolean }) {
         <For each={posts()} keyed={false}>
           {(x) => (
             <i>
-              <Show when={x().pic} fallback={<Post is={x().is} asks={after(p.l)} />}>
-                <img src={x().pic} alt="" />
-              </Show>
+              {x().pic ? <img src={x().pic} alt="" /> : <Post is={x().is} asks={after(p.l)} />}
               <Show when={!p.small && x().who}>{(w) => <Whom space={p.l.space} of={w()} />}</Show>
             </i>
           )}
@@ -140,9 +140,7 @@ export const Look = (p: { l: Loaded }) => (
     when={still(p.l, face(p.l))}
     fallback={
       <span class={["thumb", { paper: !!toRead(p.l) }]}>
-        <Show when={toRead(p.l)} fallback={<Subject l={p.l} small />}>
-          <Icon name="file" />
-        </Show>
+        {toRead(p.l) ? <Icon name="file" /> : <Subject l={p.l} small />}
       </span>
     }
   >

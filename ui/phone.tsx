@@ -1,6 +1,6 @@
 // The workspace's Android phone, to look at and use: for signing it in to Google Play, and for whatever an app asks that
 // only a person should answer. While it's open, agents leave it alone.
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { phone, SCREEN } from "./api.ts";
 import { act, IconButton, Say, Sheet } from "./parts.tsx";
 
@@ -66,7 +66,7 @@ export function Screen(p: { onClose: () => void }) {
         </p>
       </header>
       <div class="screen">
-        <Show when={src()} fallback={<p class="line">{wrong() ?? "Starting the phone"}</p>}>
+        {src() ? (
           <img
             src={src()}
             alt="The phone’s screen"
@@ -97,7 +97,9 @@ export function Screen(p: { onClose: () => void }) {
               );
             }}
           />
-        </Show>
+        ) : (
+          <p class="line">{wrong() ?? "Starting the phone"}</p>
+        )}
       </div>
       <div class="keys">
         <IconButton icon="back" name="Back" onClick={key("back")} />

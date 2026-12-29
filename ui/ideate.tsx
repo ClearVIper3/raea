@@ -314,15 +314,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
           </Button>
         </Show>
       </Top>
-      <Show
-        when={begun()}
-        fallback={
-          <header>
-            <h2>What do you have in mind?</h2>
-            <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
-          </header>
-        }
-      >
+      {begun() ? (
         <article class="page" ref={(el) => (page = el)}>
           <input
             class="title"
@@ -442,7 +434,12 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             )}
           </For>
         </article>
-      </Show>
+      ) : (
+        <header>
+          <h2>What do you have in mind?</h2>
+          <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
+        </header>
+      )}
       <div class="bar">
         <Show when={needs().length}>
           <div class="rows">
@@ -465,10 +462,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                     </Button>
                   </Show>
                   <Show when={n.app}>
-                    <Show
-                      when={here().admin}
-                      fallback={<small>Ask whoever runs the workspace</small>}
-                    >
+                    {here().admin ? (
                       <Button
                         onClick={() =>
                           void act(
@@ -481,7 +475,9 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                       >
                         Connect
                       </Button>
-                    </Show>
+                    ) : (
+                      <small>Ask whoever runs the workspace</small>
+                    )}
                   </Show>
                   <IconButton icon="close" name="Not now" onClick={() => without(n)} />
                 </Row>

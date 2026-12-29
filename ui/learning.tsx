@@ -411,10 +411,7 @@ export function Learning(p: { space: Space }) {
           <For each={[front()]}>
             {(l) => (
               <section aria-label={LAYERS[l]}>
-                <Show
-                  when={any(l) || l === "creative" ? laid() : false}
-                  fallback={<Begin of={l} />}
-                >
+                {(any(l) || l === "creative" ? laid() : false) ? (
                   <Frame
                     m={m()}
                     view={view()}
@@ -431,7 +428,9 @@ export function Learning(p: { space: Space }) {
                       {(c) => <Square where={c.where} row={c.row} col={c.col} />}
                     </For>
                   </Frame>
-                </Show>
+                ) : (
+                  <Begin of={l} />
+                )}
               </section>
             )}
           </For>
@@ -528,23 +527,7 @@ export function Learning(p: { space: Space }) {
           <For each={ghosts()}>{(src) => <i>{src && <img src={src} alt="" />}</i>}</For>
         </div>
         <Show when={b.of === "research"}>
-          <Show
-            when={waiting() && !looking(p.space)}
-            fallback={
-              <Card
-                title={
-                  looking(p.space) ? "Reading what they run" : "Who do you want to learn from?"
-                }
-                says={
-                  looking(p.space)
-                    ? undefined
-                    : "Name a competitor, or anyone whose videos you admire. raea reads what they run and sorts it by what it has in common."
-                }
-              >
-                <Watched watch={all().watch} space={p.space} />
-              </Card>
-            }
-          >
+          {waiting() && !looking(p.space) ? (
             <Adds space={p.space}>
               {(says, look, every) => (
                 <Card
@@ -562,7 +545,18 @@ export function Learning(p: { space: Space }) {
                 </Card>
               )}
             </Adds>
-          </Show>
+          ) : (
+            <Card
+              title={looking(p.space) ? "Reading what they run" : "Who do you want to learn from?"}
+              says={
+                looking(p.space)
+                  ? undefined
+                  : "Name a competitor, or anyone whose videos you admire. raea reads what they run and sorts it by what it has in common."
+              }
+            >
+              <Watched watch={all().watch} space={p.space} />
+            </Card>
+          )}
         </Show>
         <Show when={b.of === "creative"}>
           <Card
@@ -587,18 +581,17 @@ export function Learning(p: { space: Space }) {
                 : "Pick the one number that matters most. Every square is judged by it."
             }
           >
-            <Show when={goal()} fallback={<Aim goal={all().goal} space={p.space} />}>
-              <Show
-                when={here().apps}
-                fallback={
-                  <p>
-                    Put what your ads did in <b>results.csv</b>, in this space’s folder.
-                  </p>
-                }
-              >
+            {goal() ? (
+              here().apps ? (
                 <Accounts is={all().ads!} space={p.space} videos={names()} />
-              </Show>
-            </Show>
+              ) : (
+                <p>
+                  Put what your ads did in <b>results.csv</b>, in this space’s folder.
+                </p>
+              )
+            ) : (
+              <Aim goal={all().goal} space={p.space} />
+            )}
           </Card>
         </Show>
       </div>
@@ -724,7 +717,7 @@ export function Learning(p: { space: Space }) {
     return (
       <aside aria-label="Up close" data-size="close">
         <header>
-          <Show when={names().length} fallback={<h2>Everything</h2>}>
+          {names().length ? (
             <span class="mix">
               <Names
                 of={names()}
@@ -766,7 +759,9 @@ export function Learning(p: { space: Space }) {
                 </Pop>
               </Show>
             </span>
-          </Show>
+          ) : (
+            <h2>Everything</h2>
+          )}
           {names().length > 0 && (
             <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} bare />
           )}

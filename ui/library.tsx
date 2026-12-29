@@ -145,41 +145,7 @@ export function Library(p: { kind?: Kind }) {
           placeholder={p.kind && `Search ${KINDS[p.kind].toLowerCase()}`}
           onText={setQ}
         />
-        <Show
-          when={p.kind || q().trim()}
-          fallback={
-            <div class="cards kinds">
-              <button type="button" onClick={() => go("~library", "identities")}>
-                <span class="art logos">
-                  <For each={known().slice(0, 8)} fallback={<Icon name="user" />}>
-                    {(i) => <Logo src={mark(i)} name={i.title} />}
-                  </For>
-                </span>
-                <b>
-                  Identities <small>{known().length}</small>
-                </b>
-              </button>
-              <button type="button" onClick={() => go("~library", "files")}>
-                <span class="art strip">
-                  <For each={pics().slice(0, 4)} fallback={<Icon name="file" />}>
-                    {(s) => <img src={s} alt="" />}
-                  </For>
-                </span>
-                <b>Files</b>
-              </button>
-              <button type="button" onClick={() => go("~library", "skills")}>
-                <span class="art">
-                  <Show when={here().skills[0]} fallback={<Icon name="file" />}>
-                    <Page text={here().skills[0].text} />
-                  </Show>
-                </span>
-                <b>
-                  Skills <small>{here().skills.length}</small>
-                </b>
-              </button>
-            </div>
-          }
-        >
+        {p.kind || q().trim() ? (
           <div class="cards">
             <Show when={!p.kind || p.kind === "identities"}>
               {(p.kind || known().some((i) => has(i.title))) && <Identities />}
@@ -189,7 +155,36 @@ export function Library(p: { kind?: Kind }) {
             </Show>
             {(!p.kind || p.kind === "files") && <Spaces />}
           </div>
-        </Show>
+        ) : (
+          <div class="cards kinds">
+            <button type="button" onClick={() => go("~library", "identities")}>
+              <span class="art logos">
+                <For each={known().slice(0, 8)} fallback={<Icon name="user" />}>
+                  {(i) => <Logo src={mark(i)} name={i.title} />}
+                </For>
+              </span>
+              <b>
+                Identities <small>{known().length}</small>
+              </b>
+            </button>
+            <button type="button" onClick={() => go("~library", "files")}>
+              <span class="art strip">
+                <For each={pics().slice(0, 4)} fallback={<Icon name="file" />}>
+                  {(s) => <img src={s} alt="" />}
+                </For>
+              </span>
+              <b>Files</b>
+            </button>
+            <button type="button" onClick={() => go("~library", "skills")}>
+              <span class="art">
+                {here().skills[0] ? <Page text={here().skills[0].text} /> : <Icon name="file" />}
+              </span>
+              <b>
+                Skills <small>{here().skills.length}</small>
+              </b>
+            </button>
+          </div>
+        )}
       </div>
       {making() === "identity" && <NewIdentity onClose={() => setMaking()} />}
       <Show when={skill()} keyed>

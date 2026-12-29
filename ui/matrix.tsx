@@ -83,9 +83,7 @@ export function Matrix(p: {
                     onDblClick={() => p.onAlone()}
                     onContextMenu={(e) => p.onMenu(e, of)}
                   >
-                    <Show when={MARK[v.standing]} fallback={p.videos.indexOf(v) + 1}>
-                      <Icon name={MARK[v.standing]!} />
-                    </Show>
+                    {MARK[v.standing] ? <Icon name={MARK[v.standing]!} /> : p.videos.indexOf(v) + 1}
                     <Faces who={faces(of)} />
                   </button>
                 );
