@@ -128,15 +128,7 @@ export type Pick = Range & {
 };
 /** A stretch that plays without a break: `start` is where it is in the finished video. */
 export type Part = Range & { pick: number; start: number };
-export type Said = {
-  id: number;
-  text: string;
-  pick: number;
-  source: number;
-  from: number;
-  to: number;
-  heard: number;
-};
+export type Said = Word & { pick: number; heard: number };
 export type Cut = {
   picks: Pick[] /** what's heard, which is what sets the length */;
   parts: Part[] /** what's seen */;
@@ -172,6 +164,10 @@ export function standing(log: Edit[]): Set<number> {
   }
   return on;
 }
+
+/** The edits of one kind that count. */
+export const those = <K extends Op["op"]>(log: Edit[], op: K, on = standing(log)) =>
+  log.filter((e): e is Entry<K> => e.op === op && on.has(e.id));
 
 const order = (picks: Pick[], id: number) => picks.findIndex((p) => p.id === id);
 /** Whether an edit that named a pick means this one too: the pick itself, or one split off it since. */
@@ -272,7 +268,8 @@ export function resolve(
     picks.splice(after && !i ? picks.length : i, 0, p);
   };
   for (const e of log) {
-    const live = on.has(e.id);
+    const live = on.has(e.id),
+      p = "pick" in e ? picks[order(picks, e.pick ?? -1)] : undefined;
     // one that was undone still holds its place, for whatever was put after it
     if (e.op === "keep")
       place(
@@ -288,47 +285,37 @@ export function resolve(
         },
         e.after,
       );
-    else if (e.op === "split") {
-      const p = picks[order(picks, e.pick)],
-        can = live && p && e.at > p.from && e.at < p.to;
-      if (p) {
-        place(
-          {
-            id: e.id,
-            source: p.source,
-            from: can ? e.at : p.to,
-            to: p.to,
-            gone: !can || p.gone,
-            parent: p.id,
-            born: e.id,
-            for: p.for,
-          },
-          p.id,
-        );
-        if (can) p.to = e.at;
-      }
+    else if (e.op === "split" && p) {
+      const can = live && e.at > p.from && e.at < p.to,
+        { id: parent, source, to } = p;
+      place(
+        {
+          id: e.id,
+          source,
+          from: can ? e.at : to,
+          to,
+          gone: !can || p.gone,
+          parent,
+          born: e.id,
+          for: p.for,
+        },
+        parent,
+      );
+      if (can) p.to = e.at;
     } else if (!live) continue;
-    else if (e.op === "drop") {
-      const p = picks[order(picks, e.pick)];
-      if (p) p.gone = true;
-    } else if (e.op === "replace") {
-      const p = picks[order(picks, e.pick)];
-      if (p) Object.assign(p, { source: e.source, from: e.from, to: e.to });
-    } else if (e.op === "picture") {
-      const p = picks[order(picks, e.pick)];
-      if (p) p.late = e.late;
-    } else if (e.op === "move") {
-      const i = order(picks, e.pick);
-      if (i >= 0 && e.after !== e.pick) {
-        const [p] = picks.splice(i, 1);
-        place(p, e.after);
-      }
-    } else if (e.op === "use") {
+    else if (e.op === "use") {
       const who = usedAs(e),
         i = uses.findIndex((u) => u.who === who),
         u = { name: e.name, options: e.options, for: e.for, who, edit: e.id };
       if (i < 0) uses.push(u);
       else uses[i] = u;
+    } else if (!p) continue;
+    else if (e.op === "drop") p.gone = true;
+    else if (e.op === "replace") Object.assign(p, { source: e.source, from: e.from, to: e.to });
+    else if (e.op === "picture") p.late = e.late;
+    else if (e.op === "move" && e.after !== e.pick) {
+      picks.splice(picks.indexOf(p), 1);
+      place(p, e.after);
     }
   }
   // automations first, in the order they were turned on, so whatever a person or an agent says goes over them
@@ -339,11 +326,8 @@ export function resolve(
       on.has(e.id) &&
       (e.by !== "automation" || rank.has(e.who)),
   );
-  trims.sort(
-    (a, b) =>
-      (a.by === "automation" ? rank.get(a.who)! : Infinity) -
-        (b.by === "automation" ? rank.get(b.who)! : Infinity) || a.id - b.id,
-  );
+  const turn = (e: Edit) => (e.by === "automation" ? rank.get(e.who)! : uses.length);
+  trims.sort((a, b) => turn(a) - turn(b) || a.id - b.id);
   const parts: Part[] = [],
     words: Said[] = [];
   let at = 0;
@@ -381,10 +365,8 @@ export function resolve(
           was.to = at + b - from;
         } else
           said.set(w.id, {
-            id: w.id,
-            text: w.text,
+            ...w,
             pick: p.id,
-            source: p.source,
             from: at + a - from,
             to: at + b - from,
             heard: (b - a) / (w.to - w.from),
@@ -397,7 +379,8 @@ export function resolve(
   return { picks, parts, pictures: seen(picks, parts, sources), length: at, words, uses };
 }
 
-const end = (p: Part) => p.start + p.to - p.from;
+/** Where a stretch ends in the finished video. */
+export const end = (p: Omit<Part, "pick" | "source">) => p.start + p.to - p.from;
 /** The picture for what's heard: the same stretches, but where one starts sooner or later than its sound, or something
  *  else is shown over them. */
 function seen(picks: Pick[], heard: Part[], sources: Map<number, Source>): Part[] {
@@ -449,13 +432,11 @@ export function spans(parts: Part[], r: Range): [number, number][] {
 export function videos(log: Edit[], lists: Lists = {}): Factors[] {
   const on = standing(log),
     names = new Map(Object.entries(lists).map(([k, l]) => [k, new Set(l)]));
-  for (const e of log)
-    if (e.op === "keep" && on.has(e.id))
-      for (const [k, v] of Object.entries(e.for ?? {}))
-        names.set(k, (names.get(k) ?? new Set()).add(v));
+  for (const e of those(log, "keep", on))
+    for (const [k, v] of Object.entries(e.for ?? {}))
+      names.set(k, (names.get(k) ?? new Set()).add(v));
   // a shot for one size doesn't do away with the others there have been
-  for (const e of log)
-    if (e.op === "render" && on.has(e.id) && e.for.size) names.get("size")?.add(e.for.size);
+  for (const e of those(log, "render", on)) if (e.for.size) names.get("size")?.add(e.for.size);
   return [...names].reduce<Factors[]>(
     (all, [k, values]) => all.flatMap((f) => [...values].map((v) => ({ ...f, [k]: v }))),
     [{}],
@@ -474,15 +455,10 @@ export function sourceAt(
     const m = (lo + hi) >> 1,
       p = list[m];
     if (at < p.start) hi = m - 1;
-    else if (at >= p.start + p.to - p.from) lo = m + 1;
+    else if (at >= end(p)) lo = m + 1;
     else return { part: p, at: p.from + at - p.start };
   }
 }
-/** Everywhere a moment of a source is in the finished video. */
-export const finishedAt = (cut: Cut, source: number, at: number) =>
-  cut.parts
-    .filter((p) => p.source === source && at >= p.from && at < p.to)
-    .map((p) => p.start + at - p.from);
 
 const HOP = RATE / 200;
 /** The quietest moment between two, so a cut lands where it's least heard. */

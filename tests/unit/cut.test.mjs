@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   around,
-  finishedAt,
   fits,
   RATE,
   resolve,
@@ -14,6 +13,11 @@ import {
   without,
 } from "../../sdk/edit/cut.ts";
 
+/** Everywhere a moment of a source is in the finished video. */
+const finishedAt = (cut, source, at) =>
+  cut.parts
+    .filter((p) => p.source === source && at >= p.from && at < p.to)
+    .map((p) => p.start + at - p.from);
 const dice = (seed) => {
   let n = (seed * 2654435761) >>> 0;
   const r = () => {
