@@ -52,7 +52,9 @@ export async function serve(file: string, options: Options = {}) {
     async fetch(q) {
       const { pathname, searchParams } = new URL(q.url);
       if (pathname === "/")
-        return new Response(PAGE(made.names), { headers: { "content-type": "text/html" } });
+        return new Response(PAGE(made.names), {
+          headers: { "content-type": "text/html", "content-security-policy": "frame-src 'none'" },
+        });
       if (pathname === "/player.js") return new Response(page.outputs[0]);
       if (pathname.startsWith("/engine/")) {
         const b = made.files.get(basename(pathname));

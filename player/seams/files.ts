@@ -1,5 +1,9 @@
 // The only way out of the frame: one line to the page around it, which reads the film's files and hears how it goes. The
 // frame itself has no network, so whatever a film's code does, it gets the files its bundle names and nothing else.
+/** A browser's policy for a page says nothing about calls, so what makes them goes before any film's code is here. */
+for (const way of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"])
+  Reflect.deleteProperty(globalThis, way);
+
 type Answer = { id: number; ok?: any; error?: string };
 
 export const line = await new Promise<MessagePort>((got) => {

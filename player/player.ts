@@ -12,11 +12,12 @@ export type State = { frame: number; playing: boolean; frames: number; fps: numb
   any
 >;
 
-/** What may load in the frame: the engine's own files, a film's code, and nothing from anywhere else. */
-const policy = (engine: string) =>
+/** What may load in the frame: the engine's own files, a film's code, and nothing from anywhere else. The page itself has to
+ *  say `frame-src 'none'` in its own policy, or a film could send its frame to another address with something in it. */
+const policy = (engine: string, names: string) =>
   [
     "default-src 'none'",
-    `script-src ${engine} blob: 'unsafe-inline' 'wasm-unsafe-eval'`,
+    `script-src ${engine} blob: 'sha256-${names}' 'wasm-unsafe-eval'`,
     "style-src 'unsafe-inline'",
     "worker-src blob:",
   ].join("; ");
@@ -45,11 +46,16 @@ export function mount(
   frame.sandbox.add("allow-scripts");
   frame.allow = "autoplay";
   frame.style.cssText = "border:0;width:100%;height:100%;display:block";
-  const imports = Object.fromEntries(names.map((n) => [n, `${engine}${n.replace("/", "-")}.js`]));
-  frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(engine)}">
+  const imports = JSON.stringify({
+    imports: Object.fromEntries(names.map((n) => [n, `${engine}${n.replace("/", "-")}.js`])),
+  });
+  void crypto.subtle.digest("SHA-256", new TextEncoder().encode(imports)).then((sum) => {
+    const hash = btoa(String.fromCharCode(...new Uint8Array(sum)));
+    frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(engine, hash)}">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;object-fit:contain;display:block}</style>
-<canvas></canvas><script type="importmap">${JSON.stringify({ imports })}</script>
+<canvas></canvas><script type="importmap">${imports}</script>
 <script type="module" crossorigin src="${engine}engine.js"></script>`;
+  });
   const hello = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || e.data !== "raea is ready") return;
     removeEventListener("message", hello);
