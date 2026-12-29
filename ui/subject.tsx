@@ -111,7 +111,9 @@ export function Subject(p: { l: Loaded; small?: boolean }) {
     return Array.from({ length: n }, (_, i) => ({
       is: next(),
       // real ones as soon as there are any, and drawn ones between them
-      pic: pics.length ? pics[(i * 5) % Math.max(pics.length, p.small ? 1 : 12)] : undefined,
+      pic: pics.length
+        ? pics[p.small ? Math.floor(next() * pics.length) : (i * 5) % Math.max(pics.length, 12)]
+        : undefined,
       who: who.length && (p.small || i % 3 === 1) ? who[Math.floor(i / 3) % who.length] : undefined,
     }));
   };

@@ -361,7 +361,13 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           <button type="button" class="story kept" onClick={() => setOld(true)}>
             <span>
               <For each={kept().slice(0, 3)}>
-                {(l, i) => <img src={still(l, face(l))} alt="" style={{ "--i": i() }} />}
+                {(l, i) => (
+                  <i style={{ "--i": i(), "--n": Math.min(3, kept().length) }}>
+                    <Show when={still(l, face(l))} fallback={<Subject l={l} small />}>
+                      <img src={still(l, face(l))} alt="" />
+                    </Show>
+                  </i>
+                )}
               </For>
             </span>
             <span>
