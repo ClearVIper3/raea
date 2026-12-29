@@ -597,6 +597,15 @@ try {
     tell,
     ...by,
   };
+  // a page that's watching can draw it itself, before any of it is made here
+  if (tell) {
+    const [{ bundle }, { pack }] = await Promise.all([
+        import("./player/build.ts"),
+        import("./player/player.ts"),
+      ]),
+      is = await bundle(resolve(file), { project, factors }).catch(() => {});
+    console.log(JSON.stringify({ drawn: is?.bundle ?? null, files: [...(is?.files ?? [])] }, pack));
+  }
   // Solid says a mistake before it throws it, and once is enough
   globalThis.reportError = () => {};
   await import(pathToFileURL(join(dir, "film.mjs")).href);

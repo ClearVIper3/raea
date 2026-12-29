@@ -27,7 +27,9 @@ type Playing = {
   at: number;
   sound?: AudioBuffer;
 };
-const speaker = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
+const speaker = new AudioContext({ sampleRate: RATE, latencyHint: "playback" }),
+  loud = new GainNode(speaker);
+loud.connect(speaker.destination);
 let on: Playing | undefined,
   /** the next frame to draw, and those drawn and not yet shown */
   next = 0,
@@ -92,7 +94,7 @@ function speak() {
   hush();
   if (!on?.sound || !rolling) return;
   voice = new AudioBufferSourceNode(speaker, { buffer: on.sound });
-  voice.connect(speaker.destination);
+  voice.connect(loud);
   const at = rolling.from / on.fps,
     // the speaker's time when that frame is due
     when = rolling.began,
@@ -329,7 +331,7 @@ async function played(p: Playing, f: number) {
   b.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
   b.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
   const s = new AudioBufferSourceNode(speaker, { buffer: b });
-  s.connect(speaker.destination);
+  s.connect(loud);
   spoken = Math.max(spoken, speaker.currentTime + 0.02);
   s.start(spoken);
   spoken += b.duration;
@@ -423,6 +425,9 @@ answers({
     // what's been drawn ahead is still good
     stop();
     return shown;
+  },
+  quiet: (is: boolean) => {
+    loud.gain.value = is ? 0 : 1;
   },
   state: () => ({
     frame: shown,

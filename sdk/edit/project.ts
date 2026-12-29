@@ -177,7 +177,7 @@ function projectAt(db: DatabaseSync, space: string, dir: string): number {
  *  `archived: yes` puts it away. */
 export function page(file: string) {
   const text = existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n").trim() : "",
-    head = text.match(/^---\n([\s\S]*?)\n---\n?/),
+    head = text.match(/^---\n(?:([\s\S]*?)\n)??---\n?/),
     factors: Factors = {},
     lists: Lists = {};
   for (const l of (head?.[1] ?? "").split("\n")) {

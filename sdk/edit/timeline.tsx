@@ -4,11 +4,10 @@ import { For } from "solid-js";
 import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
 import type { Shader, Values } from "../shader";
-import type { loaded } from "./commands";
+import type { Loaded } from "./commands";
 import { type Cut as Worked, end, onFrames, plays, RATE, sourceAt, spans } from "./cut";
 import { type Box, type Spot, spot, turns } from "./look";
 
-export type Loaded = ReturnType<typeof loaded>;
 export const project = (): Loaded => {
   const p = (globalThis as any).raea?.project;
   if (!p) throw new Error("this needs a project with footage in it: raea add FILE");

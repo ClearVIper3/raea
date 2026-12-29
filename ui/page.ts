@@ -4,6 +4,8 @@ import { join } from "../sdk/path.ts";
 import { transform } from "@solidjs/compiler";
 
 const here = import.meta.dir;
+/** Whose players a post is shown in: posts.tsx. */
+const EMBEDS = ["tiktok", "youtube-nocookie", "instagram"].map((w) => `https://www.${w}.com`);
 /** All there is to ask for. */
 export const PAGE = ["", "app.js", "app.css", "geist.woff2"];
 let made: Promise<string> | undefined,
@@ -43,7 +45,14 @@ export async function page(what: string): Promise<Response> {
         /app\.(?:js|css)/g,
         (f) => `${f}?${Math.round(newest())}`,
       ),
-      { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-cache" } },
+      {
+        headers: {
+          "content-type": "text/html;charset=utf-8",
+          "cache-control": "no-cache",
+          // what runs in a frame here can't take the frame anywhere else, with something in the address
+          "content-security-policy": `frame-src 'self' ${EMBEDS.join(" ")}`,
+        },
+      },
     );
   if (what !== "app.js")
     return new Response(Bun.file(join(here, what)), { headers: { "cache-control": "no-cache" } });

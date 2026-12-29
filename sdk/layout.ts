@@ -3,7 +3,7 @@
 import { info, shown } from "./footage";
 import { families, lines } from "./paint";
 import { CLEAR } from "./edit/say";
-import { type Loaded } from "./edit/timeline";
+import type { Loaded } from "./edit/commands";
 import { type El, type Surface, world } from "./scene";
 
 type Rect = [x: number, y: number, w: number, h: number];

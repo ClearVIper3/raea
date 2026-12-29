@@ -199,10 +199,29 @@ test("a video is watched while it's made, and only what a change is about is mad
   const piece = await fetch(new URL(`api/cedar/pieces/${was.names[0]}`, s.url));
   assert.equal(new TextDecoder().decode((await piece.arrayBuffer()).slice(4, 8)), "ftyp");
   assert.equal((await fetch(new URL("api/cedar/pieces/..%2Fspace.md", s.url))).ok, false);
+  const film = await (await fetch(new URL("api/cedar/live/film?project=live", s.url))).json();
+  assert.match(film.film.code, /green/, "the page can draw it itself");
   await put(at, seen("blue"));
   const now = await heard();
   assert.equal(now.names[0], was.names[0], "what's as it was is the same piece");
   assert.notEqual(now.names.at(-1), was.names.at(-1));
+  // one that shows what's outside the workspace is only ever seen as it was made
+  const out = join(root, "..", "raea-outside.png");
+  writeFileSync(
+    out,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+  symlinkSync(out, join(root, "cedar/live/out.png"));
+  await put(
+    at,
+    `import out from "./out.png";\n${seen("blue").replace("<div", "<img src={out} /> && <div")}`,
+  );
+  await heard();
+  const kept = await fetch(new URL("api/cedar/live/film?project=live", s.url));
+  assert.equal(kept.status, 404, "its files aren't the page's to have");
   await lines.cancel();
   // in a space that's as new as can be
   for (const f of ["space.md", "one/brief.md"]) await put(`fir/${f}`, "---\n---\n");

@@ -591,7 +591,7 @@ export async function look(
     ]),
     // someone may have written more while this was reading
     now = readFileSync(about, "utf8"),
-    head = /^---\n([^]*?)\n---\n?/.exec(now),
+    head = /^---\n(?:([^]*?)\n)??---\n?/.exec(now),
     lines = (head?.[1] ?? "").split("\n").filter(Boolean);
   for (const [k, v] of Object.entries({ name: title, logo, wordmark: long, ...kit }))
     if (v?.length && !lines.some((l) => l.startsWith(`${k}:`)))

@@ -7,7 +7,7 @@ import { normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BuildConfig, BunPlugin } from "bun";
 import { basename, dirname, join, resolve } from "../path.ts";
-import type { Loaded } from "../edit/timeline";
+import type { Loaded } from "../edit/commands";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   sdk = dirname(here),
@@ -134,6 +134,37 @@ export async function engine(flat = false) {
   const files = new Map<string, Uint8Array>([...all, ...thread]);
   files.set("takumi.wasm", readFileSync(join(modules, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm")));
   return { files, names };
+}
+
+const engines = new Map<boolean, Promise<Engine>>();
+type Engine = Awaited<ReturnType<typeof engine>> & { at: string };
+/** The engine a film needs, made once, and the folder it's in: another engine has another name, so any copy of it is good. */
+export const engineFor = (flat: boolean) =>
+  engines.get(flat) ??
+  engines
+    .set(
+      flat,
+      engine(flat).then((e) => {
+        const sum = createHash("md5");
+        for (const [name, b] of e.files) sum.update(name).update(b);
+        return { ...e, at: `engine/${flat ? "flat" : "whole"}-${sum.digest("hex").slice(0, 12)}/` };
+      }),
+    )
+    .get(flat)!;
+/** One of the engine's files, for anybody: a film's frame is nobody to the server, and there's nothing in it but raea. */
+export async function served(path: string) {
+  const [, folder, kind, name] = /^\/?(engine\/(flat|whole)-\w+\/)([\w.-]+)$/.exec(path) ?? [];
+  if (!folder) return;
+  const { at, files } = await engineFor(kind === "flat"),
+    b = at === folder && files.get(name);
+  if (b)
+    return new Response(b as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=31536000, immutable",
+        "content-type": name.endsWith(".js") ? "text/javascript" : "application/wasm",
+      },
+    });
 }
 
 type Told = Omit<Loaded, "named" | "gone"> & {

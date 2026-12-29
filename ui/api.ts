@@ -340,7 +340,7 @@ export async function say(text: string, ...parts: string[]) {
 async function split(...parts: string[]) {
   const r = await fetch(file(...parts)),
     text = r.ok ? await r.text() : "",
-    head = /^---\n([^]*?)\n---\n?/.exec(text);
+    head = /^---\n(?:([^]*?)\n)??---\n?/.exec(text);
   return {
     head: (head?.[1] ?? "").split("\n").filter(Boolean),
     rest: text.slice(head?.[0].length ?? 0),
