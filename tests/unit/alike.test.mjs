@@ -29,6 +29,7 @@ test("two factors that say the same are told apart from two that don't", () => {
       mood: ["funny", "plain", "sweet"][i % 3],
       voice: ["news", "friend"][i % 2],
     })),
+    research = posts.map((factors) => ({ factors })),
     means = (...l) => Object.fromEntries(l.map((v) => [v, {}])),
     known = {
       opening: means("joke", "price", "dog", "screen"),
@@ -37,13 +38,22 @@ test("two factors that say the same are told apart from two that don't", () => {
     };
   expect(overlap(posts, "opening", "mood")).toBeGreaterThan(0.95);
   expect(overlap(posts, "opening", "voice")).toBeLessThan(0.1);
-  expect(muddled(posts, known, [])).toEqual([
+  expect(muddled({ research, meanings: known, own: {} })).toEqual([
     "opening=screen has 0 posts: it takes three to be worth a value of its own",
     expect.stringMatching(/^opening and mood mostly say the same/),
   ]);
-  expect(muddled(posts, { ...known, mood: {} }, [{ opening: "screen" }])[0]).toBe(
+  // one of its values is in already, and the others wait for a person's yes
+  const { mood, ...rest } = known;
+  expect(
+    muddled({
+      research,
+      meanings: { ...rest, mood: means("funny") },
+      proposed: { research: [], meanings: { mood } },
+      own: { "a.mp4": { opening: "screen" } },
+    }),
+  ).toEqual([
     "opening and mood mostly say the same (1.00 of 1): keep the one that's more use to somebody planning a video, or make one of them",
-  );
+  ]);
 });
 
 test("the index says the same as reading them all, and is only ever the workspace's own", async () => {

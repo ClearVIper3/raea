@@ -2,6 +2,7 @@
 // and a link, since what's worth seeing is on the page it leads to.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { postsTo } from "./ads.ts";
 import { put } from "./apps.ts";
 import { linkOf, newToken } from "./edit/commands.ts";
 import { type Edit, standing } from "./edit/cut.ts";
@@ -17,7 +18,7 @@ import {
   start,
 } from "./edit/project.ts";
 import { answers } from "./edit/project.ts";
-import { CLIENT, shared, videosOf } from "./edit/review.ts";
+import { CLIENT, caption, shared, toPost, videosOf } from "./edit/review.ts";
 import { now, stage } from "./edit/steps.ts";
 import { posts } from "./market.ts";
 import { app, outside } from "./outside.ts";
@@ -112,7 +113,13 @@ export async function send(dir: string, say: (what: string) => void) {
           in: whom.startsWith("https:") || !whom ? [title] : [whom, title],
         };
       }
-      if (posts(how)) return { to, how: "post", all: [how] };
+      if (posts(how)) {
+        if (!yes.length)
+          throw new Refused(
+            "somebody has to approve it before it's posted, since anyone can see it",
+          );
+        return { to, how: "post", all: [how, postsTo(p.space, how, whom)] };
+      }
       // a task it was started from is moved on; one that wasn't has none to move
       if (how === "clickup") return { to, how, all: brief.task && whom ? [whom] : [] };
       throw new Refused(`raea can't send to "${to}" yet: send it yourself, then mark it as sent`);
@@ -148,6 +155,7 @@ export async function send(dir: string, say: (what: string) => void) {
               : `${n === 1 ? "It’s" : `All ${n} are`} finished, and there to download.`,
       };
     for (const place of places) {
+      const ids: Record<string, string> = {};
       if (went.includes(place.to)) continue;
       if (place.how === "email")
         await mail(
@@ -169,22 +177,28 @@ export async function send(dir: string, say: (what: string) => void) {
             throw new Refused(`ClickUp didn't take "${status}": ${e.message}`);
           });
       } else if (place.how === "post") {
-        // one that's as tall as a phone is what they're for, where there are other shapes of it too
-        const tall = given.filter((v) => v.factors.size === "1080x1920"),
-          own = join(p.dir, "caption.txt"),
-          words = existsSync(own) ? readFileSync(own, "utf8").trim() : title;
-        for (const v of tall.length ? tall : given) {
+        const files = toPost(videos);
+        for (const v of given.filter((v) => files.includes(fileOf(v)))) {
           say(`Posting ${basename(fileOf(v))}`);
-          await app("post", { app: place.all[0], url: had(v), title, text: words }).catch((e) => {
+          const { id } = await app<{ id: string }>("post", {
+            app: place.all[0],
+            account: place.all[1],
+            url: had(v),
+            title,
+            text: caption(p),
+          }).catch((e) => {
             throw new Refused(`it couldn't be posted: ${e.message}`);
           });
+          ids[fileOf(v)] = id;
         }
       } else
         for (const v of given) {
           say(`Putting ${basename(fileOf(v))} in their folder`);
           await put(place.all[0], had(v), basename(fileOf(v)), place.in!);
         }
-      await p.edit(by, () => [{ op: "share", token, to: place.to }]);
+      await p.edit(by, () => [
+        { op: "share", token, to: place.to, ...(Object.keys(ids).length && { posts: ids }) },
+      ]);
       say(`Sent: ${place.to}`);
     }
     const to = s.path[s.path.indexOf(at.name) + 1] ?? "";

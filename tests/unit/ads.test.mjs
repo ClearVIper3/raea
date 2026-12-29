@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choices, due, matcher, ran, read, say } from "../../sdk/ads.ts";
-import { goalOf, judge } from "../../sdk/edit/learned.ts";
+import { choices, due, matcher, postsTo, ran, read, say } from "../../sdk/ads.ts";
+import { goalOf, judge, known, trial, verdict } from "../../sdk/edit/learned.ts";
 
 const space = mkdtempSync(join(tmpdir(), "raea-ads-")),
   put = (ads) => writeFileSync(join(space, "space.md"), `---\nads: [${ads}]\n---\n`);
@@ -43,6 +43,16 @@ const asked = [],
       },
     ],
   },
+  // the usual is 100 views; the first was posted by raea, and the last by hand under the file's name
+  posted = [900, 100, 90, 110, 100, 30].map((views, i) => ({
+    postId: i ? null : "z-1",
+    platform: "tiktok",
+    platformPostId: `${i}`,
+    platformPostUrl: `https://tiktok.example/${i}`,
+    publishedAt: new Date(Date.now() - (20 + i) * 864e5).toISOString(),
+    metrics: { views, likes: views / 10, comments: 0, shares: null },
+    post: { content: i === 5 ? "acorn_trail_sign_v1" : "Lunch!" },
+  })),
   others = Bun.serve({
     port: 0,
     fetch(req) {
@@ -58,6 +68,15 @@ const asked = [],
       expect([req.method, q.get("profileId")]).toEqual(["GET", "p1"]);
       asked.push([at.join("/"), q.get("cursor")]);
       if (wrong) return Response.json({ error: { message: wrong } }, { status: 400 });
+      if (at[0] === "accounts")
+        return page([
+          { id: "k1", profileId: "p1", platform: "tiktok", username: "acorn", isActive: true },
+          { id: "k2", profileId: "p1", platform: "tiktok", username: "acorn uk", isActive: true },
+        ]);
+      if (at[0] === "metrics") {
+        expect(q.get("accountId")).toBe("k1");
+        return page(posted);
+      }
       if (at[2] === "ads")
         return q.get("cursor")
           ? page(ads.next)
@@ -123,6 +142,8 @@ test("only the account somebody picked is read, all of it, and its ads are added
     "metaads/m2",
     "tiktokads/t7",
     "googleads/g1",
+    "tiktok/k1",
+    "tiktok/k2",
   ]);
   put("metaads/m1");
   expect(due(space)).toBe(true);
@@ -202,4 +223,94 @@ test("a dollar spent proves nothing, and thousands with nothing sold do", () => 
   expect(at(1).at).toBeWithin(28, 32);
   expect(at(3000).call).toBe("not");
   expect(goalOf("cost per purchase 30", "EUR").say(30)).toBe("€30");
+});
+
+test("a post is read back as the video it is, against its own account's usual, and never as a sale", async () => {
+  put("tiktok/k1, metaads/m1");
+  await read(space);
+  const { ads, results, posts } = ran(
+    space,
+    made,
+    new Map([["z-1", "lunch/3-acorn_lunch_sign_v1.mp4"]]),
+  );
+  expect(ads.error).toBeUndefined();
+  expect(ads.accounts[0].currency).toBe("USD");
+  expect(posts.map((p) => [p.video, p.went])).toEqual([
+    ["lunch/3-acorn_lunch_sign_v1.mp4", "well"],
+    [undefined, undefined],
+    [undefined, undefined],
+    [undefined, undefined],
+    [undefined, undefined],
+    ["trail/acorn_trail_sign_v1.mp4", "badly"],
+  ]);
+  expect(posts[0]).toMatchObject({ views: 900, did: 90, says: "9.0× its usual views" });
+  expect(JSON.stringify(results)).not.toContain("900");
+  say(space, "tiktok-2", "lunch/3-acorn_lunch_sign_v1.mp4");
+  expect(ran(space, made).posts[2].video).toBe("lunch/3-acorn_lunch_sign_v1.mp4");
+});
+
+test("a space posts only to an account picked for it, and never picks between two itself", () => {
+  put("metaads/m1");
+  expect(() => postsTo(space, "tiktok")).toThrow("no TikTok account is picked");
+  put("tiktok/k1");
+  expect(postsTo(space, "tiktok")).toBe("k1");
+  put("tiktok/k1, tiktok/k2");
+  expect(() => postsTo(space, "tiktok")).toThrow("has 2 TikTok accounts");
+  expect(postsTo(space, "tiktok", "k2")).toBe("k2");
+});
+
+const DAY = 864e5,
+  post = (opening, times, i, more = {}) => ({
+    id: `t${i}`,
+    on: "tiktok",
+    account: "tiktok/k1",
+    at: Date.now() - 20 * DAY,
+    times,
+    score: times,
+    views: 100 * times,
+    video: `may/${opening}.mp4`,
+    factors: { opening },
+    ...more,
+  }),
+  lots = (opening, times, n) => Array.from({ length: n }, (_, i) => post(opening, times, i));
+
+test("a test has a winner only when luck can't explain it, however far ahead one is", () => {
+  const of = (...l) => trial(["opening"], [], l.flat());
+  expect(of(lots("dog", 4, 1), lots("price", 1, 1))).toMatchObject({ won: false });
+  const early = of(lots("dog", 4, 1), lots("price", 1, 1));
+  expect(early.sides.map((s) => [s.value, s.says])).toEqual([
+    ["dog", "4.0× its usual"],
+    ["price", "1.0× its usual"],
+  ]);
+  expect(early.more).toBeWithin(1, 4);
+  expect(Math.round(early.days)).toBe(20);
+  expect(verdict(early, "May")).toStartWith("# Too early to say which opening is better");
+  const sure = of(lots("price", 0.6, 8), lots("dog", 4, 8));
+  expect(sure).toMatchObject({ won: true, by: "opening", on: "posts" });
+  expect(verdict(sure, "May")).toStartWith("# Dog won");
+  // so close that no number of posts anybody would make settles it
+  expect(verdict(of(lots("dog", 1.1, 5), lots("price", 1, 5)), "May")).toContain("dozens");
+  // new ones, and ones that were paid for, have no score and aren't counted
+  expect(of([post("dog", 9, 1, { score: undefined })], lots("price", 1, 5))).toBeUndefined();
+});
+
+test("ads are judged by the goal, and views never stand in for sales", () => {
+  const ad = (opening, spend, sales) => ({
+      name: opening,
+      video: `may/${opening}.mp4`,
+      factors: { opening },
+      spend,
+      sales,
+    }),
+    goal = goalOf("cost per purchase 30"),
+    l = [1, 2, 3].flatMap(() => [ad("dog", 2000, 100), ad("price", 2000, 40)]),
+    t = trial(["opening"], l, lots("price", 9, 9), goal, { "may/dog.mp4": Date.now() - 3 * DAY });
+  expect(t).toMatchObject({ on: "ads", won: true });
+  expect(t.sides.map((s) => [s.value, s.says])).toEqual([
+    ["dog", "$20 a purchase"],
+    ["price", "$50 a purchase"],
+  ]);
+  expect(known({ results: [], posts: [...lots("dog", 6, 9), ...lots("price", 1, 9)] })).toEqual([
+    expect.stringMatching(/^opening dog works as a post: .* from 9 posts$/),
+  ]);
 });

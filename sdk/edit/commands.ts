@@ -43,10 +43,11 @@ import {
 } from "./project.ts";
 import { like } from "../alike.ts";
 import { OURS, purse } from "../identity.ts";
-import { type Account, choices, ran, read as readAds, say as sayAd } from "../ads.ts";
-import { known, type Learned } from "./learned.ts";
+import { type Account, choices, postings, ran, read as readAds, say as sayAd } from "../ads.ts";
+import { goalOf, known, type Learned, type Trial, trial, verdict } from "./learned.ts";
 import { amiss } from "./report.ts";
 import {
+  caption,
   entry,
   type Example,
   examples,
@@ -54,6 +55,7 @@ import {
   PIECES,
   rendered,
   shared,
+  toPost,
   type Video,
   videosOf,
   where,
@@ -151,6 +153,7 @@ export type Answers = {
   made: { id: number; file: string };
   share: { link?: string };
   learn: Learned & { known: string[] };
+  trial: { test?: Trial; report?: string };
   ads: { choices: Account[] };
   alike: { posts: string[] };
   read: Pick<Stage, "read">;
@@ -278,24 +281,32 @@ function sightings(p: Project, one?: number, want = "") {
 /** What a space has learned, each result with the factors of the video it's of. */
 function ownResults(p: Project): Learned {
   const all = learned(p.space),
+    sent = new Map<string, string>();
+  let since = Number.POSITIVE_INFINITY;
+  const factorsOf = (video = ""): Factors => ({ ...all.own[video], ...made.get(video) }),
     made = new Map(
       all.results.some((r) => r.video) || existsSync(join(p.space, "ads.json"))
         ? projectsIn(p.space).projects.flatMap(({ name }) =>
             open(join(p.space, "raea.db"), join(p.space, name))
               .log()
-              .flatMap((e) =>
-                e.op === "render" ? [[`${name}/${e.file}`, e.for] as [string, Factors]] : [],
-              ),
+              .flatMap((e) => {
+                if (e.op === "share")
+                  for (const [file, id] of Object.entries(e.posts ?? {}))
+                    sent.set(id, `${name}/${file}`);
+                if (e.op === "render") since = Math.min(since, Date.parse(e.when ?? "") || since);
+                return e.op === "render" ? [[`${name}/${e.file}`, e.for] as [string, Factors]] : [];
+              }),
           )
         : [],
     ),
-    { ads, results } = ran(p.space, made);
+    { ads, results, posts } = ran(p.space, made, sent, since);
   return {
     ...all,
     ads,
+    posts: posts.flatMap((x) => (x.video ? [{ ...x, factors: factorsOf(x.video) }] : [])),
     results: [...all.results, ...results].map((r) => ({
       ...r,
-      factors: { ...all.own[r.video ?? ""], ...made.get(r.video ?? ""), ...r.factors },
+      factors: { ...factorsOf(r.video), ...r.factors },
     })),
   };
 }
@@ -629,7 +640,20 @@ const LIST: {
   videos: [
     "videos                                 every video there is, the last time it was made, and where it stands",
     0,
-    ({ p }) => videosOf(p),
+    ({ p }) => {
+      const name = basename(p.dir),
+        // a workspace that posts nothing doesn't read every project for it
+        posts = existsSync(join(p.space, "ads.json")) ? (ownResults(p).posts ?? []) : [];
+      return videosOf(p).map((v) => {
+        const its = posts.filter((x) => v.versions.some((r) => x.video === `${name}/${r.file}`));
+        return its.length
+          ? {
+              ...v,
+              posted: its.map(({ on, url, says, went, at }) => ({ on, url, says, went, at })),
+            }
+          : v;
+      });
+    },
   ],
   why: [
     "why TIME [--in F=V]                    what plays at a moment, and the edits that made it so",
@@ -809,9 +833,13 @@ const LIST: {
     ({ p }) => {
       const { steps: _, ...s } = stage(p),
         log = p.log(),
-        is = shared(log);
+        is = shared(log),
+        places = postings(p.space, now(stage(p)));
       return {
         ...s,
+        ...(places.length && {
+          posting: { places, files: toPost(videosOf(p)), text: caption(p) },
+        }),
         read: readers(p.space, basename(p.dir)),
         ...(is && {
           shared: {
@@ -910,6 +938,35 @@ const LIST: {
       };
     },
   ],
+  trial: [
+    "trial                                  how this project's test stands: what its videos differ in, how each side did, and whether that's sure",
+    0,
+    ({ p }) => {
+      const all = ownResults(p),
+        name = basename(p.dir),
+        mine = <T extends { video?: string }>(l: T[]) =>
+          l.filter((r) => r.video?.startsWith(`${name}/`)),
+        made = videosOf(p).map((v) => v.factors),
+        by = [...new Set(made.flatMap(Object.keys))].filter(
+          (k) =>
+            !["size", "identity", "version"].includes(k) && new Set(made.map((f) => f[k])).size > 1,
+        ),
+        test = trial(
+          by,
+          mine(all.results),
+          mine(all.posts ?? []),
+          goalOf(all.goal, all.ads?.accounts[0]?.currency),
+          Object.fromEntries(
+            p
+              .log()
+              .flatMap((e) =>
+                e.op === "render" ? [[`${name}/${e.file}`, Date.parse(e.when!)]] : [],
+              ),
+          ),
+        );
+      return { test, ...(test && { report: verdict(test, job(p).title) }) };
+    },
+  ],
   learn: [
     "learn [add | leave | back WHAT...]     what this space has learned: what others run, how its own did, and what's sure; or a person's say on what research found: a post, opening=price, a factor, or all; learn like idea PROJECT TITLE, like pattern PROJECT TITLE or like reference POST... stars it",
     0,
@@ -946,7 +1003,7 @@ const LIST: {
     },
   ],
   ads: [
-    "ads [read | is AD [PROJECT/FILE]]      the ad accounts that can be picked for this space; read its own again; or say which video an ad is",
+    "ads [read | is AD [PROJECT/FILE]]      the ad and social accounts that can be picked for this space; read its own again; or say which video an ad or a post is",
     0,
     async ({ p, args: [does, ad, video] }) => {
       if (does === "read") await readAds(p.space);

@@ -30,6 +30,8 @@ export type Block =
   | { is: "more"; title: string; in: Block[] }
   /** something to make: what it is by the space's factors, and the posts behind it */
   | { is: "idea"; title: string; of: string[]; where: Factors; text: string }
+  /** videos made here, each as PROJECT/FILE with what's said of it */
+  | { is: "videos"; items: { of: string; text: string }[] }
   | { is: "wrong"; text: string };
 
 /** A post in a list of them: what it's called, the numbers beside it, what's said of it, and all of that as it's written. */
@@ -37,7 +39,7 @@ export type Said = { of: string; name: string; marks: Inline[]; says: string; te
 /** What can stand in a sentence: a number of a post's, or what a factor is. */
 export type Inline =
   { is: "stat"; of: string[]; by: string } | { is: "factor"; name: string; value: string };
-const TAGS = "Idea Pattern Reference Posts Columns Comments Chart Compare More".split(" "),
+const TAGS = "Idea Pattern Reference Posts Columns Comments Chart Compare More Videos".split(" "),
   MARK = String.raw`<(?:Stat|Factor)(?:\s+[\w-]+="[^"]*")*\s*/>`,
   MARKS = new RegExp(MARK, "g"),
   list = (s = "") => s.split(/[\s,]+/).filter(Boolean),
@@ -76,6 +78,11 @@ function piece(name: string, given: string, text: string): Block {
   if (name === "Pattern") return { is: "pattern", title, of, where, in: report(text) };
   if (name === "Columns") return { is: "columns", in: text.split(/^---$/m).map(report) };
   if (name === "More") return { is: "more", title, in: report(text) };
+  if (name === "Videos")
+    return {
+      is: "videos",
+      items: [...text.matchAll(/^- (.+?\.\w+): (.+)$/gm)].map(([, of, text]) => ({ of, text })),
+    };
   if (name === "Comments") {
     const picked = text.split("\n").flatMap((l) => l.replace(/^[-*>\s]+/, "").trim() || []);
     return { is: "comments", title, of, picked, most: +(most ?? 0) || 6 };

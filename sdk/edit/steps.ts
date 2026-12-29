@@ -4,6 +4,7 @@
 // Where a project is follows from its log.
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Posting } from "../ads.ts";
 import { type Edit, standing } from "./cut.ts";
 import type { Question } from "./form.ts";
 import { answers, job, type Project, Refused, written } from "./project.ts";
@@ -163,6 +164,8 @@ export type Stage = {
   asks: Asked[];
   /** the link whoever it's for has, when it was last sent, and whether something newer has been made */
   shared?: { link: string; when?: string; newer: boolean };
+  /** what its step would post, once a person says so: where, which files, and what's written under them */
+  posting?: { places: Posting[]; files: string[]; text: string };
   /** who has read which version of its report */
   read?: { on: number; who: string }[];
 };

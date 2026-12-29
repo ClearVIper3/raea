@@ -39,7 +39,7 @@ import { ideate, voice } from "./ideate.ts";
 import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
-import { due, read as readAds } from "./ads.ts";
+import { due, postings, read as readAds } from "./ads.ts";
 import type { Learned } from "./edit/learned.ts";
 import { drawn } from "./edit/report.ts";
 import { phone } from "./phone.ts";
@@ -63,6 +63,8 @@ const WORK = "work",
   WORKFLOW = "workflow",
   /** Doing a step that only sends something. */
   SEND = "send",
+  /** days a test may go on before what's known of it is said */
+  TESTED = 14,
   AGENTS = 4;
 /** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
 const stills = new Map<string, Promise<Buffer>>();
@@ -234,6 +236,8 @@ function workspace(root: string, socket = false) {
       at = now(stage(p)),
       is = shared(p.log());
     p.close();
+    // what anyone could see is posted once a person says so, and never by itself
+    if (postings(join(root, space), at).length) return;
     if (at?.by === "send") return void begins(space, project, SEND, [SEND]);
     if (at?.by === "client" && !is)
       return void command("share", [], { person: "raea" }, inside(space, project));
@@ -567,7 +571,10 @@ function workspace(root: string, socket = false) {
         if (minutes % 1440 === 1) for (const s of spacesIn(root)) tidy(join(root, s));
         if (has("apps"))
           for (const s of spacesIn(root)) {
-            if (due(join(root, s))) await readAds(join(root, s));
+            if (due(join(root, s))) {
+              await readAds(join(root, s));
+              await verdicts(s).catch((e) => console.error(`no verdict: ${e.message}`));
+            }
             if (minutes % 15 === 1)
               for (const l of told(join(root, s, "space.md")).lists.folders ?? []) await sync(s, l);
           }
@@ -628,6 +635,30 @@ function workspace(root: string, socket = false) {
             links.set(token, [space, x.name]);
             return links.get(token);
           }
+  }
+  /** Says what came of each test, once it's sure, or when it's been two weeks and it isn't. */
+  async function verdicts(space: string) {
+    for (const { name } of projectsIn(join(root, space)).projects) {
+      const { test, report } = await command("trial", [], {}, join(root, space, name));
+      if (!test || !report || (!test.won && test.days < TESTED)) continue;
+      const key = `trial ${space}/${name} ${test.won ? test.sides[0].value : "early"}`,
+        to = join(root, space, `${name}-result`);
+      if (seen.get(key)) continue;
+      mkdirSync(to, { recursive: true });
+      if (!existsSync(join(to, "brief.md")))
+        await Bun.write(
+          join(to, "brief.md"),
+          `---\nname: Which ${test.by} is better\n---\nWhat came of testing it in ${told(join(root, space, name, "brief.md")).title}.\n`,
+        );
+      await Bun.write(join(to, "report.md"), report);
+      const { id } = await command("made", ["report.md"], {}, to),
+        p = projectAt(space, basename(to));
+      // it's to be read, and there's nothing in it for anybody to approve
+      await p.edit({ by: "agent", who: "raea" }, () => [{ op: "approve", on: id }]);
+      p.close();
+      saw.run(key);
+      tell({ changed: space });
+    }
   }
   /** What a page is told that's only for somebody with a link: whose it is, and none of what's in it. */
   const outer = (space: string, person: string, projects: object[], more: object = {}) => {

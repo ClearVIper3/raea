@@ -1,6 +1,6 @@
 // What a space has learned, in one matrix of its factors with three layers: what others run (research), what was made here
 // (creative), and how that did (results). Only results say something works: what others do is a reason to try it.
-import type { Ads } from "../ads.ts";
+import type { Ads, Posted } from "../ads.ts";
 import type { Factors } from "./cut.ts";
 
 /** What an ad account counts of an ad, as a column of results.csv. */
@@ -173,10 +173,13 @@ export function overlap(all: Factors[], a: string, b: string) {
 }
 /** What's wrong with how research was sorted, to whoever sorted it. */
 export function muddled(
-  posts: Factors[],
-  known: Record<string, Meaning>,
-  own: Factors[],
+  l: Pick<Learned, "research" | "meanings" | "own"> & Partial<Pick<Learned, "proposed">>,
 ): string[] {
+  const posts = [...l.research, ...(l.proposed?.research ?? [])].map((r) => r.factors),
+    own = Object.values(l.own),
+    // a factor can have values that are in already and others that still wait for a yes
+    known: Record<string, Meaning> = { ...l.meanings };
+  for (const [k, m] of Object.entries(l.proposed?.meanings ?? {})) known[k] = { ...m, ...known[k] };
   const names = [...new Set([...Object.keys(known), ...posts.flatMap(Object.keys)])].filter(
       (k) => !FACTS.includes(k),
     ),
@@ -273,7 +276,10 @@ export type Learned = {
   results: Result[];
   /** the ad accounts its results come from, and the ads that aren't known to be any video here */
   ads?: Ads;
+  /** what its own accounts posted, and which video made here each is, where that's known */
+  posts?: Did[];
 };
+export type Did = Posted & { video?: string; factors: Factors };
 
 export const money = (x: number, currency = "USD") =>
   new Intl.NumberFormat("en", {
@@ -395,29 +401,41 @@ const pool = (l: { x: number; v: number }[], mean: number, sd: number) => {
   return { m: (mean / sd ** 2 + l.reduce((a, o) => a + o.x / o.v, 0)) / w, v: 1 / w };
 };
 const fits = (at: Factors, want: Factors) => Object.entries(want).every(([k, v]) => at[k] === v);
-export function judge(results: Result[], goal: Goal) {
+/** One thing that was tried: what it was, how it did as a logarithm, and how far off that may be, squared. */
+type Seen = { at: Factors; x: number; v: number };
+/** How far one post's views land from what its like usually gets: measured on accounts with ten posts and more, it's three
+ *  or four times either way. What it was explains a good deal less than that. */
+const POST = 1.2,
+  KIND = 0.5;
+function seenAds(results: Result[], goal: Goal): Seen[] {
   const rate = goal.low ? 1 / goal.at : goal.at,
-    want = Math.log(rate),
     all = results.flatMap((r) => {
       const n = goal.of(r);
       return n ? [{ at: r.factors, n }] : [];
     }),
     // half of one more, at just the goal: a dollar spent and nothing sold says next to nothing, and thousands say a lot
     half =
-      0.5 * (all.reduce((a, { n }) => a + n[0], 0) / all.reduce((a, { n }) => a + n[2], 0) || 1),
-    l = all.map(({ at, n: [got, from, times] }) => ({
-      at,
-      x: Math.log((got + half) / (from + half / rate)),
-      v: 1 / (times + 0.5) + AD ** 2,
-    })),
-    middle = pool(l, want, 1).m;
+      0.5 * (all.reduce((a, { n }) => a + n[0], 0) / all.reduce((a, { n }) => a + n[2], 0) || 1);
+  return all.map(({ at, n: [got, from, times] }) => ({
+    at,
+    x: Math.log((got + half) / (from + half / rate)),
+    v: 1 / (times + 0.5) + AD ** 2,
+  }));
+}
+/** A post under a week old is still being watched, and one that was paid for says nothing: neither has a score. */
+const seenPosts = (posts: Did[]): Seen[] =>
+  posts.flatMap((p) =>
+    p.times && p.score !== undefined ? [{ at: p.factors, x: Math.log(p.times), v: POST ** 2 }] : [],
+  );
+function judged(l: Seen[], want: number, say: (m: number) => number, line = LINE, pair = PAIR) {
+  const middle = pool(l, want, 1).m;
   return (at: Factors): Guess => {
     const mine = l.filter((o) => fits(o.at, at)),
       lines = Object.entries(at).map(([k, v]) =>
         pool(
           l.filter((o) => o.at[k] === v),
           middle,
-          LINE,
+          line,
         ),
       ),
       g =
@@ -426,24 +444,188 @@ export function judge(results: Result[], goal: Goal) {
           : pool(
               mine,
               middle + lines.reduce((a, x) => a + x.m - middle, 0),
-              Math.sqrt(PAIR ** 2 + lines.reduce((a, x) => a + x.v, 0) / 2),
+              Math.sqrt(pair ** 2 + lines.reduce((a, x) => a + x.v, 0) / 2),
             ),
       sure = phi((g.m - want) / Math.sqrt(g.v));
     return {
       ads: mine.length,
-      at: Math.exp(goal.low ? -g.m : g.m),
+      at: say(g.m),
       sure,
       call: mine.length < 3 ? "early" : sure > 0.9 ? "works" : sure < 0.1 ? "not" : "early",
     };
   };
 }
+export const judge = (results: Result[], goal: Goal) =>
+  judged(seenAds(results, goal), Math.log(goal.low ? 1 / goal.at : goal.at), (m) =>
+    Math.exp(goal.low ? -m : m),
+  );
+/** The same for posts, against what their own account usually gets. A view isn't a sale, so the two are never added up. */
+export const judgePosts = (posts: Did[]) => judged(seenPosts(posts), 0, Math.exp, KIND, PAIR);
+
+/** A test: videos that differ in one thing, and how each side of it did, the best first. */
+export type Trial = {
+  by: string;
+  on: "ads" | "posts";
+  sides: { value: string; n: number; at: number; says: string; video: string }[];
+  /** 0 to 1: that the first really is better than the next */
+  sure: number;
+  won: boolean;
+  /** how long all its sides have been out, in days */
+  days: number;
+  /** how many more posts of each would settle it, if they go on as they have */
+  more?: number;
+};
+/** How a test stands, from what its own videos did: as ads where there's a goal to go by, or else as posts. */
+export function trial(
+  by: string[],
+  results: Result[],
+  posts: Did[],
+  goal?: Goal,
+  /** when each video was made, for ads, which don't say when they began */
+  made: Record<string, number> = {},
+): Trial | undefined {
+  const paid = goal ? results.filter((r) => goal.of(r)) : [],
+    free = posts.filter((p) => p.times && p.score !== undefined);
+  for (const on of ["ads", "posts"] as const) {
+    const tests = by.flatMap((name): Trial[] => {
+      const all: (Result | Did)[] = on === "ads" ? paid : free,
+        values = [...new Set(all.flatMap((r) => r.factors[name] ?? []))];
+      if (values.length < 2) return [];
+      const l = on === "ads" ? seenAds(paid, goal!) : seenPosts(free),
+        middle = pool(l, on === "ads" ? Math.log(goal!.low ? 1 / goal!.at : goal!.at) : 0, 1).m,
+        sides = values
+          .map((value) => {
+            const its = all.filter((r) => r.factors[name] === value),
+              g = pool(
+                l.filter((o) => o.at[name] === value),
+                middle,
+                on === "ads" ? LINE : KIND,
+              ),
+              at = Math.exp(on === "ads" && goal!.low ? -g.m : g.m);
+            return { value, n: its.length, at, g, video: its[0].video!, its };
+          })
+          .sort((a, b) => b.g.m - a.g.m),
+        [a, b] = sides,
+        sure = phi((a.g.m - b.g.m) / Math.sqrt(a.g.v + b.g.v)),
+        // what each did as it was counted: the guess leans to the middle, and that isn't what anybody saw
+        did = (its: (Result | Did)[]) => {
+          if (on === "posts")
+            return Math.exp(its.reduce((n, p) => n + Math.log((p as Did).times!), 0) / its.length);
+          let [got, from] = [0, 0];
+          for (const r of its) {
+            const [g, f] = goal!.of(r as Result)!;
+            got += g;
+            from += f;
+          }
+          return goal!.low ? from / got : got / from;
+        },
+        gap = Math.abs(Math.log(did(a.its) / did(b.its)));
+      const is: Trial = {
+        by: name,
+        on,
+        sure,
+        days:
+          (Date.now() -
+            Math.max(
+              ...sides.map((s) =>
+                Math.min(...s.its.map((r) => ("at" in r ? r.at : (made[r.video!] ?? Date.now())))),
+              ),
+            )) /
+          86400e3,
+        // three each is the least: two can always be luck
+        won: sure > 0.9 && a.n > 2 && b.n > 2,
+        ...(on === "posts" && {
+          more: Math.max(1, Math.ceil((2 * POST ** 2 * 1.64) / gap ** 2) - Math.min(a.n, b.n)),
+        }),
+        sides: sides.map(({ g: _, its, ...s }) => {
+          const x = did(its);
+          return {
+            ...s,
+            says:
+              on === "posts"
+                ? `${x < 10 ? x.toFixed(1) : Math.round(x)}× its usual`
+                : Number.isFinite(x)
+                  ? `${goal!.say(x)} ${goal!.short}`
+                  : "none yet",
+          };
+        }),
+      };
+      return [is];
+    });
+    // where they differ in several things, it's the one there's the most to go on for, and never the one that looks best
+    const least = (t: Trial) => t.sides.map((s) => s.n).sort((a, b) => b - a)[1];
+    if (tests.length) return tests.reduce((a, b) => (least(b) > least(a) ? b : a));
+  }
+}
+/** What came of a test, as a report: every number in it is counted, so none of it's anybody's opinion. */
+export function verdict(t: Trial, title: string) {
+  const [a, b] = t.sides,
+    what = t.on === "ads" ? "ad" : "post",
+    n = (s: Trial["sides"][number]) => `${s.n} ${what}${s.n === 1 ? "" : "s"}`,
+    // said once of the first, it goes for the other too
+    beside = b.says.replace(" its usual", ""),
+    up = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+  return `# ${t.won ? `${up(a.value)} won` : `Too early to say which ${t.by} is better`}
+
+${
+  t.won
+    ? `**${up(a.value)}** did better than ${b.value} in ${title}: ${a.says}, beside ${beside}. There are ${Math.floor(t.sure * 100)} chances in 100 that it really is better.`
+    : `In ${title}, **${a.value}** is ahead with ${a.says}, beside ${beside} for ${b.value}. That could still be luck: there are only ${Math.floor(t.sure * 100)} chances in 100 that it really is better.`
+}
+
+<Videos>
+${t.sides.map((s) => `- ${s.video}: **${up(s.value)}**, ${s.says}, ${n(s)}`).join("\n")}
+</Videos>
+
+## What to do next
+
+${
+  t.won
+    ? `Make the next ones with ${a.value}, and test something else beside it.`
+    : t.more && t.more <= 12
+      ? `If it goes on like this, about ${t.more} more ${t.more === 1 ? "post" : "posts"} of each would settle it.`
+      : t.on === "posts"
+        ? "They're so close that it would take dozens of posts to tell them apart. Use whichever you like better, and test something bolder."
+        : "Let both go on until each has sold more, or test something bolder."
+}
+
+<More title="How sure is this?">
+${
+  t.on === "posts"
+    ? "Each post is held against what its own account usually gets. One post's views land three or four times above or below that by luck alone, so it takes several of each. Posts under a week old, and ones that look paid for, aren't counted."
+    : "Every video's ads are added up. One that sold little says little, so it counts for less."
+}
+</More>
+`;
+}
 /** What's known for sure, a line each: what an agent is told before it makes something. */
-export function known({ results, goal: text, ads }: Learned): string[] {
+export function known({ results, goal: text, ads, posts = [] }: Learned): string[] {
   const goal = goalOf(text, ads?.accounts[0]?.currency);
-  if (!goal) return [];
-  const guess = judge(results, goal),
-    all = new Map<string, Factors>();
-  for (const { factors } of results) {
+  return [
+    ...(goal
+      ? certain(
+          results,
+          judge(results, goal),
+          (g) =>
+            `${goal.say(g.at)} ${goal.short}, from ${g.ads} videos, for a goal of ${goal.say(goal.at)}`,
+        )
+      : []),
+    ...certain(
+      posts,
+      judgePosts(posts),
+      (g) => `${g.at.toFixed(1)}× what the account usually gets, from ${g.ads} posts`,
+      " as a post",
+    ),
+  ];
+}
+function certain(
+  l: { factors: Factors }[],
+  guess: (at: Factors) => Guess,
+  says: (g: Guess) => string,
+  where = "",
+) {
+  const all = new Map<string, Factors>();
+  for (const { factors } of l) {
     const l = Object.entries(factors);
     for (const [i, a] of l.entries())
       for (const b of [a, ...l.slice(i + 1)]) {
@@ -471,8 +653,6 @@ export function known({ results, goal: text, ads }: Learned): string[] {
       ({ at, g }) =>
         `${Object.entries(at)
           .map(([k, v]) => `${k} ${v}`)
-          .join(
-            " with ",
-          )} ${g.call === "works" ? "works" : "doesn't work"}: ${goal.say(g.at)} ${goal.short}, from ${g.ads} videos, for a goal of ${goal.say(goal.at)}`,
+          .join(" with ")} ${g.call === "works" ? "works" : "doesn't work"}${where}: ${says(g)}`,
     );
 }

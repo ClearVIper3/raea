@@ -257,6 +257,13 @@ export const SAY: { [K in keyof Answers]: (d: Answers[K]) => string } = {
         : "it isn't one of the workspace's products",
       ...s.asks.map(asked),
     ].join("\n"),
+  trial: ({ test: t }) =>
+    t
+      ? [
+          `${t.by}, by how they did as ${t.on}: ${t.won ? `${t.sides[0].value} won` : "too early to say"}, ${Math.floor(t.sure * 100)} in 100 sure`,
+          ...t.sides.map((s) => `  ${s.value}: ${s.says}, from ${s.n}`),
+        ].join("\n")
+      : "nothing to compare yet: it takes results of two videos here that differ in something",
   learn: (d) =>
     [
       `the goal: ${d.goal ?? "none yet: write it in space.md, as goal: cost per purchase 28"}`,

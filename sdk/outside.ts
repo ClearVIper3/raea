@@ -1,7 +1,7 @@
 // What raea asks of others: what's said in footage, lookups, mail, and the apps a workspace is connected to. The keys are
 // the door's. A workspace asks it by a socket of its own, so nothing that runs in there can read a key, or use an
 // account that's another workspace's. With no door, on a computer of your own, it's the same with the keys that are there.
-import { type App, merge } from "./market.ts";
+import { type App, merge, posts } from "./market.ts";
 import { zernio } from "./zernio.ts";
 
 const TO = {
@@ -124,9 +124,16 @@ export function gate(workspace: string) {
       }
       return market.has;
     },
-    adaccounts: () => hub.adAccounts(),
+    /** Where a space's results can come from: ad accounts, and the social ones its videos can be posted to. */
+    adaccounts: async () => [
+      ...(await hub.adAccounts()),
+      ...(await hub.accounts())
+        .filter((a: any) => posts(a.app))
+        .map((a: any) => ({ id: `${a.app}/${a.id}`, name: a.who })),
+    ],
+    posted: ({ account }) => hub.posted(account),
     ads: ({ account }) => hub.ads(account),
-    post: ({ app, url, title, text }) => hub.post(app, url, title, text),
+    post: ({ app, account, url, title, text }) => hub.post(app, account, url, title, text),
     /** What an app can do that's like what's asked for, as an agent reads it. */
     tools: async ({ app, like }) =>
       (

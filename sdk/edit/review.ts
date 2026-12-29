@@ -1,7 +1,8 @@
 // What was made and what was said about it: renders, notes on their moments, and what a note teaches the next job. It's
 // all in the log; beside it, in notes/, is what each note was about to look at, before and after.
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve as full } from "node:path";
+import type { Posted } from "../ads.ts";
 import { ffmpegNow, probe } from "../ffmpeg.ts";
 import {
   type Cut,
@@ -16,6 +17,18 @@ import {
   standing,
 } from "./cut.ts";
 import { answers, type By, job, lineage, named, type Project, Refused } from "./project.ts";
+
+/** What's written under a project's videos where they're posted: an earlier step's words, or its name. */
+export const caption = (p: Project) => {
+  const own = join(p.dir, "caption.txt");
+  return (existsSync(own) && readFileSync(own, "utf8").trim()) || job(p).title;
+};
+/** The videos that would be posted: what somebody said yes to, and only the ones as tall as a phone where there are some. */
+export function toPost(videos: { yes?: number; factors: Factors; versions: Video["versions"] }[]) {
+  const yes = videos.filter((v) => v.yes && v.versions.at(-1)?.there),
+    tall = yes.filter((v) => v.factors.size === "1080x1920");
+  return (tall.length ? tall : yes).map((v) => v.versions.at(-1)!.file);
+}
 
 /** Whether a file is still the one that was stamped. A copy keeps its size and its time, but often only to the second. */
 const kept = (file: string, was: string) => {
@@ -231,6 +244,8 @@ export type Video = {
     there: boolean;
   }[];
   standing: Standing;
+  /** where it was posted, and how it's doing there */
+  posted?: Pick<Posted, "on" | "url" | "says" | "went" | "at">[];
 };
 /** Every video of a project. Where one stands is never written down: it follows from the log. */
 export function videosOf(p: Project): Video[] {

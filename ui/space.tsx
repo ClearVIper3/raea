@@ -111,6 +111,7 @@ type Need = {
 /** What the button that hands a project on says: what happens next. */
 export const onward = (l: { stage: Loaded["stage"] }) => {
   const { step, next } = placed(l);
+  if (l.stage.posting) return "Post";
   if (step?.by === "send") return "Mark as sent";
   if (!next) return "Finish";
   if (next.by === "client") return "Send to them";

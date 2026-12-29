@@ -15,7 +15,7 @@ put("oak/workspace.md", "---\nname: Oak\n---\n");
 put("oak/people/ann.md", "---\nname: Ann\nemail: ann@oak.example\nrole: admin\n---\n");
 put(
   "oak/cedar/space.md",
-  "---\nname: Cedar\nclients: [kim@cedar.example]\nfolder: https://drive.google.com/drive/folders/folder12345\n---\n",
+  "---\nname: Cedar\nclients: [kim@cedar.example]\nfolder: https://drive.google.com/drive/folders/folder12345\nads: [instagram/insta-p]\n---\n",
 );
 put("oak/cedar/may/brief.md", "---\nname: May\nproduct: still\nby: ann\n---\nA secret plan.\n");
 put("oak/cedar/other/brief.md", "Nobody's business.\n");
@@ -53,6 +53,7 @@ const film = Buffer.alloc(150_000, "footage "),
       });
       if (at.startsWith("/zernio/") && req.method !== "GET" && !req.headers.get("idempotency-key"))
         return Response.json({ error: { message: "it needs a key" } }, { status: 400 });
+      if (at === "/zernio/posts") return Response.json({ id: "z-post" }, { status: 201 });
       if (at === "/zernio/profiles") return Response.json({ data: [{ id: "p" }] });
       if (at === "/zernio/accounts")
         return Response.json({
@@ -130,6 +131,7 @@ Object.assign(process.env, {
 });
 const { serve } = await import("../../sdk/serve.ts");
 const { command } = await import("../../sdk/edit/commands.ts");
+const { open } = await import("../../sdk/edit/project.ts");
 const may = join(root, "oak/cedar/may");
 process.chdir(may);
 const s = serve(root, { port: 0, person: "ann" });
@@ -256,11 +258,17 @@ test("what a step names is sent once each, the client's yes moves it on, and the
   );
   await ask(`${link}api/cedar/approve`, { args: [`r${video.versions.at(-1).id}`] }, "Kim");
   assert.equal((await command("stage", [], {}, may)).at, "deliver");
-  await until(
-    async () =>
-      (await ask("api")).is.jobs.filter((j) => j.args[0] === "send" && j.state === "failed")
-        .length === 2,
-  );
+  // anybody can see what's posted: a person looks at it first, and only their word starts it
+  const sends = async () => (await ask("api")).is.jobs.filter((j) => j.args[0] === "send");
+  const { posting } = (await ask("api/cedar/stage", { project: "may" })).is;
+  assert.deepEqual(posting, {
+    places: [{ app: "instagram", to: "" }],
+    files: ["two.png"],
+    text: "May",
+  });
+  assert.equal((await sends()).length, 1, "a yes from the client posts nothing");
+  await ask("api/cedar/work", { project: "may" });
+  await until(async () => (await sends()).filter((j) => j.state === "failed").length === 2);
   process.env.RAEA_AT = "https://raea.example/@oak/";
   await send(may, () => {});
   const up = asked.filter((a) => a.at.endsWith("UPLOAD_FROM_URL"));
@@ -277,6 +285,12 @@ test("what a step names is sent once each, the client's yes moves it on, and the
   );
   assert.equal((await command("stage", [], {}, may)).at, undefined);
   delete process.env.RAEA_AT;
+  // which post it became is kept, so how it does can be read
+  const p = open(join(root, "oak/cedar/raea.db"), may);
+  assert.deepEqual(p.log().findLast((e) => e.op === "share" && e.posts).posts, {
+    "two.png": "z-post",
+  });
+  p.close();
 });
 
 test("somebody's told once, of all that waits, when it has waited a little", async () => {

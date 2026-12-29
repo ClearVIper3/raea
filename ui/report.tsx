@@ -6,9 +6,10 @@ import { compared, type Does, type Research } from "../sdk/edit/learned.ts";
 import { type Block, finder, fitting, heardOn, type Inline, tally } from "../sdk/edit/report.ts";
 import { Chart, Large } from "./evidence.tsx";
 import { Everything, Keep, type Review } from "./adds.tsx";
-import { here, type Space } from "./api.ts";
+import { file, here, type Space } from "./api.ts";
 import { axes, called, many, spoken, tone } from "./arrange.ts";
 import { Kinds, Star } from "./kinds.tsx";
+import { go } from "./main.tsx";
 import { Icon, Names, Words } from "./parts.tsx";
 import { everyone, isOut, onPost, found, Group, pic, place, Said, Stat, Viewer } from "./posts.tsx";
 
@@ -34,6 +35,8 @@ export function Report(p: { space: Space; project: string; text: string; review?
       if (of.length) setOpen({ of, at: first.url ? first : of[0] });
     },
     out = (r: Research) => isOut(known(), r),
+    /** one about videos made here has nothing to look through that others posted */
+    ours = () => /^<Videos>/m.test(p.text),
     Posts = (x: { of: Research[]; title?: string; wall?: boolean }) => (
       <Group
         space={p.space}
@@ -148,6 +151,22 @@ export function Report(p: { space: Space; project: string; text: string; review?
             }}
           </For>
         </ul>
+      );
+    if (b.is === "videos")
+      return (
+        <div class="sides">
+          <For each={b.items}>
+            {(x) => {
+              const [project, ...to] = x.of.split("/");
+              return (
+                <button type="button" onClick={() => go(p.space.name, project)}>
+                  <img src={`${file(p.space.name, project, ...to)}?still=1`} alt="" />
+                  <Text of={x.text} />
+                </button>
+              );
+            }}
+          </For>
+        </div>
       );
     if (b.is === "columns")
       return (
@@ -264,7 +283,7 @@ export function Report(p: { space: Space; project: string; text: string; review?
     <>
       <div class="report" onContextMenu={menu}>
         <Text of={p.text} />
-        <Show when={!here().guest && all().length}>
+        <Show when={!here().guest && !ours() && all().length}>
           <button
             type="button"
             class="jump"
@@ -281,10 +300,10 @@ export function Report(p: { space: Space; project: string; text: string; review?
           </button>
         </Show>
       </div>
-      <Show when={!here().guest}>
+      <Show when={!here().guest && !ours()}>
         <Keep space={p.space} known={known()} review={p.review} />
       </Show>
-      <Show when={!here().guest && all().length}>
+      <Show when={!here().guest && !ours() && all().length}>
         <Everything
           onMenu={menu}
           ref={(e) => (rest = e)}

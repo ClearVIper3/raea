@@ -84,7 +84,14 @@ export type Op =
     }
   | { op: "approve"; on: number }
   /** a link that whoever it's for watches it by, with what was made up to now; none ends it */
-  | { op: "share"; token: string /** where it was sent, as the step says it */; to?: string };
+  | {
+      op: "share";
+      token: string;
+      /** where it was sent, as the step says it */
+      to?: string;
+      /** what each file is called where it was posted, for how it does there to be read */
+      posts?: Record<string, string>;
+    };
 export type Files = Record<string, string>;
 /** Lines drawn on a picture, each from point to point, in shares of its width and height. */
 export type Ink = [x: number, y: number][][];

@@ -4150,6 +4150,67 @@ section.watch {
     color: var(--soft);
   }
 }
+/* where a video was posted, and how it's doing there */
+.posted {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: 4px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  color: var(--soft);
+  font: var(--note);
+  text-decoration: none;
+  &:hover {
+    background: var(--hover);
+  }
+  &.well {
+    color: var(--good-ink);
+  }
+  &.badly {
+    color: var(--bad-ink);
+  }
+  .logo {
+    width: 20px;
+    height: 20px;
+  }
+}
+.pop.posting {
+  .strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    img {
+      display: block;
+      height: 144px;
+      border-radius: var(--small);
+    }
+  }
+}
+/* the sides of a test, next to each other */
+.words .sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  gap: 16px;
+  max-width: 480px;
+  margin: 24px 0;
+  button {
+    display: block;
+    align-self: start;
+    text-align: left;
+  }
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    margin-bottom: 8px;
+    border-radius: var(--mid);
+    object-fit: cover;
+  }
+}
 .tags {
   display: flex;
   gap: 4px;

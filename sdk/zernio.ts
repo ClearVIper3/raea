@@ -121,9 +121,16 @@ export function zernio(workspace: string, name: string) {
         `ad-accounts/${encodeURIComponent(of)}/ads?profileId=${await profile()}&limit=100&include=metrics&fromDate=${day(now - 729 * 864e5)}&toDate=${day(now)}`,
       );
     },
-    /** Posts a video at an address to a connected account. The same one twice is posted once. */
-    post: async (app: string, url: string, title: string, text: string) =>
-      ask(
+    /** What an account posted in the last year, whoever posted it and from where, with what came of each. */
+    posted: async (account: string) =>
+      all(
+        `metrics/posts?profileId=${await profile()}&accountId=${encodeURIComponent(account)}&include=post&sort=published-desc&limit=100&fromDate=${new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)}`,
+      ),
+    /** Posts a video at an address to one of the connected accounts. The same one twice is posted once. */
+    post: async (app: string, account: string, url: string, title: string, text: string) => {
+      if (!(await accounts()).some((a: any) => a.app === app && a.id === account))
+        throw new Error(`the ${app} account that's picked isn't connected any more`);
+      return ask(
         "posts",
         "POST",
         {
@@ -131,9 +138,10 @@ export function zernio(workspace: string, name: string) {
           content: text,
           publishNow: true,
           mediaItems: [{ type: /\.(png|jpe?g|webp)$/i.test(url) ? "image" : "video", url }],
-          platforms: [{ platform: app, accountId: await account(app) }],
+          platforms: [{ platform: app, accountId: account }],
         },
-        createHash("sha256").update(`${workspace} ${app} ${url}`).digest("hex"),
-      ),
+        createHash("sha256").update(`${workspace} ${account} ${url}`).digest("hex"),
+      );
+    },
   };
 }

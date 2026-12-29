@@ -69,8 +69,8 @@ test("no style is left over from something that's gone", () => {
         .matchAll(/\.([a-z][a-z0-9]*)(?=[\s:.,){>\[])/g),
     ].map((m) => m[1]);
   assert.deepEqual(
-    // a factor's place, and where a video stands, are worked out
-    strays(named, (c) => used(c) || /^(t\d|unmade|review)$/.test(c)),
+    // a factor's place, where a video stands and how a post did are worked out
+    strays(named, (c) => used(c) || /^(t\d|unmade|review|badly)$/.test(c)),
     [],
   );
 });

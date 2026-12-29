@@ -243,7 +243,7 @@ export function Fill(p: { space: Space; product?: Product; title?: string; onDon
         <Show when={asksWho(p.space) && !p.onDone}>
           <Who of={given()} space={p.space} onPut={put} />
         </Show>
-        <Show when={is.differs.length}>
+        <Show when={is.differs.length || differs().length}>
           <fieldset>
             <legend>To test more than one, say what differs</legend>
             <For each={differs()} keyed={false}>

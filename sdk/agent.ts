@@ -159,13 +159,7 @@ export const study = (dir: string, name: string | undefined, tell: (what: string
 export const sort = (space: string, name: string | undefined, tell: (what: string) => void) =>
   work(space, name, tell, read("research.md"), space, {
     undone: () => {
-      const { research, proposed, meanings, own } = learned(space),
-        wrong = muddled(
-          [...research, ...proposed.research].map((r) => r.factors),
-          { ...proposed.meanings, ...meanings },
-          Object.values(own),
-        );
-      wrong.push(...missed(space));
+      const wrong = [...muddled(learned(space)), ...missed(space)];
       return wrong.length ? wrong.join("\n") : undefined;
     },
   });

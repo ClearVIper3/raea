@@ -47,6 +47,7 @@ import { logo } from "./main.tsx";
 import { Marks, Markup } from "./marks.tsx";
 import { type Group, Matrix } from "./matrix.tsx";
 import {
+  AppLogo,
   None,
   act,
   agentOf,
@@ -72,7 +73,7 @@ import {
 } from "./parts.tsx";
 import { type Handle, type Part, Player } from "./player.tsx";
 import { Questions } from "./questions.tsx";
-import { Share } from "./share.tsx";
+import { Posting, Share } from "./share.tsx";
 import { onward } from "./space.tsx";
 import { aim, maker } from "../sdk/edit/ways.ts";
 
@@ -318,12 +319,80 @@ export function Project(p: {
     work = () => {
       const { step: at } = place(),
         back =
-          at && at.by !== "raea" && maker(here().steps, loaded().stage.path, { ...at, by: "" });
+          at &&
+          // what couldn't be sent is sent again, unless somebody has asked for a change
+          !(at.by === "send" && !waiting().length) &&
+          at.by !== "raea" &&
+          maker(here().steps, loaded().stage.path, { ...at, by: "" });
       return back ? step(back.name) : act(change(p.space.name, "work", { project: p.name }));
     };
 
   const Send = () => (
     <Share space={p.space} project={p.name} title={card().title} is={loaded().stage.shared} />
+  );
+  /** What a person can do with it now: hand it on, or have raea see to what was said. */
+  const Next = () => (
+    <Show
+      when={!waiting().length && place().mine && job()?.state !== "failed"}
+      fallback={
+        <Show
+          when={
+            waiting().length ||
+            job()?.state === "failed" ||
+            (!place().done && !place().asked && (!place().step || place().step!.by === "raea"))
+          }
+          fallback={
+            <Show when={!place().asked && place().step}>
+              {(s) => (
+                <Button off>
+                  <Whose step={s()} />
+                  Waiting for {person(s().by).name}
+                </Button>
+              )}
+            </Show>
+          }
+        >
+          <Show when={job()?.state === "failed" && place().step?.by === "send"}>
+            <Button icon="check" onClick={() => void step()}>
+              Mark as sent
+            </Button>
+          </Show>
+          <Button
+            kind={waiting().length || !anyMade() || job()?.state === "failed" ? "main" : "solid"}
+            icon="send"
+            tip={
+              waiting().length ? undefined : anyMade() ? "Comment first, then send it" : undefined
+            }
+            onClick={() =>
+              waiting().length || !anyMade() || job()?.state === "failed" ? void work() : speak()
+            }
+          >
+            {job()?.state === "failed"
+              ? place().step?.by === "send"
+                ? "Send again"
+                : "Try again"
+              : waiting().length
+                ? `Send ${many(waiting().length, "comment")}`
+                : anyMade()
+                  ? "Send"
+                  : "Start"}
+          </Button>
+        </Show>
+      }
+    >
+      <Button
+        kind="main"
+        icon="check"
+        tip={
+          videos().some((v) => v.standing === "review")
+            ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
+            : undefined
+        }
+        onClick={() => void step()}
+      >
+        {onward(loaded())}
+      </Button>
+    </Show>
   );
   const videoMenu = (e: MouseEvent, l: Video[], g: Group) => {
       const can = l.filter((v) => newest(v)),
@@ -676,78 +745,16 @@ export function Project(p: {
             <Show
               when={working()}
               fallback={
-                <Show
-                  when={!waiting().length && place().mine && job()?.state !== "failed"}
-                  fallback={
-                    <Show
-                      when={
-                        waiting().length ||
-                        job()?.state === "failed" ||
-                        (!place().done &&
-                          !place().asked &&
-                          (!place().step || place().step!.by === "raea"))
-                      }
-                      fallback={
-                        <Show when={!place().asked && place().step}>
-                          {(s) => (
-                            <Button off>
-                              <Whose step={s()} />
-                              Waiting for {person(s().by).name}
-                            </Button>
-                          )}
-                        </Show>
-                      }
-                    >
-                      <Show when={job()?.state === "failed" && place().step?.by === "send"}>
-                        <Button icon="check" onClick={() => void step()}>
-                          Mark as sent
-                        </Button>
-                      </Show>
-                      <Button
-                        kind={
-                          waiting().length || !anyMade() || job()?.state === "failed"
-                            ? "main"
-                            : "solid"
-                        }
-                        icon="send"
-                        tip={
-                          waiting().length
-                            ? undefined
-                            : anyMade()
-                              ? "Comment first, then send it"
-                              : undefined
-                        }
-                        onClick={() =>
-                          waiting().length || !anyMade() || job()?.state === "failed"
-                            ? void work()
-                            : speak()
-                        }
-                      >
-                        {job()?.state === "failed"
-                          ? place().step?.by === "send"
-                            ? "Send again"
-                            : "Try again"
-                          : waiting().length
-                            ? `Send ${many(waiting().length, "comment")}`
-                            : anyMade()
-                              ? "Send"
-                              : "Start"}
-                      </Button>
-                    </Show>
-                  }
-                >
-                  <Button
-                    kind="main"
-                    icon="check"
-                    tip={
-                      videos().some((v) => v.standing === "review")
-                        ? `${videos().filter((v) => v.standing === "approved").length} of ${videos().length} approved`
-                        : undefined
-                    }
-                    onClick={() => void step()}
-                  >
-                    {onward(loaded())}
-                  </Button>
+                <Show when={!waiting().length && loaded().stage.posting} fallback={<Next />}>
+                  {(is) => (
+                    <Posting
+                      space={p.space}
+                      project={p.name}
+                      is={is()}
+                      onPost={work}
+                      onDone={() => step()}
+                    />
+                  )}
                 </Show>
               }
             >
@@ -863,6 +870,23 @@ export function Project(p: {
               <span class="tags">
                 <Names of={called(video()?.factors ?? {}, all())} all={all()} />
               </span>
+              <For each={video()?.posted ?? []}>
+                {(x) => (
+                  <a
+                    class={["posted", x.went]}
+                    href={x.url}
+                    target="_blank"
+                    rel="noopener"
+                    data-tip={[x.says, `posted ${named(x.at).toLowerCase()}`]
+                      .filter(Boolean)
+                      .join(", ")}
+                    aria-label={`Open the post, ${x.says ?? "just posted"}`}
+                  >
+                    <AppLogo of={x.on} />
+                    {/^[\d.]+×/.exec(x.says ?? "")?.[0]}
+                  </a>
+                )}
+              </For>
             </div>
             <div
               class="screen"

@@ -1,9 +1,22 @@
 // Work going out of a workspace, and footage coming in: the link a client has to a project and who it's sent to, and what's
 // behind a link to an app.
 import { createSignal, For, Show } from "solid-js";
-import { act as change, apps, type Behind, here, set, type Space } from "./api.ts";
+import { act as change, apps, type Behind, file, here, set, type Space, write } from "./api.ts";
 import { many, named } from "./arrange.ts";
-import { act, Address, Button, Chip, Icon, IconButton, Pop, Say, tell } from "./parts.tsx";
+import { go } from "./main.tsx";
+import {
+  act,
+  Address,
+  AppLogo,
+  Button,
+  Chip,
+  Icon,
+  IconButton,
+  Pop,
+  Row,
+  Say,
+  tell,
+} from "./parts.tsx";
 import type { Stage } from "../sdk/edit/steps.ts";
 
 export const bytes = (n: number) =>
@@ -103,6 +116,84 @@ export function Share(p: { space: Space; project: string; title: string; is?: St
       <Show when={["drive", "dropbox", "frame"].some(sends)}>
         <Put space={p.space} name="folder" says="Finished files go in" like="A link to a folder" />
       </Show>
+    </Pop>
+  );
+}
+/** What's about to be posted, for a person to say so: which videos, from which account, and what's written under them. */
+export function Posting(p: {
+  space: Space;
+  project: string;
+  is: NonNullable<Stage["posting"]>;
+  onPost: () => unknown;
+  onDone: () => unknown;
+}) {
+  // what's still being written is there before it's posted
+  let saved: Promise<unknown> = Promise.resolve();
+  const wrong = () => p.is.places.find((x) => x.wrong)?.wrong,
+    app = (id: string) => here().apps?.find((a) => a.id === id)?.name ?? id;
+  return (
+    <Pop
+      class="share posting"
+      button={(id) => (
+        <Button kind="main" icon="send" opens={id}>
+          Post
+        </Button>
+      )}
+    >
+      <header>
+        <b>{many(p.is.files.length, "video")} to post</b>
+      </header>
+      <Show
+        when={p.is.files.length}
+        fallback={<p>Approve a video first. Anybody can see it once it’s posted.</p>}
+      >
+        <ul class="strip">
+          <For each={p.is.files}>
+            {(f) => (
+              <li>
+                <img src={`${file(p.space.name, p.project, f)}?still=1`} alt="" />
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <For each={p.is.places}>
+        {(x) => (
+          <Row
+            lead={<AppLogo of={x.app} />}
+            title={x.to || app(x.app)}
+            says={x.wrong ?? (x.to ? app(x.app) : undefined)}
+          />
+        )}
+      </For>
+      <Show when={wrong()}>
+        <Button icon="plug" onClick={() => go(p.space.name, "~learning")}>
+          Pick an account
+        </Button>
+      </Show>
+      <label class="field">
+        Written under {p.is.files.length === 1 ? "it" : "each"}
+        <textarea
+          rows="4"
+          value={p.is.text}
+          onChange={(e) =>
+            (saved = act(
+              write(`${e.currentTarget.value.trim()}\n`, p.space.name, p.project, "caption.txt"),
+            ))
+          }
+        />
+      </label>
+      <Button
+        kind="main"
+        icon="send"
+        off={!!wrong() || !p.is.files.length}
+        onClick={() => void saved.then(p.onPost)}
+      >
+        Post {p.is.files.length > 1 ? "them" : "it"} now
+      </Button>
+      <Button onClick={() => void p.onDone()}>
+        {p.is.files.length > 1 ? "They’re" : "It’s"} posted already
+      </Button>
     </Pop>
   );
 }
