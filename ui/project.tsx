@@ -1205,7 +1205,7 @@ export function Project(p: {
             <Show when={!grid() && group()}>
               <About />
             </Show>
-            <Show when={!reads()}>
+            <Show when={!reads() && !live()}>
               <Button icon="undo" on={sentBack()} onClick={() => speak()}>
                 Needs changes
               </Button>

@@ -4536,6 +4536,9 @@ section.watch {
       background: var(--good);
       content: "";
     }
+    &.wrong::before {
+      background: var(--bad);
+    }
     &.busy::before {
       background: var(--mark);
       animation: waits 1.2s ease-in-out infinite;

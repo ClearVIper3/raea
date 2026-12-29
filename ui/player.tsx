@@ -87,13 +87,13 @@ export function Player(p: {
     };
   return (
     <>
-      <Show when={!made() && !p.src}>{p.before}</Show>
-      <div class="player" hidden={!made() && !p.src}>
+      <Show when={!made()?.url && !p.src}>{p.before}</Show>
+      <div class="player" hidden={!made()?.url && !p.src}>
         <div class="picture">
           <div style={{ "--wide": wide() }}>
             <video
               ref={video}
-              src={made()?.url ?? p.src}
+              src={made()?.url || p.src}
               poster={p.poster}
               loop
               playsinline
@@ -108,7 +108,7 @@ export function Player(p: {
               // a browser may leave a video black until it's moved
               onLoadedData={() => !want && seek(video.currentTime)}
               onEmptied={() => p.onNow(0)}
-              onError={() => setGone(!made())}
+              onError={() => setGone(!made()?.url)}
               onWaiting={() => setStuck(true)}
               onCanPlay={() => setStuck(false)}
               onSeeked={() => p.onNow(video.currentTime)}
@@ -136,7 +136,12 @@ export function Player(p: {
             </Show>
             <Show when={made()}>
               {(is) => (
-                <span class={["now", { busy: !is().done, stuck: stuck() || !is().ready.length }]}>
+                <span
+                  class={[
+                    "now",
+                    { busy: !is().done, wrong: !!is().wrong, stuck: stuck() || !is().ready.length },
+                  ]}
+                >
                   {is().wrong ? "Can’t be made yet" : is().done ? "Up to date" : "Updating"}
                 </span>
               )}

@@ -4,12 +4,10 @@ import { HOME } from "./api.ts";
 import type { Heard, Piece } from "../sdk/live.ts";
 
 export type State = {
-  /** what the video element plays */
+  /** what the video element plays: nothing yet, if it couldn't be made since it was opened */
   url: string;
   /** how long it is, in seconds */
   length: number;
-  /** its width over its height */
-  wide: number;
   /** the stretches that are there as they are now, in seconds */
   ready: [from: number, to: number][];
   /** nothing's left to make */
@@ -27,8 +25,10 @@ export function live(
   { space, project, of }: { space: string; project: string; of: string },
   say: (is: State | undefined) => void,
 ) {
-  const Source = (globalThis as any).ManagedMediaSource ?? globalThis.MediaSource,
-    media: MediaSource = new Source(),
+  const Source = (globalThis as any).ManagedMediaSource ?? globalThis.MediaSource;
+  // a browser that can't be given a video in parts shows the last one that was made
+  if (!Source) return () => {};
+  const media: MediaSource = new Source(),
     at = `${HOME}api/${encodeURIComponent(space)}`,
     heard = new EventSource(
       `${at}/live?project=${encodeURIComponent(project)}&in=${encodeURIComponent(of)}`,
@@ -41,7 +41,7 @@ export function live(
     picture: SourceBuffer | undefined,
     sound: SourceBuffer | undefined,
     sounds = "",
-    state: State = { url: "", length: 0, wide: 1, ready: [], done: false },
+    state: State = { url: "", length: 0, ready: [], done: false },
     busy = false,
     over = false;
   const opened = new Promise((go) => media.addEventListener("sourceopen", go, { once: true })),
@@ -153,11 +153,10 @@ export function live(
     if ("none" in is) return say(undefined);
     if ("film" in is) {
       film = is.film;
-      const { width, height, fps, pieces } = film;
+      const { fps, pieces } = film;
       tell({
         url,
         length: pieces.at(-1)!.to / fps,
-        wide: width / height,
         done: false,
         wrong: undefined,
       });
