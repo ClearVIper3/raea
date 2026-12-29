@@ -31,9 +31,10 @@ export const info = async (src: string) => {
   return video as any;
 };
 
-/** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. */
+/** One part of a decoded picture, small enough: more than one look at it for each pixel where it shrinks. raea draws footage
+ *  in the colours it's written in, so where the browser has bent them to its screen's curve they're bent back. */
 const DEVELOP = /* wgsl */ `
-struct To { part: vec4f, across: vec4f, corner: vec2f, looks: vec2f }
+struct To { part: vec4f, across: vec4f, corner: vec2f, looks: vec2f, bent: f32 }
 @group(0) @binding(0) var film: texture_external; @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var<uniform> to: To;
 struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
@@ -44,7 +45,10 @@ struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
     let on = to.part.xy + to.part.zw * (in.uv + one * ((vec2f(x, y) + 0.5) / to.looks - 0.5));
     sum += textureSampleBaseClampToEdge(film, smooth_, to.corner + on.x * to.across.xy + on.y * to.across.zw).rgb;
   } }
-  return vec4f(sum / (to.looks.x * to.looks.y), 1);
+  let c = sum / (to.looks.x * to.looks.y);
+  if (to.bent == 0) { return vec4f(c, 1); }
+  let light = select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+  return vec4f(pow(light, vec3f(1 / 1.961)), 1);
 }`;
 const module = device.createShaderModule({ code: DEVELOP }),
   develop = device.createRenderPipeline({
@@ -79,6 +83,55 @@ function give(t: GPUTexture) {
   else t.destroy();
 }
 
+function developed(
+  frame: VideoFrame,
+  texture: GPUTexture,
+  part: Part,
+  of: [number, number],
+  turned: number,
+  settings: GPUBuffer,
+) {
+  const [ax, ay, dx, dy, cx, cy] = TURNED[turned];
+  const looks = [0, 1].map((i) =>
+    Math.min(4, Math.max(1, Math.round(part[i + 2] / [texture.width, texture.height][i]))),
+  );
+  device.queue.writeBuffer(
+    settings,
+    0,
+    // biome-ignore format: a row for each vector
+    new Float32Array([
+        part[0] / of[0], part[1] / of[1], part[2] / of[0], part[3] / of[1],
+        ax, ay, dx, dy,
+        cx, cy, ...looks,
+        +(apple && frame.format === "NV12"), 0, 0, 0,
+      ]),
+  );
+  const e = device.createCommandEncoder(),
+    p = e.beginRenderPass({
+      colorAttachments: [{ view: texture.createView(), loadOp: "clear", storeOp: "store" }],
+    });
+  p.setPipeline(develop);
+  p.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: develop.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: device.importExternalTexture({ source: frame }) },
+        { binding: 1, resource: sampler },
+        { binding: 2, resource: { buffer: settings } },
+      ],
+    }),
+  );
+  p.draw(3);
+  p.end();
+  device.queue.submit([e.finish()]);
+}
+const settings = () =>
+  device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+/** Chrome on a Mac gives what the chip decodes through Apple's own curve for video, a gamma of 1.961, and only that:
+ *  a picture decoded in software comes as it's written. */
+const apple = /^Mac/.test(navigator.platform);
+
 const AHEAD = 8;
 export type Planned = { from: number; frames: number; src: string; start: number } & Look;
 type Look = { part: Part; size: [number, number]; of: [number, number] };
@@ -93,10 +146,7 @@ export class Reader {
   #wanted: (() => void)[] = [];
   #full?: () => void;
   #wrong?: Error;
-  #uniform = device.createBuffer({
-    size: 48,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
+  #uniform = settings();
   constructor(readonly of: Planned) {}
   #came() {
     for (const go of this.#wanted.splice(0)) go();
@@ -141,38 +191,8 @@ export class Reader {
   #develop(s: { toVideoFrame(): VideoFrame; rotation: number }) {
     const frame = s.toVideoFrame(),
       { part, size, of } = this.of,
-      texture = blank(size),
-      [ax, ay, dx, dy, cx, cy] = TURNED[s.rotation];
-    const looks = [0, 1].map((i) => Math.min(4, Math.max(1, Math.round(part[i + 2] / size[i]))));
-    device.queue.writeBuffer(
-      this.#uniform,
-      0,
-      // biome-ignore format: a row for each vector
-      new Float32Array([
-        part[0] / of[0], part[1] / of[1], part[2] / of[0], part[3] / of[1],
-        ax, ay, dx, dy,
-        cx, cy, ...looks,
-      ]),
-    );
-    const e = device.createCommandEncoder(),
-      p = e.beginRenderPass({
-        colorAttachments: [{ view: texture.createView(), loadOp: "clear", storeOp: "store" }],
-      });
-    p.setPipeline(develop);
-    p.setBindGroup(
-      0,
-      device.createBindGroup({
-        layout: develop.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: device.importExternalTexture({ source: frame }) },
-          { binding: 1, resource: sampler },
-          { binding: 2, resource: { buffer: this.#uniform } },
-        ],
-      }),
-    );
-    p.draw(3);
-    p.end();
-    device.queue.submit([e.finish()]);
+      texture = blank(size);
+    developed(frame, texture, part, of, s.rotation, this.#uniform);
     frame.close();
     return texture;
   }
@@ -331,11 +351,7 @@ export async function advance(c: Clip) {
   c.values.set(c.props.values);
   if (next) {
     const e = device.createCommandEncoder();
-    e.copyTextureToTexture(
-      { texture: next },
-      { texture: fronts.get(c)! },
-      size,
-    );
+    e.copyTextureToTexture({ texture: next }, { texture: fronts.get(c)! }, size);
     device.queue.submit([e.finish()]);
   }
   c.part.value.set(

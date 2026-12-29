@@ -51,7 +51,8 @@ export async function serve(file: string, options: Options = {}) {
     hostname: "127.0.0.1",
     async fetch(q) {
       const { pathname, searchParams } = new URL(q.url);
-      if (pathname === "/") return new Response(PAGE(made.names), { headers: { "content-type": "text/html" } });
+      if (pathname === "/")
+        return new Response(PAGE(made.names), { headers: { "content-type": "text/html" } });
       if (pathname === "/player.js") return new Response(page.outputs[0]);
       if (pathname.startsWith("/engine/")) {
         const b = made.files.get(basename(pathname));

@@ -140,7 +140,10 @@ async function take(bundle: Bundle) {
   const fps = film.fps ?? 30,
     // as many as a second of it, within what a graphics chip can spare
     deep = known
-      ? Math.max(6, Math.min(fps, Math.floor((bundle.memory ?? 130e6) / (film.width * film.height * 4))))
+      ? Math.max(
+          6,
+          Math.min(fps, Math.floor((bundle.memory ?? 130e6) / (film.width * film.height * 4))),
+        )
       : 3;
   ring(film.width, film.height, deep + 1);
   const live = await stage(film, undefined, known?.depth);
@@ -267,7 +270,14 @@ function tick(now: number) {
     if (on.known) speak();
   }
   const f = rolling ? Math.floor(due(now)) : Infinity;
-  trace.push([+now.toFixed(1), +(performance.now()-now).toFixed(1), rolling ? +due(now).toFixed(2) : -1, waiting[0]?.frame ?? -1, waiting.length, +(drift??0).toFixed(1)]);
+  trace.push([
+    +now.toFixed(1),
+    +(performance.now() - now).toFixed(1),
+    rolling ? +due(now).toFixed(2) : -1,
+    waiting[0]?.frame ?? -1,
+    waiting.length,
+    +(drift ?? 0).toFixed(1),
+  ]);
   while (waiting.length > 1 && waiting[1].frame <= f && rolling) {
     counts.late++;
     back(waiting.shift()!);
@@ -309,7 +319,8 @@ const ask = (w: Pick<NonNullable<typeof wish>, "at" | "bundle">) =>
     ring_();
   });
 const trace: any[] = [];
-answers({ trace: () => trace,
+answers({
+  trace: () => trace,
   /** Takes a film in, from a frame of it or, over another, from where that one is. */
   load: (bundle: Bundle, at?: number) => ask({ bundle, at }),
   seek: (at: number) => ask({ at }),

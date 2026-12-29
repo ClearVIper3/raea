@@ -12,7 +12,10 @@ const here = dirname(fileURLToPath(import.meta.url)),
   sdk = join(here, "../sdk"),
   modules = join(here, "../node_modules"),
   /** where Mediabunny and Takumi's WebAssembly are, until they're among raea's own packages */
-  packages = [modules, ...(process.env.RAEA_PLAYER_PACKAGES ? [process.env.RAEA_PLAYER_PACKAGES] : [])],
+  packages = [
+    modules,
+    ...(process.env.RAEA_PLAYER_PACKAGES ? [process.env.RAEA_PLAYER_PACKAGES] : []),
+  ],
   three = (name: string) => join(modules, "three/build", name),
   seam = (name: string) => join(here, "seams", `${name}.ts`);
 
@@ -49,9 +52,10 @@ const threes: Plugin = {
   name: "three",
   setup(b) {
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
-      path: a.importer.endsWith("sdk/stage.ts") && a.path === "three/webgpu"
-        ? seam("three")
-        : three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
+      path:
+        a.importer.endsWith("sdk/stage.ts") && a.path === "three/webgpu"
+          ? seam("three")
+          : three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
     }));
     b.onResolve({ filter: /^three\/addons\// }, (a) => ({
       path: three(a.path.replace("three/addons", "../examples/jsm")),
@@ -144,7 +148,12 @@ const KEEPS =
 /** A film's code for the player, and the files it may read, each by a name that says nothing of this computer. */
 export async function bundle(
   scene: string,
-  { project, factors, env = {}, memory }: {
+  {
+    project,
+    factors,
+    env = {},
+    memory,
+  }: {
     project?: Loaded;
     factors?: Record<string, string>;
     env?: Record<string, string>;
@@ -232,7 +241,9 @@ function told(p: Loaded, code: string, name: (path: string) => string): Told {
     named,
     gone,
     files: new Map(
-      [...p.files].filter(([id]) => used.has(id)).map(([id, f]) => [id, { ...f, path: name(f.path) }]),
+      [...p.files]
+        .filter(([id]) => used.has(id))
+        .map(([id, f]) => [id, { ...f, path: name(f.path) }]),
     ),
   };
 }

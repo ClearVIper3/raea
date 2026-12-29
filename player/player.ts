@@ -24,7 +24,13 @@ const policy = (engine: string) =>
 
 export function mount(
   into: HTMLElement,
-  { engine, names, read, size, told }: {
+  {
+    engine,
+    names,
+    read,
+    size,
+    told,
+  }: {
     /** where the engine's files are, as a whole address ending in "/" */
     engine: string;
     names: string[];

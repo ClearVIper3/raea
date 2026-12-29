@@ -39,9 +39,7 @@ export const size = (file: string) => ask<number>("size", file);
 /** Files the engine reads all at once: fonts, pictures, models. They're here before the film's code runs. */
 const whole = new Map<string, Uint8Array>();
 export const bring = (files: string[]) =>
-  Promise.all(
-    files.filter((f) => !whole.has(f)).map(async (f) => whole.set(f, await read(f, 0))),
-  );
+  Promise.all(files.filter((f) => !whole.has(f)).map(async (f) => whole.set(f, await read(f, 0))));
 export function here(file: string) {
   const b = whole.get(file);
   if (!b) throw new Error(`the player wasn't given ${file}: a scene imports the files it shows`);
