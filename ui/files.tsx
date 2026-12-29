@@ -240,7 +240,6 @@ function Shelf(p: {
                     )
                   )
                 }
-                opens={`Open ${f}`}
                 onOpen={() => setAt(f)}
               />
             )}

@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, onCleanup } from "solid-js";
 import { FACTS, type Meaning, type Research } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
-import { axes, many, spoken, tone } from "./arrange.ts";
+import { joined, axes, many, spoken, tone } from "./arrange.ts";
 import { act, Button, Chip, choices, Icon, IconButton, Sheet, Tag, tell, yes } from "./parts.tsx";
 import {
   alike,
@@ -29,12 +29,11 @@ export function Adds(p: {
     [open, setOpen] = createSignal(false),
     { look, Viewer } = viewer(p.space, known),
     says = () =>
-      [
+      joined(
+        " and ",
         known().proposed.research.length && many(known().proposed.research.length, "post"),
         values() && many(values(), "new value"),
-      ]
-        .filter(Boolean)
-        .join(" and ");
+      );
   return (
     <Show when={!here().guest && says()}>
       {p.children(

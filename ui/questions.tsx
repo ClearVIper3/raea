@@ -3,6 +3,7 @@
 import { createSignal, For, Show } from "solid-js";
 import type { Stage } from "../sdk/edit/steps.ts";
 import { act as change } from "./api.ts";
+import { joined } from "./arrange.ts";
 import { act, agentOf, Button, Cat, Chip, Icon, Words } from "./parts.tsx";
 import { Site } from "./subject.tsx";
 
@@ -24,8 +25,7 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
         };
       }),
     write = (a: Ask, text: string) => setTyped((all) => ({ ...all, [a.id]: text })),
-    answer = (a: Ask) =>
-      [...mine(a), typed()[a.id]?.trim()].filter(Boolean).join(a.accounts ? ", " : ". "),
+    answer = (a: Ask) => joined(a.accounts ? ", " : ". ", ...mine(a), typed()[a.id]?.trim()),
     send = async () => {
       for (const a of p.of)
         await change(p.space, "answer", { project: p.project, args: [`${a.id}`, answer(a)] });

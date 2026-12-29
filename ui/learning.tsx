@@ -26,7 +26,18 @@ import {
   steady,
   still,
 } from "./api.ts";
-import { arrange, axes, called, many, same, spoken, tone, type View, within } from "./arrange.ts";
+import {
+  joined,
+  arrange,
+  axes,
+  called,
+  many,
+  same,
+  spoken,
+  tone,
+  type View,
+  within,
+} from "./arrange.ts";
 import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
@@ -230,14 +241,13 @@ export function Learning(p: { space: Space }) {
     suggest([
       {
         name: one.name,
-        value: [one.value, one.usual].filter(Boolean).join(", "),
-        means: [
+        value: joined(", ", one.value, one.usual),
+        means: joined(
+          "\n",
           `Does ${one.value} do better than ${one.usual ?? "what we usually do"} as the ${one.name}? Everything but the ${one.name} stays the same.`,
           all().meanings[one.name]?.[one.value]?.means,
           rest.length && `In all of them, ${rest.join(", ")}.`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        ),
       },
     ]);
     go(p.space.name, "~new");
@@ -347,7 +357,7 @@ export function Learning(p: { space: Space }) {
         ]}
         style={{ "grid-area": `${c.row + 2} / ${deep() + 1 + c.col}` }}
         aria-pressed={yes(same(at(), c.where))}
-        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${[x()?.says, says() || "nothing yet"].filter(Boolean).join(" ")}`}
+        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${joined(" ", x()?.says, says() || "nothing yet")}`}
         onClick={() => pick(c.where)}
       >
         <Show when={picture()}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
@@ -638,10 +648,7 @@ export function Learning(p: { space: Space }) {
                   <Button
                     kind="ghost"
                     onClick={() =>
-                      ideate(
-                        x().factors,
-                        x().project && [x().title, x().text].filter(Boolean).join(". "),
-                      )
+                      ideate(x().factors, x().project && joined(". ", x().title, x().text))
                     }
                   >
                     Talk it through
@@ -778,9 +785,7 @@ export function Learning(p: { space: Space }) {
               {(r) => (
                 <Row
                   title={r.name}
-                  says={[r.runs && many(r.runs, "ad"), r.factors.network]
-                    .filter(Boolean)
-                    .join(" on ")}
+                  says={joined(" on ", r.runs && many(r.runs, "ad"), r.factors.network)}
                 >
                   <span class="did">{r.says}</span>
                 </Row>
@@ -878,13 +883,12 @@ export function Learning(p: { space: Space }) {
                     {(l) => (
                       <button
                         type="button"
-                        title={[
+                        title={joined(
+                          ", ",
                           l.made && `${l.made} made here`,
                           l.others &&
                             `${l.others} ${l.others === 1 ? "company runs" : "companies run"} it`,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
+                        )}
                         onClick={() => setAt(l.where)}
                       >
                         <span>{spoken(l.v)}</span>

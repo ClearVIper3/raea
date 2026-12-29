@@ -16,7 +16,7 @@ import {
 } from "../sdk/edit/report.ts";
 import { Everything, Keep, type Review } from "./adds.tsx";
 import { file, here, type Space } from "./api.ts";
-import { axes, called, many, spoken, tone } from "./arrange.ts";
+import { joined, axes, called, many, spoken, tone } from "./arrange.ts";
 import { Chart, Large } from "./evidence.tsx";
 import { type Kind, KINDS, Star, stars } from "./kinds.tsx";
 import { go } from "./main.tsx";
@@ -60,12 +60,11 @@ export function Report(p: {
     named = (l: string[]) => l.flatMap((x) => find()(x) ?? []),
     brands = (l: Research[]) => {
       const [a, b, ...more] = new Set(l.map((r) => r.who));
-      return [
+      return joined(
+        " and ",
         more.length || !b ? a : `${a} and ${b}`,
         more.length && many(more.length + 1, "other"),
-      ]
-        .filter(Boolean)
-        .join(" and ");
+      );
     },
     // somebody outside has only been given the ones that are named
     show = (its: Research[], first = its[0]) => {
@@ -339,7 +338,7 @@ export function Report(p: {
           type="button"
           class={["cited", { out: out(r) }]}
           data-post={r.id}
-          data-tip={[r.who, r.says].filter(Boolean).join(" · ")}
+          data-tip={joined(" · ", r.who, r.says)}
           data-pic={pic(r)}
           data-tags={JSON.stringify(
             called(r.factors, axes(all())).map((x) => [
@@ -389,16 +388,13 @@ export function Report(p: {
         b?.is === "idea" || b?.is === "comments"
           ? its.length > 0 && `from ${brands(its)}`
           : b?.is === "reference"
-            ? [brands(its), its.length === 1 ? tally(its).slice(2) : tally(its)]
-                .filter(Boolean)
-                .join(" · ")
+            ? joined(" · ", brands(its), its.length === 1 ? tally(its).slice(2) : tally(its))
             : fits.length > 0 &&
-              [
+              joined(
+                " · ",
                 `${many(fits.length, "post")} from ${many(new Set(fits.map((r) => r.who)).size, "brand")}`,
                 tally(fits),
-              ]
-                .filter(Boolean)
-                .join(" · ");
+              );
     return (
       <div>
         <div class="tells">

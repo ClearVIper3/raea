@@ -293,14 +293,19 @@ export const Row = (p: {
   lead?: JSX.Element;
   title: JSX.Element;
   says?: JSX.Element;
-  /** what pressing it does, and what that's called */
+  /** what pressing it does, and what that's called where it isn't opening it by its title */
   onOpen?: () => void;
   opens?: string;
   children?: JSX.Element;
 }) => (
   <div class="row">
     {p.onOpen && (
-      <button type="button" class="over" aria-label={p.opens} onClick={() => p.onOpen!()} />
+      <button
+        type="button"
+        class="over"
+        aria-label={p.opens ?? `Open ${p.title}`}
+        onClick={() => p.onOpen!()}
+      />
     )}
     {p.lead}
     <div>

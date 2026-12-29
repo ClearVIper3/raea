@@ -4,7 +4,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { ANYTHING, type Draft, filled, lacks, rewritten, wordsOf } from "../sdk/edit/form.ts";
 import type { Need, Told, Turn } from "../sdk/ideate.ts";
 import { apps, ask, begin, ears, here, type Space, talk } from "./api.ts";
-import { spoken } from "./arrange.ts";
+import { joined, spoken } from "./arrange.ts";
 import { AddFiles, Answer, asksWho, Footage, offered, together, Who } from "./form.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -99,7 +99,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
               {
                 name: "What to go by",
                 text: finds
-                  .map((f) => [`${f.name}: ${spoken(f.value)}`, f.means].filter(Boolean).join(". "))
+                  .map((f) => joined(". ", `${f.name}: ${spoken(f.value)}`, f.means))
                   .join("\n"),
               },
             ]

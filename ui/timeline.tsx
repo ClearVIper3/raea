@@ -1,5 +1,6 @@
 // What happened, newest first, by day. Each entry reads from left to right: the project's picture, its name, then what was
 // done in it. Only a comment has a bubble.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { counted, file, type Loaded } from "./api.ts";
 import { Look } from "./subject.tsx";
@@ -46,6 +47,15 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
     said = () => p.e.acts.filter((a) => a.op === "note"),
     team = () => p.e.acts.filter((a) => a.by === "person" && a.op !== "note"),
     open = () => go(p.l.space.name, p.l.project.name);
+  const Done = (d: { a: Act; who: string; children: JSX.Element }) => (
+    <p>
+      {d.children}
+      <span>
+        {d.who} {did(p.l, d.a)}
+      </span>
+      <time>{hour(d.a.at)}</time>
+    </p>
+  );
   return (
     <article>
       <Look l={p.l} />
@@ -59,13 +69,9 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
         <For each={agent()}>
           {(a) => (
             <>
-              <p>
+              <Done a={a} who={agentOf(p.l.id).name}>
                 <Cat of={p.l.id} />
-                <span>
-                  {agentOf(p.l.id).name} {did(p.l, a)}
-                </span>
-                <time>{hour(a.at)}</time>
-              </p>
+              </Done>
               <For each={a.words.slice(0, 3)}>{(w) => <p class="word">{w}</p>}</For>
             </>
           )}
@@ -73,13 +79,9 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
         <For each={said()}>{(a) => <Newest l={p.l} a={a} />}</For>
         <For each={team()}>
           {(a) => (
-            <p>
+            <Done a={a} who={person(a.who).name}>
               <Face who={a.who} />
-              <span>
-                {person(a.who).name} {did(p.l, a)}
-              </span>
-              <time>{hour(a.at)}</time>
-            </p>
+            </Done>
           )}
         </For>
       </div>

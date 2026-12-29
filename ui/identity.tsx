@@ -4,7 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Found, Post } from "../sdk/identity.ts";
 import type { Identity } from "../sdk/edit/project.ts";
 import { ask, busy, changed, file, folder, here, listed, stop, there, write } from "./api.ts";
-import { flipped } from "./arrange.ts";
+import { joined, flipped } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { known, mark } from "./library.tsx";
 import { begins } from "./starts.tsx";
@@ -285,7 +285,7 @@ export function Findings(p: { identity: Identity }) {
       href={q.post.url}
       target="_blank"
       rel="noreferrer"
-      data-tip={[PLACES[q.post.on], q.post.says].filter(Boolean).join(" · ")}
+      data-tip={joined(" · ", PLACES[q.post.on], q.post.says)}
     >
       <img src={beside(p.identity, q.post.picture)} alt={q.post.text.slice(0, 120)} />
     </a>

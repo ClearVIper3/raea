@@ -124,7 +124,6 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
                   `${says(s())}, for ${space(s())}`
                 )
               }
-              opens={`Open ${s().title}`}
               onOpen={() => p.onAt(s().name)}
             />
           )}

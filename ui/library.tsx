@@ -20,6 +20,7 @@ import {
   type Written,
   write,
 } from "./api.ts";
+import { joined } from "./arrange.ts";
 import { Findings, forWhom, Kit, Looking, More, NewIdentity } from "./identity.tsx";
 import { go, logo } from "./main.tsx";
 import {
@@ -287,7 +288,6 @@ function Whom(p: { space: Space }) {
             <Row
               lead={<Logo src={mark(i())} name={i().title} />}
               title={i().title}
-              opens={`Open ${i().title}`}
               onOpen={() => go("~library", "identities", i().name)}
             >
               <IconButton
@@ -339,7 +339,7 @@ export function About(p: { space?: Space; identity?: Identity }) {
         .join("\n")
         .trim(),
     keep = (text: string, l: string[]) =>
-      act(say([text, l.map((f) => `- ${f}`).join("\n")].filter(Boolean).join("\n\n"), ...at())),
+      act(say(joined("\n\n", text, l.map((f) => `- ${f}`).join("\n")), ...at())),
     colours = () => {
       const c = p.identity?.colors ?? p.identity?.colours ?? [];
       return [c].flat();

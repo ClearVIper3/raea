@@ -28,6 +28,7 @@ import {
   unread,
 } from "./api.ts";
 import {
+  joined,
   axes,
   called,
   day,
@@ -865,9 +866,7 @@ export function Project(p: {
                     href={x.url}
                     target="_blank"
                     rel="noopener"
-                    data-tip={[x.says, `posted ${named(x.at).toLowerCase()}`]
-                      .filter(Boolean)
-                      .join(", ")}
+                    data-tip={joined(", ", x.says, `posted ${named(x.at).toLowerCase()}`)}
                     aria-label={`Open the post, ${x.says ?? "just posted"}`}
                   >
                     <AppLogo of={x.on} />

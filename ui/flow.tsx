@@ -21,7 +21,7 @@ import {
   typed,
   workOn,
 } from "./api.ts";
-import { flipped } from "./arrange.ts";
+import { joined, flipped } from "./arrange.ts";
 import { go, logo } from "./main.tsx";
 import { appsFor } from "./market.tsx";
 import {
@@ -794,7 +794,6 @@ function Does(p: { of: Step; on: Loaded[] }) {
           <Row
             lead={<Icon name="learned" />}
             title={s().title}
-            opens={`Open ${s().title}`}
             onOpen={() => go("~library", "skills")}
           />
         )}
@@ -805,7 +804,6 @@ function Does(p: { of: Step; on: Loaded[] }) {
             lead={<Look l={l()} />}
             title={l().project.title}
             says={l().space.title}
-            opens={`Open ${l().project.title}`}
             onOpen={() => go(l().space.name, l().project.name)}
           />
         )}
@@ -825,9 +823,7 @@ function Change(p: {
     body = (text: string, form: Question[]) =>
       act(
         say(
-          [text.trim(), form.length && `## Form\n${form.map(line).join("\n")}`]
-            .filter(Boolean)
-            .join("\n\n"),
+          joined("\n\n", text.trim(), form.length && `## Form\n${form.map(line).join("\n")}`),
           ...at(),
         ),
       ),

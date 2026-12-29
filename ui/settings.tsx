@@ -247,7 +247,6 @@ function Spending() {
               <Row
                 lead={<Logo src={is.logo} name={is.title} />}
                 title={is.title}
-                opens={`Open ${is.title}`}
                 onOpen={is.onOpen}
               >
                 <span class="meter">

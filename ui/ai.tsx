@@ -206,7 +206,6 @@ export function Ai() {
               lead={<Cat of={x().project.name} live={x().j.state === "running"} />}
               title={x().project.title}
               says={x().j.state === "failed" ? x().j.said : STATE[x().j.state]}
-              opens={`Open ${x().project.title}`}
               onOpen={() => go(x().space.name, x().project.name)}
             >
               <AppLogo of={agent(x().j.args[1]).logo} />
