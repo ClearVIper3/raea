@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { RATE, sourceAt } from "../../sdk/edit/cut.ts";
+import { onFrames, RATE, sourceAt } from "../../sdk/edit/cut.ts";
 import { open } from "../../sdk/edit/project.ts";
 import { clear, forget } from "./clear.mjs";
 
@@ -127,7 +127,7 @@ for (const [i, fps] of [30, 24, 60].entries())
         .filter((_, k) => k % 3 === 0)
         .map((k) => ({ op: "remove", source: k.source, from: k.from + 7001, to: k.from + 9011 })),
     );
-    const cut = q.cut();
+    const cut = onFrames(q.cut(), fps);
     q.close();
     const { mkdirSync, renameSync } = await import("node:fs");
     mkdirSync(dir);
@@ -148,7 +148,7 @@ for (const [i, fps] of [30, 24, 60].entries())
       said = new Map(names.map((s) => [s.id, s.name]));
     assert.equal(
       frames,
-      Math.ceil((cut.length * fps) / RATE - 1e-6),
+      Math.round((cut.length * fps) / RATE),
       "as many frames as the cut is long",
     );
     const wrong = [];

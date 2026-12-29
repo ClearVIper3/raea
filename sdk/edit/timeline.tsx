@@ -4,7 +4,7 @@ import { For } from "solid-js";
 import { Part, useFrame } from "../index";
 import { world, type VideoProps } from "../scene";
 import type { Shader, Values } from "../shader";
-import { type Cut as Worked, type Factors, RATE, sourceAt, spans } from "./cut";
+import { type Cut as Worked, type Factors, onFrames, RATE, sourceAt, spans } from "./cut";
 import { type Box, type Person, type Spot, spot, type Thing, turns } from "./look";
 
 export type Loaded = {
@@ -37,8 +37,12 @@ export const project = (): Loaded => {
   return p;
 };
 const frame = (samples: number) => Math.ceil((samples * world.fps) / RATE - 1e-6);
-/** How many frames the cut takes. */
-export const cutFrames = (fps: number) => Math.ceil((project().cut.length * fps) / RATE - 1e-6);
+/** Puts the cut on the film's frames, and says how many it takes. */
+export function cutFrames(fps: number) {
+  const p = project();
+  p.cut = onFrames(p.cut, fps);
+  return Math.round((p.cut.length * fps) / RATE);
+}
 
 type Placed = Pick<VideoProps, "position" | "zoom" | "origin">;
 /** What the frame is on: whoever is talking, or a thing by name ("dog"), kept in the middle as it moves with `follow`. */

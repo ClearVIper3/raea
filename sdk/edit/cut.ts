@@ -530,3 +530,35 @@ export function without(s: Source, first: number, last: number): Range {
     to: next - s.words[last].to > leave + ms(20) ? Math.round(next - leave) : near.to,
   };
 }
+
+/** The cut with each part a whole number of the film's frames long, as an editor cuts: nothing in a part then moves by less
+ *  than a frame because of what's before it. */
+export function onFrames(cut: Cut, fps: number): Cut {
+  let frames = 0;
+  const at = () => Math.floor((frames * RATE) / fps + 1e-6),
+    parts = cut.parts.map((p) => {
+      const start = at();
+      frames += Math.max(1, Math.round(((p.to - p.from) * fps) / RATE));
+      return { ...p, start, to: p.from + at() - start };
+    }),
+    length = at();
+  /** where a moment of the cut has gone */
+  const moved = (t: number) => {
+    const i = cut.parts.findLastIndex((p) => p.start <= t);
+    if (i < 0 || t >= cut.length) return length;
+    return parts[i].start + Math.min(t - cut.parts[i].start, parts[i].to - parts[i].from);
+  };
+  return {
+    ...cut,
+    parts,
+    length,
+    pictures: cut.pictures.map((p) => {
+      const start = moved(p.start);
+      return { ...p, start, to: p.from + moved(p.start + p.to - p.from) - start };
+    }),
+    words: cut.words.map((w) => {
+      const from = moved(w.from);
+      return { ...w, from, to: Math.max(from, moved(w.to - 1) + 1) };
+    }),
+  };
+}

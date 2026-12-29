@@ -1,6 +1,6 @@
 // A film to a file: rehearsed once for its cuts and sounds, then drawn frame by frame while FFmpeg writes. A game is drawn
 // from a recording of someone playing it.
-import { DEVICE, encoder, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
+import { encoder, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { renameSync, writeFileSync } from "node:fs";
@@ -50,13 +50,14 @@ export async function tried(film: Film) {
     ),
   ];
 }
+/** What a file is called until it's whole. Two renders may be making the same one. */
+const unfinished = (file: string) => `${file}.${randomUUID()}.part`;
 /** A video being written, a frame's planes at a time. It has its name once it's whole. */
 function writer(to: string, W: number, H: number, fps: number) {
-  const part = `${to}.part`,
+  const part = unfinished(to),
     file = ffmpegPipe(
       [
         ..."-v error -y".split(" "),
-        ...(DEVICE ? ["-vaapi_device", DEVICE] : []),
         ...`-f rawvideo -pix_fmt nv12 -s ${W}x${H} -r ${fps} -i pipe:0`.split(" "),
         ...encoder(),
         // each begins with a picture that's whole and has none that wait for a later one, so any can follow any
@@ -144,22 +145,28 @@ export async function write(film: Film, out: string, how: How) {
       if (!sound) return;
       const name = `${md5(Buffer.concat(sound.map((c) => new Uint8Array(c.buffer, c.byteOffset, c.byteLength))))}.m4a`;
       if (!kept.has(name)) {
+        // its beginning is written last, for it to say how much of what comes first is the codec's own
         const args =
-          "-f wav -i pipe:0 -c:a aac -b:a 256k -movflags +empty_moov+default_base_moof -frag_duration 2000000 -f mp4";
-        await ffmpeg([...args.split(" "), `${kept.at(name)}.part`], wav(sound));
-        renameSync(`${kept.at(name)}.part`, kept.at(name));
+            "-f wav -i pipe:0 -c:a aac -b:a 256k -movflags +delay_moov+default_base_moof -frag_duration 2000000 -f mp4",
+          part = unfinished(kept.at(name));
+        await ffmpeg([...args.split(" "), part], wav(sound));
+        renameSync(part, kept.at(name));
       }
       return name;
     };
   let mixed = sounds(known?.heard),
     sound = encoded(await mixed);
-  const todo = all.filter((p) => prints || !kept.has(`${p.name}.mp4`)),
+  // the same picture for a while is one piece, however often it comes
+  const todo = all.filter(
+      (p, i) =>
+        prints || (!kept.has(`${p.name}.mp4`) && all.findIndex((q) => q.name === p.name) === i),
+    ),
     seen: string[] = [],
     cost = { step: 0, draw: 0, out: 0 };
   if (tell) {
     const name = await sound;
     tell({ film: { width: W, height: H, fps, pieces: all, sound: name } });
-    for (const p of all) if (!todo.includes(p)) tell({ there: p.name });
+    for (const p of all) if (!todo.some((q) => q.name === p.name)) tell({ there: p.name });
   }
   if (todo.length) {
     const { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, todo),
