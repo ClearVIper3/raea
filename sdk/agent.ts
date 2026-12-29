@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, real, resolve, sep } from "./path.ts";
+import { delimiter, dirname, found, join, real, resolve, sep } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { muddled } from "./edit/learned.ts";
 import { learned, missed, Refused, start } from "./edit/project.ts";
@@ -90,7 +90,7 @@ export const AGENTS: Record<string, Agent> = {
   },
 };
 /** The agents there are here. */
-export const agents = () => Object.keys(AGENTS).filter((a) => Bun.which(AGENTS[a].program));
+export const agents = () => Object.keys(AGENTS).filter((a) => found(AGENTS[a].program));
 
 /** The line that has an agent speak ACP. */
 async function bridge(name: string, program: string): Promise<string[]> {
@@ -221,7 +221,7 @@ export async function work(
   if (!name)
     throw new Refused(`there's no agent here: install ${Object.keys(AGENTS).join(" or ")}`);
   const a = Object.hasOwn(AGENTS, name) && AGENTS[name],
-    program = a && Bun.which(a.program);
+    program = a && found(a.program);
   if (!a || !program) throw new Refused(`there's no ${name} here`);
   if (reports) what += `\n${read("report.md")}`;
   const theirs = apps.filter((x) => !Object.hasOwn(OWN, x));

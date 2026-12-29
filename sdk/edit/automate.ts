@@ -117,10 +117,21 @@ try {
     error = why;
     child.kill("SIGKILL");
   };
+  /** How much memory everything here has, or on Windows only it. */
+  const ALL: [string, string[]] =
+    process.platform === "win32"
+      ? ["tasklist", ["/fi", `PID eq ${child.pid}`, "/fo", "csv", "/nh"]]
+      : ["ps", ["-A", "-o", "pid=,ppid=,rss="]];
   const late = setTimeout(() => stop(`it was still going after ${LIMIT / 1000} seconds`), LIMIT);
   const eating = setInterval(
     () =>
-      execFile("ps", ["-A", "-o", "pid=,ppid=,rss="], (_, all) => {
+      execFile(...ALL, (_, all) => {
+        if (process.platform === "win32") {
+          // "bun.exe","4711","Console","1","51,204 K"
+          const [, kb = ""] = /"([\d.,\s]+) K"/.exec(all) ?? [];
+          if (+kb.replace(/\D/g, "") > MOST) stop("it used too much memory");
+          return;
+        }
         // behind a wall it's the wall's child, or that one's
         const mine = new Set([child.pid]);
         let kb = 0;

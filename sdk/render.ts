@@ -89,7 +89,7 @@ export async function write(
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
   const silent = `${out}.silent.mp4`;
-  const codec = await encoder();
+  const codec = encoder();
   const hw = DEVICE ? ["-vaapi_device", DEVICE] : [];
   const file = ffmpegPipe(
     [

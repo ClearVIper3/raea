@@ -53,13 +53,13 @@ raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's value
 raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
-raea work [claude|codex]                 has an agent do what the project needs: its brief, or the notes to answer
+raea work [claude|codex|opencode]        has an agent do what the project needs: its brief, or the notes to answer
 raea send                                does a step that only sends something, to where the step says
 raea generate MODEL TEXT OUT.png         a picture, film, voice or music, made by a model (raea generate video lists them)
 raea phone open|see|play|film|done        the workspace's own Android phone, where there's one
-raea research [claude|codex]             in a space: what those it watches run, sorted by its factors
-raea workflow TEXT [claude|codex]        in a workspace: changes what it makes, and the steps that goes through, as you say
-raea identity LINK [claude|codex]        who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
+raea research [AGENT]                    in a space: what those it watches run, sorted by its factors
+raea workflow TEXT [AGENT]               in a workspace: changes what it makes, and the steps that goes through, as you say
+raea identity LINK [AGENT]               who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
 raea restore FOLDER [WORKSPACE] [--at T] what was kept in the bucket, as it was then
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
@@ -294,6 +294,12 @@ if (command === "serve") {
       s.stop();
       process.exit(0);
     });
+  // the app holds the other end, and lets go when it's closed, however that comes about
+  if (process.env.RAEA_APP)
+    process.stdin.resume().once("end", () => {
+      s.stop();
+      process.exit(0);
+    });
   await new Promise(() => {});
 }
 // a scene is somebody's code, so where there's a wall it runs behind one, with its own space and no internet
@@ -408,14 +414,12 @@ const made = async (scene, run) => {
       },
     ],
   }).catch(() => process.exit(1));
+  // raea's own files aren't part of it: going back to how a film was would put them back too
+  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d));
   return Object.keys(metafile.inputs)
-    .filter(
-      (f) =>
-        existsSync(f) &&
-        !resolve(f).startsWith(dirname(sdk) + "/sdk") &&
-        !f.includes("node_modules/"),
-    )
-    .map((f) => resolve(f));
+    .filter((f) => existsSync(f))
+    .map((f) => resolve(f))
+    .filter((f) => !ours.some((d) => f.startsWith(d)));
 };
 
 try {

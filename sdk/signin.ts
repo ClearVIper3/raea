@@ -3,6 +3,7 @@
 // to type there.
 import { spawn } from "node:child_process";
 import { Refused } from "./edit/project.ts";
+import { found } from "./path.ts";
 
 const HOW: Record<
   string,
@@ -31,11 +32,11 @@ const HOW: Record<
     out: ["codex", "logout"],
   },
 };
-/** Its line, with the program found the way Windows wants it: there one from npm is a claude.cmd. */
-const line = ([program, ...rest]: string[]) => [
-  Bun.which(program, { PATH: process.env.PATH }) ?? program,
-  ...rest,
-];
+/** Its line, as it's started here: on Windows a script needs something to run it. */
+function line([program, ...rest]: string[]) {
+  const at = found(program) ?? program;
+  return [...(/\.cmd$/i.test(at) ? ["cmd.exe", "/d", "/c"] : []), at, ...rest];
+}
 /** Who an agent is signed in as, "" if it doesn't say or needs no sign-in, or nothing if it isn't signed in. */
 export async function signedIn(agent: string): Promise<string | undefined> {
   if (!Object.hasOwn(HOW, agent)) return "";

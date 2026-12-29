@@ -42,14 +42,14 @@ export const ffmpegPipe = (args: string[], stdio: StdioOptions): ChildProcess =>
 
 /** What writes video on this computer: its graphics chip's own part where that works, or else whatever this FFmpeg has. Being
  *  on the list says nothing of the chip, so each is tried on a few frames. */
-export async function encoder(): Promise<string[]> {
+export function encoder(): string[] {
   if (DEVICE)
     return ["-vf", "hwupload", "-c:v", "h264_vaapi", "-compression_level", "1", "-g", "60"];
-  if (process.platform === "darwin") return ["-c:v", "h264_videotoolbox"];
+  if (process.platform === "darwin") return ["-c:v", "h264_videotoolbox", "-allow_sw", "1"];
   for (const by of ["h264_nvenc", "libx264", "h264_mf", "libopenh264"])
     try {
-      const few = ["-f", "lavfi", "-i", "color=s=640x360:d=0.1", "-pix_fmt", "nv12"];
-      await ffmpeg([...few, "-c:v", by, "-f", "null", "-"]);
+      const few = "-f rawvideo -pix_fmt nv12 -s 640x360 -i -".split(" ");
+      ffmpegNow([...few, "-c:v", by, "-f", "null", "-"], Buffer.alloc(640 * 360 * 6, 128));
       return ["-c:v", by];
     } catch {}
   throw new Error("this FFmpeg can't write H.264 video: it needs libx264, or Windows' own encoder");

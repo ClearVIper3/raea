@@ -5,6 +5,7 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
 import { file, here, picture, set, whose, write } from "./api.ts";
 import { many } from "./arrange.ts";
+import { Desktop } from "./desktop.tsx";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { Market } from "./market.tsx";
@@ -189,6 +190,7 @@ function Home() {
             <Face who={here().person} />
           </Tile>
         </div>
+        <Desktop />
       </div>
       <Show when={phone()}>
         <Screen onClose={() => setPhone(false)} />

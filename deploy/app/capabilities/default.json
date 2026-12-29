@@ -1,0 +1,7 @@
+{
+  "identifier": "default",
+  "description": "raea's one window, whose page raea serves on this computer",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["core:event:default", "allow-folder", "allow-update", "allow-restart"]
+}

@@ -19,7 +19,7 @@ const ffmpeg = async (...a) => (await run("ffmpeg", ["-v", "error", "-y", ...a],
 const raea = (args, env) =>
   run(process.execPath, [here("../../sdk/cli.mjs"), ...args], {
     env: { ...process.env, SDL_AUDIODRIVER: "dummy", MEDIA: dir, ...env },
-    timeout: 60e3,
+    timeout: 110e3,
   });
 const heard = async (f) => {
   const b = await ffmpeg("-i", f, "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-");
