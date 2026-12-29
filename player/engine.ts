@@ -33,9 +33,19 @@ let on: Playing | undefined,
   next = 0,
   waiting: Drawn[] = [],
   shown = -1,
+  /** where it is, whatever happens to the film */
+  place = 0,
   last: Drawn | undefined,
   /** what the page wants next: only the newest of its wishes is carried out */
-  wish: { at?: number; bundle?: Bundle; went: number; done: (v: unknown) => void } | undefined,
+  wish:
+    | {
+        at?: number;
+        bundle?: Bundle;
+        went: number;
+        done: (v: unknown) => void;
+        no: (e: unknown) => void;
+      }
+    | undefined,
   playing = false,
   rolling: { from: number; began: number } | undefined,
   voice: AudioBufferSourceNode | undefined,
@@ -238,13 +248,21 @@ async function ahead() {
     if (wish) {
       const w = wish;
       wish = undefined;
-      const place = w.at ?? Math.max(shown, 0);
+      first?.done(undefined);
+      first = undefined;
+      place = w.at ?? place;
       let t: Record<string, number> = {};
-      if (w.bundle) {
-        const made = await take(w.bundle);
-        on = made.made;
-        t = made.t;
-      }
+      if (w.bundle)
+        try {
+          const taken = await take(w.bundle);
+          on = taken.made;
+          t = taken.t;
+        } catch (e) {
+          // one that's wrong from the start leaves the last one where it was
+          w.no(e);
+          wrong(e);
+          continue;
+        }
       hush();
       rolling = undefined;
       shown = -1;
@@ -351,7 +369,7 @@ function tick(now: number) {
     show(d);
     if (last) back(last);
     last = d;
-    shown = d.frame;
+    shown = place = d.frame;
     counts.shown++;
     if (first) {
       const { done, went, t } = first;
@@ -382,10 +400,10 @@ function stop() {
   hush();
 }
 const ask = (w: Pick<NonNullable<typeof wish>, "at" | "bundle">) =>
-  new Promise((done) => {
+  new Promise((done, no) => {
     wish?.done(undefined);
     // a wish not yet begun keeps its film when a new place is asked for
-    wish = { ...wish, ...w, went: performance.now(), done };
+    wish = { ...wish, ...w, went: performance.now(), done, no };
     ring_();
   });
 answers({
@@ -394,7 +412,7 @@ answers({
   seek: (at: number) => ask({ at }),
   play: async () => {
     if (!on || playing) return;
-    if (shown >= on.frames - 1) void ask({ at: 0 });
+    if (shown >= on.frames - 1) void ask({ at: 0 }).catch(() => {});
     // a browser may keep the speaker until somebody presses something; the picture goes on without it
     await Promise.race([speaker.resume(), new Promise((go) => setTimeout(go, 200))]);
     for (const k in counts) counts[k as keyof typeof counts] = 0;
@@ -450,7 +468,7 @@ const run = (): Promise<void> =>
     // a film that fails is over; the next one starts afresh
     wrong(e);
     on = undefined;
-    first?.done(undefined);
+    first?.no(e);
     first = undefined;
     return run();
   });

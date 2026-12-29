@@ -13,17 +13,23 @@ export type Options = {
   /** what the scene reads from process.env, and a folder it may read files of by their whole path */
   env?: Record<string, string>;
   folder?: string;
+  /** a folder with a lighter file of the same name for some */
+  lighter?: string;
   memory?: number;
   /** without Three.js, for a film that has nothing for it to do */
   flat?: boolean;
 };
 /** A scene bundled with the cut it's in, if there is one. */
-export async function scene(file: string, { which, env, memory }: Options = {}) {
+export async function scene(file: string, { which, env, memory, lighter }: Options = {}) {
   const db = find(dirname(resolve(file))),
     p = db ? open(db, dirname(resolve(file))) : undefined;
+  const instead = (path: string) => {
+    const light = lighter && join(lighter, basename(path));
+    return light && existsSync(light) ? light : path;
+  };
   try {
     const factors = p ? p.videos(factorsOf(which))[0] : factorsOf(which);
-    return await bundle(file, { project: p && loaded(p, factors), factors, env, memory });
+    return await bundle(file, { project: p && loaded(p, factors), factors, env, memory, instead });
   } finally {
     p?.close();
   }
@@ -113,14 +119,16 @@ const PAGE = (names: string[]) => `<!doctype html><meta charset="utf-8"><title>r
 <script type="module">
 import { mount } from "/player.js";
 const $ = (id) => document.getElementById(id), file = (name) => "/file?name=" + encodeURIComponent(name);
-const heard = (window.heard = []);
+const heard = (window.heard = []); window.bytes = 0;
 const player = (window.player = mount($("film"), {
   engine: location.origin + "/engine/", names: ${JSON.stringify(names)},
   size: async (name) => { const r = await fetch(file(name), { method: "HEAD" }); if (!r.ok) throw new Error("there's no file " + name); return +r.headers.get("x-size"); },
   read: async (name, from, to) => {
     const r = await fetch(name.startsWith("player:") ? "/engine/" + name.slice(7) : file(name), to === undefined ? {} : { headers: { range: "bytes=" + from + "-" + (to - 1) } });
     if (!r.ok) throw new Error("there's no file " + name);
-    return r.arrayBuffer();
+    const all = await r.arrayBuffer();
+    window.bytes += all.byteLength;
+    return all;
   },
   told: (what, more) => { if (what === "frame") $("at").value = more.frame; else { heard.push({ what, ...more }); if (what === "wrong") $("said").textContent = more.why; if (what === "ended") $("play").textContent = "Play"; } },
 }));

@@ -41,8 +41,13 @@ export function mount(
     { port1: line, port2 } = new MessageChannel(),
     waiting = new Map<number, { yes: (v: any) => void; no: (e: Error) => void }>();
   let asked = 0,
-    here: () => void;
-  const ready = new Promise<void>((go) => (here = go));
+    here: () => void,
+    cannot: (e: Error) => void;
+  const ready = new Promise<void>((yes, no) => {
+    here = yes;
+    cannot = no;
+  });
+  ready.catch(() => {}); // whoever asks for something is told
   frame.sandbox.add("allow-scripts");
   frame.allow = "autoplay";
   frame.style.cssText = "border:0;width:100%;height:100%;display:block";
@@ -54,7 +59,7 @@ export function mount(
     frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(engine, hash)}">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;object-fit:contain;display:block}</style>
 <canvas></canvas><script type="importmap">${imports}</script>
-<script type="module" crossorigin src="${engine}engine.js"></script>`;
+<script type="module" crossorigin src="${engine}start.js"></script>`;
   });
   const hello = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || e.data !== "raea is ready") return;
@@ -72,6 +77,7 @@ export function mount(
     }
     if (id === undefined) {
       if (what === "here") here();
+      if (what === "cannot") cannot(new Error(`${data.why}`));
       return told?.(what, data);
     }
     try {

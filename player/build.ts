@@ -100,7 +100,7 @@ export async function engine(flat = false) {
   const names = Object.keys(NAMES).filter((n) => !flat || !n.startsWith("three"));
   const { outputFiles, metafile } = await build({
     entryPoints: [
-      { in: join(here, "engine.ts"), out: "engine" },
+      { in: join(here, "start.ts"), out: "start" },
       ...names.map((n) => ({ in: `name:${n}`, out: n.replace("/", "-") })),
     ],
     outdir: "/",
@@ -200,17 +200,22 @@ export async function bundle(
     factors,
     env = {},
     memory,
+    instead = (path) => path,
   }: {
     project?: Loaded;
     factors?: Record<string, string>;
     env?: Record<string, string>;
     memory?: number;
+    /** a lighter file to play in place of one, the same picture and length: H.264, for a browser that has no HEVC */
+    instead?: (path: string) => string;
   } = {},
 ): Promise<{ bundle: Bundle; files: Map<string, string> }> {
   const files = new Map<string, string>(),
     media: string[] = [];
   /** A changed file has another name, so nothing old is kept. */
-  const name = (path: string) => {
+  const name = (own: string) => {
+    const path = instead(own);
+    if (!existsSync(path)) throw new Error(`there's no file ${path}`);
     const { mtimeMs, size } = statSync(path),
       id = `${createHash("md5").update(`${path} ${mtimeMs} ${size}`).digest("hex").slice(0, 12)}/${basename(path)}`;
     files.set(id, path);
