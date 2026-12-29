@@ -1,16 +1,12 @@
 // The door: who may go into which workspace, as what, and that taking somebody out is the end of it.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { clear } from "./clear.mjs";
+import { folder, lent } from "./workspace.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-doors-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  },
+const { root, put } = folder("doors"),
   person = (name, email, role = "") => `---\nname: ${name}\nemail: ${email}\n${role}---\n`;
 put("oak/workspace.md", "---\nname: Oak\n---\n");
 put("oak/people/ann.md", person("Ann", "ann@oak.example", "role: admin\n"));
@@ -31,7 +27,7 @@ const workos = Bun.serve({
       : Response.json({ code: "invalid_grant" }, { status: 400 });
   },
 });
-Object.assign(process.env, {
+const back = lent({
   WORKOS_API_KEY: "x",
   WORKOS_CLIENT_ID: "y",
   WORKOS_API: `http://localhost:${workos.port}`,
@@ -43,7 +39,7 @@ const s = serve(root, { port: 0 });
 after(() => {
   s.stop();
   workos.stop(true);
-  for (const k of ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_API"]) delete process.env[k];
+  back();
   clear(root);
 });
 const get = (path, cookie, o = {}) =>

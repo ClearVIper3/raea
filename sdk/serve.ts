@@ -133,9 +133,9 @@ function workspace(root: string, socket = false) {
      UPDATE job SET state = 'waiting' WHERE state = 'running';`,
   );
   const running = new Map<number, ChildProcess>(),
-    listeners = new Set<(what: string) => void>(),
+    listeners = new Set<(what: object) => void>(),
     tell = (what: object) => {
-      for (const l of listeners) l(`data: ${JSON.stringify(what)}\n\n`);
+      for (const l of listeners) l(what);
     };
   const jobs = (space?: string): Job[] =>
     (
@@ -937,16 +937,16 @@ function workspace(root: string, socket = false) {
   }
   /** What happens here, as it does, to a page that's open. */
   const hearing = (of: (what: any) => object | false = (w) => w) => {
-    let mine: (what: string) => void;
+    let mine: (what: object) => void;
     return new Response(
       new ReadableStream({
         start(c) {
           mine = (w) => {
-            const is = w.startsWith("data: ") ? of(JSON.parse(w.slice(6))) : undefined;
-            if (is !== false) c.enqueue(is ? `data: ${JSON.stringify(is)}\n\n` : w);
+            const is = of(w);
+            if (is) c.enqueue(`data: ${JSON.stringify(is)}\n\n`);
           };
           listeners.add(mine);
-          mine(": here\n\n");
+          c.enqueue(": here\n\n");
         },
         cancel() {
           listeners.delete(mine);

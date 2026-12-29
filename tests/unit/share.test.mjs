@@ -1,17 +1,14 @@
 // A link to one project: what whoever it's for sees, what they can do, and what goes out by itself. Everybody else's
 // servers are one small made-up one.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { clear } from "./clear.mjs";
+import { folder, lent, until } from "./workspace.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-shared-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  };
+const { root, put } = folder("shared");
 put("oak/workspace.md", "---\nname: Oak\n---\n");
 put("oak/people/ann.md", "---\nname: Ann\nemail: ann@oak.example\nrole: admin\n---\n");
 put(
@@ -123,7 +120,7 @@ const film = Buffer.alloc(150_000, "footage "),
       return Response.json({ data: {} });
     },
   });
-Object.assign(process.env, {
+const back = lent({
   RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
   RESEND_API_KEY: "mail-key",
   COMPOSIO_API_KEY: "apps-key",
@@ -140,28 +137,19 @@ after(() => {
   s.stop();
   others.stop(true);
   process.chdir(tmpdir());
-  for (const k of ["RAEA_OUTSIDE", "RESEND_API_KEY", "COMPOSIO_API_KEY", "ZERNIO_API_KEY"])
-    delete process.env[k];
+  back();
   clear(root);
 });
 const ask = async (path, body, who) => {
-    const r = await fetch(new URL(`@oak/${path}`, s.url), {
-      ...(body && { method: "POST", body: JSON.stringify(body) }),
-      headers: who ? { "x-raea-guest": encodeURIComponent(who) } : {},
-    });
-    return {
-      status: r.status,
-      is: r.headers.get("content-type")?.includes("json") ? await r.json() : undefined,
-    };
-  },
-  until = async (what) => {
-    for (let i = 0; i < 200; i++) {
-      const is = await what();
-      if (is) return is;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    assert.fail(`waited too long for ${what}`);
+  const r = await fetch(new URL(`@oak/${path}`, s.url), {
+    ...(body && { method: "POST", body: JSON.stringify(body) }),
+    headers: who ? { "x-raea-guest": encodeURIComponent(who) } : {},
+  });
+  return {
+    status: r.status,
+    is: r.headers.get("content-type")?.includes("json") ? await r.json() : undefined,
   };
+};
 let link;
 
 test("a link shows one project as it was sent, and only what's theirs", async () => {

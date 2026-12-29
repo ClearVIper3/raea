@@ -1,23 +1,13 @@
 // What a model makes, and the phone: priced before it's made, held to what a project may spend, written down once, and
 // nothing in or out but the project's own files. The service behind it is a small made-up one.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clear } from "./clear.mjs";
+import { folder, lent } from "./workspace.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-made-")),
-  dir = join(root, "cedar/may"),
-  was = { ...process.env },
-  SET = ["RAEA_OUTSIDE", "MADE_API_KEY", "RAEA_PHONES", "RAEA_PHONE_AT"];
+const { root, put } = folder("made"),
+  dir = join(root, "cedar/may");
 let cents = 2,
   ends = "succeeded",
   asked = [];
@@ -51,22 +41,20 @@ const made = Bun.serve({
     return at.endsWith("/file") ? new Response("abc") : Response.json({});
   },
 });
-let generate;
+let generate, back;
 beforeAll(async () => {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(root, "workspace.md"), "---\nname: Oak\nlimit: 40\n---\n");
-  writeFileSync(join(dir, "face.png"), "x");
-  Object.assign(process.env, {
+  put("workspace.md", "---\nname: Oak\nlimit: 40\n---\n");
+  put("cedar/may/face.png", "x");
+  back = lent({
     RAEA_OUTSIDE: `${made.url}`.replace(/\/$/, ""),
     MADE_API_KEY: "test",
     RAEA_PHONES: "",
+    RAEA_PHONE_AT: root,
   });
   ({ generate } = await import("../../sdk/generate.ts"));
 });
 afterAll(() => {
-  for (const k of SET)
-    if (was[k] === undefined) delete process.env[k];
-    else process.env[k] = was[k];
+  back();
   made.stop(true);
   clear(root);
 });
@@ -169,7 +157,7 @@ test("the phone answers only the workspaces it's for, and a film is the project'
         return new Response("film");
       },
     });
-  Object.assign(process.env, { RAEA_PHONES: "mine", RAEA_PHONE_AT: root });
+  process.env.RAEA_PHONES = "mine";
   expect((await gate("oak")(new Request("http://door/phone/see"))).status).toBe(503);
   await fromAgent("done", ["take-1.mp4"], (f) => own(dir, f));
   expect(readFileSync(join(dir, "take-1.mp4"), "utf8")).toBe("film");
