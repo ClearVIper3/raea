@@ -92,6 +92,10 @@ export function mount(
     }
   };
   into.append(frame);
+  let beat = requestAnimationFrame(function on() {
+    beat = requestAnimationFrame(on);
+    line.postMessage({ what: "screen" });
+  });
   const ask = async <T>(what: string, ...args: unknown[]): Promise<T> => {
     await ready;
     line.postMessage({ id: ++asked, what, args });
@@ -111,6 +115,7 @@ export function mount(
     ask,
     remove() {
       removeEventListener("message", hello);
+      cancelAnimationFrame(beat);
       line.close();
       frame.remove();
     },

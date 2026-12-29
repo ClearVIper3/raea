@@ -99,7 +99,9 @@ const built = async (options: BuildConfig) => {
     define: { "process.env.NODE_ENV": '"production"' },
     ...options,
   });
-  return Promise.all(outputs.map(async (o) => [basename(o.path), new Uint8Array(await o.arrayBuffer())] as const));
+  return Promise.all(
+    outputs.map(async (o) => [basename(o.path), new Uint8Array(await o.arrayBuffer())] as const),
+  );
 };
 
 /** The engine for a browser, as files by name, with a list of the names a film's code takes it by. */

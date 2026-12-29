@@ -18,7 +18,12 @@ export const chip = `${gl.getParameter(gl.RENDERER)}`;
 export const device = undefined;
 
 export type Shot = { texture: WebGLTexture; into: WebGLFramebuffer; width: number; height: number };
-export type Drawn = { frame: number; texture: Shot; readonly took: number | undefined };
+export type Drawn = {
+  frame: number;
+  texture: Shot;
+  began: number;
+  readonly took: number | undefined;
+};
 let free: Shot[] = [],
   now: Shot | undefined,
   size = [0, 0, 0];
@@ -65,6 +70,7 @@ export function drawn(frame: number, drawing: () => void): Drawn {
   return {
     frame,
     texture,
+    began,
     // WebGL is asked whether it's done; it doesn't say
     get took() {
       if (!took && gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.SIGNALED) {

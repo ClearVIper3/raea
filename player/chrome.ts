@@ -8,6 +8,7 @@ export const CHROME = [
   process.env.CHROME,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
 ].find((p) => p && existsSync(p));
 const nap = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
@@ -23,6 +24,14 @@ export async function chrome(url: string, flags: string[] = []) {
         "--mute-audio",
         "--autoplay-policy=no-user-gesture-required",
         ...flags,
+        // a computer with no graphics chip, as GitHub's are, draws WebGPU in software
+        ...(process.env.CI
+          ? [
+              "--enable-unsafe-swiftshader",
+              "--enable-unsafe-webgpu",
+              "--use-webgpu-adapter=swiftshader",
+            ]
+          : []),
         "about:blank",
       ],
       { stdio: "ignore" },

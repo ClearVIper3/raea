@@ -335,9 +335,16 @@ async function played(p: Playing, f: number) {
   spoken += b.duration;
 }
 
+/** How often the screen is ready, in milliseconds, and when it last was. */
+let every = 1000 / 60,
+  before = 0;
+/** The chip is done with it. Safari's may never say so once there's nothing more to draw, so in time it's taken to be. */
+const there = (d: Drawn) => d.took !== undefined || performance.now() - d.began > 100;
 /** Shows the frame that's due, each time the screen is ready for one. */
-function tick(now: number) {
-  requestAnimationFrame(tick);
+function tick(now = performance.now()) {
+  const gap = now - before;
+  before = now;
+  if (gap > 1) every = gap < every ? gap : every + (Math.min(gap, 50) - every) / 60;
   if (!on) return;
   if (!playing && shown >= 0) return;
   if (playing && !rolling) {
@@ -347,18 +354,18 @@ function tick(now: number) {
     const from = waiting[0]?.frame ?? shown,
       began = heard(now);
     if (speaker.state === "running" && drift === undefined) return;
-    // half a frame in, so that a screen a little early or late still finds the same frame
-    rolling = { from, began: began - 0.5 / on.fps };
+    // frames change halfway between two times the screen is ready, so one a little early or late finds the same frame
+    rolling = { from, began: began - every / 2000 };
     if (on.known) speak();
   }
   const f = rolling ? Math.floor(due(now)) : Infinity;
-  while (waiting.length > 1 && waiting[1].frame <= f && waiting[1].took && rolling) {
+  while (waiting.length > 1 && waiting[1].frame <= f && there(waiting[1]) && rolling) {
     counts.late++;
     back(waiting.shift()!);
   }
   const d = waiting[0];
-  if (d?.took && d.frame <= f) {
-    counts.chip = Math.max(counts.chip, d.took);
+  if (d && there(d) && d.frame <= f) {
+    counts.chip = Math.max(counts.chip, d.took ?? 100);
     waiting.shift();
     show(d);
     if (last) back(last);
@@ -456,7 +463,9 @@ window.addEventListener("keyup", (e) => events.push([0, "up", key(e)]));
 window.addEventListener("error", (e) => wrong(e.error ?? e.message));
 window.addEventListener("unhandledrejection", (e) => wrong(e.reason));
 
-requestAnimationFrame(tick);
+// the page says when the screen is ready: Safari tells a frame like this one only every other time, until somebody has
+// clicked in it
+answers({ screen: () => tick() });
 const run = (): Promise<void> =>
   ahead().catch((e) => {
     // a film that fails is over; the next one starts afresh

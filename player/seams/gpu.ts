@@ -10,7 +10,7 @@ export const device = await adapter.requestDevice();
 
 export type Shot = GPUTexture;
 /** A frame, and when the chip was done with it: until then there's nothing to show. */
-export type Drawn = { frame: number; texture: GPUTexture; took?: number };
+export type Drawn = { frame: number; texture: GPUTexture; began: number; took?: number };
 const shown = document.querySelector("canvas")!,
   format = navigator.gpu.getPreferredCanvasFormat();
 let free: GPUTexture[] = [],
@@ -62,7 +62,7 @@ export const room = () => free.length > 0;
 /** Draws a frame into a free picture of the ring. */
 export function drawn(frame: number, draw: () => void): Drawn {
   const began = performance.now(),
-    d: Drawn = { frame, texture: (now = free.pop()!) };
+    d: Drawn = { frame, began, texture: (now = free.pop()!) };
   draw();
   void device.queue.onSubmittedWorkDone().then(() => (d.took = performance.now() - began));
   return d;

@@ -28,6 +28,7 @@ line.onmessage = async ({ data }) => {
     waiting.delete(id);
     return error === undefined ? w?.yes(ok) : w?.no(new Error(error));
   }
+  if (data.id === undefined) return void doing[data.what]?.();
   try {
     line.postMessage({ id: data.id, ok: await doing[data.what](...data.args) });
   } catch (e: any) {

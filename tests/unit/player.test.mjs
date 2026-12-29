@@ -54,12 +54,29 @@ before(() => {
   // small and saying nothing of its colours, lying on its side as a phone has it, and with 10 bits to a colour
   const kinds = {
     small: ["scale=640:360", ["-pix_fmt", "yuv420p"], []],
-    turned: ["scale=1280:720", ["-pix_fmt", "yuv420p", ...colours.slice(2)], ["-display_rotation", "90"]],
+    turned: [
+      "scale=1280:720",
+      ["-pix_fmt", "yuv420p", ...colours.slice(2)],
+      ["-display_rotation", "90"],
+    ],
     deep: ["scale=1280:720", ["-pix_fmt", "yuv420p10le", ...colours.slice(2)], []],
   };
   for (const [name, [vf, how, lies]] of Object.entries(kinds)) {
     const hevc = name === "deep";
-    ffmpeg("-i", at("clip.mp4"), "-t", "1", "-vf", vf, "-an", "-c:v", hevc ? "libx265" : "libx264", ...(hevc ? ["-tag:v", "hvc1", "-x265-params", "log-level=error"] : []), ...how, at(`${name}-.mp4`));
+    ffmpeg(
+      "-i",
+      at("clip.mp4"),
+      "-t",
+      "1",
+      "-vf",
+      vf,
+      "-an",
+      "-c:v",
+      hevc ? "libx265" : "libx264",
+      ...(hevc ? ["-tag:v", "hvc1", "-x265-params", "log-level=error"] : []),
+      ...how,
+      at(`${name}-.mp4`),
+    );
     ffmpeg(...lies, "-i", at(`${name}-.mp4`), "-c", "copy", at(`${name}.mp4`));
   }
   writeFileSync(
@@ -149,7 +166,7 @@ describe("in Chrome", { skip: missing || false }, () => {
             await picture(),
             rendered(footage, frame, at(`f${frame}.png`)),
           );
-          if (process.env.SAY) console.log('ad', flat, frame, mean.toFixed(2), much.toFixed(4));
+          if (process.env.SAY) console.log("ad", flat, frame, mean.toFixed(2), much.toFixed(4));
           assert.ok(mean < 1.5 && much < 0.01, `frame ${frame}: ${mean} apart, ${much} by much`);
         }
         const s = await c.run(`(async () => {
@@ -166,6 +183,8 @@ describe("in Chrome", { skip: missing || false }, () => {
     test(`footage of every kind has a render's colours, ${flat ? "flat" : "whole"}`, () =>
       playing(at("kinds.tsx"), { flat }, async (c, picture) => {
         for (const frame of [5, 15, 25]) {
+          // where there's no chip, Chrome has no HEVC
+          if (frame === 25 && process.env.CI) continue;
           await c.run(`player.seek(${frame})`);
           const { mean, much } = apart(
             await picture(),
