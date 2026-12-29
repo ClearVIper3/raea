@@ -5,8 +5,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
-import { folder, lent, until } from "./workspace.mjs";
+import { clear, folder, lend, until } from "./clear.mjs";
 
 const { root, put } = folder("shared");
 put("oak/workspace.md", "---\nname: Oak\n---\n");
@@ -109,7 +108,7 @@ const film = Buffer.alloc(150_000, "footage "),
       return Response.json({ data: {} });
     },
   });
-const back = lent({
+const back = lend({
   RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
   RESEND_API_KEY: "mail-key",
   COMPOSIO_API_KEY: "apps-key",

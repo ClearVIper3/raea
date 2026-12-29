@@ -257,7 +257,7 @@ h1,
   -webkit-box-orient: vertical;
 }
 .line,
-.flow > .panel > p,
+.flow > .panel > p:not(.wrong),
 .agents article > p,
 .ideate > header p,
 .pop.share > p {

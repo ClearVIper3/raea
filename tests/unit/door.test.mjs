@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
-import { folder, lent } from "./workspace.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
 const { root, put } = folder("doors"),
   person = (name, email, role = "") => `---\nname: ${name}\nemail: ${email}\n${role}---\n`;
@@ -27,7 +26,7 @@ const workos = Bun.serve({
       : Response.json({ code: "invalid_grant" }, { status: 400 });
   },
 });
-const back = lent({
+const back = lend({
   WORKOS_API_KEY: "x",
   WORKOS_CLIENT_ID: "y",
   WORKOS_API: `http://localhost:${workos.port}`,

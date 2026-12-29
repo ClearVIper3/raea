@@ -3,8 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
-import { folder } from "./workspace.mjs";
+import { clear, folder } from "./clear.mjs";
 
 const held = process.platform === "linux" && Bun.which("bwrap"),
   { root, put } = folder("walls");

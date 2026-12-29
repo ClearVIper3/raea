@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
-import { folder, lent } from "./workspace.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
 const { root, put } = folder("ideate");
 put("workspace.md", "---\nname: Oak\nlimit: 1\n---\n");
@@ -59,7 +58,7 @@ const asked = [],
       );
     },
   }),
-  back = lent({
+  back = lend({
     RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
     OPENROUTER_API_KEY: "brain-key",
     CARTESIA_API_KEY: "voice-key",

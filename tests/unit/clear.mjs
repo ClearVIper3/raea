@@ -1,4 +1,4 @@
-// A test's own folder, gone when it's done. Windows won't move or clear away what's open, and a database that was closed
+// What many tests begin and end with. A test's own folder is gone when it's done. Windows won't move or clear away what's open, and a database that was closed
 // stays open there until what read it is forgotten.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,4 +38,14 @@ export function lend(env) {
     };
   Object.entries(env).forEach(set);
   return () => was.forEach(set);
+}
+
+/** Waits for what comes by itself. */
+export async function until(what) {
+  for (let i = 0; i < 200; i++) {
+    const is = await what();
+    if (is) return is;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`it never came: ${what}`);
 }

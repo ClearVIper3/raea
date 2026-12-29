@@ -4,8 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { merge } from "../../sdk/market.ts";
-import { clear } from "./clear.mjs";
-import { folder, lent, until } from "./workspace.mjs";
+import { clear, folder, lend, until } from "./clear.mjs";
 
 const { root, put } = folder("apps"),
   FOLDER = "https://drive.google.com/drive/folders/abcdefghij123";
@@ -80,7 +79,7 @@ const others = Bun.serve({
 });
 let s, back;
 beforeAll(async () => {
-  back = lent({
+  back = lend({
     RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
     COMPOSIO_API_KEY: "test",
     RAEA_MINUTE: "40",

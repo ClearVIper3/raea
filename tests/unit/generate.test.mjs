@@ -3,8 +3,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { clear } from "./clear.mjs";
-import { folder, lent } from "./workspace.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
 const { root, put } = folder("made"),
   dir = join(root, "cedar/may");
@@ -45,7 +44,7 @@ let generate, back;
 beforeAll(async () => {
   put("workspace.md", "---\nname: Oak\nlimit: 40\n---\n");
   put("cedar/may/face.png", "x");
-  back = lent({
+  back = lend({
     RAEA_OUTSIDE: `${made.url}`.replace(/\/$/, ""),
     MADE_API_KEY: "test",
     RAEA_PHONES: "",
