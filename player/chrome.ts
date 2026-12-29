@@ -24,14 +24,7 @@ export async function chrome(url: string, flags: string[] = []) {
         "--mute-audio",
         "--autoplay-policy=no-user-gesture-required",
         ...flags,
-        // a computer with no graphics chip, as GitHub's are, draws WebGPU in software
-        ...(process.env.CI
-          ? [
-              "--enable-unsafe-swiftshader",
-              "--enable-unsafe-webgpu",
-              "--use-webgpu-adapter=swiftshader",
-            ]
-          : []),
+        ...(process.env.CHROME_FLAGS?.split(" ") ?? []),
         "about:blank",
       ],
       { stdio: "ignore" },

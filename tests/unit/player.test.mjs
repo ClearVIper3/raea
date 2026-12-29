@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bundle } from "../../player/build.ts";
@@ -42,7 +42,9 @@ const apart = (a, b) => {
   }
   return { mean: sum / a.length, much: much / a.length };
 };
-const footage = at("footage.tsx");
+const footage = at("footage.tsx"),
+  /** Chrome has it only where the graphics chip does, which no computer of GitHub's has */
+  HEVC = !process.env.CI;
 
 before(() => {
   const from = ["-f", "lavfi", "-i"],
@@ -82,8 +84,8 @@ before(() => {
   writeFileSync(
     at("kinds.tsx"),
     `import { film, Part } from "raea";
-import small from "./small.mp4"; import turned from "./turned.mp4"; import deep from "./deep.mp4";
-export default film({ width: 360, height: 640, frames: 30, view: () => [small, turned, deep].map((src, i) =>
+import small from "./small.mp4"; import turned from "./turned.mp4"; ${HEVC ? 'import deep from "./deep.mp4";' : ""}
+export default film({ width: 360, height: 640, frames: ${HEVC ? 30 : 20}, view: () => [small, turned${HEVC ? ", deep" : ""}].map((src, i) =>
   <Part from={i * 10} frames={10}><video src={src} style={{ width: 360, height: 640 }} /></Part>) });`,
   );
   writeFileSync(
@@ -116,7 +118,10 @@ test("a bundle is a film's own code, and says nothing of this computer", async (
     ],
   );
   assert.ok(!JSON.stringify(flat.bundle).includes(dir));
-  assert.deepEqual([...flat.files.values()], [at("clip.mp4")]);
+  assert.deepEqual(
+    [...flat.files.values()].map((f) => basename(f)),
+    ["clip.mp4"],
+  );
 });
 
 const packages = process.env.RAEA_PLAYER_PACKAGES ?? here("../../node_modules"),
@@ -182,9 +187,7 @@ describe("in Chrome", { skip: missing || false }, () => {
   for (const flat of [false, true])
     test(`footage of every kind has a render's colours, ${flat ? "flat" : "whole"}`, () =>
       playing(at("kinds.tsx"), { flat }, async (c, picture) => {
-        for (const frame of [5, 15, 25]) {
-          // where there's no chip, Chrome has no HEVC
-          if (frame === 25 && process.env.CI) continue;
+        for (const frame of HEVC ? [5, 15, 25] : [5, 15]) {
           await c.run(`player.seek(${frame})`);
           const { mean, much } = apart(
             await picture(),

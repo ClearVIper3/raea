@@ -44,6 +44,8 @@ const FLAT: Record<string, string> = {
   [join(sdk, "footage")]: seam("flat/footage"),
   [join(sdk, "model")]: seam("flat/model"),
 };
+/** Windows says who asks for a module its own way. */
+const same = (path: string) => path.replaceAll("\\", "/");
 const jsx = (moduleName: string): BunPlugin => ({
   name: "jsx",
   setup(b) {
@@ -64,7 +66,7 @@ const seams = (flat: boolean): BunPlugin => ({
       const at = join(a.resolveDir, a.path).replace(/\.ts$/, "");
       // what stands in for a part may build on that part
       if (
-        a.importer.startsWith(join(here, "seams")) &&
+        same(a.importer).startsWith(join(here, "seams")) &&
         at.startsWith(sdk) &&
         at !== join(sdk, "scene")
       )
@@ -81,7 +83,7 @@ const seams = (flat: boolean): BunPlugin => ({
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
       path: flat
         ? seam("flat/three")
-        : a.importer === join(sdk, "stage.ts") && a.path === "three/webgpu"
+        : same(a.importer) === join(sdk, "stage.ts") && a.path === "three/webgpu"
           ? seam("three")
           : three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
     }));
