@@ -124,6 +124,19 @@ export async function probe(file: string): Promise<Probed> {
   };
 }
 
+/** When each frame of a video comes up, in seconds from its first. */
+export async function frameTimes(file: string): Promise<Float64Array> {
+  const { stdout } = await promisify(execFile)(
+      "ffprobe",
+      `-v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0`
+        .split(" ")
+        .concat(file),
+      { maxBuffer: 2 ** 30 },
+    ),
+    at = Float64Array.from(stdout.match(/^-?[\d.]+/gm) ?? [], Number).sort();
+  return at.map((t) => t - at[0]);
+}
+
 /** A file's sound, its channels in turn. One that starts late has silence until then. */
 export async function samples(
   file: string,

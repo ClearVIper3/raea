@@ -1,7 +1,7 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
 import type { ChildProcess } from "node:child_process";
-import { chip, ffmpegPipe, offChip, probe, type Probed } from "./ffmpeg.ts";
+import { chip, ffmpegPipe, frameTimes, offChip, probe, type Probed } from "./ffmpeg.ts";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
@@ -27,7 +27,8 @@ type Reader = {
   next: () => Promise<Buffer | undefined>;
   stop: () => void;
 };
-type Info = NonNullable<Probed["video"]>;
+/** `times` is when each of its frames comes up, in seconds. */
+export type Info = NonNullable<Probed["video"]> & { times: Float64Array };
 
 const plane = (format: any) => {
   const t = new THREE.DataTexture(new Uint8Array(format === THREE.RGFormat ? 2 : 1), 1, 1, format);
@@ -74,9 +75,9 @@ export const info = (src: string) =>
   infos
     .set(
       src,
-      probe(src).then(({ video }) => {
+      Promise.all([probe(src), frameTimes(src)]).then(([{ video }, times]) => {
         if (!video) throw new Error(`${src} has no picture`);
-        return video;
+        return { ...video, times };
       }),
     )
     .get(src)!;
@@ -103,7 +104,10 @@ export function shown(c: Clip, i: Info): Part {
     h / zoom,
   ];
 }
-/** After the dry run: opens nothing yet, but knows every clip, when it's on and what is drawn of it. */
+/** A clip as the dry run left it: when it's on, the part of its picture that's read and how large, and what's shown of that
+ *  at each of its frames. */
+export type Planned = Awaited<ReturnType<typeof plan>>[number];
+/** After the dry run: opens nothing yet, but knows every clip. */
 export async function plan(clips: Clip[]) {
   await Promise.all(clips.map((c) => info(c.props.src)));
   return Promise.all(
@@ -123,10 +127,19 @@ export async function plan(clips: Clip[]) {
         Math.min(even(r - x), i.width - even(x)),
         Math.min(even(b - y), i.height - even(y)),
       ];
+      const size: [number, number] = [even(part[2] * k), even(part[3] * k)],
+        { src, start = 0 } = c.props;
       return {
         from: c.from,
-        frames: c.parts.length,
-        open: () => open(c.props, i, part, [even(part[2] * k), even(part[3] * k)], c.parts.length),
+        src,
+        start,
+        info: i,
+        part,
+        size,
+        shown: all,
+        /** so many of its frames, from one on */
+        open: (first: number, frames: number) =>
+          open({ src, start: start + first / world.fps }, i, part, size, frames),
       };
     }),
   );

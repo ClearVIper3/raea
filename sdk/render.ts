@@ -1,14 +1,15 @@
 // A film to a file: rehearsed once for its cuts and sounds, then drawn frame by frame while FFmpeg writes. A game is drawn
 // from a recording of someone playing it.
 import { DEVICE, encoder, ffmpeg, ffmpegPipe } from "./ffmpeg.ts";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { rmSync, writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { chip, still, video } from "./gpu";
 import type { Film } from "./index";
 import type { Event } from "./input";
 import { layout } from "./layout";
-import { world } from "./scene";
+import { type Piece, shelf } from "./pieces";
+import { type Heard, world } from "./scene";
 import { mix, wav } from "./sound";
 import { Lost, prepare, rehearse, stage } from "./stage";
 
@@ -49,19 +50,63 @@ export async function tried(film: Film) {
     ),
   ];
 }
-export async function write(
-  film: Film,
-  out: string,
-  when: { frame?: number; seconds?: number } = {},
-  played?: Recording,
-  prints?: string,
-  models: string[] = [],
-) {
-  const { width: W, height: H } = film,
+/** A video being written, a frame's planes at a time. It has its name once it's whole. */
+function writer(to: string, W: number, H: number, fps: number) {
+  const part = `${to}.part`,
+    file = ffmpegPipe(
+      [
+        ..."-v error -y".split(" "),
+        ...(DEVICE ? ["-vaapi_device", DEVICE] : []),
+        ...`-f rawvideo -pix_fmt nv12 -s ${W}x${H} -r ${fps} -i pipe:0`.split(" "),
+        ...encoder(),
+        // each begins with a picture that's whole and has none that wait for a later one, so any can follow any
+        ..."-bf 0 -b:v 20M -maxrate 30M -bufsize 40M".split(" "),
+        ..."-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv".split(" "),
+        // in parts, as a page plays it while it's still coming
+        ..."-movflags +empty_moov+default_base_moof+frag_keyframe -f mp4".split(" "),
+        part,
+      ],
+      ["pipe", "inherit", "inherit"],
+    ),
+    // it may stop before the end, and then nothing would ever take the next frame
+    closed = once(file, "close").then(([code]) => {
+      if (code) throw new Error("the video could not be written");
+    });
+  closed.catch(() => {});
+  file.stdin!.on("error", () => {});
+  return {
+    async write(planes: Buffer) {
+      if (!file.stdin!.write(planes)) await Promise.race([once(file.stdin!, "drain"), closed]);
+    },
+    async end() {
+      file.stdin!.end();
+      await closed;
+      renameSync(part, to);
+    },
+  };
+}
+/** What's told while a video is made: how it's put together, and then each piece and the sound as they're there. */
+export type Told =
+  | { film: { width: number; height: number; fps: number; pieces: Piece[]; sound?: string } }
+  | { there: string };
+export type How = {
+  frame?: number;
+  seconds?: number;
+  played?: Recording;
+  prints?: string;
+  models?: string[];
+  /** where its pieces are kept */
+  pieces: string;
+  /** only the pieces, for a page that plays them */
+  tell?: (what: Told) => void;
+};
+
+export async function write(film: Film, out: string, how: How) {
+  const { width: W, height: H, fps = 30 } = film,
+    { played, prints, tell } = how,
     frames = film.frames ?? played?.frames,
-    fps = film.fps ?? 30,
     t0 = performance.now(),
-    wantsStill = out.endsWith(".png");
+    seconds = () => `${((performance.now() - t0) / 1000).toFixed(1)} s`;
   if (W % 4 || H % 2)
     throw new Error(
       `a video can't be ${W}x${H}: its width has to be a multiple of 4, and its height of 2`,
@@ -70,23 +115,17 @@ export async function write(
     throw new Error(
       "it doesn't say how long it is: a film with no <Cut> has frames, as in film({ fps: 30, frames: 120 }), and a game is played with --record, then rendered with --input",
     );
-  const at = Math.min(when.frame ?? Math.round((when.seconds ?? 0) * fps), frames - 1);
-  await prepare(film, models);
-  const known = film.frames ? await rehearse(film) : undefined;
-  let sound =
-    !wantsStill && known?.heard.length ? mix(known.heard, fps, frames, film.lufs) : undefined;
-  const { target, step, draw } = await stage(film, known?.cuts, known?.depth);
-  const cost: Record<string, number> = {};
-  let last = performance.now();
-  const lap = (k: string) => {
-    const n = performance.now();
-    cost[k] = (cost[k] ?? 0) + n - last;
-    last = n;
-  };
-  const events = (f: number) => played?.events.filter((e) => e[0] === f),
-    seen: string[] = [];
-  if (wantsStill) {
-    for (let f = 0; f <= at; f++) await step(f, events(f));
+  await prepare(film, how.models ?? []);
+  const known = film.frames ? await rehearse(film) : undefined,
+    events = (f: number) => played?.events.filter((e) => e[0] === f);
+  if (out.endsWith(".png")) {
+    const at = Math.min(how.frame ?? Math.round((how.seconds ?? 0) * fps), frames - 1),
+      { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, [
+        { from: at, to: at + 1 },
+      ]);
+    // what a game shows comes of every frame before
+    for (let f = 0; f < at; f++) known ? skip(f) : await step(f, events(f));
+    await step(at, events(at));
     draw(at);
     await ffmpeg(
       ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "pipe:0", out],
@@ -94,99 +133,107 @@ export async function write(
     );
     return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
   }
-  const silent = `${out}.silent.mp4`;
-  const codec = encoder();
-  const hw = DEVICE ? ["-vaapi_device", DEVICE] : [];
-  const file = ffmpegPipe(
-    [
-      "-v",
-      "error",
-      "-y",
-      ...hw,
-      "-f",
-      "rawvideo",
-      "-pix_fmt",
-      "nv12",
-      "-s",
-      `${W}x${H}`,
-      "-r",
-      `${fps}`,
-      "-i",
-      "pipe:0",
-      ...codec,
-      "-b:v",
-      "20M",
-      "-maxrate",
-      "30M",
-      "-bufsize",
-      "40M",
-      "-colorspace",
-      "bt709",
-      "-color_primaries",
-      "bt709",
-      "-color_trc",
-      "bt709",
-      "-color_range",
-      "tv",
-      silent,
-    ],
-    ["pipe", "inherit", "inherit"],
-  );
-  // it may stop before the end, and then nothing would ever take the next frame
-  const closed = once(file, "close").then(([code]) => code as number);
-  file.stdin!.on("error", () => {});
-  let way: ReturnType<typeof video> | undefined;
-  lap("start");
-  for (let f = 0; f < frames; f++) {
-    await step(f, events(f));
-    lap("step");
-    draw(f);
-    lap("draw");
-    way ??= video(target, async (planes) => {
-      if (prints) seen.push(md5(planes));
-      if (file.stdin!.write(planes)) return;
-      const drained = new Promise<void>((go) => file.stdin!.once("drain", go));
-      if ((await Promise.race([drained, closed])) !== undefined)
-        throw new Error("the video could not be written");
-    });
-    await way.frame();
-    lap("out");
+
+  const kept = shelf(how.pieces),
+    // a game is another each time it's played
+    all = known?.pieces ?? [{ from: 0, to: frames, name: randomUUID() }],
+    sounds = (heard: Heard[] = [], whole = false) =>
+      heard.length ? mix(heard, fps, frames, film.lufs, whole) : undefined,
+    /** The sound as the video has it, kept as its pieces are. */
+    encoded = async (sound?: Float32Array[]) => {
+      if (!sound) return;
+      const name = `${md5(Buffer.concat(sound.map((c) => new Uint8Array(c.buffer, c.byteOffset, c.byteLength))))}.m4a`;
+      if (!kept.has(name)) {
+        const args =
+          "-f wav -i pipe:0 -c:a aac -b:a 256k -movflags +empty_moov+default_base_moof -frag_duration 2000000 -f mp4";
+        await ffmpeg([...args.split(" "), `${kept.at(name)}.part`], wav(sound));
+        renameSync(`${kept.at(name)}.part`, kept.at(name));
+      }
+      return name;
+    };
+  let mixed = sounds(known?.heard),
+    sound = encoded(await mixed);
+  const todo = all.filter((p) => prints || !kept.has(`${p.name}.mp4`)),
+    seen: string[] = [],
+    cost = { step: 0, draw: 0, out: 0 };
+  if (tell) {
+    const name = await sound;
+    tell({ film: { width: W, height: H, fps, pieces: all, sound: name } });
+    for (const p of all) if (!todo.includes(p)) tell({ there: p.name });
   }
-  await way!.done();
-  file.stdin!.end();
-  const code = await closed;
-  lap("finish");
-  if (code) throw new Error("the video could not be written");
-  if (!known && world.heard.length) sound = mix(world.heard, fps, frames, film.lufs, true);
-  const heard = await sound;
-  lap("sound");
-  if (heard) writeFileSync(`${out}.wav`, wav(heard));
+  if (todo.length) {
+    const { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, todo),
+      writers = todo.map((p) => {
+        let w: ReturnType<typeof writer> | undefined;
+        return () => (w ??= writer(kept.at(`${p.name}.mp4`), W, H, fps));
+      }),
+      ends: Promise<void>[] = [];
+    let last = performance.now(),
+      way: ReturnType<typeof video> | undefined,
+      f = 0,
+      // the frame that comes out next, and the piece it's in: a few behind the one being drawn
+      n = 0,
+      into = 0;
+    const lap = (k: keyof typeof cost) => {
+      const now = performance.now();
+      cost[k] += now - last;
+      last = now;
+    };
+    const take = async (planes: Buffer) => {
+      const { from, to, name } = todo[into],
+        w = writers[into]();
+      writers[into + 1]?.();
+      if (prints) seen.push(md5(planes));
+      await w.write(planes);
+      if (from + ++n < to) return;
+      n = 0;
+      into++;
+      const end = w.end().then(() => tell?.({ there: name }));
+      end.catch(() => {});
+      ends.push(end);
+    };
+    for (const { from, to } of todo) {
+      for (; f < from; f++) skip(f);
+      for (; f < to; f++) {
+        await step(f, events(f));
+        lap("step");
+        draw(f);
+        lap("draw");
+        await (way ??= video(target, take)).frame();
+        lap("out");
+      }
+    }
+    await way!.done();
+    await Promise.all(ends);
+  }
+  if (!known) sound = encoded(await (mixed = sounds(world.heard, true)));
+  const name = await sound;
   if (prints)
     writeFileSync(
       prints,
       JSON.stringify({
         frames: seen,
-        sound: heard?.map((c) => md5(new Uint8Array(c.buffer, c.byteOffset, c.byteLength))),
+        sound: (await mixed)?.map((c) => md5(new Uint8Array(c.buffer, c.byteOffset, c.byteLength))),
       }),
     );
-  await ffmpeg([
-    "-i",
-    silent,
-    ...(heard ? ["-i", `${out}.wav`, "-c:a", "aac", "-b:a", "256k"] : []),
-    "-c:v",
-    "copy",
-    "-movflags",
-    "+faststart",
-    out,
-  ]);
-  lap("join");
-  rmSync(silent);
-  rmSync(`${out}.wav`, { force: true });
-  const s = (performance.now() - t0) / 1000;
-  return `${frames} frames in ${s.toFixed(1)} s on ${chip} (${Object.entries(cost)
-    .map(
-      ([k, v]) =>
-        `${k} ${["step", "draw", "out"].includes(k) ? `${(v / frames).toFixed(1)} ms` : `${(v / 1000).toFixed(1)} s`}`,
-    )
+  if (!tell) {
+    const list = all.map(
+      (p) =>
+        `file 'file:${kept.at(`${p.name}.mp4`).replaceAll("'", "'\\''")}'\nduration ${(p.to - p.from) / fps}\n`,
+    );
+    await ffmpeg(
+      [
+        ..."-f concat -safe 0 -protocol_whitelist file,pipe -i pipe:0".split(" "),
+        ...(name ? ["-i", kept.at(name)] : []),
+        ..."-c copy -movflags +faststart".split(" "),
+        out,
+      ],
+      Buffer.from(`ffconcat version 1.0\n${list.join("")}`),
+    );
+  }
+  kept.tidy();
+  const drawn = todo.reduce((sum, p) => sum + p.to - p.from, 0);
+  return `${frames} frames in ${seconds()} on ${chip} (${drawn} drawn: ${Object.entries(cost)
+    .map(([k, v]) => `${k} ${(v / Math.max(drawn, 1)).toFixed(1)} ms`)
     .join(", ")})`;
 }

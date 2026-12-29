@@ -3,7 +3,7 @@ import { build } from "esbuild";
 import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "./path.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,6 +21,7 @@ const OPTIONS = {
   input: { type: "string" },
   record: { type: "string" },
   hidden: { type: "boolean" },
+  live: { type: "boolean" },
   prints: { type: "string" },
   words: { type: "string" },
   after: { type: "string" },
@@ -352,7 +353,8 @@ const sdk = dirname(fileURLToPath(import.meta.url)),
   three = (name) => join(sdk, "../node_modules/three/build", name),
   dir = mkdtempSync(join(tmpdir(), "raea-")),
   sounds = [],
-  models = [];
+  models = [],
+  media = [];
 const said = (o) => JSON.stringify(o),
   path = (p) => p && resolve(p);
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
@@ -407,6 +409,7 @@ const made = async (scene, run) => {
             },
           );
           b.onLoad({ filter: /.*/, namespace: "media" }, (a) => {
+            media.push(a.path);
             if (/\.(wav|mp3|m4a|ogg)$/i.test(a.path)) sounds.push(a.path);
             if (/\.glb$/i.test(a.path)) models.push(a.path);
             return { contents: `export default ${said(a.path)}` };
@@ -424,11 +427,15 @@ const made = async (scene, run) => {
     ],
   }).catch(() => process.exit(1));
   // raea's own files aren't part of it: going back to how a film was would put them back too
-  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d));
-  return Object.keys(metafile.inputs)
-    .filter((f) => existsSync(f))
-    .map((f) => resolve(f))
-    .filter((f) => !ours.some((d) => f.startsWith(d)));
+  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d)),
+    all = Object.keys(metafile.inputs)
+      .filter((f) => existsSync(f))
+      .map((f) => resolve(f)),
+    raea = (f) => ours.some((d) => f.startsWith(d)),
+    files = all.filter((f) => !raea(f)),
+    stamps = (l) => l.map((f) => `${f} ${statSync(f).size} ${statSync(f).mtimeMs}`).join("\n");
+  // what a kept piece was made by, for whether it still is what it would be
+  return { files, media, made: stamps(all.filter(raea)), code: stamps([...files, ...media]) };
 };
 
 /** A mistake, with the part of whose scene it's in: raea's own insides say nothing to whoever wrote it. */
@@ -496,7 +503,7 @@ try {
 } catch (e) {
   fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e));
 }
-if (!file || (command === "render" && !out)) {
+if (!file || (command === "render" && !out && !v.live)) {
   console.error(HELP);
   process.exit(2);
 }
@@ -515,11 +522,11 @@ try {
 }
 const played = v.input && JSON.parse(readFileSync(v.input, "utf8")),
   db = find(dirname(resolve(file)));
-const files = await made(
+const { files, ...by } = await made(
   file,
   command === "play"
     ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
-    : `import { write } from "./render"; const { all, done, models } = globalThis.raea; if (!(await all?.(film))) { console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, models)); await done?.(film); } process.exit(0);`,
+    : `import { write } from "./render"; const { all, done, models, tell } = globalThis.raea; if (!(await all?.(film))) { const how = await write(film, ${said(path(out ?? ""))}, { ...${said({ ...at, played, prints: path(v.prints), pieces: db ? join(dirname(db), ".pieces") : dir })}, models, tell }); if (!tell) console.log(how); await done?.(film); } process.exit(0);`,
 );
 if (command === "render" && !v.all && v.at === undefined) await mine();
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
@@ -574,6 +581,7 @@ try {
     head = p?.head(),
     project = p && loaded(p, factors);
   const done = async (film) => {
+    if (v.live) return;
     if (named(factors)) console.log(`the video is ${named(factors)}`);
     if (!p || !film.frames || !/\.(mp4|mov)$/.test(out)) return;
     p.still = false;
@@ -581,7 +589,18 @@ try {
       `r${await rendered(p, out, head, factors, project.cut, Math.round((film.frames * 48000) / (film.fps ?? 30)), p.kept(files))}`,
     );
   };
-  globalThis.raea = { beats: beatsOf, sounds, models, project, factors, all: all(p), done };
+  const tell = v.live && ((o) => console.log(JSON.stringify(o)));
+  globalThis.raea = {
+    beats: beatsOf,
+    sounds,
+    models,
+    project,
+    factors,
+    all: all(p),
+    done,
+    tell,
+    ...by,
+  };
   // Solid says a mistake before it throws it, and once is enough
   globalThis.reportError = () => {};
   await import(pathToFileURL(join(dir, "film.mjs")).href);
