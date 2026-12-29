@@ -79,8 +79,8 @@ export const AGENTS: Record<string, Agent> = {
     program: "codex",
     bridge: "@agentclientprotocol/codex-acp@2.18.0",
     asks: "workspace-write",
-    unheld: "external-sandbox",
-    env: (p) => ({ CODEX_PATH: p, CODEX_ACP_EXTERNAL_SANDBOX: "true", ...(process.env.TRY && { CODEX_CONFIG: JSON.stringify({ features: { use_legacy_landlock: true } }) }) }),
+    unheld: "permission-profile:raea",
+    env: (p) => ({ CODEX_PATH: p, ...(!sandboxed() && { CODEX_CONFIG: JSON.stringify({ approval_policy: "untrusted", approvals_reviewer: "user", default_permissions: "raea", permissions: { raea: { filesystem: { ":root": "write" }, network: { enabled: true } } } }) }) }),
   },
   // works with no account too, on models that are free
   opencode: {
@@ -408,7 +408,7 @@ export async function work(
     });
     model = models?.currentModelId?.replace(/\[.*/, "") ?? "";
     // some start out deciding for themselves what they may do, so one that can't be told to ask does nothing here
-    const asks = (!sandboxed() && process.env.TRY !== "held" && a.unheld) || a.asks;
+    const asks = (!sandboxed() && a.unheld) || a.asks;
     if (asks) {
       if (!modes?.availableModes.some((m: any) => m.id === asks))
         throw new Refused(`${name} can't be made to ask before it does something`);

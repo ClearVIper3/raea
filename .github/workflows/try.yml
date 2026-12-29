@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, agent: codex }
-          - { os: ubuntu-24.04, agent: codex, try: held }
           - { os: ubuntu-24.04, agent: codex, try: asks }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
