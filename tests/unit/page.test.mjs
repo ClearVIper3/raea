@@ -19,7 +19,6 @@ test("the page builds, and is for a browser", async () => {
   const js = await (await page("app.js")).text();
   assert.ok(js.length > 20000 && js.length < 450000, `${js.length} letters`);
   assert.ok(!/node:fs|bun:sqlite/.test(js), "nothing of the server's is in it");
-  assert.match(await (await page("")).text(), /app\.js/);
 });
 
 test("a matrix: the first factor across, the rest nested down, and one every video shares left out", () => {

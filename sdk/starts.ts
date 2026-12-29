@@ -65,6 +65,14 @@ export const starts = (root: string): Start[] =>
     }),
   );
 
+/** What's asked for a product, or for something that's none of them. */
+const formOf = (root: string, name?: string) => {
+  const form = flow(root).products.find((x) => x.name === name)?.form;
+  return form?.length ? form : ANYTHING;
+};
+/** When something's due, as a day. */
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+
 /** Makes a project of what was asked for, and says what it's called. */
 export function begin(
   root: string,
@@ -73,9 +81,9 @@ export function begin(
   more: Record<string, string | undefined>,
   strict = true,
 ): string {
-  const product = flow(root).products.find((x) => x.name === f.product);
-  if (f.product && !product) throw new Refused(`there's no product ${f.product}`);
-  const form = product?.form.length ? product.form : ANYTHING,
+  if (f.product && !flow(root).products.some((x) => x.name === f.product))
+    throw new Refused(`there's no product ${f.product}`);
+  const form = formOf(root, f.product),
     missing = strict && lacks(form, f);
   if (missing) throw new Refused(`It needs an answer first: ${missing.name}`);
   const { title, text } = brief(form, f, more),
@@ -113,9 +121,9 @@ export function last(every: string, zone?: string, at = Date.now()): string {
   }
   const [today, now] = clock.format(at).split(" "),
     time = `${m[2].padStart(2, "0")}:${m[3]}`,
-    day = new Date(`${today}T00:00Z`);
+    from = Date.parse(`${today}T00:00Z`);
   for (let back = 0; ; back++) {
-    const d = new Date(day.getTime() - back * 86400e3),
+    const d = new Date(from - back * 86400e3),
       week = d.getUTCDay(),
       fits =
         on === "day" ||
@@ -124,7 +132,7 @@ export function last(every: string, zone?: string, at = Date.now()): string {
           : on === "month"
             ? d.getUTCDate() === 1
             : DAYS[week] === on);
-    if (fits && (back || time <= now)) return `${d.toISOString().slice(0, 10)} ${time}`;
+    if (fits && (back || time <= now)) return `${day(+d)} ${time}`;
   }
 }
 
@@ -157,7 +165,7 @@ export async function found(root: string, s: Start): Promise<Found[]> {
         name: t.name,
         text: t.markdown_description || t.text_content || t.description || t.name,
         url: t.url,
-        due: t.due_date ? new Date(+t.due_date).toISOString().slice(0, 10) : undefined,
+        due: t.due_date ? day(+t.due_date) : undefined,
       }));
   }
   if (name === "slack") {
@@ -189,12 +197,8 @@ export async function found(root: string, s: Start): Promise<Found[]> {
   const plan: Plan = JSON.parse(readFileSync(file, "utf8")),
     of = (x: any, path: string) => path.split(".").reduce((o, k) => (k ? o?.[k] : o), x),
     say = (x: any, path?: string) => {
-      const v = path === undefined ? undefined : of(x, path);
-      return v === undefined || v === null
-        ? ""
-        : typeof v === "object"
-          ? JSON.stringify(v)
-          : `${v}`;
+      const v = path === undefined ? "" : (of(x, path) ?? "");
+      return typeof v === "object" ? JSON.stringify(v) : `${v}`;
     },
     all = of(
       await app(`run/${plan.tool}`, { app: name, args: plan.args ?? {}, may: "read" }),
@@ -222,7 +226,7 @@ export async function found(root: string, s: Start): Promise<Found[]> {
                 .filter(Boolean)
                 .join("\n\n"),
               url: say(x, plan.url) || undefined,
-              due: due ? new Date(due).toISOString().slice(0, 10) : undefined,
+              due: due ? day(due) : undefined,
             },
           ]
         : [];
@@ -230,8 +234,7 @@ export async function found(root: string, s: Start): Promise<Found[]> {
 }
 /** What was found, as the answers to a product's form: the first question has the words, and what's linked is footage. */
 export function filled(root: string, s: Start, f: Omit<Found, "key">): Filled {
-  const product = flow(root).products.find((x) => x.name === s.product),
-    form = product?.form.length ? product.form : ANYTHING,
+  const form = formOf(root, s.product),
     due = form.find((q) => q.kind === "date" && /^due/i.test(q.name));
   return {
     product: s.product,
@@ -249,8 +252,7 @@ export function filled(root: string, s: Start, f: Omit<Found, "key">): Filled {
 }
 /** What another app sent to a start's own address: a form's answers by their questions' names, or whatever it has. */
 export function sent(root: string, s: Start, body: Record<string, unknown>): Filled {
-  const product = flow(root).products.find((x) => x.name === s.product),
-    form = product?.form.length ? product.form : ANYTHING,
+  const form = formOf(root, s.product),
     all = Object.entries(body).flatMap(([k, v]) =>
       ["string", "number"].includes(typeof v) && `${v}`.trim() ? [[k, `${v}`.trim()] as const] : [],
     ),
@@ -278,8 +280,7 @@ export function sent(root: string, s: Start, body: Record<string, unknown>): Fil
   return f;
 }
 /** The question whoever filled a form in still has to answer. */
-export const missing = (root: string, f: Filled) =>
-  lacks(flow(root).products.find((x) => x.name === f.product)?.form ?? ANYTHING, f)?.name;
+export const missing = (root: string, f: Filled) => lacks(formOf(root, f.product), f)?.name;
 /** What's wrong with one, before it's waited for. */
 export function wrong(root: string, s: Start): string | undefined {
   if (!s.space || !existsSync(join(root, s.space, "space.md")))

@@ -21,19 +21,8 @@ const cap = 1 << 18,
 parentPort!
   .on("message", (at: number) => {
     const stdout = ffmpegNow([
-      "-ss",
-      `${at}`,
-      "-i",
-      path,
-      "-frames:v",
-      "1",
-      "-vf",
-      `scale=${width}:${height}`,
-      "-f",
-      "rawvideo",
-      "-pix_fmt",
-      "rgb24",
-      "-",
+      ...["-ss", `${at}`, "-i", path, "-frames:v", "1", "-vf", `scale=${width}:${height}`],
+      ..."-f rawvideo -pix_fmt rgb24 -".split(" "),
     ]);
     if (stdout.length !== width * height * 3) return parentPort!.postMessage({});
     m.HEAPU8.set(stdout, rgb);

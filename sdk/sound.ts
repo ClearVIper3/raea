@@ -39,9 +39,12 @@ export async function ready(h: Heard, seconds?: number) {
 }
 /** What brings a voice to the level every other voice is at, by 12 dB at most. Room tone and silence stay as they are. */
 function evened(sound: Float32Array) {
-  const is = loudness(
-    [0, 1].map((c) => Float32Array.from({ length: sound.length >> 1 }, (_, i) => sound[i * 2 + c])),
-  );
+  const sides = [0, 1].map((c) => {
+      const side = new Float32Array(sound.length >> 1);
+      for (let i = 0; i < side.length; i++) side[i] = sound[i * 2 + c];
+      return side;
+    }),
+    is = loudness(sides);
   return is > -45 ? 10 ** (Math.min(12, Math.max(-12, -23 - is)) / 20) : 1;
 }
 
@@ -189,26 +192,24 @@ function filled(sound: Float32Array[]) {
 
 /** Integrated loudness, ITU-R BS.1770. */
 export function loudness(channels: Float32Array[]) {
-  const stages = [
-    [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585],
-    [1, -2, 1, -1.99004745483398, 0.99007225036621],
-  ];
   const hop = RATE / 10,
     power = new Float64Array(Math.max(Math.floor(channels[0].length / hop), 1));
-  for (const ch of channels) {
-    const z = [0, 0, 0, 0];
-    for (let i = 0; i < power.length * hop && i < ch.length; i++) {
-      let x = ch[i];
-      for (let s = 0; s < 2; s++) {
-        const [b0, b1, b2, a1, a2] = stages[s],
-          y = b0 * x + z[s * 2];
-        z[s * 2] = b1 * x - a1 * y + z[s * 2 + 1];
-        z[s * 2 + 1] = b2 * x - a2 * y;
-        x = y;
+  // two filters, one after the other, written out: a video's sound goes through here many times
+  for (const ch of channels)
+    for (let k = 0, a = 0, b = 0, c = 0, d = 0; k < power.length; k++) {
+      let sum = 0;
+      for (let i = k * hop, to = Math.min(i + hop, ch.length); i < to; i++) {
+        const x = ch[i],
+          y = 1.53512485958697 * x + a,
+          z = y + c;
+        a = -2.69169618940638 * x + 1.69065929318241 * y + b;
+        b = 1.19839281085285 * x - 0.73248077421585 * y;
+        c = -2 * y + 1.99004745483398 * z + d;
+        d = y - 0.99007225036621 * z;
+        sum += (z * z) / hop;
       }
-      power[(i / hop) | 0] += (x * x) / hop;
+      power[k] += sum;
     }
-  }
   const blocks = Array.from(
     { length: Math.max(power.length - 3, 0) },
     (_, i) => (power[i] + power[i + 1] + power[i + 2] + power[i + 3]) / 4,

@@ -3,6 +3,7 @@
 import { createSignal, For, Show } from "solid-js";
 import type { Stage } from "../sdk/edit/steps.ts";
 import { act as change } from "./api.ts";
+import { joined } from "./arrange.ts";
 import { act, agentOf, Button, Cat, Chip, Icon, Words } from "./parts.tsx";
 import { Site } from "./subject.tsx";
 
@@ -24,15 +25,14 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
         };
       }),
     write = (a: Ask, text: string) => setTyped((all) => ({ ...all, [a.id]: text })),
-    answer = (a: Ask) =>
-      [...mine(a), typed()[a.id]?.trim()].filter(Boolean).join(a.accounts ? ", " : ". "),
+    answer = (a: Ask) => joined(a.accounts ? ", " : ". ", ...mine(a), typed()[a.id]?.trim()),
     send = async () => {
       for (const a of p.of)
         await change(p.space, "answer", { project: p.project, args: [`${a.id}`, answer(a)] });
     };
   return (
     <form
-      class="questions"
+      class="questions stack"
       onSubmit={(e) => {
         e.preventDefault();
         if (!answer(now())) return;
@@ -51,21 +51,17 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
       </header>
       <Show when={now()} keyed>
         {(a: Ask) => (
-          <fieldset>
+          <fieldset class="stack">
             <legend>
               <Words of={a.text} />
             </legend>
-            <Show when={a.why}>
-              <p>{a.why}</p>
-            </Show>
+            {a.why && <p class="line">{a.why}</p>}
             <Show when={a.picks}>
               <div class="chips">
                 <For each={a.picks}>
                   {(x) => (
                     <Chip on={mine(a).includes(x)} onPick={() => pick(a, x)}>
-                      <Show when={a.accounts}>
-                        <Site of={x} />
-                      </Show>
+                      {a.accounts && <Site of={x} />}
                       {x.replace(/^https?:\/\/(www\.)?|\/$/g, "")}
                     </Chip>
                   )}
@@ -93,9 +89,7 @@ export function Questions(p: { of: Ask[]; id: string; space: string; project: st
         )}
       </Show>
       <footer>
-        <Show when={at() > 0}>
-          <Button onClick={() => setAt(at() - 1)}>Back</Button>
-        </Show>
+        {at() > 0 && <Button onClick={() => setAt(at() - 1)}>Back</Button>}
         <Button kind="main" submit off={!answer(now())}>
           {last() ? "Answer" : "Next"}
         </Button>

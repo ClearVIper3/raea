@@ -1,43 +1,17 @@
 // Automations: small files that look at what's said and answer with what to take out, or what someone should look at. They run off to the side with a time
 // limit, on a fixed clock and fixed chance, and answer in words and pauses, never in times of their own.
-import { build } from "esbuild";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, real } from "../path.ts";
-import { type Beats, beatsOf } from "./beats.ts";
-import type { Person, Seen, Thing } from "./look.ts";
+import type { Gap, Seen, Shot, Song, Word } from "../automation.d.ts";
+import { beatsOf } from "./beats.ts";
 import { walled } from "../wall.ts";
 
-export type Gap = {
-  from: number;
-  to: number;
-  after: number;
-  before: number;
-  quiet: { from: number; to: number }[];
-};
-type On = { pick: number; source: number };
-export type View = {
-  people: (Omit<Person, "at"> & On & { from: number })[];
-  things: (Thing & On)[];
-  writing: (Thing & On)[];
-  places: (Seen["places"][number] & On)[];
-  sounds: (Seen["sounds"][number] & On)[];
-  words: {
-    id: number;
-    text: string;
-    pick: number;
-    source: number;
-    voice?: string;
-    from: number;
-    to: number;
-  }[];
-  gaps: Gap[] /** when its `song` option names one */;
-  song?: Beats;
-  shots: { pick: number; source: number; from: number; to: number }[];
-};
+/** What an automation is given; `song` is there when its option of that name says which. */
+export type View = { words: Word[]; gaps: Gap[]; shots: Shot[]; song?: Song } & Seen;
 export type Ran = { name: string; code: string; error?: string };
 const HELPERS = `export const automation = (run) => run;
 export const remark = (at, what) => ({ remark: typeof at === "number" ? at : at.from, what });
@@ -56,46 +30,45 @@ export async function runAutomation(
   use: { name: string; options: Record<string, unknown> },
   view: View,
 ): Promise<{ code: string; rows: any[]; error?: string }> {
-  const file = fileOf(dir, use.name);
-  if (!file) return { code: "", rows: [], error: `there's no automations/${use.name}.ts` };
+  const file = fileOf(dir, use.name),
+    failed = (error: string) => ({ code: "", rows: [], error });
+  if (!file) return failed(`there's no automations/${use.name}.ts`);
   if (typeof use.options.song === "string")
     try {
       view = { ...view, song: await beatsOf(join(dir, use.options.song)) };
     } catch (e: any) {
-      return { code: "", rows: [], error: e.message };
+      return failed(e.message);
     }
   let text: string;
   try {
-    text = (
-      await build({
-        entryPoints: [file],
-        bundle: true,
-        write: false,
-        format: "esm",
-        platform: "neutral",
-        logLevel: "silent",
-        plugins: [
-          {
-            name: "raea",
-            setup(b) {
-              b.onResolve({ filter: /^raea\/automation$/ }, () => ({
-                path: "raea",
-                namespace: "raea",
-              }));
-              b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({ contents: HELPERS }));
-              // what it's made of is its space's, or raea's own
-              b.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
-                [dirname(dir), own].some((d) => real(path).startsWith(real(d)))
-                  ? undefined
-                  : { errors: [{ text: `${path} is outside its space` }] },
-              );
-            },
+    const { outputs } = await Bun.build({
+      entrypoints: [file],
+      // or else each file's path would be in it, from whichever folder this was asked in, and `code` with it
+      minify: { whitespace: true },
+      plugins: [
+        {
+          name: "raea",
+          setup(b) {
+            b.onResolve({ filter: /^raea\/automation$/ }, () => ({
+              path: "raea",
+              namespace: "raea",
+            }));
+            b.onLoad({ filter: /.*/, namespace: "raea" }, () => ({
+              contents: HELPERS,
+              loader: "js",
+            }));
+            // what it's made of is its space's, or raea's own
+            b.onLoad({ filter: /.*/ }, ({ path }) => {
+              if (![dirname(dir), own].some((d) => `${real(path)}/`.startsWith(`${real(d)}/`)))
+                throw new Error(`${path} is outside its space`);
+            });
           },
-        ],
-      })
-    ).outputFiles[0].text;
+        },
+      ],
+    });
+    text = await outputs[0].text();
   } catch (e: any) {
-    return { code: "", rows: [], error: e.errors?.[0]?.text ?? e.message };
+    return failed(e.errors?.[0]?.message ?? e.message);
   }
   const code = createHash("sha256").update(text).digest("hex").slice(0, 16);
   // a process of its own: whatever it does with time or memory, it's stopped and nothing else is

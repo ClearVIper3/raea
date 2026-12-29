@@ -1,17 +1,12 @@
 // Ideate's side of the talk, with a stand-in for the model and for Cartesia: what the model is told, what comes of its
 // tools, what it's told back, what is counted, and that the brief it leaves starts a project as a form does.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
+import { clear, folder, lend } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-ideate-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  };
+const { root, put } = folder("ideate");
 put("workspace.md", "---\nname: Oak\nlimit: 1\n---\n");
 put("cedar/space.md", "---\nname: Cedar\nidentity: acme\n---\nSells garden sheds.\n");
 put("cedar/may/brief.md", "---\nname: May\n---\nA shed that costs $& less.\n");
@@ -63,20 +58,19 @@ const asked = [],
       );
     },
   }),
-  env = {
+  back = lend({
     RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
     OPENROUTER_API_KEY: "brain-key",
     CARTESIA_API_KEY: "voice-key",
     COMPOSIO_API_KEY: "apps-key",
-  };
-Object.assign(process.env, env);
+  });
 const { serve } = await import("../../sdk/serve.ts");
 const { filled } = await import("../../sdk/edit/form.ts");
 const s = serve(root, { port: 0, person: "ann" });
 after(() => {
   s.stop();
   others.stop(true);
-  for (const k of Object.keys(env)) delete process.env[k];
+  back();
   clear(root);
 });
 const post = (path, body) =>

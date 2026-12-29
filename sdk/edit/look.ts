@@ -1,7 +1,7 @@
 // Looks through a video once and keeps what it saw as facts: where its shots change, everyone in it with their joints twice
 // a second, and what it shows and says a few times a shot. A cut is framed on them, and automations and checks can ask for
 // them. Nothing here is exact enough to read a caption by: words come from the transcript.
-import { chip, ffmpegPipe, offChip, type Probed } from "../ffmpeg.ts";
+import { APPLE, chip, ffmpegPipe, offChip, type Probed } from "../ffmpeg.ts";
 import { once } from "node:events";
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
@@ -327,18 +327,12 @@ export async function lookThrough(
     [
       "-hide_banner",
       "-nostats",
-      ...(onChip ?? (process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : [])),
+      ...(onChip ?? (APPLE ? ["-hwaccel", "videotoolbox"] : [])),
       "-i",
       path,
       "-filter_complex",
       `[0:v]${small},split[a][b];[a]scale=160:-2,select='gt(scene,0.35)',showinfo,nullsink;[b]fps=${(RATE / EVERY) * FINE}:start_time=0:round=up,pad=${N}:${N}:0:0:0x727272,format=gbrp[o]`,
-      "-map",
-      "[o]",
-      "-fps_mode",
-      "passthrough",
-      "-f",
-      "rawvideo",
-      "-",
+      ..."-map [o] -fps_mode passthrough -f rawvideo -".split(" "),
     ],
     ["ignore", "pipe", "pipe"],
   );
@@ -464,12 +458,13 @@ function voiceIn(voices: Heard["voices"], from: number, to: number) {
 }
 /** How sure it is that a voice is someone's: how much more their mouth moves under it than under the others, counted in how
  *  much that varies anyway. */
-function voiced(looks: Person[], voice: string, voices: Heard["voices"]) {
+function voiced(id: number, looks: Person[], voice: string, voices: Heard["voices"]) {
   const under: number[] = [],
     not: number[] = [];
   for (const p of looks) {
+    if (p.id !== id || p.talks === undefined) continue;
     const v = voices.find((v) => v.from <= p.at && v.to > p.at);
-    if (v && p.talks !== undefined) (v.who === voice ? under : not).push(p.talks);
+    if (v) (v.who === voice ? under : not).push(p.talks);
   }
   if (under.length < 3 || not.length < 3) return 0;
   const mean = (l: number[]) => l.reduce((a, x) => a + x, 0) / l.length,
@@ -499,11 +494,7 @@ export function subject(
         .filter((id) => near.some((p) => p.id === id && p.face!.h > 0.6 * large))
         .map((id) => ({
           id,
-          sure: voiced(
-            people.filter((p) => p.id === id),
-            voice,
-            voices,
-          ),
+          sure: voiced(id, people, voice, voices),
         }))
         .sort((a, b) => b.sure - a.sure);
     if (second && first.sure - second.sure > 1.5) who = first.id;

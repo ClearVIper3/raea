@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
-import { build } from "esbuild";
 import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "./path.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -13,14 +12,16 @@ import { beatsOf } from "./edit/beats.ts";
 import { find, named, open, Refused, start } from "./edit/project.ts";
 import { rendered } from "./edit/review.ts";
 import { SAY } from "./edit/say.ts";
-import { turn } from "./turns.ts";
+import { turn, turnsAt } from "./turns.ts";
 
 const OPTIONS = {
+  help: { type: "boolean", short: "h" },
   at: { type: "string" },
   out: { type: "string", short: "o" },
   input: { type: "string" },
   record: { type: "string" },
   hidden: { type: "boolean" },
+  live: { type: "boolean" },
   prints: { type: "string" },
   words: { type: "string" },
   after: { type: "string" },
@@ -100,7 +101,7 @@ const {
     positionals: [command, ...args],
   } = given,
   [file, out = v.out] = args;
-if (!command || command === "help") {
+if (!command || command === "help" || v.help) {
   const show = (...f) =>
       f
         .map((n) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), n), "utf8"))
@@ -117,199 +118,151 @@ if (!command || command === "help") {
   );
   process.exit(0);
 }
-if (command === "mcp" || command === "skill") {
-  const { mcp, skill } = await import("./mcp.ts");
+const cwd = process.cwd(),
+  told = (what) => console.log(`${what}\n\n`),
+  stopped = (e) => e instanceof Refused || e.name === "Spent";
+/** Does something with the project this folder is in, which is closed again whatever comes of it. */
+const held = async (does) => {
+  const p = open(find(cwd) ?? start(cwd), cwd);
   try {
-    if (command === "mcp") await mcp(args[0]);
-    else console.log(skill(args[0]).join("\n"));
-  } catch (e) {
-    fail(e.message);
+    return await does(p);
+  } finally {
+    p.close();
   }
-  process.exit(0);
-}
-if (command === "work") {
-  const { work } = await import("./agent.ts"),
-    { budget, letMake, Spent } = await import("./budget.ts");
-  try {
-    const { carry, moved, now, stage, undone } = await import("./edit/steps.ts"),
-      say = (what) => console.log(`${what}\n\n`);
+};
+/** Looks at what those a space watches run, and has an agent sort it. */
+const researched = async (space) => {
+  const { research } = await import("./identity.ts"),
+    { sort } = await import("./agent.ts");
+  await research(space, told);
+  await sort(space, file, told);
+};
+/** An app's own things, or one of raea's own, as an agent asks for them too. */
+const used = async (line) => console.log(await (await import("./relay.ts")).use(line));
+/** The commands that are no edit of a cut and no scene. Each does all it's for, and then it's over. */
+const ALONE = {
+  mcp: async () => (await import("./mcp.ts")).mcp(file),
+  skill: async () => console.log((await import("./mcp.ts")).skill(file).join("\n")),
+  app: () => used(process.argv.slice(3)),
+  generate: () =>
+    used([
+      command,
+      JSON.stringify({
+        model: file,
+        prompt: out,
+        out: args[2],
+        with: v.with,
+        seconds: v.seconds && +v.seconds,
+        shape: v.shape,
+        size: v.size,
+        price: v.price,
+        set: Object.fromEntries((v.set ?? []).map((x) => settled(x.split(/=(.*)/s)))),
+      }),
+    ]),
+  async phone() {
+    if (file !== "keep") return used(process.argv.slice(2));
+    (await import("./phone.ts")).keep(out, resolve(args[2]));
+    await new Promise(() => {});
+  },
+  send: async () => (await import("./send.ts")).send(cwd, told),
+  async work() {
+    const { work } = await import("./agent.ts"),
+      { budget, letMake, Spent } = await import("./budget.ts"),
+      { carry, moved, now, stage, undone } = await import("./edit/steps.ts"),
+      { watched } = await import("./identity.ts");
     // one agent carries it as far as the next person
     for (let on = true; on; ) {
-      const its = () => open(find(process.cwd()) ?? start(process.cwd()), process.cwd()),
-        p = its(),
-        { ready = [], apps = [] } = now(stage(p)) ?? {},
-        most = budget(p),
-        made = letMake(p),
-        was = moved(p);
-      p.close();
-      const { research, watched } = await import("./identity.ts");
+      const { ready, apps, space, was, ...may } = await held((p) => {
+        const { ready = [], apps = [] } = now(stage(p)) ?? {};
+        return { ready, apps, space: p.space, was: moved(p), most: budget(p), made: letMake(p) };
+      });
       // with nobody to look at, whoever does the step asks who it should be
-      if (ready.includes("research") && watched(p.space).length) {
-        const { sort } = await import("./agent.ts");
-        await research(p.space, say);
-        await sort(p.space, file, say);
-      }
+      if (ready.includes("research") && watched(space).length) await researched(space);
       try {
-        await work(process.cwd(), file, say, undefined, undefined, {
-          most,
+        await work(cwd, file, told, undefined, undefined, {
+          ...may,
           apps,
-          made,
           reports: ready.includes("research"),
-          undone: () => {
-            const p = its();
-            try {
-              return undone(p, was);
-            } finally {
-              p.close();
-            }
-          },
+          undone: () => held((p) => undone(p, was)),
         });
       } catch (e) {
         if (!(e instanceof Spent && e.ask)) throw e;
         // somebody says whether it's worth more
-        const p = its();
-        await p.edit({ by: "agent", who: "raea" }, () => [{ op: "ask", text: e.message }]);
-        p.close();
-        break;
+        const asks = { op: "ask", text: e.message };
+        return held((p) => p.edit({ by: "agent", who: "raea" }, () => [asks]));
       }
-      const after = its();
-      on = await carry(after, was);
-      after.close();
+      on = await held((p) => carry(p, was));
     }
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "phone" && file === "keep") {
-  const { keep } = await import("./phone.ts");
-  keep(out, resolve(args[2]));
-  await new Promise(() => {});
-}
-if (["app", "generate", "phone"].includes(command)) {
-  const { use } = await import("./relay.ts"),
-    given = {
-      model: file,
-      prompt: out,
-      out: args[2],
-      with: v.with,
-      seconds: v.seconds && +v.seconds,
-      shape: v.shape,
-      size: v.size,
-      price: v.price,
-      set: Object.fromEntries((v.set ?? []).map((x) => settled(x.split(/=(.*)/s)))),
-    };
-  try {
-    console.log(
-      await use(
-        command === "app"
-          ? process.argv.slice(3)
-          : command === "phone"
-            ? process.argv.slice(2)
-            : [command, JSON.stringify(given)],
-      ),
-    );
-  } catch (e) {
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "send") {
-  const { send } = await import("./send.ts");
-  try {
-    await send(process.cwd(), (what) => console.log(`${what}\n\n`));
-  } catch (e) {
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "identity") {
-  const { begin, look, cited } = await import("./identity.ts"),
-    { study } = await import("./agent.ts");
-  try {
-    // in an identity's own folder it looks again
-    let dir = process.cwd(),
-      agent = file;
-    if (!existsSync("identity.md")) {
-      if (!file) throw new Refused(`raea identity LINK`);
-      dir = resolve("identities", begin(process.cwd(), file));
-      agent = out;
-    }
-    const say = (what) => console.log(`${what}\n\n`);
-    const { posts, pages } = await look(dir, say);
-    if (posts.length + pages.length) {
-      await study(dir, agent, say);
-      cited(dir);
-    }
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "workflow") {
-  const { reshape } = await import("./agent.ts"),
-    { faults } = await import("./edit/steps.ts"),
-    say = (what) => console.log(`${what}\n\n`);
-  try {
+  },
+  async identity() {
+    const { begin, look, cited } = await import("./identity.ts"),
+      { study } = await import("./agent.ts"),
+      // in an identity's own folder it looks again
+      again = existsSync("identity.md");
+    if (!again && !file) throw new Refused("raea identity LINK");
+    const dir = again ? cwd : resolve("identities", begin(cwd, file)),
+      { posts, pages } = await look(dir, told);
+    if (!posts.length && !pages.length) return;
+    await study(dir, again ? file : out, told);
+    cited(dir);
+  },
+  async workflow() {
     if (!file)
       throw new Refused(
         'what should be different? raea workflow "the client approves the script first"',
       );
-    const { app, has } = await import("./outside.ts"),
-      dir = existsSync("workflow") ? resolve("workflow") : process.cwd(),
+    const { reshape } = await import("./agent.ts"),
+      { faults } = await import("./edit/steps.ts"),
+      { app, has } = await import("./outside.ts"),
+      dir = existsSync("workflow") ? resolve("workflow") : cwd,
       // what it writes of an app is tried first, by looking
       apps = has("apps") ? (await app("accounts").catch(() => [])).map((a) => a.app) : [];
-    await reshape(dir, file, out, say, apps);
+    await reshape(dir, file, out, told, apps);
     const wrong = faults(dirname(dir));
-    if (wrong.length) await reshape(dir, wrong.join("\n"), out, say, apps);
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "research") {
-  const { research } = await import("./identity.ts"),
-    { sort } = await import("./agent.ts"),
-    say = (what) => console.log(`${what}\n\n`);
-  try {
+    if (wrong.length) await reshape(dir, wrong.join("\n"), out, told, apps);
+  },
+  async research() {
     if (!existsSync("space.md")) throw new Refused("this isn't a space: there's no space.md");
-    await research(process.cwd(), say);
-    await sort(process.cwd(), file, say);
-  } catch (e) {
-    if (!(e instanceof Refused || e.name === "Spent")) throw e;
-    fail(e.message);
-  }
-  process.exit(0);
-}
-if (command === "restore") {
-  const { bucket, restore } = await import("./keep.ts"),
-    from = bucket();
-  if (!file || !from)
-    fail("raea restore FOLDER [WORKSPACE] [--at 2027-01-09T10:00Z], with S3_BUCKET and its keys");
-  const n = await restore(resolve(file), from, { only: out, ...(v.at && { at: new Date(v.at) }) });
-  console.log(`${n} files are back`);
-  process.exit(0);
-}
-if (command === "serve") {
-  const { serve } = await import("./serve.ts"),
-    s = serve(file ?? ".", {
+    await researched(cwd);
+  },
+  async restore() {
+    const { bucket, restore } = await import("./keep.ts"),
+      from = bucket();
+    if (!file || !from)
+      throw new Refused(
+        "raea restore FOLDER [WORKSPACE] [--at 2027-01-09T10:00Z], with S3_BUCKET and its keys",
+      );
+    const at = v.at && { at: new Date(v.at) };
+    console.log(`${await restore(resolve(file), from, { only: out, ...at })} files are back`);
+  },
+  async serve() {
+    const s = (await import("./serve.ts")).serve(file ?? ".", {
       ...(v.port && { port: +v.port }),
       ...(v.person && { person: v.person }),
       ...(v.socket && { socket: resolve(v.socket) }),
     });
-  // so an agent outside it can have something shown here: raea mcp
-  if (!v.socket) (await import("./mcp.ts")).opened({ url: s.url, root: resolve(file ?? ".") });
-  console.log(s.url);
-  // whatever it started ends with it
-  for (const how of ["SIGTERM", "SIGINT"])
-    process.once(how, () => {
-      s.stop();
-      process.exit(0);
-    });
-  await new Promise(() => {});
+    // so an agent outside it can have something shown here: raea mcp
+    if (!v.socket) (await import("./mcp.ts")).opened({ url: s.url, root: resolve(file ?? ".") });
+    console.log(s.url);
+    // whatever it started ends with it
+    for (const how of ["SIGTERM", "SIGINT"])
+      process.once(how, () => {
+        s.stop();
+        process.exit(0);
+      });
+    await new Promise(() => {});
+  },
+};
+if (Object.hasOwn(ALONE, command)) {
+  try {
+    await ALONE[command]();
+  } catch (e) {
+    // in an agent's work and in the server, what isn't for whoever asked is raea's own mistake
+    const ours = ["work", "identity", "workflow", "research", "restore", "serve"].includes(command);
+    if (ours && !stopped(e)) throw e;
+    fail(e.message);
+  }
+  process.exit(0);
 }
 // a scene is somebody's code, so where there's a wall it runs behind one, with its own space and no internet
 if ((command === "render" || (command === "check" && file)) && !process.env.RAEA_WALLED) {
@@ -317,7 +270,7 @@ if ((command === "render" || (command === "check" && file)) && !process.env.RAEA
     { SECRET } = await import("./outside.ts"),
     { MODELS } = await import("../zoo/models.ts"),
     from = dirname(resolve(file ?? ".")),
-    turns = process.env.RAEA_TURNS ?? process.env.RAEA_HOME ?? join(homedir(), ".raea"),
+    turns = turnsAt(),
     change = [dirname(find(from) ?? start(from)), turns],
     line = walled(process.argv, {
       change,
@@ -349,37 +302,40 @@ if (!["render", "play"].includes(command) && !COMMANDS[command])
 /** Reading and rendering wait their turn on this computer. */
 const mine = () => turn(() => console.error("waiting for a turn"));
 const sdk = dirname(fileURLToPath(import.meta.url)),
-  three = (name) => join(sdk, "../node_modules/three/build", name),
+  /** Where a file or a package of raea's own is. */
+  own = (name) => Bun.resolveSync(name, sdk),
+  three = (name) => own(`../node_modules/three/build/${name}`),
   dir = mkdtempSync(join(tmpdir(), "raea-")),
   sounds = [],
-  models = [];
+  models = [],
+  media = [];
 const said = (o) => JSON.stringify(o),
   path = (p) => p && resolve(p);
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 /** Bundles a scene with what's to be done with it, and says which files it's made of. */
 const made = async (scene, run) => {
   if (!existsSync(scene)) fail(`there's no file ${scene}`);
-  const { metafile } = await build({
-    stdin: { contents: `import film from ${said(resolve(scene))}; ${run}`, resolveDir: sdk },
+  const start = fileURLToPath(new URL("film-to-run.ts", import.meta.url)); // there's no such file: `files` has it
+  const { metafile } = await Bun.build({
+    entrypoints: [start],
+    files: { [start]: `import film from ${said(resolve(scene))}; ${run}` },
     metafile: true,
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    outfile: join(dir, "film.mjs"),
+    target: "bun",
+    outdir: dir,
+    naming: "film.mjs",
     conditions: ["browser"],
     define: { "process.env.NODE_ENV": '"production"' },
-    logLevel: "error",
-    nodePaths: [join(sdk, "../node_modules")],
-    banner: {
-      js: 'import{createRequire as __r}from"node:module";const require=__r(import.meta.url);',
-    },
     plugins: [
       {
         name: "raea",
         setup(b) {
-          b.onResolve({ filter: /^raea$/ }, () => ({ path: join(sdk, "index.tsx") }));
+          b.onResolve({ filter: /^raea$/ }, () => ({ path: own("./index.tsx") }));
           b.onResolve({ filter: /^standardized-audio-context$/ }, () => ({
-            path: join(sdk, "tone-host.ts"),
+            path: own("./tone-host.ts"),
+          }));
+          // the one that draws: asked as Bun would ask, it's the one for a server
+          b.onResolve({ filter: /^solid-js$/ }, () => ({
+            path: own("../node_modules/solid-js/dist/solid.js"),
           }));
           b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
             path: three(a.path === "three/tsl" ? "three.tsl.js" : "three.webgpu.js"),
@@ -389,10 +345,10 @@ const made = async (scene, run) => {
           }));
           b.onResolve(
             { filter: /^(@kmamal\/(gpu|sdl)|node-web-audio-api|@takumi-rs\/core)$/ },
-            (a) => {
-              const url = import.meta.resolve(a.path);
-              return { path: a.kind === "require-call" ? fileURLToPath(url) : url, external: true };
-            },
+            (a) => ({
+              path: a.kind === "require-call" ? own(a.path) : import.meta.resolve(a.path),
+              external: true,
+            }),
           );
           b.onResolve(
             {
@@ -401,15 +357,23 @@ const made = async (scene, run) => {
             },
             (a) => {
               const path = resolve(a.resolveDir, a.path);
-              return existsSync(path)
-                ? { path, namespace: "media" }
-                : { errors: [{ text: `there's no file ${a.path}` }] };
+              if (!existsSync(path)) throw new Error(`there's no file ${a.path}`);
+              return { path, namespace: "media" };
             },
           );
+          // a scene is anywhere, and has raea's packages as if it were here
+          b.onResolve({ filter: /^[@\w][^:]*$/ }, (a) => {
+            if (a.importer.includes("node_modules")) return;
+            try {
+              const path = own(a.path);
+              return path.includes("node_modules") ? { path } : undefined;
+            } catch {}
+          });
           b.onLoad({ filter: /.*/, namespace: "media" }, (a) => {
+            media.push(a.path);
             if (/\.(wav|mp3|m4a|ogg)$/i.test(a.path)) sounds.push(a.path);
             if (/\.glb$/i.test(a.path)) models.push(a.path);
-            return { contents: `export default ${said(a.path)}` };
+            return { contents: `export default ${said(a.path)}`, loader: "js" };
           });
           b.onLoad({ filter: /\.tsx$/ }, (a) => ({
             contents: transform(readFileSync(a.path, "utf8"), {
@@ -422,17 +386,40 @@ const made = async (scene, run) => {
         },
       },
     ],
-  }).catch(() => process.exit(1));
+  }).catch((e) =>
+    fail(
+      (e.errors ?? [e])
+        .map(({ position: at, message }) =>
+          at?.line
+            ? `${relative(process.cwd(), at.file)}:${at.line}: ${message}\n    ${at.lineText.trim()}`
+            : `${at?.file ? `${relative(process.cwd(), at.file)}: ` : ""}${message}`,
+        )
+        .join("\n"),
+    ),
+  );
   // raea's own files aren't part of it: going back to how a film was would put them back too
-  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d));
-  return Object.keys(metafile.inputs)
-    .filter((f) => existsSync(f))
-    .map((f) => resolve(f))
-    .filter((f) => !ours.some((d) => f.startsWith(d)));
+  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d)),
+    // in an order of their own: a bundler's is another each time
+    all = Object.keys(metafile.inputs)
+      .filter((f) => existsSync(f))
+      .map((f) => resolve(f))
+      .sort(),
+    raea = (f) => ours.some((d) => f.startsWith(d)),
+    files = all.filter((f) => !raea(f)),
+    stamps = (l) => l.map((f) => `${f} ${statSync(f).size} ${statSync(f).mtimeMs}`).join("\n");
+  // what a kept piece was made by, for whether it still is what it would be
+  return {
+    files,
+    media,
+    made: stamps(all.filter(raea)),
+    code: stamps([...files, ...media.sort()]),
+  };
 };
 
 /** A mistake, with the part of whose scene it's in: raea's own insides say nothing to whoever wrote it. */
 function placed(e) {
+  if (process.platform === "linux" && `${e.stack}`.includes("node-web-audio-api/load-native"))
+    return "music here needs two of the system's own libraries: sudo apt install libasound2t64 libpipewire-0.3-0";
   const built = join(dir, "film.mjs"),
     lines = existsSync(built) ? readFileSync(built, "utf8").split("\n") : [];
   for (const [, , name, at] of `${e.stack}`.matchAll(
@@ -496,7 +483,7 @@ try {
 } catch (e) {
   fail(e instanceof Refused || e.name === "Lost" ? e.message : (e.stack ?? e));
 }
-if (!file || (command === "render" && !out)) {
+if (!file || (command === "render" && !out && !v.live)) {
   console.error(HELP);
   process.exit(2);
 }
@@ -515,11 +502,13 @@ try {
 }
 const played = v.input && JSON.parse(readFileSync(v.input, "utf8")),
   db = find(dirname(resolve(file)));
-const files = await made(
+// a page looks for them in its space, which may have no database yet
+const space = db ? dirname(db) : v.live && dirname(dirname(resolve(file)));
+const { files, ...by } = await made(
   file,
   command === "play"
     ? `import { play } from "./play"; console.log(await play(film, { ...${said({ record: path(v.record), played, hidden: v.hidden, prints: path(v.prints) })}, sounds: globalThis.raea.sounds, models: globalThis.raea.models })); process.exit(0);`
-    : `import { write } from "./render"; const { all, done, models } = globalThis.raea; if (!(await all?.(film))) { console.log(await write(film, ${said(path(out))}, ${said(at)}, ${said(played)}, ${said(path(v.prints))}, models)); await done?.(film); } process.exit(0);`,
+    : `import { write } from "./render"; const { all, done, models, tell } = globalThis.raea; if (!(await all?.(film))) { const how = await write(film, ${said(path(out ?? ""))}, { ...${said({ ...at, played, prints: path(v.prints), pieces: space ? join(space, ".pieces") : dir })}, models, tell }); if (!tell) console.log(how); await done?.(film); } process.exit(0);`,
 );
 if (command === "render" && !v.all && v.at === undefined) await mine();
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
@@ -574,6 +563,7 @@ try {
     head = p?.head(),
     project = p && loaded(p, factors);
   const done = async (film) => {
+    if (v.live) return;
     if (named(factors)) console.log(`the video is ${named(factors)}`);
     if (!p || !film.frames || !/\.(mp4|mov)$/.test(out)) return;
     p.still = false;
@@ -581,7 +571,18 @@ try {
       `r${await rendered(p, out, head, factors, project.cut, Math.round((film.frames * 48000) / (film.fps ?? 30)), p.kept(files))}`,
     );
   };
-  globalThis.raea = { beats: beatsOf, sounds, models, project, factors, all: all(p), done };
+  const tell = v.live && ((o) => console.log(JSON.stringify(o)));
+  globalThis.raea = {
+    beats: beatsOf,
+    sounds,
+    models,
+    project,
+    factors,
+    all: all(p),
+    done,
+    tell,
+    ...by,
+  };
   // Solid says a mistake before it throws it, and once is enough
   globalThis.reportError = () => {};
   await import(pathToFileURL(join(dir, "film.mjs")).href);

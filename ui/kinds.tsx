@@ -23,14 +23,14 @@ export const Kinds = (p: {
   star?: JSX.Element;
   children: JSX.Element;
 }) => (
-  <section class={["kind", { open: p.is === "comments" }]} aria-label={KINDS[p.is][0]}>
+  <section class={["kind card", { open: p.is === "comments" }]} aria-label={KINDS[p.is][0]}>
     <header>
       <Icon name={KINDS[p.is][1]} />
       <b>{KINDS[p.is][0]}</b>
-      <small>{p.note}</small>
+      <small class="cut">{p.note}</small>
       {p.star}
     </header>
-    <div>{p.children}</div>
+    <div class="stack">{p.children}</div>
   </section>
 );
 
@@ -79,9 +79,7 @@ export const Star = (p: {
         >
           <Icon name="star" />
           <Show when={!p.bare}>{mine(who()) ? "Starred" : `Star ${p.is}`}</Show>
-          <Show when={who().length}>
-            <small>{who().length}</small>
-          </Show>
+          {who().length > 0 && <small>{who().length}</small>}
         </button>
         <Show when={p.decide}>
           <button

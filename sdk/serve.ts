@@ -18,13 +18,14 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { COMMANDS, command } from "./edit/commands.ts";
 import { agents, FETCHED, fetched } from "./agent.ts";
-import { door } from "./door.ts";
+import { door, json, listen, strange } from "./door.ts";
 import {
   identities,
   whose,
   open,
   page as told,
   pages,
+  type Project,
   projectsIn,
   Refused,
   spacesIn,
@@ -35,18 +36,20 @@ import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
 import { monthly, used } from "./budget.ts";
 import { ideate, voice } from "./ideate.ts";
+import { lives } from "./live.ts";
 import { begin, gather, spent, tidy, watching } from "./identity.ts";
 import * as ways from "./starts.ts";
 import type { Filled } from "./edit/form.ts";
 import { due, postings, read as readAds } from "./ads.ts";
 import type { Learned } from "./edit/learned.ts";
 import { drawn } from "./edit/report.ts";
+import { workspacesIn } from "./keep.ts";
 import { phone } from "./phone.ts";
 import { again, folders, isLink, look as follow, placed } from "./apps.ts";
 import type { App } from "./market.ts";
 import { CLIENT, shared, theirs } from "./edit/review.ts";
 import { app, has } from "./outside.ts";
-import { type News, news, tell as write } from "./send.ts";
+import { news, tell as write } from "./send.ts";
 import { signedIn, signIn, signInCode, signOut, stopSignIns } from "./signin.ts";
 import { atOnce } from "./turns.ts";
 
@@ -64,7 +67,9 @@ const WORK = "work",
   SEND = "send",
   /** days a test may go on before what's known of it is said */
   TESTED = 14,
-  AGENTS = 4;
+  AGENTS = 4,
+  /** What an agent does, or what goes out: none of it needs much of this computer. */
+  LIGHT = [WORK, IDENTITY, RESEARCH, WORKFLOW, SEND];
 /** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
 const stills = new Map<string, Promise<Buffer>>();
 let drawing = Promise.resolve<unknown>(0);
@@ -93,7 +98,17 @@ const guestOf = (name: string) =>
     .slice(0, 40)}`;
 /** What a program said, without what the graphics driver has to say each time. */
 const plain = (said: string) => said.replace(/^Warning: maxDynamic.*\n?/gm, "").trim();
-const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
+const nothing = (what = "there's nothing here") => json({ error: what }, 404);
+/** What somebody outside sends, which is never much: no link lets anybody fill this computer's memory. */
+async function little(req: Request, most: number): Promise<any> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const p of (req.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    if ((size += p.length) > most) throw new Refused("that's too long");
+    parts.push(p);
+  }
+  return JSON.parse(`${Buffer.concat(parts)}`);
+}
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export type Job = {
   id: number;
@@ -107,6 +122,9 @@ export type Job = {
 
 /** Whoever is asking, and whether they run the workspace. */
 type Who = { person: string; admin: boolean; email?: string };
+const runs = (who: Who, does: string) => {
+  if (!who.admin) throw new Refused(`ask somebody who runs the workspace to ${does}`);
+};
 function workspace(root: string, socket = false) {
   const db = new DatabaseSync(join(root, "jobs.db"), { timeout: 10000 });
   db.exec(
@@ -116,9 +134,9 @@ function workspace(root: string, socket = false) {
      UPDATE job SET state = 'waiting' WHERE state = 'running';`,
   );
   const running = new Map<number, ChildProcess>(),
-    listeners = new Set<(what: string) => void>(),
+    listeners = new Set<(what: object) => void>(),
     tell = (what: object) => {
-      for (const l of listeners) l(`data: ${JSON.stringify(what)}\n\n`);
+      for (const l of listeners) l(what);
     };
   const jobs = (space?: string): Job[] =>
     (
@@ -126,9 +144,11 @@ function workspace(root: string, socket = false) {
         .prepare("SELECT * FROM job WHERE ? IS NULL OR space = ? ORDER BY id DESC LIMIT 200")
         .all(space ?? null, space ?? null) as any[]
     ).map(({ tries, args, ...j }) => ({ ...j, args: JSON.parse(args) }));
+  const job = (id: number) => jobs().find((j) => j.id === id),
+    ahead = (j?: Job) => !!j && ["waiting", "running"].includes(j.state);
   const mark = (id: number, state: Job["state"], said: string) => {
     db.prepare("UPDATE job SET state = ?, said = ? WHERE id = ?").run(state, said, id);
-    tell({ job: jobs().find((j) => j.id === id) });
+    tell({ job: job(id) });
   };
 
   /** A path in the workspace, and never out of it, by a link either. */
@@ -142,6 +162,17 @@ function workspace(root: string, socket = false) {
     if (!spacesIn(root).includes(name)) throw new Refused(`there's no space ${name}`);
     return inside(name);
   };
+  const projectAt = (space: string, project: string) =>
+    open(join(root, space, "raea.db"), inside(space, project));
+  /** What's read of a project, which isn't left open whatever comes of it. */
+  function read<T>(space: string, project: string, reads: (p: Project) => T): T {
+    const p = projectAt(space, project);
+    try {
+      return reads(p);
+    } finally {
+      p.close();
+    }
+  }
 
   function next() {
     const { paused, limit = Number.POSITIVE_INFINITY } = settings();
@@ -150,7 +181,7 @@ function workspace(root: string, socket = false) {
     for (;;) {
       const all = jobs(),
         on = all.filter((j) => j.state === "running"),
-        works = (j: Job) => [WORK, IDENTITY, RESEARCH, WORKFLOW, SEND].includes(j.args[0]),
+        works = (j: Job) => LIGHT.includes(j.args[0]),
         j = all.findLast(
           (j) =>
             j.state === "waiting" &&
@@ -162,18 +193,28 @@ function workspace(root: string, socket = false) {
                 // nothing's made of footage that isn't all here yet
                 (j.args[0] === WORK &&
                   all.some(
-                    (o) =>
-                      o.args[0] === "add" &&
-                      o.space === j.space &&
-                      o.id < j.id &&
-                      ["waiting", "running"].includes(o.state),
+                    (o) => o.args[0] === "add" && o.space === j.space && o.id < j.id && ahead(o),
                   )))
             ),
         );
       if (!j) return;
       db.prepare("UPDATE job SET tries = tries + 1 WHERE id = ?").run(j.id);
+      const missed = (why: string) => {
+        mark(j.id, "failed", why);
+        const says = why.split("\n").filter(Boolean).at(-1) ?? "";
+        failed.push({ ...j, when: new Date().toISOString(), says });
+      };
+      // it may have waited long, and its folder is somebody's to move or to change for a link
+      let cwd: string;
+      try {
+        cwd = inside(j.space, j.project);
+        if (!existsSync(cwd)) throw new Refused("its folder isn’t there any more");
+      } catch (e: any) {
+        missed(e.message);
+        continue;
+      }
       const child = spawn(process.execPath, [CLI, ...j.args], {
-        cwd: inside(j.space, j.project),
+        cwd,
         env: { ...process.env, RAEA_AGENT: j.who, RAEA_PERSON: undefined },
         stdio: ["ignore", "pipe", "pipe"],
         // with whatever it starts, so all of it can be stopped; on Windows that would open a window
@@ -189,22 +230,22 @@ function workspace(root: string, socket = false) {
       };
       child.stdout!.on("data", hear);
       child.stderr!.on("data", hear);
-      child.on("close", (code) => {
-        if (!running.delete(j.id)) return; // the server itself is stopping
-        if (jobs().find((x) => x.id === j.id)?.state === "running") {
-          mark(j.id, code ? "failed" : "done", plain(said));
-          if (code)
-            failed.push({
-              ...j,
-              when: new Date().toISOString(),
-              says: plain(said).split("\n").filter(Boolean).at(-1) ?? "",
-            });
+      const ended = (code: number | null) => {
+        if (!running.delete(j.id)) return; // the server itself is stopping, or this was said already
+        if (job(j.id)?.state === "running") {
+          if (code) missed(plain(said));
           else {
+            mark(j.id, "done", plain(said));
             if ([WORK, SEND].includes(j.args[0])) settle(j.space, j.project);
             if ([WORK, ...HEAVY].includes(j.args[0])) gathers(j.space);
           }
         }
         next();
+      };
+      child.on("close", ended);
+      child.on("error", (e) => {
+        said = e.message;
+        ended(1);
       });
     }
   }
@@ -228,21 +269,16 @@ function workspace(root: string, socket = false) {
   };
   function stop(id: number) {
     const child = running.get(id);
-    if (!child && jobs().find((j) => j.id === id)?.state !== "waiting")
+    if (!child && job(id)?.state !== "waiting")
       throw new Refused(`job ${id} isn't waiting or running`);
     mark(id, "stopped", "");
     if (child) halt(child);
   }
 
-  const failed: { space: string; project: string; id: number; when: string; says: string }[] = [],
-    projectAt = (space: string, project: string) =>
-      open(join(root, space, "raea.db"), inside(space, project));
+  const failed: { space: string; project: string; id: number; when: string; says: string }[] = [];
   /** What happens by itself where a project has got to: something's sent, or whoever it's for can see it. */
   function settle(space: string, project: string) {
-    const p = projectAt(space, project),
-      at = now(stage(p)),
-      is = shared(p.log());
-    p.close();
+    const [at, is] = read(space, project, (p) => [now(stage(p)), shared(p.log())]);
     // what anyone could see is posted once a person says so, and never by itself
     if (postings(join(root, space), at).length) return;
     if (at?.by === "send") return void begins(space, project, SEND, [SEND]);
@@ -254,7 +290,7 @@ function workspace(root: string, socket = false) {
       .prepare("INSERT INTO job (space, project, who, args) VALUES (?, ?, ?, ?)")
       .run(space, project, who, JSON.stringify(line));
     next();
-    return jobs().find((j) => j.id === Number(lastInsertRowid))!;
+    return job(Number(lastInsertRowid))!;
   }
   /** A command on a space, as it's typed: { project: "may", args: ["212-240"], in: "opening=price" }. */
   async function ask(space: string, name: string, body: any, person: string): Promise<any> {
@@ -271,8 +307,9 @@ function workspace(root: string, socket = false) {
       from = inside(about ? space : spaceAt(space), project);
     if (!existsSync(about === IDENTITY ? join(from, "identity.md") : from))
       throw new Refused(`there's no project ${project} in ${space}`);
-    const files = [HEAVY.includes(name) || name === "check" ? args : [], options.set ?? []].flat();
-    for (const f of [...files, ...["words", "input", "prints"].flatMap((k) => options[k] ?? [])])
+    const files = HEAVY.includes(name) || name === "check" ? args : [],
+      named = ["set", "words", "input", "prints", "out", "record"];
+    for (const f of [...files, ...named.flatMap((k) => options[k] ?? [])])
       if (!(name === "add" && isLink(`${f}`))) inside(from, `${f}`.replace(/^\w+=/, ""));
     const typed = Object.entries(options).flatMap(([k, v]) =>
         v === true ? [`--${k}`] : [v].flat().flatMap((x) => [`--${k}=${x}`]),
@@ -294,13 +331,11 @@ function workspace(root: string, socket = false) {
         );
       if (same) return same;
       // what's to be done where it is may only be to send it
-      if (name === WORK) {
-        const p = existsSync(join(root, space, "raea.db")) && projectAt(space, project),
-          sends = p && now(stage(p))?.by === "send";
-        if (p) p.close();
-        if (sends) return begins(space, project, person, [SEND]);
-      }
-      return begins(space, project, person, line);
+      const sends =
+        name === WORK &&
+        existsSync(join(root, space, "raea.db")) &&
+        read(space, project, (p) => now(stage(p))?.by === "send");
+      return begins(space, project, person, sends ? [SEND] : line);
     }
     // a scene is code, which runs in a raea of its own
     if (name === "check" && args.length) {
@@ -319,13 +354,11 @@ function workspace(root: string, socket = false) {
     const done = await command(name as any, args, { ...options, person }, from);
     // what raea was waiting for, or was handed: it goes on with it
     if (["step", "answer"].includes(name)) {
-      const p = open(join(root, space, "raea.db"), from),
-        at = stage(p),
+      const at = read(space, project, stage),
         mine =
           name === "step"
             ? now(at)?.by === "raea"
             : at.asks.some((a) => `${a.id}` === `${args[0]}`) && at.asks.every((a) => a.answer);
-      p.close();
       if (mine) await ask(space, WORK, { project }, person);
       else if (name === "step") settle(space, project);
     }
@@ -423,19 +456,14 @@ function workspace(root: string, socket = false) {
     agent: string,
     { code, out, fetch }: { code?: string; out?: boolean; fetch?: boolean },
   ) {
-    if (fetch) {
-      await fetched(agent);
-      return look(agent);
-    }
-    if (out) {
-      await signOut(agent);
-      return look(agent);
-    }
     if (code) return signInCode(agent, code.trim());
-    return signIn(agent, (wrong) => {
-      if (wrong) tell({ signin: agent, wrong });
-      void look(agent);
-    });
+    if (!fetch && !out)
+      return signIn(agent, (wrong) => {
+        if (wrong) tell({ signin: agent, wrong });
+        void look(agent);
+      });
+    await (fetch ? fetched : signOut)(agent);
+    return look(agent);
   }
   /** What the workspace is called, and which agent works in it: workspace.md. */
   const settings = () => {
@@ -491,16 +519,20 @@ function workspace(root: string, socket = false) {
     jobs: jobs(),
   });
 
+  const live = lives(halt);
   // whatever changes a space, here or on the command line, says so to every page that's open
   const later = new Map<string, ReturnType<typeof setTimeout>>(),
     watcher = watch(root, { recursive: true }, (_, file) => {
-      const [space] = `${file ?? ""}`.split(sep);
-      if (!space || /^jobs\.db/.test(space) || /-(journal|wal|shm)$/.test(`${file}`)) return;
+      const [space] = `${file ?? ""}`.split(/[\\/]/); // Windows says it its own way
+      if (!space || /^jobs\.db|(^|[\\/])\.|-(journal|wal|shm)$/.test(`${file}`)) return;
       if (space === "workspace.md") next(); // it may not be paused any more
       clearTimeout(later.get(space));
       later.set(
         space,
-        setTimeout(() => tell({ changed: space }), 100),
+        setTimeout(() => {
+          tell({ changed: space });
+          live.changed(space);
+        }, 100),
       );
     });
 
@@ -531,7 +563,7 @@ function workspace(root: string, socket = false) {
       last = jobs(space).find((j) => j.args[0] === "add" && j.args.includes(link));
     if (
       fresh &&
-      !["waiting", "running"].includes(last?.state ?? "") &&
+      !ahead(last) &&
       (last?.state !== "failed" || was !== JSON.stringify(folders(dir)[link].files))
     )
       await ask(space, "add", { args: [link] }, "");
@@ -551,7 +583,7 @@ function workspace(root: string, socket = false) {
     if (what === "found") return findApps();
     if (what === "all") return app("catalogue");
     if (what === "sync") return sync(body.space, body.link);
-    if (!who.admin) throw new Refused("ask somebody who runs the workspace to connect that");
+    runs(who, "connect that");
     if (what === "connect") return app("connect", { app: body.app, back: `${from}?connected` });
     if (what === "forget") {
       await app("forget", { app: body.app });
@@ -609,10 +641,7 @@ function workspace(root: string, socket = false) {
   const telling = setInterval(async () => {
     if (!has("mail") && !connected.some((a) => a.id === "slack")) return;
     try {
-      const l: News[] = news(root, failed),
-        was = db.prepare("SELECT 1 FROM told WHERE key = ?");
-      for (const key of await write(root, l, (k) => !!was.get(k)))
-        db.prepare("INSERT OR IGNORE INTO told VALUES (?)").run(key);
+      for (const key of await write(root, news(root, failed), (k) => !!seen.get(k))) saw.run(key);
     } catch (e: any) {
       console.error(`nobody could be told: ${e.message}`);
     }
@@ -624,37 +653,35 @@ function workspace(root: string, socket = false) {
     const [folder, name] = relative(root, at).split(sep),
       own = folder === "people" && name?.replace(/\.\w+$/, "") === who.person;
     if (who.admin || (name && folder !== "people")) return req;
-    if (own && !name.endsWith(".md")) return req;
+    if (own && !/\.md$/i.test(name)) return req;
     const text = await req.text(),
-      lets = (t: string) => t.match(/^(email|role|archived):.*$/gm)?.join() ?? "";
+      // written any way that's read as one of them
+      lets = (t: string) => t.match(/^\s*(email|role|archived)\s*:.*$/gm)?.join() ?? "";
     if (!own || lets(text) !== lets(existsSync(at) ? readFileSync(at, "utf8") : ""))
-      throw new Refused("ask somebody who runs the workspace to change that");
+      runs(who, "change that");
     return text;
   };
   /** Where a link to one project leads, if it's one that still works. */
   const links = new Map<string, [space: string, project: string]>();
-  function linked(token: string) {
-    const works = ([space, project]: [string, string]) => {
-      if (
-        !token ||
-        !existsSync(join(root, space, project)) ||
-        told(join(root, space, project, "brief.md")).archived
-      )
-        return false;
-      const p = projectAt(space, project),
-        is = shared(p.log())?.token === token;
-      p.close();
-      return is;
-    };
-    const had = links.get(token);
-    if (had) return works(had) ? had : undefined;
-    for (const space of spacesIn(root))
-      if (existsSync(join(root, space, "raea.db")))
-        for (const x of projectsIn(join(root, space)).projects)
-          if (works([space, x.name])) {
-            links.set(token, [space, x.name]);
-            return links.get(token);
-          }
+  function linked(token?: string) {
+    // one that was never shared has no link either, and that isn't a match
+    if (!token) return;
+    const had = links.get(token),
+      all = had
+        ? [had]
+        : spacesIn(root)
+            .filter((space) => existsSync(join(root, space, "raea.db")))
+            .flatMap((space) =>
+              projectsIn(join(root, space)).projects.map((x): [string, string] => [space, x.name]),
+            ),
+      is = all.find(
+        ([space, project]) =>
+          existsSync(join(root, space, project)) &&
+          !told(join(root, space, project, "brief.md")).archived &&
+          read(space, project, (p) => shared(p.log())?.token === token),
+      );
+    if (is) links.set(token, is);
+    return is;
   }
   /** Says what came of each test, once it's sure, or when it's been two weeks and it isn't. */
   async function verdicts(space: string) {
@@ -680,10 +707,14 @@ function workspace(root: string, socket = false) {
       tell({ changed: space });
     }
   }
+  /** What a space says of itself, and who it's for. */
+  const behind = (space: string) => {
+    const its = told(join(root, space, "space.md"));
+    return { its, brand: identities(root).find((i) => i.name === whose(its)) };
+  };
   /** What a page is told that's only for somebody with a link: whose it is, and none of what's in it. */
   const outer = (space: string, person: string, projects: object[], more: object = {}) => {
-    const its = told(join(root, space, "space.md")),
-      brand = identities(root).find((i) => i.name === whose(its));
+    const { its, brand } = behind(space);
     return {
       guest: true,
       name: settings().name,
@@ -717,10 +748,9 @@ function workspace(root: string, socket = false) {
   };
   /** The pictures anybody with a link may see: whose it is, and who it's from. */
   const logos = (space: string) => {
-    const its = told(join(root, space, "space.md")),
-      { factors } = its,
-      brand = identities(root).find((i) => i.name === whose(its));
-    return [settings().logo, factors.logo && `${space}/${factors.logo}`, brand && at(brand.logo)];
+    const { its, brand } = behind(space),
+      { logo } = its.factors;
+    return [settings().logo, logo && `${space}/${logo}`, brand && at(brand.logo)];
   };
   /** The most one address starts in a day. */
   const MOST = 50;
@@ -728,13 +758,13 @@ function workspace(root: string, socket = false) {
   /** A product's form for somebody outside, or for another app to send to: they see that, and nothing that's here. */
   async function asking(req: Request, way: ways.Start, what: string, rest: string[]) {
     const bad = ways.wrong(root, way);
-    if (bad) return json({ error: "This isn’t open at the moment." }, 404);
+    if (bad) return nothing("This isn’t open at the moment.");
     if (req.method === "GET") {
       if (PAGE.includes(what)) return page(what);
       const product = flow(root).products.find((x) => x.name === way.product);
       if (what === "files" && logos(way.space).includes(rest.join("/")))
         return new Response(Bun.file(inside(...rest)));
-      if (what !== "api") return json({ error: "there's nothing here" }, 404);
+      if (what !== "api") return nothing();
       if (rest[0] === "events") return hearing(() => false);
       if (rest[0]) return json([]);
       return json(
@@ -755,15 +785,12 @@ function workspace(root: string, socket = false) {
         }),
       );
     }
-    if (req.method !== "POST" || (what && what !== "api"))
-      return json({ error: "there's nothing here" }, 404);
-    const text = await req.text();
-    if (text.length > 100_000) throw new Refused("that's too long");
-    const key = `${way.name} ${new Date().toISOString().slice(0, 10)}`,
+    if (req.method !== "POST" || (what && what !== "api")) return nothing();
+    const body = await little(req, 100_000),
+      key = `${way.name} ${new Date().toISOString().slice(0, 10)}`,
       n = asked.get(key) ?? 0;
     if (n >= MOST)
       return json({ error: "That’s all it takes in one day. Try again tomorrow." }, 429);
-    const body = JSON.parse(text);
     if (!body || typeof body !== "object" || Array.isArray(body))
       throw new Refused("send it as { name, text }");
     const f =
@@ -772,8 +799,9 @@ function workspace(root: string, socket = false) {
           : ways.sent(root, way, body),
       missing = what === "api" && ways.missing(root, f);
     if (missing) throw new Refused(`It needs an answer first: ${missing}`);
-    const { project } = await starting(way.space, f, way.by ?? "", { start: way.name }, false);
+    // counted before it's begun, so that many at once are no way round it
     asked.set(key, n + 1);
+    const { project } = await starting(way.space, f, way.by ?? "", { start: way.name }, false);
     return json({ project });
   }
   const resting = new Map<
@@ -786,16 +814,13 @@ function workspace(root: string, socket = false) {
     const way = token && ways.starts(root).find((s) => s.link === token && !s.archived);
     if (way) return asking(req, way, what, rest);
     const to = linked(token);
-    if (!to) return json({ error: "This link has ended. Ask whoever sent it for a new one." }, 404);
+    if (!to) return nothing("This link has ended. Ask whoever sent it for a new one.");
     if (req.method === "GET" && PAGE.includes(what)) return page(what);
     const [space, project] = to,
       from = inside(space, project),
       card = told(join(from, "brief.md")),
       who = guestOf(decodeURIComponent(req.headers.get("x-raea-guest") ?? "")),
-      p = projectAt(space, project),
-      log = p.log(),
-      videos = theirs(p);
-    p.close();
+      [log, videos] = read(space, project, (p) => [p.log(), theirs(p)]);
     const said = async () => {
       const { notes } = (await command("note", [], {}, from)) as { notes: any[] };
       return notes
@@ -850,13 +875,13 @@ function workspace(root: string, socket = false) {
             (await said()).some((n) => n.picture === file))
         )
       )
-        return json({ error: "no such file" }, 404);
+        return nothing("no such file");
       return answer(new Request(req.url, { headers: req.headers }), url, ["files", ...rest], {
         person: who,
         admin: false,
       });
     }
-    if (what !== "api") return json({ error: "there's nothing here" }, 404);
+    if (what !== "api") return nothing();
     if (rest[0] === "events") return hearing((w) => w.changed === space && { changed: space });
     if (rest[0] === "workspaces") return json([]);
     if (!rest[0]) {
@@ -874,13 +899,13 @@ function workspace(root: string, socket = false) {
       return json(its);
     }
     const [, name] = rest,
-      { args = [], on, ink, in: of } = req.method === "POST" ? ((await req.json()) as any) : {},
+      { args = [], on, ink, in: of } = req.method === "POST" ? await little(req, 5e6) : {},
       seen = (r: string) => videos.some((v) => v.versions.some((x) => `r${x.id}` === `${r}`));
-    if (rest[0] !== space) return json({ error: "there's nothing here" }, 404);
+    if (rest[0] !== space) return nothing();
     if (name === "videos") return json(videos);
     if (name === "learn") {
       const its = await rests();
-      if (!its) return json({ error: "there's nothing here" }, 404);
+      if (!its) return nothing();
       return json({
         research: [...its.named, ...its.counted],
         heard: its.heard,
@@ -895,8 +920,7 @@ function workspace(root: string, socket = false) {
     if (name === "log") return json([]);
     if (name === "stage") return json({ path: [], asks: [] });
     if (name === "note" && !args.length) return json({ notes: await said() });
-    if (!["note", "undo", "approve"].includes(name))
-      return json({ error: "there's nothing here" }, 404);
+    if (!["note", "undo", "approve"].includes(name)) return nothing();
     if (who === CLIENT) throw new Refused("say who you are first");
     if (name === "note") {
       if (!seen(on)) throw new Refused("that video isn't here any more");
@@ -909,43 +933,47 @@ function workspace(root: string, socket = false) {
         throw new Refused("that isn't yours to take back");
       return json(await command("undo", [args[0]], { person: who }, from));
     }
-    if (name === "approve") {
-      if (!args.every(seen)) throw new Refused("that video isn't here any more");
-      await approves(space, project, who, args);
-    }
+    if (!args.every(seen)) throw new Refused("that video isn't here any more");
+    await approves(space, project, who, args);
     return json({});
   }
   /** Somebody it's for says yes. Once that's to everything it goes on, as the workspace's own steps say. */
   async function approves(space: string, project: string, who: string, videos: string[]) {
     await command("approve", videos, { person: who }, inside(space, project));
-    const p = projectAt(space, project),
-      done =
+    const done = read(
+      space,
+      project,
+      (p) =>
         now(stage(p))?.by === "client" &&
         theirs(p).every((v) => v.standing === "approved") &&
-        !left(p);
-    p.close();
+        !left(p),
+    );
     if (done) await ask(space, "step", { project }, who);
   }
-  /** What happens here, as it does, to a page that's open. */
-  const hearing = (of: (what: any) => object | false = (w) => w) => {
-    let mine: (what: string) => void;
+  /** What a page is told for as long as it's open. `hears` says how to stop. */
+  const streaming = (hears: (page: (what: object) => void) => () => void) => {
+    let stop: () => void;
     return new Response(
       new ReadableStream({
         start(c) {
-          mine = (w) => {
-            const is = w.startsWith("data: ") ? of(JSON.parse(w.slice(6))) : undefined;
-            if (is !== false) c.enqueue(is ? `data: ${JSON.stringify(is)}\n\n` : w);
-          };
-          listeners.add(mine);
-          mine(": here\n\n");
+          c.enqueue(": here\n\n");
+          stop = hears((what) => c.enqueue(`data: ${JSON.stringify(what)}\n\n`));
         },
-        cancel() {
-          listeners.delete(mine);
-        },
+        cancel: () => stop(),
       }),
       { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
     );
   };
+  /** What happens here, as it does. */
+  const hearing = (of: (what: any) => object | false = (w) => w) =>
+    streaming((page) => {
+      const mine = (w: object) => {
+        const is = of(w);
+        if (is) page(is);
+      };
+      listeners.add(mine);
+      return () => listeners.delete(mine);
+    });
   async function answer(
     req: Request,
     url: URL,
@@ -957,7 +985,7 @@ function workspace(root: string, socket = false) {
       if (socket && !who.person) return json({ error: "sign in first" }, 401);
       if (what === "files") {
         const at = inside(space, ...rest);
-        if (/^(raea|jobs)\.db/.test(basename(at))) throw new Refused("ask for that by a command");
+        if (/^(raea|jobs)\.db/i.test(basename(at))) throw new Refused("ask for that by a command");
         if (
           relative(root, at)
             .split(sep)
@@ -991,18 +1019,33 @@ function workspace(root: string, socket = false) {
         return (await file.exists())
           ? // a page somebody made runs, and can't reach anything here
             new Response(file, { headers: { "content-security-policy": "sandbox allow-scripts" } })
-          : json({ error: "no such file" }, 404);
+          : nothing("no such file");
       }
       if (req.method === "GET" && PAGE.includes(what)) return page(what);
-      if (what !== "api") return json({ error: "there's nothing here" }, 404);
+      if (what !== "api") return nothing();
       if (!space) return json(everything(who));
       if (space === "workspaces") return json([]);
       if (space === "events") return hearing();
       if (space === "logos") return picture(`${rest[0]}`);
       // the phone's screen, and what somebody does on it
       if (space === "phone") {
-        if (!who.admin) throw new Refused("ask somebody who runs the workspace to do that");
+        runs(who, "do that");
         return await phone(rest[0], req.method === "POST" ? await req.json() : undefined);
+      }
+      // a video as it is now, while somebody watches it
+      if (rest[0] === "live") {
+        const dir = inside(spaceAt(space), url.searchParams.get("project") ?? "");
+        if (dirname(dir) !== inside(space) || !existsSync(join(dir, "brief.md"))) return nothing();
+        return streaming((page) => live.watch(dir, url.searchParams.get("in") ?? "", page));
+      }
+      if (rest[0] === "pieces" && req.method === "GET") {
+        if (!/^[0-9a-f]{32}\.(mp4|m4a)$/.test(rest[1] ?? "")) return nothing();
+        const piece = Bun.file(join(spaceAt(space), ".pieces", rest[1]));
+        return (await piece.exists())
+          ? new Response(piece, {
+              headers: { "cache-control": "private, max-age=31536000, immutable" },
+            })
+          : nothing();
       }
       if (req.method !== "POST") return json({ error: "a command is a POST" }, 405);
       if (space === "stop") return json(stop(+rest[0]));
@@ -1018,7 +1061,7 @@ function workspace(root: string, socket = false) {
           await other(rest[0], await req.json(), who, process.env.RAEA_AT ?? `${url.origin}/`),
         );
       if (space === "signin") {
-        if (!who.admin) throw new Refused("ask somebody who runs the workspace to sign it in");
+        runs(who, "sign it in");
         return json(await signing(rest[0], await req.json()));
       }
       if (rest[0] === "ideate") {
@@ -1030,7 +1073,8 @@ function workspace(root: string, socket = false) {
       if (rest[0] === "new") return json(await starting(space, await req.json(), who.person));
       return json(await ask(space, rest[0], await req.json(), who.person));
     } catch (e: any) {
-      if (e instanceof Refused || e instanceof SyntaxError) return json({ error: e.message }, 400);
+      if (e instanceof Refused || e instanceof SyntaxError || e instanceof URIError)
+        return json({ error: e.message }, 400);
       console.error(e);
       return json({ error: "raea went wrong: its own log says how" }, 500);
     }
@@ -1043,6 +1087,7 @@ function workspace(root: string, socket = false) {
       clearInterval(telling);
       clearInterval(starter);
       stopSignIns();
+      live.stop();
       for (const child of running.values()) halt(child);
       running.clear();
       db.close();
@@ -1059,20 +1104,12 @@ export function serve(
 ) {
   root = real(root);
   // the folder is one workspace, unless there are workspaces in it
-  const several = readdirSync(root).some(
-    (d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")),
-  );
-  if (several || process.env.RAEA_URL) return door(root, { port, person, socket });
+  if (workspacesIn(root).length || process.env.RAEA_URL)
+    return door(root, { port, person, socket });
   const w = workspace(root, !!socket),
-    listen = socket ? { unix: socket } : { port, hostname: "127.0.0.1" };
-  const server = Bun.serve({
-    ...(listen as { port: number }),
-    idleTimeout: 0,
-    maxRequestBodySize: 64e9,
-    async fetch(req) {
+    server = listen({ port, socket }, async (req) => {
       const url = new URL(req.url),
-        path = url.pathname.split("/").slice(1).map(decodeURIComponent),
-        origin = req.headers.get("origin");
+        path = url.pathname.split("/").slice(1).map(decodeURIComponent);
       // only the door has the socket, and it says who's there
       if (socket)
         return w.answer(req, url, path, {
@@ -1080,12 +1117,8 @@ export function serve(
           admin: req.headers.get("x-raea-admin") === "yes",
           email: req.headers.get("x-raea-email") ?? undefined,
         });
-      // another site open in the same browser can't reach in, by its own name or by one it points here
-      if (!/^(localhost|127\.0\.0\.1)$/.test(url.hostname) || (origin && origin !== url.origin))
-        return json({ error: "this only answers its own page" }, 403);
-      return w.answer(req, url, path, { person, admin: true });
-    },
-  });
+      return strange(req) ?? w.answer(req, url, path, { person, admin: true });
+    });
   return {
     url: socket ?? `${server.url}`,
     stop() {

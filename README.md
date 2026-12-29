@@ -28,7 +28,7 @@ Windows 10 and 11, in PowerShell:
 irm https://raea.io/install.ps1 | iex
 ```
 
-That adds the `raea` command, and a skill that tells your agent how to use it. Then ask your agent for something: *“Cut these clips into a 15-second ad with captions.”* It's free and needs no account. On Linux it uses the system's FFmpeg.
+That adds the `raea` command, and a skill that tells your agent how to use it. Then ask your agent for something: *“Cut these clips into a 15-second ad with captions.”* It's free and needs no account. On Linux it uses the system's FFmpeg, and for music its sound: `sudo apt install ffmpeg libasound2t64 libpipewire-0.3-0`.
 
 Coming from raea 0? [Read this first](#raea-1).
 
@@ -39,6 +39,7 @@ Coming from raea 0? [Read this first](#raea-1).
 - **Give it footage, and cut by the words.** raea hears who says what, and your agent cuts by picking lines, not timecodes. No word is cut in half, and captions and pictures follow the words when the cut changes.
 - **Make every version at once.** An opening, an offer or a size is a factor. Ten versions share one cut, so a change to it reaches all ten.
 - **Comment on the picture.** `raea serve` opens your projects in a browser. Pause, point, and write. The agent answers each note with what it was and what it is now.
+- **Watch it being made.** Open a project while your agent works on it, and it plays as it is now. A change shows a second or two later, while it plays, and only the parts it's in are made again.
 - **See what works.** Watch what others in your field post, find what their best ones have in common, and use that in the next brief.
 - **Set up a workflow.** Do the research, make the draft and stop for your approval, every Monday if you like.
 
@@ -94,7 +95,8 @@ raea 2 starts again with one scene. Solid runs a component once and then changes
 | | raea 1 | raea 2 |
 |---|---|---|
 | The same 10-second ad, start to finish | 5.3 s | **2.1 s** |
-| Mac download | 328 MB | **83 MB** |
+| The same ad again, with a line on its card changed | 5.5 s | **1.4 s** |
+| Mac download | 328 MB | **53 MB** |
 
 <sub>The ad is 1080 × 1920 at 30 frames a second: footage with a slow zoom, a caption for each word and a card. Each is the middle of three runs of the whole command on an M5 Pro, raea 0.2.0 against 2.0.0.</sub>
 

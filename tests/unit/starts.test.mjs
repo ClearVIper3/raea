@@ -1,17 +1,17 @@
 // Work that starts by itself: a day that comes round, another app's task, a form somebody outside fills in. And where what
 // agents use comes to an end. The apps are one small made-up one.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { clear } from "./clear.mjs";
+import { budget, meter, used } from "../../sdk/budget.ts";
+import { open } from "../../sdk/edit/project.ts";
+import { serve } from "../../sdk/serve.ts";
+import { filled, last, sent, starts, wrong } from "../../sdk/starts.ts";
+import { cost } from "../../zoo/prices.ts";
+import { clear, folder, lend } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-starts-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  },
+const { root, put } = folder("starts"),
   has = (project) => readFileSync(join(root, "cedar", project, "brief.md"), "utf8");
 put("workspace.md", "---\nname: Oak\nagent: nobody\nagents: 5\n---\n");
 put("cedar/space.md", "---\nname: Cedar\n---\n");
@@ -51,15 +51,9 @@ const asked = [],
       return Response.json({ successful: true, data: { tasks } });
     },
   });
-const { serve } = await import("../../sdk/serve.ts"),
-  { last, filled, sent, starts, wrong } = await import("../../sdk/starts.ts"),
-  { budget, meter, used } = await import("../../sdk/budget.ts"),
-  { cost } = await import("../../zoo/prices.ts"),
-  { open } = await import("../../sdk/edit/project.ts");
-let s;
-const was = { ...process.env };
+let s, back;
 before(() => {
-  Object.assign(process.env, {
+  back = lend({
     RAEA_OUTSIDE: `http://localhost:${others.port}`,
     COMPOSIO_API_KEY: "test",
     RAEA_MINUTE: "40",
@@ -67,9 +61,7 @@ before(() => {
   s = serve(root, { port: 0, person: "ann" });
 });
 after(() => {
-  for (const k of ["RAEA_OUTSIDE", "COMPOSIO_API_KEY", "RAEA_MINUTE"])
-    if (was[k] === undefined) delete process.env[k];
-    else process.env[k] = was[k];
+  back();
   s.stop();
   others.stop(true);
   clear(root);
@@ -83,17 +75,13 @@ const until = async (what) => {
   post = (at, body) => fetch(`${s.url}${at}`, { method: "POST", body: JSON.stringify(body) });
 
 test("a day comes round by its own clock, and one that's missed is found the next time", () => {
-  const t = (s) => Date.parse(s);
-  assert.equal(
-    last("Monday 09:00", "America/New_York", t("2026-12-28T13:59Z")),
-    "2026-12-21 09:00",
-  );
-  assert.equal(
-    last("Monday 09:00", "America/New_York", t("2026-12-28T14:00Z")),
-    "2026-12-28 09:00",
-  );
-  assert.equal(last("weekday 9:00", "UTC", t("2026-12-27T12:00Z")), "2026-12-25 09:00");
-  assert.equal(last("month 00:00", "UTC", t("2026-12-27T12:00Z")), "2026-12-01 00:00");
+  for (const [when, where, now, was] of [
+    ["Monday 09:00", "America/New_York", "2026-12-28T13:59Z", "2026-12-21 09:00"],
+    ["Monday 09:00", "America/New_York", "2026-12-28T14:00Z", "2026-12-28 09:00"],
+    ["weekday 9:00", "UTC", "2026-12-27T12:00Z", "2026-12-25 09:00"],
+    ["month 00:00", "UTC", "2026-12-27T12:00Z", "2026-12-01 00:00"],
+  ])
+    assert.equal(last(when, where, Date.parse(now)), was);
   assert.throws(() => last("sometimes"), /isn't a time/);
   assert.throws(() => last("day 09:00", "Mars"), /time zone/);
 });
@@ -178,12 +166,8 @@ test("another app sends what it has, by whatever names", async () => {
   assert.equal((await post("for/abcdefghijklmnop/", [])).status, 400);
 });
 test("what agents use is counted by the token, and stops at a project's budget, then goes on when somebody says so", async () => {
-  assert.equal(
-    cost("claude-opus-5-6", { inputTokens: 1e6, outputTokens: 1e5, cachedReadTokens: 5e5 }).toFixed(
-      2,
-    ),
-    "4.10",
-  );
+  const usage = { inputTokens: 1e6, outputTokens: 1e5, cachedReadTokens: 5e5 };
+  assert.equal(cost("claude-opus-5-6", usage).toFixed(2), "4.10");
   // one that's new costs what the dearest does
   assert.equal(cost("somebody-else-9", { inputTokens: 1e6, outputTokens: 0 }), 8);
   const dir = join(root, "cedar/from-a-zap"),

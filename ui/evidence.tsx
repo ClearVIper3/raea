@@ -6,7 +6,7 @@ import { days, fared, times } from "../sdk/edit/report.ts";
 import type { Space } from "./api.ts";
 import { many } from "./arrange.ts";
 import { Icon } from "./parts.tsx";
-import { beside, film, pic, Who } from "./posts.tsx";
+import { beside, film, Pic, pic, titled, Who } from "./posts.tsx";
 
 /** One post, or two or three as a stack of them, its video playing while it's in view. */
 export function Large(p: {
@@ -28,16 +28,16 @@ export function Large(p: {
             type="button"
             data-post={r.id}
             class={{ out: p.out(r) }}
-            aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
+            aria-label={`Open ${titled(r)}`}
             onClick={() => p.onOpen(p.of, r)}
           >
-            <Show when={pic(r)} fallback={<q>{r.text}</q>}>
-              {(src) => <img src={src()} alt="" loading="lazy" />}
-            </Show>
+            <Pic of={r}>
+              <q>{r.text}</q>
+            </Pic>
             <Show when={seen() && !still && film(r)}>
               {(f) => <video src={beside(r, f())} muted autoplay loop playsinline />}
             </Show>
-            <span>
+            <span class="across">
               <Who space={p.space} of={r} />
               {r.who}
             </span>
@@ -58,10 +58,8 @@ export function Chart(p: {
   onOpen: (of: Research[], at: Research) => void;
 }) {
   return (
-    <figure class="chart">
-      <Show when={p.title}>
-        <h3>{p.title}</h3>
-      </Show>
+    <figure class="chart stack">
+      {p.title && <h3>{p.title}</h3>}
       {p.by === "days" ? <Days of={p.of} onOpen={p.onOpen} /> : <Usual {...p} />}
       <figcaption>
         {p.by === "days"
@@ -149,9 +147,9 @@ function Usual(p: {
                       data-tip={r.text.slice(0, 80)}
                       onClick={() => p.onOpen(row.named, r)}
                     >
-                      <Show when={pic(r)} fallback={<Icon name="play" />}>
-                        {(src) => <img src={src()} alt="" />}
-                      </Show>
+                      <Pic of={r}>
+                        <Icon name="play" />
+                      </Pic>
                       <b>{times(r.times!)}</b>
                     </button>
                   )}
@@ -174,7 +172,7 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
   const all = () => p.of.toSorted((a, b) => days(b)! - days(a)!),
     most = () => Math.max(...all().map((r) => days(r)!));
   return (
-    <div class="days">
+    <div class="days stack">
       <For each={all()}>
         {(r) => (
           <button
@@ -183,10 +181,10 @@ function Days(p: { of: Research[]; onOpen: (of: Research[], at: Research) => voi
             data-tip={r.text.slice(0, 80)}
             onClick={() => p.onOpen(all(), r)}
           >
-            <Show when={pic(r)} fallback={<span />}>
-              {(src) => <img src={src()} alt="" loading="lazy" />}
-            </Show>
-            <span>{r.who}</span>
+            <Pic of={r}>
+              <span />
+            </Pic>
+            <span class="cut line">{r.who}</span>
             <span class="far">
               <i class={{ over: !!r.until }} style={{ width: `${(days(r)! / most()) * 100}%` }} />
             </span>

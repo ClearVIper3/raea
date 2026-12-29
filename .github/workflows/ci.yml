@@ -73,5 +73,9 @@ jobs:
           ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv hello.mp4
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Apple's video service stands still on GitHub's Macs once it's been asked for a few hundred videos, whoever asks: the
+      # film above was made with it, and the tests go without
       - name: tests
+        env:
+          RAEA_VIDEO_DEVICE: ""
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test --parallel=2 --timeout 240000 tests/unit

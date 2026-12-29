@@ -8,6 +8,7 @@ import {
   face,
   file,
   here,
+  lately,
   type Loaded,
   load,
   newest,
@@ -21,7 +22,7 @@ import {
   toRead,
   unread,
 } from "./api.ts";
-import { day, days, many, STANDS, summary } from "./arrange.ts";
+import { day, days, flipped, many, STANDS, summary } from "./arrange.ts";
 import { Look, Subject } from "./subject.tsx";
 import { go, logo, newSpace } from "./main.tsx";
 import { works } from "./ai.tsx";
@@ -42,8 +43,8 @@ import {
   Row,
   Seg,
   Sheet,
-  type Sign,
   Tag,
+  type Tone,
   Top,
 } from "./parts.tsx";
 import { archive, dueIn, pressing } from "./project.tsx";
@@ -86,22 +87,24 @@ export const Head = (p: { space?: Space; tab?: string; children?: JSX.Element })
   </Top>
 );
 
+/** How something stands, in a word or two on its own colour. */
+type Sign = { tone: Tone; says: string };
 const jobOf = (l: Loaded) => workOn(l.space.name, l.project.name);
 /** How a project stands, the most pressing thing first. */
-export function signOf(l: Loaded): Sign | undefined {
+function signOf(l: Loaded): Sign | undefined {
   const n = l.project.due ? -days(day(l.project.due)) : 0,
     is = summary(l.videos),
     { step, done, asked } = placed(l);
-  if (jobOf(l)?.state === "failed") return { icon: "alert", tone: "bad", says: "Couldn’t finish" };
-  if (asked) return { icon: "comments", tone: "soon", says: "Question" };
-  if (done) return { icon: "check", tone: "good", says: "Done" };
-  if (is.standing === "approved" && !step) return { icon: "check", tone: "good", says: "Approved" };
-  if (n > 0) return { icon: "clock", tone: "bad", says: `${many(n, "day")} late` };
+  if (jobOf(l)?.state === "failed") return { tone: "bad", says: "Couldn’t finish" };
+  if (asked) return { tone: "soon", says: "Question" };
+  if (done) return { tone: "good", says: "Done" };
+  if (is.standing === "approved" && !step) return { tone: "good", says: "Approved" };
+  if (n > 0) return { tone: "bad", says: `${many(n, "day")} late` };
   if (busy(jobOf(l))) return;
   if (step && step.by !== "raea" && is.standing !== "changes")
-    return { icon: "eye", tone: step.by === here().person ? "you" : "calm", says: step.says };
-  if (is.standing === "review") return { icon: "eye", tone: "you", says: is.text };
-  if (is.standing === "changes") return { icon: "undo", tone: "calm", says: is.text };
+    return { tone: step.by === here().person ? "you" : "calm", says: step.says };
+  if (is.standing === "review") return { tone: "you", says: is.text };
+  if (is.standing === "changes") return { tone: "calm", says: is.text };
 }
 type Need = {
   l: Loaded;
@@ -218,7 +221,7 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
     p.onPick({ ...p.pick, q: "" });
   };
   return (
-    <div class="sift">
+    <div class="sift across">
       <span class={["look", { on: look() }]}>
         <IconButton
           icon="search"
@@ -238,13 +241,11 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
           onKeyDown={(e) => e.key === "Escape" && shut()}
           onBlur={() => !p.pick.q && setLook(false)}
         />
-        <Show when={look()}>
-          <IconButton icon="close" name="Close search" onClick={shut} />
-        </Show>
+        {look() && <IconButton icon="close" name="Close search" onClick={shut} />}
       </span>
-      <Show when={p.chips.length}>
+      {p.chips.length > 0 && (
         <IconButton icon="filter" name="Filter" on={open()} onClick={() => setOpen(!open())} />
-      </Show>
+      )}
       {/* what's on stays in view when the filters close, so nothing is ever hidden without saying so */}
       <For each={p.chips}>
         {(g) => (
@@ -253,18 +254,9 @@ function Sift(p: { pick: Pick; chips: Chip[][]; onPick: (x: Pick) => void }) {
               {(c) => (
                 <Chip
                   on={p.pick.on.includes(c().id)}
-                  onPick={() => {
-                    const { on } = p.pick,
-                      { id } = c();
-                    p.onPick({
-                      ...p.pick,
-                      on: on.includes(id) ? on.filter((x) => x !== id) : [...on, id],
-                    });
-                  }}
+                  onPick={() => p.onPick({ ...p.pick, on: flipped(p.pick.on, c().id) })}
                 >
-                  <Show when={c().who}>
-                    <Face who={c().who!} />
-                  </Show>
+                  {c().who && <Face who={c().who!} />}
                   {c().name}
                 </Chip>
               )}
@@ -314,45 +306,32 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
   return (
     <div class="scroll">
       <Head space={p.one ? p.spaces[0] : undefined} />
-      <Show when={all().length}>
-        <Sift pick={pick()} chips={chips()} onPick={setPick} />
-      </Show>
+      {all().length > 0 && <Sift pick={pick()} chips={chips()} onPick={setPick} />}
       <Show when={!all().length}>
-        <Show
-          when={p.one || here().spaces.length}
-          fallback={
-            <Show
-              when={!here().admin || works()}
-              fallback={
-                <None
-                  does={
-                    <Button kind="main" onClick={() => go("~settings", "ai")}>
-                      Choose an AI
-                    </Button>
-                  }
-                >
-                  First, who does the work: the Claude, ChatGPT or Gemini you already pay for, or a
-                  free one.
-                </None>
-              }
-            >
-              <None
-                does={
-                  <Button kind="main" icon="plus" onClick={newSpace}>
-                    New space
-                  </Button>
-                }
-              >
-                Start with a space: somewhere for one brand’s projects, its files and what works for
-                it.
-              </None>
-            </Show>
-          }
-        >
-          <Show when={!p.one}>
-            <None>Nothing’s been made yet. Open a space to start its first project.</None>
-          </Show>
-        </Show>
+        {p.one || here().spaces.length ? (
+          !p.one && <None>Nothing’s been made yet. Open a space to start its first project.</None>
+        ) : !here().admin || works() ? (
+          <None
+            does={
+              <Button kind="main" icon="plus" onClick={newSpace}>
+                New space
+              </Button>
+            }
+          >
+            Start with a space: somewhere for one brand’s projects, its files and what works for it.
+          </None>
+        ) : (
+          <None
+            does={
+              <Button kind="main" onClick={() => go("~settings", "ai")}>
+                Choose an AI
+              </Button>
+            }
+          >
+            First, who does the work: the Claude, ChatGPT or Gemini you already pay for, or a free
+            one.
+          </None>
+        )}
       </Show>
       <section class="stories" aria-label="Projects">
         <Show when={p.one && !narrowed()}>
@@ -365,7 +344,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                 </Show>
               )}
             </For>
-            <span>
+            <span class="middle">
               <Icon name="plus" />
             </span>
             New project
@@ -380,9 +359,11 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
               <For each={kept().slice(0, 3)}>
                 {(l, i) => (
                   <i style={{ "--i": i(), "--n": Math.min(3, kept().length) }}>
-                    <Show when={still(l, face(l))} fallback={<Subject l={l} small />}>
+                    {still(l, face(l)) ? (
                       <img src={still(l, face(l))} alt="" />
-                    </Show>
+                    ) : (
+                      <Subject l={l} small />
+                    )}
                   </i>
                 )}
               </For>
@@ -400,12 +381,10 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
       </Show>
       <Show when={all().length}>
         <div class="desk">
-          <section aria-label="Actions">
+          <section class="card" aria-label="Actions">
             <h2>
               Actions
-              <Show when={mine().length}>
-                <small>{mine().length}</small>
-              </Show>
+              {mine().length > 0 && <small>{mine().length}</small>}
             </h2>
             <For
               each={mine()}
@@ -427,7 +406,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                         ? `is ${placed(l()).step!.says.toLowerCase()}`
                         : "is working"
                     }
-                    says={jobOf(l())?.said.split("\n\n\n").at(-1)?.replaceAll("**", "")}
+                    says={lately(jobOf(l()))}
                   >
                     <Cat of={l().id} live />
                   </On>
@@ -484,7 +463,7 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
                       s().wrong ? (
                         <>
                           <Tag tone="bad">Not working</Tag>
-                          <span>{s().wrong}</span>
+                          <span class="cut">{s().wrong}</span>
                         </>
                       ) : s().every ? (
                         `Starts ${startsWhen(s()).replace(/^\S+ day/, (x) => x.toLowerCase())}`
@@ -500,9 +479,9 @@ export function Projects(p: { spaces: Space[]; one?: boolean }) {
           <Timeline of={shown()} whose={!p.one} />
         </div>
       </Show>
-      <Show when={old() && kept().length}>
+      {old() && kept().length > 0 && (
         <Archive all={kept()} whose={!p.one} onClose={() => setOld(false)} />
-      </Show>
+      )}
     </div>
   );
 }
@@ -519,7 +498,7 @@ function Archive(p: { all: Loaded[]; whose: boolean; onClose: () => void }) {
         <h2>Archive</h2>
         <Sift pick={pick()} chips={chips()} onPick={setPick} />
       </header>
-      <div>
+      <div class="wraps">
         <For each={shown()} keyed={(l) => l.id} fallback={<None>Nothing matches.</None>}>
           {(l) => <Story l={l()} whose={p.whose} />}
         </For>
@@ -568,9 +547,7 @@ function Story(p: { l: Loaded; whose: boolean }) {
         )
       }
     >
-      <Show when={pic()} fallback={<Subject l={p.l} />}>
-        <img src={pic()} alt="" />
-      </Show>
+      {pic() ? <img src={pic()} alt="" /> : <Subject l={p.l} />}
       <Show when={over() && pic()}>
         <video
           src={file(p.l.space.name, p.l.project.name, newest(face(p.l))!.file)}
@@ -585,20 +562,16 @@ function Story(p: { l: Loaded; whose: boolean }) {
           <Cat of={p.l.id} live />
         </span>
       </Show>
-      <span class="says">
-        <Show when={p.whose}>
-          <Logo src={logo(p.l.space)} name={p.l.space.title} />
-        </Show>
+      <span class="says stack">
+        {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
         <Show when={toRead(p.l)}>
-          <span class="is">
+          <span class="is across">
             <Icon name="file" /> Report
-            <Show when={unread(p.l)}>
-              <i class="dot" role="img" aria-label="You haven’t read it" />
-            </Show>
+            {unread(p.l) && <i class="dot" role="img" aria-label="You haven’t read it" />}
           </span>
         </Show>
         <b>{p.l.project.title}</b>
-        <span>
+        <span class="across">
           <Tag tone={p.l.project.archived ? "calm" : sign()?.tone}>
             {p.l.project.archived
               ? "Archived"
@@ -629,13 +602,13 @@ function Story(p: { l: Loaded; whose: boolean }) {
 }
 const work = (l: Loaded) => void act(ask(l.space.name, "work", { project: l.project.name }));
 const SIGNS: Record<Need["kind"], Sign> = {
-  fix: { icon: "alert", tone: "bad", says: "Couldn’t finish" },
-  read: { icon: "file", tone: "you", says: "New report" },
-  review: { icon: "eye", tone: "you", says: "Ready for you" },
-  change: { icon: "comments", tone: "soon", says: "To change" },
-  start: { icon: "plus", tone: "calm", says: "Not started" },
-  ask: { icon: "comments", tone: "soon", says: "Question" },
-  on: { icon: "eye", tone: "you", says: "Your turn" },
+  fix: { tone: "bad", says: "Couldn’t finish" },
+  read: { tone: "you", says: "New report" },
+  review: { tone: "you", says: "Ready for you" },
+  change: { tone: "soon", says: "To change" },
+  start: { tone: "calm", says: "Not started" },
+  ask: { tone: "soon", says: "Question" },
+  on: { tone: "you", says: "Your turn" },
 };
 /** What runs without being a project's: which of the pages it's for. */
 const RUNS: Record<string, string> = {
@@ -663,10 +636,8 @@ const On = (p: {
     }
     says={
       <>
-        <Show when={p.whose}>
-          <Logo src={logo(p.l.space)} name={p.l.space.title} />
-        </Show>
-        <span>
+        {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
+        <span class="cut">
           {p.l.project.title}
           {p.says && `: ${p.says}`}
         </span>
@@ -678,41 +649,42 @@ const On = (p: {
 );
 /** Yours: the project, what it needs, and the button that does it. */
 const Turn = (p: { n: Need; whose: boolean }) => {
-  const first = () => p.n.l.videos.find((v) => v.standing === "review")?.id;
+  /** opens it, at the first that waits when that's what it needs */
+  const look = () =>
+    open(
+      p.n.l,
+      ["read", "review"].includes(p.n.kind)
+        ? p.n.l.videos.find((v) => v.standing === "review")?.id
+        : undefined,
+    );
   return (
     <Row
       opens={`Open ${p.n.l.project.title}`}
-      onOpen={() => open(p.n.l, ["read", "review"].includes(p.n.kind) ? first() : undefined)}
+      onOpen={look}
       lead={<Look l={p.n.l} />}
       title={
         <>
-          <Show when={p.whose}>
-            <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />
-          </Show>
+          {p.whose && <Logo src={logo(p.n.l.space)} name={p.n.l.space.title} />}
           {p.n.l.project.title}
         </>
       }
       says={
         <>
           <Tag tone={SIGNS[p.n.kind].tone}>{SIGNS[p.n.kind].says}</Tag>
-          <Show when={p.n.l.project.due}>
-            <span class={["pill", pressing(p.n.l.project.due) || "calm"]}>
-              {dueIn(p.n.l.project.due!)}
-            </span>
-          </Show>
-          <span>{p.n.says}</span>
+          {p.n.l.project.due && (
+            <Tag tone={pressing(p.n.l.project.due)}>{dueIn(p.n.l.project.due)}</Tag>
+          )}
+          <span class="cut">{p.n.says}</span>
         </>
       }
     >
       <Button
         onClick={() =>
-          p.n.kind === "review" || p.n.kind === "read"
-            ? open(p.n.l, first())
-            : p.n.kind === "ask"
-              ? open(p.n.l)
-              : p.n.kind === "on"
-                ? void act(change(p.n.l.space.name, "step", { project: p.n.l.project.name }))
-                : work(p.n.l)
+          ["read", "review", "ask"].includes(p.n.kind)
+            ? look()
+            : p.n.kind === "on"
+              ? void act(change(p.n.l.space.name, "step", { project: p.n.l.project.name }))
+              : work(p.n.l)
         }
       >
         {p.n.does}
@@ -728,9 +700,9 @@ export function Waits(p: { space: Space }) {
   );
   return (
     <Loading>
-      <Show when={all().some((l) => needs(l).length)}>
+      {all().some((l) => needs(l).length) && (
         <i class="dot" role="img" aria-label="Has something for you" />
-      </Show>
+      )}
     </Loading>
   );
 }

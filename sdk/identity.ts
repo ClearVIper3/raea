@@ -5,7 +5,6 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -13,14 +12,16 @@ import {
 import { execFile } from "node:child_process";
 import { basename, dirname, join } from "./path.ts";
 import { promisify } from "node:util";
-import { RATE } from "./edit/cut.ts";
-import { copies, learn, see, snap, vectors } from "./alike.ts";
+import { answer, copies, each, learn, see, snap, vectors } from "./alike.ts";
+import { book, thisMonth } from "./budget.ts";
+import { plays, RATE } from "./edit/cut.ts";
 import { shape } from "./edit/learned.ts";
 import { said } from "./edit/listen.ts";
-import { learned, open, page, type Project, projectsIn, Refused } from "./edit/project.ts";
+import { filesIn, json, learned, opened, page, type Project, Refused } from "./edit/project.ts";
+import { times } from "./edit/report.ts";
 import { PIECES, videosOf } from "./edit/review.ts";
-import { ffmpeg, probe } from "./ffmpeg.ts";
-import { has, outside } from "./outside.ts";
+import { encoder, ffmpeg, probe } from "./ffmpeg.ts";
+import { has } from "./outside.ts";
 
 export type Post = {
   /** as it's cited: tiktok-7702572562949131551 */
@@ -112,26 +113,15 @@ export function begin(root: string, link: string, kind = "identities") {
 }
 
 // What's looked up or generated is paid for by the call, and each is a line in the workspace's spent.csv.
-const month = () => new Date().toISOString().slice(0, 7);
 /** Everything that was ever paid for. */
-export function ledger(root: string) {
-  const file = join(root, "spent.csv");
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8")
-    .split("\n")
-    .flatMap((line) => {
-      const [when, whose, what, usd] = line.split(",");
-      return usd ? [{ when, whose, what, usd: +usd }] : [];
-    });
-}
+export const ledger = (root: string) => book(join(root, "spent.csv"));
 /** What's been spent this month: by what it was for, or by what it was. */
 export function spent(root: string, by: "whose" | "what" = "whose"): Record<string, number> {
   const all: Record<string, number> = {};
-  for (const l of ledger(root))
-    if (l.when.startsWith(month())) {
-      const [name] = l[by].split(by === "whose" ? "/" : " ");
-      all[name] = (all[name] ?? 0) + l.usd;
-    }
+  for (const l of ledger(root).filter(thisMonth)) {
+    const [name] = l[by].split(by === "whose" ? "/" : " ");
+    all[name] = (all[name] ?? 0) + l.usd;
+  }
   return all;
 }
 export type Purse = Pick<ReturnType<typeof purse>, "check" | "pay">;
@@ -160,26 +150,15 @@ export function purse(root: string, whose: string) {
 const DONE = ["COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"];
 function lookups(root: string, whose: string, tell: (what: string) => void) {
   const money = purse(root, whose);
-  const req = async (path: string, body?: object) => {
-    const r = await outside(`monid/${path}`, {
-      method: body ? "POST" : "GET",
-      headers: { "content-type": "application/json" },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(60e3),
-    });
-    const is: any = await r.json();
-    if (!r.ok) throw new Error(is.error?.message ?? is.error ?? r.status);
-    return is;
-  };
   /** An answer, or nothing if there isn't one: one source that's down doesn't stop the others. */
   return async (what: string, provider: string, endpoint: string, input: object) => {
     if (!has("monid")) return;
     money.check();
     try {
-      let r = await req("run", { provider, endpoint, input });
+      let r = await answer("monid/run", { provider, endpoint, input });
       for (let i = 0; i < 60 && !DONE.includes(r.status); i++) {
         await new Promise((f) => setTimeout(f, 1000));
-        r = await req(`runs/${encodeURIComponent(r.runId)}`);
+        r = await answer(`monid/runs/${encodeURIComponent(r.runId)}`);
       }
       const { reportedCost: c } = r.billing ?? {},
         usd = c ? (c.unit === "MICRO_DOLLAR" ? c.value / 1e6 : +c.value) : (r.cost?.value ?? 0);
@@ -273,12 +252,13 @@ const usual = (l: (number | undefined)[]) => {
   const s = l.filter((x): x is number => !!x).sort((a, b) => a - b);
   return s.length < 5 ? undefined : (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
 };
+/** How long an ad ran, or has so far. */
+const lasted = (p: Post, now = Date.now()) => (p.until ?? now) - p.at;
 /** How each did, against its own account's usual and nobody else's: a post's views and how many of those did something,
  *  once it's a week old; an ad by how long it ran, since nobody pays for long for one that doesn't work. YouTube says only
  *  how often something was seen, and ads are seen there too, so nothing's made of that. */
 export function scored(posts: Post[], now = Date.now()): Post[] {
-  const times = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}×`,
-    ran = (x: Post) => ((x.until ?? now) - x.at) / DAY,
+  const ran = (x: Post) => lasted(x, now) / DAY,
     // an ad that ran in twenty copies is one ad
     each = posts.filter((x) => !x.same);
   return posts.map(({ times: _, score: __, says: ___, went: ____, ...p }) => {
@@ -346,12 +326,11 @@ export function scored(posts: Post[], now = Date.now()): Post[] {
 /** Finds the copies among what was found, and says how each of the others did. */
 export async function weighed(dir: string, posts: Post[], pay: Purse, tell: (s: string) => void) {
   await see(dir, posts, pay, tell);
-  const ran = (p: Post) => (p.until ?? Date.now()) - p.at,
-    // the one that ran the longest stands for them all
-    same = copies(
-      posts.toSorted((a, b) => ran(b) - ran(a)),
-      vectors(dir),
-    );
+  // the one that ran the longest stands for them all
+  const same = copies(
+    posts.toSorted((a, b) => lasted(b) - lasted(a)),
+    vectors(dir),
+  );
   const all = scored(posts.map((p) => ({ ...p, same: same.get(p.id) })));
   // an ad's copies say the same, so only one of them is listened to
   await listened(dir, all);
@@ -360,14 +339,12 @@ export async function weighed(dir: string, posts: Post[], pay: Purse, tell: (s: 
 }
 /** The best of them first: posts by how they did, ads by how long they ran, and the same ad only once. */
 export function best(posts: Post[], ads: boolean, n: number) {
-  const ran = (p: Post) => (p.until ?? Date.now()) - p.at,
-    all = posts
-      .filter((p) => (p.on === "ads") === ads)
-      .sort((a, b) => (ads ? ran(b) - ran(a) : (b.score ?? -1) - (a.score ?? -1) || b.at - a.at));
-  return (ads ? all.filter((p, i) => all.findIndex((x) => x.text === p.text) === i) : all).slice(
-    0,
-    n,
-  );
+  const all = posts
+    .filter((p) => (p.on === "ads") === ads)
+    .sort((a, b) =>
+      ads ? lasted(b) - lasted(a) : (b.score ?? -1) - (a.score ?? -1) || b.at - a.at,
+    );
+  return all.filter((p, i) => !ads || all.findIndex((x) => x.text === p.text) === i).slice(0, n);
 }
 /** The pages of a site's own that say most of who it is. */
 export const worth = (words: string, site: string) => {
@@ -432,9 +409,7 @@ export async function store(dir: string, p: Post) {
       const { video } = await probe(half);
       if (!video) throw new Error("only sound");
       const as =
-        video.codec === "h264"
-          ? ["-c", "copy"]
-          : "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac".split(" ");
+        video.codec === "h264" ? ["-c", "copy"] : [...encoder(), ..."-b:v 8M -c:a aac".split(" ")];
       await ffmpeg(["-i", half, ...as, "-movflags", "+faststart", to]);
       p.files = [`${at}.mp4`];
       if (!p.picture) {
@@ -463,17 +438,11 @@ export async function shaped(dir: string, p: Pick<Post, "on" | "files" | "pictur
 /** Hears what's said in the videos nobody has listened to yet. One that can't be heard is tried again next time. */
 export async function listened(dir: string, posts: Post[]) {
   if (!has("groq")) return;
-  const left = posts.filter(
-    (p) => p.said === undefined && !p.same && p.files?.some((f) => f.endsWith(".mp4")),
-  );
-  await Promise.all(
-    Array.from({ length: 3 }, async () => {
-      for (let p = left.shift(); p; p = left.shift()) {
-        const film = join(dir, p.files!.find((f) => f.endsWith(".mp4"))!);
-        if (existsSync(film)) p.said = await said(film).catch(() => undefined);
-      }
-    }),
-  );
+  await each(posts, 3, async (p) => {
+    const film = p.files?.find((f) => f.endsWith(".mp4"));
+    if (p.said === undefined && !p.same && film && existsSync(join(dir, film)))
+      p.said = await said(join(dir, film)).catch(() => undefined);
+  });
 }
 /** How long a post's video is kept with nobody having added it to what the space learns from. */
 const WAITS = 30 * DAY;
@@ -482,14 +451,12 @@ export function tidy(space: string, now = Date.now()) {
   const at = join(space, "research");
   if (!existsSync(at)) return;
   const on = new Set(learned(space).research.map((r) => r.id));
-  for (const name of readdirSync(at)) {
-    const file = join(at, name, "found.json");
-    if (!existsSync(file)) continue;
-    for (const p of (JSON.parse(readFileSync(file, "utf8")) as Found).posts)
+  for (const name of filesIn(at))
+    for (const p of foundIn(join(at, name))?.posts ?? [])
       if (p.kept && now - p.kept > WAITS && !on.has(p.id))
         for (const f of p.files ?? []) rmSync(join(at, name, f), { force: true });
-  }
 }
+const foundIn = (dir: string) => json<Found>(join(dir, "found.json"));
 
 /** Finds all there is about the identity whose folder this is, and fills in what identity.md doesn't say yet. */
 export async function look(
@@ -514,7 +481,7 @@ export async function look(
   const brand = async (site: string) => {
     // it's most of what looking costs, and it only fills in what the page about them lacks: once a month will do
     const kept = join(dir, "brand.json"),
-      old = existsSync(kept) && JSON.parse(readFileSync(kept, "utf8")),
+      old = json<any>(kept),
       [b, s] =
         old && old.site === site && Date.now() - old.at < 30 * DAY
           ? old.is
@@ -625,14 +592,8 @@ export async function look(
     // someone may have written more while this was reading
     now = readFileSync(about, "utf8"),
     head = /^---\n([^]*?)\n---\n?/.exec(now),
-    lines = (head?.[1] ?? "").split("\n").filter(Boolean),
-    named = lines.find((l) => l.startsWith("name:"));
-  for (const [k, v] of Object.entries({
-    ...(!named && { name: title }),
-    logo,
-    wordmark: long,
-    ...kit,
-  }))
+    lines = (head?.[1] ?? "").split("\n").filter(Boolean);
+  for (const [k, v] of Object.entries({ name: title, logo, wordmark: long, ...kit }))
     if (v?.length && !lines.some((l) => l.startsWith(`${k}:`)))
       lines.push(`${k}: ${Array.isArray(v) ? `[${v.join(", ")}]` : v}`);
   const body = now.slice(head?.[0].length ?? 0).trim();
@@ -643,9 +604,7 @@ export async function look(
 
   tell("Reading its posts, ads and comments");
   const who = page(about).title,
-    had: Found | undefined = existsSync(join(dir, "found.json"))
-      ? JSON.parse(readFileSync(join(dir, "found.json"), "utf8"))
-      : undefined;
+    had = foundIn(dir);
   const got = await Promise.all([
     ...SOCIAL.map(async (on) => {
       const handle = kit[on];
@@ -699,18 +658,13 @@ export async function look(
     // where people said the most, of late and of the best
     top = [...best(posts, false, 12), ...best(posts, true, 8)];
   // each is kept once, a few at a time, so what's been cleared away since isn't fetched again
-  const left = [...posts];
-  await Promise.all(
-    Array.from({ length: 8 }, async () => {
-      for (let p = left.shift(); p; p = left.shift()) {
-        const { picture, files, kept, size, said } = was.get(p.id) ?? {};
-        Object.assign(p, { picture, files, kept, size, said });
-        if (!kept || (p.sources && !files?.length)) await store(dir, p);
-        p.size ??= await shaped(dir, p);
-        delete p.sources;
-      }
-    }),
-  );
+  await each(posts, 8, async (p) => {
+    const { picture, files, kept, size, said } = was.get(p.id) ?? {};
+    Object.assign(p, { picture, files, kept, size, said });
+    if (!kept || (p.sources && !files?.length)) await store(dir, p);
+    p.size ??= await shaped(dir, p);
+    delete p.sources;
+  });
   const heard = await Promise.all(
     [...new Set([...top, ...posts.filter((p) => Date.now() - p.at < 30 * DAY)])]
       .filter((p) => (p.on === "tiktok" || p.on === "instagram") && p.comments! > 2)
@@ -746,8 +700,7 @@ export async function look(
 export function cited(dir: string) {
   const file = join(dir, "found.md");
   if (!existsSync(file)) throw new Refused("the agent wrote nothing");
-  const { posts }: Found = JSON.parse(readFileSync(join(dir, "found.json"), "utf8")),
-    known = new Set(posts.map((p) => p.id));
+  const known = new Set(foundIn(dir)!.posts.map((p) => p.id));
   writeFileSync(
     file,
     readFileSync(file, "utf8").replace(
@@ -762,23 +715,12 @@ export const watched = (space: string) => page(join(space, "space.md")).lists.wa
 export const watching = (space: string) => {
   const links = watched(space),
     at = join(space, "research");
-  if (!links.length || !existsSync(at)) return [];
-  return readdirSync(at).flatMap((name) => {
-    if (!existsSync(join(at, name, "identity.md"))) return [];
+  return filesIn(at).flatMap((name) => {
     const { title, factors } = page(join(at, name, "identity.md")),
-      posts = join(at, name, "posts");
-    if (!links.includes(factors.link)) return [];
-    return {
-      name,
-      title,
-      link: factors.link,
-      logo: factors.logo,
-      posts: existsSync(posts)
-        ? readdirSync(posts)
-            .slice(0, 6)
-            .map((f) => `posts/${f}`)
-        : [],
-    };
+      { link, logo } = factors,
+      posts = filesIn(join(at, name, "posts")).slice(0, 6);
+    if (!links.includes(link)) return [];
+    return { name, title, link, logo, posts: posts.map((f) => `posts/${f}`) };
   });
 };
 /** Looks at everyone a space watches, for its agent to sort. Theirs are in research/, and what it costs is the space's. */
@@ -823,6 +765,13 @@ const momentsOf = (p: Project): Parameters<typeof learn>[1] =>
       };
     });
   });
+/** Each video of a project as it was last made, if it's still there. A report or a picture is none. */
+const films = (p: Project) =>
+  videosOf(p).flatMap(({ factors, versions }) => {
+    const last = versions.findLast((x) => x.there);
+    if (!last || PIECES.test(last.file)) return [];
+    return { factors, file: last.file, seconds: last.length / RATE };
+  });
 /** Looks at whatever is new of a space's own, so it's found by what's meant as others' posts are. */
 export async function gather(space: string) {
   if (!has("seen") || !existsSync(join(space, "raea.db"))) return;
@@ -830,23 +779,19 @@ export async function gather(space: string) {
     dirs = Object.fromEntries(Object.entries(OURS).map(([k, d]) => [k, join(space, d)])),
     made: Parameters<typeof learn>[1] = [],
     footage: Parameters<typeof learn>[1] = [];
-  for (const [i, { name }] of projectsIn(space).projects.entries()) {
-    const p = open(join(space, "raea.db"), join(space, name));
+  for (const [name, p] of opened(space)) {
     // footage is the whole space's, so any of its projects knows all of it
-    if (!i) footage.push(...momentsOf(p));
-    for (const v of videosOf(p)) {
-      const last = v.versions.findLast((x) => x.there);
-      if (!last || PIECES.test(last.file)) continue;
-      const s = last.length / RATE,
-        words = p.cut(v.factors).words.filter((w) => w.heard >= 0.5);
+    if (!footage.length) footage.push(...momentsOf(p));
+    for (const { file, seconds: s, factors } of films(p))
       made.push({
-        id: `${name}/${last.file}`,
-        look: () =>
-          Promise.all([0.3, s / 3, (s * 2) / 3].map((t) => snap(join(p.dir, last.file), t))),
-        said: words.map((w) => w.text).join(" "),
+        id: `${name}/${file}`,
+        look: () => Promise.all([0.3, s / 3, (s * 2) / 3].map((t) => snap(join(p.dir, file), t))),
+        said: p
+          .cut(factors)
+          .words.filter(plays)
+          .map((w) => w.text)
+          .join(" "),
       });
-    }
-    p.close();
   }
   for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
   await learn(dirs.made, made, pay);
@@ -855,22 +800,16 @@ export async function gather(space: string) {
 }
 /** What was made here is sorted beside what others run, by three moments of each video. A report or a picture has none. */
 export async function pictured(space: string) {
-  for (const { name } of projectsIn(space).projects) {
-    const p = open(join(space, "raea.db"), join(space, name));
-    for (const v of videosOf(p)) {
-      const made = v.versions.findLast((x) => x.there),
-        sheet = made && join(space, "research/own", name, `${made.file}.jpg`);
-      if (!sheet || PIECES.test(made.file) || existsSync(sheet)) continue;
+  for (const [name, p] of opened(space))
+    for (const { file, seconds: s } of films(p)) {
+      const sheet = join(space, "research/own", name, `${file}.jpg`);
+      if (existsSync(sheet)) continue;
       mkdirSync(dirname(sheet), { recursive: true });
-      const s = made.length / RATE;
       await ffmpeg([
-        ...[0.5, s / 3, (s * 2) / 3].flatMap((t) => ["-ss", `${t}`, "-i", join(p.dir, made.file)]),
+        ...[0.5, s / 3, (s * 2) / 3].flatMap((t) => ["-ss", `${t}`, "-i", join(p.dir, file)]),
         "-filter_complex",
         "[0]scale=360:-2[a];[1]scale=360:-2[b];[2]scale=360:-2[c];[a][b][c]hstack=3",
-        ..."-frames:v 1 -y".split(" "),
-        sheet,
+        ...["-frames:v", "1", sheet],
       ]);
     }
-    p.close();
-  }
 }

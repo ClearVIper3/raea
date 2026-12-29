@@ -3,13 +3,15 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Found, Post } from "../sdk/identity.ts";
 import type { Identity } from "../sdk/edit/project.ts";
-import { ask, busy, changed, file, folder, here, set, stop, write } from "./api.ts";
+import { ask, busy, changed, file, folder, here, listed, stop, there, write } from "./api.ts";
+import { joined, flipped } from "./arrange.ts";
 import { go } from "./main.tsx";
 import { known, mark } from "./library.tsx";
 import { begins } from "./starts.tsx";
 import {
   act,
   Ask,
+  away,
   Button,
   Cat,
   choices,
@@ -18,8 +20,10 @@ import {
   IconButton,
   Logo,
   Part,
+  put,
   Row,
   Seg,
+  Switch,
   yes,
 } from "./parts.tsx";
 
@@ -60,14 +64,13 @@ export const NewIdentity = (p: { onClose: () => void; onMade?: (name: string) =>
   </Ask>
 );
 /** The line of a space's page that says who it's for. */
-export const forWhom = (l: string[]) =>
-  l.length > 1 ? `[${l.join(", ")}]` : (l[0] as string | undefined);
+export const forWhom = (l: string[]) => (l.length > 1 ? listed(l) : (l[0] as string | undefined));
 /** A new space: who it's for, of the identities there are or somebody new, and what to call it. */
 export const NewSpace = (p: { onClose: () => void }) => {
   const [who, setWho] = createSignal<string[]>([]),
     [fresh, setFresh] = createSignal(!known().length),
     [where, setWhere] = createSignal(""),
-    weekly = () => here().products.filter((x) => x.weekly && !x.archived),
+    weekly = () => there(here().products).filter((x) => x.weekly),
     // it's called what they are, until somebody says otherwise
     called = () =>
       known().find((i) => i.name === who()[0])?.title ??
@@ -112,14 +115,10 @@ export const NewSpace = (p: { onClose: () => void }) => {
               <button
                 type="button"
                 aria-pressed={yes(who().includes(i.name))}
-                onClick={() =>
-                  setWho((l) =>
-                    l.includes(i.name) ? l.filter((x) => x !== i.name) : [...l, i.name],
-                  )
-                }
+                onClick={() => setWho((l) => flipped(l, i.name))}
               >
                 <Logo src={mark(i)} name={i.title} />
-                <b>{i.title}</b>
+                <b class="cut">{i.title}</b>
               </button>
             )}
           </For>
@@ -127,7 +126,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
             <span class="logo">
               <Icon name="plus" />
             </span>
-            <b>Somebody new</b>
+            <b class="cut">Somebody new</b>
           </button>
         </div>
         <Show when={fresh()}>
@@ -151,15 +150,7 @@ export const NewSpace = (p: { onClose: () => void }) => {
       <Show when={weekly().length}>
         <div class="rows">
           <For each={weekly()}>
-            {(x) => (
-              <label class="row">
-                <div>
-                  <b>{x.title} every Monday</b>
-                  <small>{x.makes}</small>
-                </div>
-                <input type="checkbox" role="switch" name={x.name} value="yes" checked />
-              </label>
-            )}
+            {(x) => <Switch title={`${x.title} every Monday`} says={x.makes} name={x.name} on />}
           </For>
         </div>
       </Show>
@@ -202,15 +193,11 @@ export const Looking = (p: { identity: Identity }) => (
 );
 /** What else can be done with it. */
 export const More = (p: { identity: Identity }) => (
-  <button
-    type="button"
-    class="quiet"
-    aria-label="More"
-    data-tip="More"
+  <IconButton
+    icon="more"
+    name="More"
     onClick={(e) => {
-      const i = p.identity,
-        away = (is: boolean) =>
-          set("archived", is ? "yes" : undefined, "identities", i.name, "identity.md");
+      const i = p.identity;
       choices(e, [
         [
           one(i.link) && {
@@ -224,15 +211,13 @@ export const More = (p: { identity: Identity }) => (
             danger: true,
             run: () => {
               go("~library", "identities");
-              void act(away(true), `${i.title} was removed`, () => void act(away(false)));
+              void away(["identities", i.name, "identity.md"], `${i.title} was removed`);
             },
           },
         ],
       ]);
     }}
-  >
-    <Icon name="more" />
-  </button>
+  />
 );
 
 const FIELDS = [
@@ -258,15 +243,7 @@ export const Kit = (p: { identity: Identity }) => (
               placeholder="Not known"
               autocomplete="off"
               onChange={(e) =>
-                void act(
-                  set(
-                    k,
-                    e.currentTarget.value.trim() || undefined,
-                    "identities",
-                    p.identity.name,
-                    "identity.md",
-                  ),
-                )
+                void put(["identities", p.identity.name, "identity.md"], k, e.currentTarget.value)
               }
             />
           </label>
@@ -308,7 +285,7 @@ export function Findings(p: { identity: Identity }) {
       href={q.post.url}
       target="_blank"
       rel="noreferrer"
-      data-tip={[PLACES[q.post.on], q.post.says].filter(Boolean).join(" · ")}
+      data-tip={joined(" · ", PLACES[q.post.on], q.post.says)}
     >
       <img src={beside(p.identity, q.post.picture)} alt={q.post.text.slice(0, 120)} />
     </a>

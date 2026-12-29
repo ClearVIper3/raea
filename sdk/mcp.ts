@@ -16,10 +16,9 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { COMMANDS } from "./edit/commands.ts";
 import { projectsIn, Refused, spacesIn } from "./edit/project.ts";
-import { dirname, join, real, resolve, sep } from "./path.ts";
+import { dirname, home, join, real, resolve, sep } from "./path.ts";
 
-const HOME = process.env.RAEA_HOME ?? join(homedir(), ".raea"),
-  OPEN = join(HOME, "open.json"),
+const OPEN = join(home(), "open.json"),
   CLI = fileURLToPath(new URL("cli.mjs", import.meta.url)),
   SKILL = fileURLToPath(new URL("../skills/raea/", import.meta.url)),
   /** What a person says, and what goes out of here. */
@@ -30,7 +29,7 @@ type Open = { url: string; root: string };
 
 /** Has a raea that's open on this computer be found by those outside it. */
 export function opened(is: Open) {
-  mkdirSync(HOME, { recursive: true });
+  mkdirSync(dirname(OPEN), { recursive: true });
   writeFileSync(OPEN, JSON.stringify(is));
 }
 const open = (): Open | undefined =>
@@ -61,16 +60,12 @@ export function skill(folder = homedir()): string[] {
   return put;
 }
 
+/** What an agent's told first, and then of each tool, by its name. */
 const words = () => {
-  const [intro, ...parts] = readFileSync(join(SKILL, "mcp.md"), "utf8").split(/^## /m);
+  const [intro, ...of] = readFileSync(join(SKILL, "mcp.md"), "utf8").split(/^## /m);
   return {
     intro: intro.trim(),
-    of: Object.fromEntries(
-      parts.map((p) => {
-        const at = p.indexOf("\n");
-        return [p.slice(0, at), p.slice(at).trim()];
-      }),
-    ),
+    of: Object.fromEntries(of.map((p) => p.trim().split(/\n+([^]*)/))),
   };
 };
 const text = { type: "string" },
@@ -94,6 +89,7 @@ export async function mcp(given: string | undefined) {
   const root = real(resolve(at)),
     { intro, of } = words();
   let who = "agent";
+  const said = (text: string) => ({ type: "text", text });
   const inside = (base: string, f = "") => {
     const to = resolve(base, f);
     if (!`${real(to)}${sep}`.startsWith(root + sep))
@@ -127,23 +123,23 @@ export async function mcp(given: string | undefined) {
         s,
         ...projectsIn(join(root, s)).projects.map((p) => `${s}/${p.name}`),
       ]);
-      return { type: "text", text: [`Workspace: ${root}`, ...all].join("\n") };
+      return said([`Workspace: ${root}`, ...all].join("\n"));
     },
     async run({ folder, line: l }) {
       const cwd = place(folder);
       if (!Array.isArray(l) || !l.length) throw new Refused("line is a command, as a list");
       const [command, ...args] = l.map(String);
       if (command === "help" && args[0] === "skill")
-        return { type: "text", text: readFileSync(join(SKILL, "SKILL.md"), "utf8") };
+        return said(readFileSync(join(SKILL, "SKILL.md"), "utf8"));
       if (THEIRS.includes(command) || args.some((a) => /^--person(=|$)/.test(a)))
         throw new Refused(`raea ${command} is for a person: ask them to do it in raea's window`);
       if (!Object.hasOwn(COMMANDS, command) && !MORE.includes(command))
         throw new Refused(`there's no command ${command}: help lists them`);
       // anything it hands over that's a file is one of the workspace's
-      for (const a of args.map((a) => a.replace(/^(--)?\w+=/, "")))
+      for (const a of args.map((a) => a.replace(/^(--)?\w+=|^-\w/, "")))
         if (/^(\/|~|\w:[\\/])|(^|[\\/])\.\.([\\/]|$)/.test(a) || existsSync(resolve(cwd, a)))
           inside(cwd, a);
-      return { type: "text", text: await raea(cwd, [command, ...args]) };
+      return said(await raea(cwd, [command, ...args]));
     },
     async look({ folder, file, at }) {
       const cwd = place(folder),
@@ -186,7 +182,7 @@ export async function mcp(given: string | undefined) {
             signal: AbortSignal.timeout(5e3),
           }).catch(() => undefined));
       if (!r || !r.ok) throw new Refused("raea isn't open on this workspace: ask them to open it");
-      return { type: "text", text: `It's showing ${to}.` };
+      return said(`It's showing ${to}.`);
     },
   };
   const answer = async (m: any): Promise<object | undefined> => {
@@ -220,12 +216,11 @@ export async function mcp(given: string | undefined) {
         })),
       };
     if (m.method === "tools/call") {
-      const does = Object.hasOwn(DOES, m.params?.name) && DOES[m.params.name];
-      if (!does) return undefined;
+      if (!Object.hasOwn(DOES, m.params?.name)) return;
       try {
-        return { content: [await does(m.params.arguments ?? {})] };
+        return { content: [await DOES[m.params.name](m.params.arguments ?? {})] };
       } catch (e: any) {
-        return { isError: true, content: [{ type: "text", text: e.message }] };
+        return { isError: true, content: [said(e.message)] };
       }
     }
   };

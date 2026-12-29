@@ -35,14 +35,16 @@ export const Site = (p: { of: string }) => {
     host = () => bare(p.of).split("/")[0];
   return (
     <span class="logo">
-      <Show when={!none()} fallback={host()[0]?.toUpperCase()}>
+      {!none() ? (
         <img
           src={`https://${host()}/favicon.ico`}
           alt=""
           referrerpolicy="no-referrer"
           onError={() => setNone(true)}
         />
-      </Show>
+      ) : (
+        host()[0]?.toUpperCase()
+      )}
     </span>
   );
 };
@@ -76,18 +78,14 @@ const Post = (p: { is: number; asks?: string }) => (
         <rect x="9" y="48" width="33" height="5" rx="2.5" />
       </g>
     )}
-    <Show when={p.asks === "Offers"}>
-      <rect class="lit" x="25" y="12" width="22" height="11" rx="5.5" />
-    </Show>
-    <Show when={p.asks === "Comments"}>
+    {p.asks === "Offers" && <rect class="lit" x="25" y="12" width="22" height="11" rx="5.5" />}
+    {p.asks === "Comments" && (
       <path class="lit" d="M10 62h26a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5H18l-8 6z" />
-    </Show>
-    <Show when={p.asks === "Ads"}>
-      <rect class="lit" x="8" y="76" width="38" height="10" rx="4" />
-    </Show>
-    <Show when={p.asks === "Openings"}>
+    )}
+    {p.asks === "Ads" && <rect class="lit" x="8" y="76" width="38" height="10" rx="4" />}
+    {p.asks === "Openings" && (
       <rect class="lit" x="8" y="10" width={20 + p.is * 16} height="8" rx="3" />
-    </Show>
+    )}
     <Show when={p.asks !== "Ads"}>
       <rect x="8" y="86" width="38" height="3" rx="1.5" />
       <rect
@@ -127,9 +125,7 @@ export function Subject(p: { l: Loaded; small?: boolean }) {
         <For each={posts()} keyed={false}>
           {(x) => (
             <i>
-              <Show when={x().pic} fallback={<Post is={x().is} asks={after(p.l)} />}>
-                <img src={x().pic} alt="" />
-              </Show>
+              {x().pic ? <img src={x().pic} alt="" /> : <Post is={x().is} asks={after(p.l)} />}
               <Show when={!p.small && x().who}>{(w) => <Whom space={p.l.space} of={w()} />}</Show>
             </i>
           )}
@@ -144,9 +140,7 @@ export const Look = (p: { l: Loaded }) => (
     when={still(p.l, face(p.l))}
     fallback={
       <span class={["thumb", { paper: !!toRead(p.l) }]}>
-        <Show when={toRead(p.l)} fallback={<Subject l={p.l} small />}>
-          <Icon name="file" />
-        </Show>
+        {toRead(p.l) ? <Icon name="file" /> : <Subject l={p.l} small />}
       </span>
     }
   >

@@ -1,5 +1,6 @@
 // What happened, newest first, by day. Each entry reads from left to right: the project's picture, its name, then what was
 // done in it. Only a comment has a bubble.
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { counted, file, type Loaded } from "./api.ts";
 import { Look } from "./subject.tsx";
@@ -18,14 +19,14 @@ export function Timeline(p: { of: Loaded[]; whose: boolean }) {
     shown = () => (all() ? list() : list().slice(0, 12)),
     days = () => [...new Set(shown().map((x) => named(x.e.at)))];
   return (
-    <section class="timeline" role="feed" aria-label="Timeline">
+    <section class="timeline stack card" role="feed" aria-label="Timeline">
       <Show when={!list().length}>
         <h2>Timeline</h2>
-        <p>What’s made, said and approved shows up here.</p>
+        <p class="line">What’s made, said and approved shows up here.</p>
       </Show>
       <For each={days()}>
         {(d) => (
-          <section aria-label={d}>
+          <section class="stack" aria-label={d}>
             <h2>{d}</h2>
             <For each={shown().filter((x) => named(x.e.at) === d)} keyed={(x) => x.id}>
               {(x) => <Item l={x().l} e={x().e} whose={p.whose} />}
@@ -46,14 +47,21 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
     said = () => p.e.acts.filter((a) => a.op === "note"),
     team = () => p.e.acts.filter((a) => a.by === "person" && a.op !== "note"),
     open = () => go(p.l.space.name, p.l.project.name);
+  const Done = (d: { a: Act; who: string; children: JSX.Element }) => (
+    <p class="across line">
+      {d.children}
+      <span>
+        {d.who} {did(p.l, d.a)}
+      </span>
+      <time>{hour(d.a.at)}</time>
+    </p>
+  );
   return (
     <article>
       <Look l={p.l} />
-      <div>
-        <b>
-          <Show when={p.whose}>
-            <Logo src={logo(p.l.space)} name={p.l.space.title} />
-          </Show>
+      <div class="stack">
+        <b class="across">
+          {p.whose && <Logo src={logo(p.l.space)} name={p.l.space.title} />}
           <button type="button" onClick={open}>
             {p.l.project.title}
           </button>
@@ -61,27 +69,19 @@ function Item(p: { l: Loaded; e: Entry; whose: boolean }) {
         <For each={agent()}>
           {(a) => (
             <>
-              <p>
+              <Done a={a} who={agentOf(p.l.id).name}>
                 <Cat of={p.l.id} />
-                <span>
-                  {agentOf(p.l.id).name} {did(p.l, a)}
-                </span>
-                <time>{hour(a.at)}</time>
-              </p>
-              <For each={a.words.slice(0, 3)}>{(w) => <p class="word">{w}</p>}</For>
+              </Done>
+              <For each={a.words.slice(0, 3)}>{(w) => <p class="word line">{w}</p>}</For>
             </>
           )}
         </For>
         <For each={said()}>{(a) => <Newest l={p.l} a={a} />}</For>
         <For each={team()}>
           {(a) => (
-            <p>
+            <Done a={a} who={person(a.who).name}>
               <Face who={a.who} />
-              <span>
-                {person(a.who).name} {did(p.l, a)}
-              </span>
-              <time>{hour(a.at)}</time>
-            </p>
+            </Done>
           )}
         </For>
       </div>

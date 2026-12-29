@@ -19,16 +19,10 @@ export type Told = { text: string; from: number; to: number };
 
 export async function readFile(
   path: string,
-  {
-    words,
-    shots = true,
-    had,
-  }: {
-    words?: string;
-    shots?: boolean /** the words of a file read before */;
-    had?: (hash: string) => Told[] | undefined;
-  } = {},
+  /** `had` gives the words of a file that was read before */
+  o: { words?: string; shots?: boolean; had?: (hash: string) => Told[] | undefined } = {},
 ) {
+  const { words, shots = true, had } = o;
   if (!existsSync(path)) throw new Refused(`there's no file ${path}`);
   const { seconds, hears, video } = await probe(path).catch(() =>
     fail(`${path} isn't a video or a sound FFmpeg can read`),
@@ -95,7 +89,7 @@ const fail = (m: string): never => {
   throw new Refused(m);
 };
 
-const listen = (path: string, told?: { text: string; from: number; to: number }[]) =>
+const listen = (path: string, told?: Told[]) =>
   new Promise<Heard>((done) => {
     const w = new Worker(new URL("./listen.ts", import.meta.url), {
         workerData: { listen: path, told },

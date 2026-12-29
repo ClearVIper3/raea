@@ -1,17 +1,12 @@
 // The apps a workspace uses: one list of them, what an agent may do in one, a folder that's kept up with, and work that
 // starts from anywhere. The two services behind them are one small made-up one.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { merge } from "../../sdk/market.ts";
-import { clear } from "./clear.mjs";
+import { clear, folder, lend, until } from "./clear.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "raea-apps-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  },
+const { root, put } = folder("apps"),
   FOLDER = "https://drive.google.com/drive/folders/abcdefghij123";
 put("workspace.md", "---\nname: Oak\nagent: nobody\n---\n");
 put("cedar/space.md", `---\nname: Cedar\nfolders: [${FOLDER}]\nidentity: [acorn, birch]\n---\n`);
@@ -37,55 +32,54 @@ const kit = (slug, more = {}) => ({
 let there = [{ id: "a", name: "one.png", size: "3", mimeType: "image/png" }],
   rows = [{ id: "r0", fields: { Name: "Old", Status: "Ready" } }];
 const others = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const at = new URL(req.url).pathname.replace("/apps/", ""),
-        body = req.method === "POST" ? await req.json() : {};
-      if (at === "toolkits") return Response.json({ items: [kit("sheets"), kit("googledrive")] });
-      if (at === "auth_configs") return Response.json({ items: [] });
-      if (at === "connected_accounts")
-        return Response.json({
-          items: ["sheets", "googledrive"].map((slug) => ({
-            id: slug,
-            user_id: "mine",
-            status: "ACTIVE",
-            created_at: "1",
-            toolkit: { slug },
-          })),
-        });
-      if (at === "tools")
-        return Response.json({
-          items: Object.entries(TAGS).map(([slug, tags]) => ({
-            slug,
-            tags,
-            description: "d",
-            input_parameters: { properties: { row: { type: "string", description: "which" } } },
-          })),
-        });
-      if (at.startsWith("tools/execute/")) {
-        const name = at.split("/")[2];
-        if (name === "proxy")
-          return Response.json({ binary_data: { url: `${others.url}part` }, status: 206 });
-        done.push(name);
-        return Response.json({
-          successful: true,
-          data: name.endsWith("GET_FILE_METADATA")
-            ? { id: "f", name: "Day two", mimeType: "application/vnd.google-apps.folder" }
-            : name.endsWith("FIND_FILE")
-              ? { files: there }
-              : { records: rows },
-        });
-      }
-      const name = at.split("/")[1];
-      return at === "/part"
-        ? new Response("abc")
-        : Response.json({ slug: name, tags: TAGS[name], toolkit: { slug: "sheets" } });
-    },
-  }),
-  was = { ...process.env };
-let s;
+  port: 0,
+  async fetch(req) {
+    const at = new URL(req.url).pathname.replace("/apps/", ""),
+      body = req.method === "POST" ? await req.json() : {};
+    if (at === "toolkits") return Response.json({ items: [kit("sheets"), kit("googledrive")] });
+    if (at === "auth_configs") return Response.json({ items: [] });
+    if (at === "connected_accounts")
+      return Response.json({
+        items: ["sheets", "googledrive"].map((slug) => ({
+          id: slug,
+          user_id: "mine",
+          status: "ACTIVE",
+          created_at: "1",
+          toolkit: { slug },
+        })),
+      });
+    if (at === "tools")
+      return Response.json({
+        items: Object.entries(TAGS).map(([slug, tags]) => ({
+          slug,
+          tags,
+          description: "d",
+          input_parameters: { properties: { row: { type: "string", description: "which" } } },
+        })),
+      });
+    if (at.startsWith("tools/execute/")) {
+      const name = at.split("/")[2];
+      if (name === "proxy")
+        return Response.json({ binary_data: { url: `${others.url}part` }, status: 206 });
+      done.push(name);
+      return Response.json({
+        successful: true,
+        data: name.endsWith("GET_FILE_METADATA")
+          ? { id: "f", name: "Day two", mimeType: "application/vnd.google-apps.folder" }
+          : name.endsWith("FIND_FILE")
+            ? { files: there }
+            : { records: rows },
+      });
+    }
+    const name = at.split("/")[1];
+    return at === "/part"
+      ? new Response("abc")
+      : Response.json({ slug: name, tags: TAGS[name], toolkit: { slug: "sheets" } });
+  },
+});
+let s, back;
 beforeAll(async () => {
-  Object.assign(process.env, {
+  back = lend({
     RAEA_OUTSIDE: `${others.url}`.replace(/\/$/, ""),
     COMPOSIO_API_KEY: "test",
     RAEA_MINUTE: "40",
@@ -93,19 +87,11 @@ beforeAll(async () => {
   s = (await import("../../sdk/serve.ts")).serve(root, { port: 0, person: "ann" });
 });
 afterAll(() => {
-  for (const k of ["RAEA_OUTSIDE", "COMPOSIO_API_KEY", "RAEA_MINUTE"])
-    if (was[k] === undefined) delete process.env[k];
-    else process.env[k] = was[k];
+  back();
   s.stop();
   others.stop(true);
   clear(root);
 });
-const until = async (what) => {
-  for (let i = 0; !what(); i++) {
-    if (i > 200) throw new Error(`it never came: ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-};
 
 test("two services are one list: each app once, and none offered that can't be connected", () => {
   const all = merge(

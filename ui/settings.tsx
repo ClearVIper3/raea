@@ -3,7 +3,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
-import { file, here, picture, set, whose, write } from "./api.ts";
+import { file, here, picture, setPicture, there, whose } from "./api.ts";
 import { many } from "./arrange.ts";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
@@ -19,6 +19,7 @@ import {
   Part,
   person,
   Picture,
+  put,
   Row,
   Top,
 } from "./parts.tsx";
@@ -56,15 +57,15 @@ const Tile = (p: {
   onOpen: () => void;
   children: JSX.Element;
 }) => (
-  <button type="button" class={["tile", { wide: !!p.wide }]} onClick={() => p.onOpen()}>
-    <span class={["art", p.art ?? ""]} aria-hidden="true">
+  <button type="button" class={["tile card", { wide: !!p.wide }]} onClick={() => p.onOpen()}>
+    <span class={["art across", p.art ?? ""]} aria-hidden="true">
       {p.children}
     </span>
     <b>
       {p.name}
       <Icon name="next" />
     </b>
-    <small>{p.says}</small>
+    <small class="cut">{p.says}</small>
   </button>
 );
 /** The best known of the apps there are, for as long as nothing is connected. */
@@ -84,15 +85,7 @@ function Home() {
           <Picture
             name="Change the logo"
             src={here().logo && file(here().logo!)}
-            onPick={(f) =>
-              void act(
-                (async () => {
-                  const name = `logo${/\.\w+$/.exec(f.name)?.[0] ?? ".png"}`;
-                  await write(f, name);
-                  await set("logo", name, "workspace.md");
-                })(),
-              )
-            }
+            onPick={(f) => void act(setPicture("logo", f, "logo", "workspace.md"))}
           />
           <div>
             <input
@@ -102,11 +95,11 @@ function Home() {
               readonly={!here().admin}
               onChange={(e) =>
                 e.currentTarget.value.trim() &&
-                void act(set("name", e.currentTarget.value, "workspace.md"))
+                void put(["workspace.md"], "name", e.currentTarget.value)
               }
             />
             <small>
-              {many(here().spaces.filter((s) => !s.archived).length, "space")}
+              {many(there(here().spaces).length, "space")}
               {names().length === 1 ? ", one person" : `, ${names().length} people`}
             </small>
           </div>
@@ -126,7 +119,7 @@ function Home() {
           >
             <For each={[...here().agents, ...here().fetched].slice(0, 3)}>
               {(a) => (
-                <span class={["plate", { off: !signedIn(a) }]}>
+                <span class={["plate middle card", { off: !signedIn(a) }]}>
                   <Glow src={picture(agent(a).logo)} />
                   <AppLogo of={agent(a).logo} />
                 </span>
@@ -192,9 +185,7 @@ function Home() {
           </Tile>
         </div>
       </div>
-      <Show when={phone()}>
-        <Screen onClose={() => setPhone(false)} />
-      </Show>
+      {phone() && <Screen onClose={() => setPhone(false)} />}
     </div>
   );
 }
@@ -207,22 +198,18 @@ const Meter = () => {
     wide = (n: number) => ({ width: `${Math.min(100, (n / of()) * 100)}%` });
   return (
     <span class="meter">
-      <Show when={here().generated}>
-        <i style={wide(here().generated)} />
-      </Show>
-      <Show when={total() > here().generated}>
-        <i class="looked" style={wide(total() - here().generated)} />
-      </Show>
+      {!!here().generated && <i style={wide(here().generated)} />}
+      {total() > here().generated && <i class="looked" style={wide(total() - here().generated)} />}
     </span>
   );
 };
 const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
-  <label class="row">
+  <label class="row across">
     <div>
-      <b>{p.name}</b>
+      <b class="across">{p.name}</b>
       <small>{p.says}</small>
     </div>
-    <span class="money">
+    <span class="money across">
       $
       <input
         inputmode="numeric"
@@ -230,7 +217,7 @@ const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
         readonly={!here().admin}
         value={p.is ?? ""}
         onChange={(e) =>
-          void act(set(p.key, e.currentTarget.value.replace(/[^\d.]/g, ""), "workspace.md"))
+          void put(["workspace.md"], p.key, e.currentTarget.value.replace(/[^\d.]/g, ""))
         }
       />
     </span>
@@ -260,7 +247,6 @@ function Spending() {
               <Row
                 lead={<Logo src={is.logo} name={is.title} />}
                 title={is.title}
-                opens={`Open ${is.title}`}
                 onOpen={is.onOpen}
               >
                 <span class="meter">
@@ -277,13 +263,13 @@ function Spending() {
     <div class="scroll">
       <Top title="Spending" onBack={() => go("~settings")} />
       <div class="page settings">
-        <header class="banner sum">
+        <header class="banner sum card">
           <span>{dollars(total())}</span>
           <Meter />
-          <ul>
-            <Show when={here().own.some((x) => x.id === "generate")}>
+          <ul class="wraps">
+            {here().own.some((x) => x.id === "generate") && (
               <li>Generated {dollars(here().generated)}</li>
-            </Show>
+            )}
             <li>Lookups and Ideate {dollars(total() - here().generated)}</li>
           </ul>
         </header>
@@ -332,7 +318,7 @@ function Spending() {
           />
         </Part>
         <Show when={here().own.some((x) => x.id === "generate")}>
-          <p>
+          <p class="line">
             Pictures, film, voices and music that models make are paid for by raea and added up
             here, for the invoice. One can’t cost more than $5, and raea asks before a project goes
             past $15.

@@ -1,7 +1,7 @@
 // A report, as it's written and as it's shown: Markdown, and a few pieces raea draws itself, each a tag on a line of its own.
 // They're read here and never run, since whoever wrote them has just read what strangers post. What a piece says of a post
 // comes from what was looked up, so a number in it can't be made up.
-import type { Factors } from "./cut.ts";
+import { type Factors, fits } from "./cut.ts";
 import type { Heard, Learned, Research } from "./learned.ts";
 
 export type Line = { text: string; items: Line[]; numbered?: boolean };
@@ -280,20 +280,12 @@ function opening([first, ...rest]: Block[]): [title: string, then: Block[]] | []
 /** How much is read on a slide: its words, without its numbers and where its links go. What's folded away isn't counted. */
 const read = (l: Block[]): number =>
   l
-    .flatMap((b): string[] =>
-      b.is === "text" || b.is === "quote" || b.is === "head"
-        ? [b.text]
-        : b.is === "idea"
-          ? [b.text]
-          : b.is === "list"
-            ? b.items.flatMap((x) => [x.text, ...x.items.map((y) => y.text)])
-            : b.is === "lines"
-              ? b.items.map((x) => x.says)
-              : [],
-    )
-    .concat(
-      l.flatMap((b) => ("in" in b && b.is !== "more" ? `${"w ".repeat(read(b.in.flat()))}` : [])),
-    )
+    .flatMap(function written(b): string[] {
+      if (b.is === "list") return b.items.flatMap((x) => [x.text, ...x.items.map((y) => y.text)]);
+      if (b.is === "lines") return b.items.map((x) => x.says);
+      if ("in" in b) return b.is === "more" ? [] : b.in.flat().flatMap(written);
+      return "text" in b && b.is !== "wrong" ? [b.text] : [];
+    })
     .join(" ")
     .replace(MARKS, "")
     .replace(/\]\([^)]*\)/g, "")
@@ -389,12 +381,13 @@ export function drawn(text: string, known: Learned) {
   const { research, proposed, left, loose, heard } = known,
     all = [...proposed.research, ...research],
     find = finder([...loose, ...left.research, ...all]),
+    found = (of: string[]) => of.flatMap((x) => find(x) ?? []),
     named = new Set<Research>(),
     counted = new Set<Research>(),
     quoted = new Set<Heard>(),
     see = (blocks: Block[]) => {
       for (const b of blocks) {
-        const its = "of" in b ? b.of.flatMap((x) => find(x) ?? []) : [];
+        const its = "of" in b ? found(b.of) : [];
         for (const r of its) named.add(r);
         if (b.is === "posts" || b.is === "pattern") {
           const fit = fitting(all, b.where);
@@ -413,22 +406,17 @@ export function drawn(text: string, known: Learned) {
           ))
             if (h) {
               quoted.add(h);
-              const on = find(h.on);
-              if (on) named.add(on);
+              for (const r of found([h.on])) named.add(r);
             }
         if (b.is === "columns") b.in.forEach(see);
         else if ("in" in b) see(b.in);
       }
     };
   see(report(text));
-  for (const [url] of text.matchAll(/https?:[^)\s"<>]+/g)) {
-    const r = find(url);
-    if (r) named.add(r);
-  }
+  for (const r of found(text.match(/https?:[^)\s"<>]+/g) ?? [])) named.add(r);
   for (const m of text.match(MARKS) ?? [])
     for (const x of marked(m))
-      if (typeof x !== "string" && x.is === "stat")
-        for (const r of x.of.flatMap((id) => find(id) ?? [])) named.add(r);
+      if (typeof x !== "string" && x.is === "stat") for (const r of found(x.of)) named.add(r);
   return {
     named: [...named],
     counted: [...counted]
@@ -443,18 +431,22 @@ export function drawn(text: string, known: Learned) {
 /** The posts that are all of that, the best first. */
 export const fitting = (posts: Research[], where: Factors) =>
   posts
-    .filter((r) => Object.entries(where).every(([k, v]) => r.factors[k] === v))
+    .filter((r) => fits(where, r.factors))
     .sort((x, y) => +!!y.picture - +!!x.picture || (y.score ?? 0) - (x.score ?? 0));
 /** What a report couldn't be shown with, to whoever wrote it. */
 export function amiss(text: string, known: Learned): string[] {
-  const { research, proposed, left, loose, heard, meanings } = known,
-    find = finder([...loose, ...left.research, ...research, ...proposed.research]),
+  const { proposed, left, loose, heard, meanings } = known,
+    research = [...known.research, ...proposed.research],
+    find = finder([...loose, ...left.research, ...research]),
+    all = (of: string[]) => of.flatMap((x) => find(x) ?? []),
     values = new Map<string, Set<string>>();
-  for (const { factors } of [...research, ...proposed.research])
-    for (const [k, v] of Object.entries(factors))
-      values.set(k, (values.get(k) ?? new Set()).add(v));
-  for (const [k, l] of [...Object.entries(meanings), ...Object.entries(proposed.meanings)])
-    for (const v of Object.keys(l)) values.set(k, (values.get(k) ?? new Set()).add(v));
+  for (const [k, v] of [
+    ...research.flatMap((r) => Object.entries(r.factors)),
+    ...[meanings, proposed.meanings].flatMap((m) =>
+      Object.entries(m).flatMap(([k, l]) => Object.keys(l).map((v) => [k, v])),
+    ),
+  ])
+    values.set(k, (values.get(k) ?? new Set()).add(v));
   const none = (of: string[]) =>
       of.filter((x) => !find(x)).map((x) => `${x} isn't a post that was looked up here`),
     kinds = (where: Factors) =>
@@ -465,7 +457,7 @@ export function amiss(text: string, known: Learned): string[] {
     mark = (m: string | Inline): string[] => {
       if (typeof m === "string") return [];
       if (m.is === "factor") return kinds({ [m.name]: m.value });
-      const posts = m.of.flatMap((x) => find(x) ?? []);
+      const posts = all(m.of);
       return [
         ...none(m.of),
         ...lacks(
@@ -484,8 +476,7 @@ export function amiss(text: string, known: Learned): string[] {
         return [
           ...lacks(b.of.length, '<Reference> needs of="URL"'),
           ...none(b.of),
-          ...b.of
-            .flatMap((x) => find(x) ?? [])
+          ...all(b.of)
             .filter((r) => !r.went)
             .map(
               (r) =>
@@ -493,37 +484,35 @@ export function amiss(text: string, known: Learned): string[] {
             ),
         ];
       if (b.is === "pattern") {
-        const its = Object.entries(b.where),
-          fits = (r: Research) => its.every(([k, v]) => r.factors[k] === v);
         return [
           ...lacks(b.title, "<Pattern> needs a title"),
-          ...lacks(its.length, '<Pattern> needs what its posts share, like opening="question"'),
+          ...lacks(
+            Object.keys(b.where).length,
+            '<Pattern> needs what its posts share, like opening="question"',
+          ),
           ...kinds(b.where),
           ...none(b.of),
-          ...b.of
-            .flatMap((x) => find(x) ?? [])
-            .filter((r) => !fits(r))
+          ...all(b.of)
+            .filter((r) => !fits(b.where, r.factors))
             .map((r) => `<Pattern title="${b.title}">: ${r.url} isn't sorted as that`),
           ...lacks(
-            [...research, ...proposed.research].filter((r) => fits(r) && r.went).length > 2,
+            fitting(research, b.where).filter((r) => r.went).length > 2,
             `<Pattern title="${b.title}">: it takes three posts that plainly did well or badly to say anything of it`,
           ),
         ];
       }
-      if (b.is === "columns") return [];
       if (b.is === "more") return lacks(b.title, "<More> needs a title");
       if (b.is === "chart")
         return [
           ...lacks(b.of.length, '<Chart> needs of="URL URL"'),
           ...lacks(b.by === "usual" || b.by === "days", '<Chart> is="usual" or is="days"'),
           ...none(b.of),
-          ...b.of
-            .flatMap((x) => find(x) ?? [])
+          ...all(b.of)
             .filter((r) => !(b.by === "days" ? days(r) : r.times))
             .map((r) => `<Chart is="${b.by}">: that isn't known of ${r.url}`),
         ];
       if (b.is === "comments") {
-        const ids = b.of.flatMap((x) => find(x)?.id ?? []),
+        const ids = all(b.of).map((r) => r.id),
           got = heardOn(heard, ids, b.picked, b.most);
         return [
           ...lacks(b.of.length, '<Comments> needs of="URL URL"'),
@@ -547,11 +536,11 @@ export function amiss(text: string, known: Learned): string[] {
           ...kinds(b.where),
           ...lacks(b.title, "<Idea> needs a title"),
           ...lacks(
-            b.of.some((x) => find(x)?.from.includes("/research/")),
+            all(b.of).some((r) => r.from.includes("/research/")),
             `<Idea title="${b.title}"> comes from what others do: name a post of theirs in of=""`,
           ),
           ...lacks(
-            b.of.some((x) => find(x)?.went === "well"),
+            all(b.of).some((r) => r.went === "well"),
             `<Idea title="${b.title}">: nothing it comes from plainly did well. Name a post that did, or leave the idea out`,
           ),
           ...lacks(
@@ -562,7 +551,7 @@ export function amiss(text: string, known: Learned): string[] {
       return [];
     };
   // what didn't work is as much of an answer, when there's any of it
-  const bad = [...research, ...proposed.research].filter((r) => r.went === "badly"),
+  const bad = research.filter((r) => r.went === "badly"),
     named = bad.some((r) => [r, ...(r.copies ?? [])].some((x) => text.includes(x.url)));
   return [
     ...lacks(

@@ -241,12 +241,14 @@ export default film({ width: 320, height: 320, frames: 1, view: () => (<><perspe
     );
   });
 });
-test("a shader works on the footage alone, on a model's skin or on everything, and grading by nothing changes nothing", async () => {
-  await ffmpeg(
+let made;
+/** Two seconds of moving colours, bars.mp4. */
+const bars = () =>
+  (made ??= ffmpeg(
     "-f",
     "lavfi",
     "-i",
-    "testsrc2=s=320x320:r=30:d=1",
+    "testsrc2=s=320x320:r=30:d=2",
     "-c:v",
     "libx264",
     "-pix_fmt",
@@ -256,7 +258,9 @@ test("a shader works on the footage alone, on a model's skin or on everything, a
     "-color_range",
     "tv",
     at("bars.mp4"),
-  );
+  ));
+test("a shader works on the footage alone, on a model's skin or on everything, and grading by nothing changes nothing", async () => {
+  await bars();
   writeFileSync(
     at("not.cube"),
     `LUT_3D_SIZE 2\n${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `${1 - (i & 1)} ${1 - ((i >> 1) & 1)} ${1 - (i >> 2)}`).join("\n")}\n`,
@@ -325,6 +329,15 @@ export default film({ width: 320, height: 320, frames: 20, view: () => (<>${view
   );
   for (const name of ["same", "not", "half", "turned"])
     is(name, (x, y, c) => [0xc8, 0x32, 0x64][c], square, 1);
+});
+test("a film can be drawn from any frame of it, the ones before only run", async () => {
+  await bars();
+  const { stdout } = await raea(["render", here("films/parts.tsx"), at("parts.mp4")]),
+    { whole, parts } = JSON.parse(stdout);
+  assert.ok(new Set(whole).size > 95, `only ${new Set(whole).size} frames differ`);
+  assert.equal(parts.length, 4);
+  for (const { from, seen } of parts)
+    assert.deepEqual(seen, whole.slice(from, from + 9), `from frame ${from}`);
 });
 test("a game played live is the video it exports", async () => {
   const game = here("films/crates.tsx"),

@@ -3,20 +3,22 @@
 import { For, Show } from "solid-js";
 import type { Product } from "../sdk/edit/steps.ts";
 import type { Start } from "../sdk/starts.ts";
-import { address, ask, busy, folder, here, say, set, write } from "./api.ts";
-import { list } from "./flow.tsx";
+import { address, ask, busy, free, here, lately, listed, say, set, there, write } from "./api.ts";
 import { go } from "./main.tsx";
 import {
   act,
   Address,
   AppLogo,
+  away,
   Button,
   choices,
   Field,
+  Fill,
   Icon,
   IconButton,
   type IconName,
   Part,
+  put as putIn,
   Row,
 } from "./parts.tsx";
 
@@ -66,16 +68,13 @@ export const Lead = (p: { of: Start }) => (
 );
 /** Writes down something that starts work by itself: its name there. */
 export async function begins(title: string, how: Record<string, string | undefined>, text = "") {
-  const taken = (n: string) => here().starts.some((s) => s.name === n),
-    first = folder(title);
-  let name = first;
-  for (let i = 2; taken(name); i++) name = `${first}-${i}`;
-  const head = {
-    name: title,
-    ...how,
-    zone: how.every && Intl.DateTimeFormat().resolvedOptions().timeZone,
-    by: here().person,
-  };
+  const name = free(title, here().starts),
+    head = {
+      name: title,
+      ...how,
+      zone: how.every && Intl.DateTimeFormat().resolvedOptions().timeZone,
+      by: here().person,
+    };
   await write(
     `---\n${Object.entries(head)
       .flatMap(([k, v]) => (v ? [`${k}: ${v}`] : []))
@@ -100,7 +99,7 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
       begins(app ? `From ${nameOf(app)}` : KINDS[kind][0], {
         ...how[kind],
         product: p.of.name,
-        space: here().spaces.find((s) => !s.archived)?.name,
+        space: there(here().spaces)[0]?.name,
       }).then(p.onAt),
     );
   };
@@ -108,7 +107,7 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
     <Part title="Starts by itself">
       <div class="rows">
         <For
-          each={here().starts.filter((s) => !s.archived && s.product === p.of.name)}
+          each={there(here().starts).filter((s) => s.product === p.of.name)}
           keyed={(s) => s.name}
           fallback={
             <Row title="Only when asked" says="A day, another app or a form can start it too" />
@@ -125,7 +124,6 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
                   `${says(s())}, for ${space(s())}`
                 )
               }
-              opens={`Open ${s().title}`}
               onOpen={() => p.onAt(s().name)}
             />
           )}
@@ -169,7 +167,7 @@ export function Starts(p: { of: Product; onAt: (name: string) => void }) {
 /** One way in, to change. Every field is written as soon as it's left. */
 export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
   const at = () => ["workflow", "starts", `${p.of.name}.md`],
-    put = (name: string, value?: string) => void act(set(name, value, ...at())),
+    put = (name: string, value?: string) => void putIn(at(), name, value),
     kind = () => kindOf(p.of),
     // an agent tries it in the app once, and writes down how: from then on raea looks by itself
     learnt = async (look: string) => {
@@ -186,21 +184,17 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
       none?: string,
     ) => (
       <select value={value ?? ""} onChange={(e) => put(name, e.currentTarget.value)}>
-        <Show when={none}>
-          <option value="">{none}</option>
-        </Show>
+        {none && <option value="">{none}</option>}
         <For each={of}>{(x) => <option value={x.name}>{x.title}</option>}</For>
       </select>
     );
   return (
     <>
-      <h2 class="named">
+      <h2 class="named across">
         <IconButton icon="back" name="Back" onClick={p.onBack} />
         {p.of.title}
       </h2>
-      <Show when={p.of.wrong} fallback={<p>{says(p.of)}</p>}>
-        <p class="wrong">{p.of.wrong}</p>
-      </Show>
+      <p class={{ wrong: !!p.of.wrong }}>{p.of.wrong || says(p.of)}</p>
       <Show when={kind() === "link"}>
         <Address of={address(p.of.link!)} />
         <small>
@@ -208,12 +202,7 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
           well.
         </small>
       </Show>
-      <Field name="Name">
-        <input
-          value={p.of.title}
-          onChange={(e) => e.currentTarget.value.trim() && put("name", e.currentTarget.value)}
-        />
-      </Field>
+      <Fill name="Name" value={p.of.title} must onPut={(t) => put("name", t)} />
       <Show when={kind() === "every"}>
         <div class="two">
           <Field name="Day">
@@ -224,109 +213,72 @@ export function One(p: { of: Start & { wrong?: string }; onBack: () => void }) {
               <For each={Object.entries(DAYS)}>{([d, t]) => <option value={d}>{t}</option>}</For>
             </select>
           </Field>
-          <Field name="Time">
-            <input
-              type="time"
-              value={when(p.of)[1]}
-              onChange={(e) =>
-                e.currentTarget.value && put("every", `${when(p.of)[0]} ${e.currentTarget.value}`)
-              }
-            />
-          </Field>
+          <Fill
+            name="Time"
+            type="time"
+            value={when(p.of)[1]}
+            must
+            onPut={(t) => put("every", `${when(p.of)[0]} ${t}`)}
+          />
         </div>
       </Show>
       <Show when={kind() === "clickup"}>
-        <Field name="ClickUp list">
-          <input
-            placeholder="The list’s link"
-            value={p.of.from?.[0].slice(8) ?? ""}
-            onChange={(e) =>
-              put(
-                "from",
-                list([`clickup ${e.currentTarget.value.trim()}`, p.of.from?.[1] ?? "Ready"]),
-              )
-            }
-          />
-        </Field>
-        <Field name="When a task is">
-          <input
-            value={p.of.from?.[1] ?? ""}
-            onChange={(e) =>
-              put("from", list([p.of.from?.[0] ?? "clickup", e.currentTarget.value.trim()]))
-            }
-          />
-        </Field>
+        <Fill
+          name="ClickUp list"
+          placeholder="The list’s link"
+          value={p.of.from?.[0].slice(8)}
+          onPut={(t) => put("from", listed([`clickup ${t.trim()}`, p.of.from?.[1] ?? "Ready"]))}
+        />
+        <Fill
+          name="When a task is"
+          value={p.of.from?.[1]}
+          onPut={(t) => put("from", listed([p.of.from?.[0] ?? "clickup", t.trim()]))}
+        />
       </Show>
-      <Show when={kind() === "slack"}>
-        <Field name="Slack channel">
-          <input
-            placeholder="#briefs"
-            value={p.of.from?.[1] ?? ""}
-            onChange={(e) => put("from", list(["slack", e.currentTarget.value.trim()]))}
-          />
-        </Field>
-      </Show>
+      {kind() === "slack" && (
+        <Fill
+          name="Slack channel"
+          placeholder="#briefs"
+          value={p.of.from?.[1]}
+          onPut={(t) => put("from", listed(["slack", t.trim()]))}
+        />
+      )}
       <Show when={kind() === "app"}>
-        <Field name={`What to look for in ${nameOf(p.of.from?.[0])}`}>
-          <textarea
-            rows="2"
-            placeholder="Rows in the Briefs table marked Ready"
-            value={p.of.look ?? ""}
-            onChange={(e) => {
-              const look = e.currentTarget.value.trim();
-              if (look) void act(learnt(look), "raea is working out how to look for it");
-            }}
-          />
-        </Field>
+        <Fill
+          name={`What to look for in ${nameOf(p.of.from?.[0])}`}
+          rows={2}
+          placeholder="Rows in the Briefs table marked Ready"
+          value={p.of.look}
+          must
+          onPut={(t) => void act(learnt(t.trim()), "raea is working out how to look for it")}
+        />
         <Show when={finding()}>
           <p class="line" aria-live="polite">
-            {finding()!.said.split("\n\n\n").at(-1) || "Working out how to look for it"}
+            {lately(finding()) || "Working out how to look for it"}
           </p>
         </Show>
       </Show>
       <div class="two">
         <Field name="It starts">
-          {pick(
-            "product",
-            p.of.product,
-            here().products.filter((x) => !x.archived),
-            "Anything",
-          )}
+          {pick("product", p.of.product, there(here().products), "Anything")}
         </Field>
         <Field name="For">
-          {pick(
-            "space",
-            p.of.space,
-            here().spaces.filter((x) => !x.archived),
-            p.of.space ? undefined : "Choose",
-          )}
+          {pick("space", p.of.space, there(here().spaces), p.of.space ? undefined : "Choose")}
         </Field>
       </div>
-      <Field name="Who raea asks">
-        {pick(
-          "by",
-          p.of.by,
-          here().people.filter((x) => !x.archived),
-          "Nobody",
-        )}
-      </Field>
-      <Field name={kind() === "every" ? "What to make each time" : "What raea’s told each time"}>
-        <textarea
-          rows="5"
-          value={p.of.text}
-          onChange={(e) => void act(say(e.currentTarget.value, ...at()))}
-        />
-      </Field>
+      <Field name="Who raea asks">{pick("by", p.of.by, there(here().people), "Nobody")}</Field>
+      <Fill
+        name={kind() === "every" ? "What to make each time" : "What raea’s told each time"}
+        rows={5}
+        value={p.of.text}
+        onPut={(t) => void act(say(t, ...at()))}
+      />
       <Button
         kind="ghost"
         icon="archive"
         onClick={() => {
           p.onBack();
-          void act(
-            set("archived", "yes", ...at()),
-            "Stopped",
-            () => void act(set("archived", undefined, ...at())),
-          );
+          void away(at(), "Stopped");
         }}
       >
         Stop it

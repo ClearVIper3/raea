@@ -4,10 +4,11 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, onCleanup } from "solid-js";
 import { FACTS, type Meaning, type Research } from "../sdk/edit/learned.ts";
 import { here, type Space } from "./api.ts";
-import { axes, many, spoken, tone } from "./arrange.ts";
+import { joined, axes, many, spoken, tone } from "./arrange.ts";
 import { act, Button, Chip, choices, Icon, IconButton, Sheet, Tag, tell, yes } from "./parts.tsx";
 import {
   alike,
+  better,
   decide,
   everyone,
   type Found,
@@ -15,7 +16,7 @@ import {
   isOut,
   onPost,
   Post,
-  Viewer,
+  viewer,
 } from "./posts.tsx";
 
 /** What's waiting, said and opened by whatever shows it. */
@@ -26,14 +27,13 @@ export function Adds(p: {
   const known = found(p.space),
     values = () => Object.values(known().proposed.meanings).flatMap((l) => Object.keys(l)).length,
     [open, setOpen] = createSignal(false),
-    [at, setAt] = createSignal<{ of: Research[]; at: Research }>(),
+    { look, Viewer } = viewer(p.space, known),
     says = () =>
-      [
+      joined(
+        " and ",
         known().proposed.research.length && many(known().proposed.research.length, "post"),
         values() && many(values(), "new value"),
-      ]
-        .filter(Boolean)
-        .join(" and ");
+      );
   return (
     <Show when={!here().guest && says()}>
       {p.children(
@@ -48,21 +48,11 @@ export function Adds(p: {
               space={p.space}
               known={known()}
               onMenu={onPost(p.space, known)}
-              onOpen={(of, one) => setAt({ of, at: one })}
+              onOpen={look}
             />
             <Keep space={p.space} known={known()} />
           </div>
-          <Show when={at()}>
-            <Viewer
-              space={p.space}
-              of={at()!.of}
-              at={at()!.at}
-              all={everyone(known())}
-              known={known()}
-              onAt={(one) => setAt({ of: at()!.of, at: one })}
-              onClose={() => setAt()}
-            />
-          </Show>
+          <Viewer />
         </Sheet>
       </Show>
     </Show>
@@ -153,23 +143,19 @@ export function Keep(p: {
       void act(use(false, posts), "This research isn’t used", () => again(posts));
     };
   return (
-    <aside class="keep" aria-label="Research data">
+    <aside class="keep card" aria-label="Research data">
       <header>
         <h2>{off() ? "Not used" : any() ? "Add to research" : "In your research"}</h2>
-        <Show when={!off()}>
-          <p>Turn off what shouldn’t be in it.</p>
-        </Show>
+        {!off() && <p class="line">Turn off what shouldn’t be in it.</p>}
       </header>
-      <div>
+      <div class="stack">
         <For each={is()} keyed={(f) => f.name}>
           {(f) => (
-            <section class={[tone(axes(every()), f().name), { off: f().off }]}>
-              <label>
+            <section class={["stack", tone(axes(every()), f().name), { off: f().off }]}>
+              <label class="across">
                 <i />
                 <b>{spoken(f().name)}</b>
-                <Show when={f().new && Object.keys(p.known.meanings).length}>
-                  <Tag tone="soon">New</Tag>
-                </Show>
+                {f().new && Object.keys(p.known.meanings).length > 0 && <Tag tone="soon">New</Tag>}
                 <input
                   type="checkbox"
                   role="switch"
@@ -182,7 +168,7 @@ export function Keep(p: {
                   }
                 />
               </label>
-              <span>
+              <span class="wraps">
                 <For each={f().values} keyed={(x) => x.v}>
                   {(x) => (
                     <button
@@ -198,9 +184,7 @@ export function Keep(p: {
                       }
                     >
                       {spoken(x().v)}
-                      <Show when={x().n}>
-                        <small>{x().n}</small>
-                      </Show>
+                      {!!x().n && <small>{x().n}</small>}
                     </button>
                   )}
                 </For>
@@ -210,11 +194,11 @@ export function Keep(p: {
         </For>
       </div>
       <footer>
-        <p>
+        <p class="line">
           {many(p.known.research.length + waits(), "post")}
           <Show when={p.known.left.research.length}>, {p.known.left.research.length} left out</Show>
         </p>
-        <span>
+        <span class="across">
           <Show when={off()}>
             <Button icon="restore" onClick={() => again(p.known.left.research.map((r) => r.id))}>
               Put back
@@ -276,7 +260,7 @@ export function Everything(p: {
             .toLowerCase();
           return l.every((w) => has.includes(w));
         })
-        .sort((a, b) => +!!b.picture - +!!a.picture || (b.score ?? 0) - (a.score ?? 0));
+        .sort((a, b) => +!!b.picture - +!!a.picture || better(a, b));
     }),
     [near, setNear] = createSignal<string[] | undefined>([]),
     /** then what looks like what was typed, though no word of it is there */
@@ -314,11 +298,11 @@ export function Everything(p: {
     />
   );
   return (
-    <section class="everything" ref={p.ref}>
+    <section class="everything stack" ref={p.ref}>
       <header>
         <h2>Everything it found</h2>
       </header>
-      <label class="seek">
+      <label class="seek across sunk">
         <Icon name="search" />
         <input
           type="search"
@@ -349,11 +333,7 @@ export function Everything(p: {
         <For
           each={seen()}
           keyed={(r) => r.id}
-          fallback={
-            <Show when={!also().length}>
-              <p>{near() ? "Nothing like that was found." : "Looking"}</p>
-            </Show>
-          }
+          fallback={!also().length && <p>{near() ? "Nothing like that was found." : "Looking"}</p>}
         >
           {(r) => card(r, seen)}
         </For>

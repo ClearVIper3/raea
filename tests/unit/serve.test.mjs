@@ -2,7 +2,7 @@
 // must refuse.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -40,7 +40,7 @@ const ask = async (path, body, method = body === undefined ? "GET" : "POST", hea
     }
   };
 const scene = (view, frames = 4) =>
-  `import { film, useFactors, useIdentity } from "raea"; export default film({ width: 64, height: 64, frames: ${frames}, view: () => ${view} });`;
+  `import { film, useFactors, useFrame, useIdentity } from "raea"; export default film({ width: 64, height: 64, frames: ${frames}, view: () => ${view} });`;
 
 test("a workspace from nothing: a space, an identity, a project, footage, a cut, a video", async () => {
   await put("cedar/space.md", "Sells cedar.");
@@ -125,7 +125,10 @@ test("a workspace from nothing: a space, an identity, a project, footage, a cut,
 });
 
 test("jobs go one at a time, can be stopped, and outlive the server", async () => {
-  await put("cedar/may/slow.tsx", scene("<div />", 100000));
+  await put(
+    "cedar/may/slow.tsx",
+    scene("{ const f = useFrame(); return <div style={{ width: f() }} />; }", 100000),
+  );
   await put("cedar/may/quick.tsx", scene("<div />"));
   const job = async (f, o) => (await ok("api/cedar/render", { project: "may", args: [f, o] })).id,
     state = async (id) => (await ok("api")).jobs.find((j) => j.id === id).state,
@@ -136,7 +139,8 @@ test("jobs go one at a time, can be stopped, and outlive the server", async () =
     b = await job("quick.tsx", "b.mp4"),
     c = await job("slow.tsx", "c.mp4");
   // it has its turn once it's writing
-  while (!existsSync(join(root, "cedar/may/a.mp4.silent.mp4")))
+  const kept = join(root, "cedar/.pieces");
+  while (!existsSync(kept) || !readdirSync(kept).some((f) => f.endsWith(".mp4")))
     await new Promise((r) => setTimeout(r, 30));
   // someone on the same computer waits as well
   const other = spawn(process.execPath, [cli, "render", "quick.tsx", "d.mp4"], {
@@ -157,6 +161,63 @@ test("jobs go one at a time, can be stopped, and outlive the server", async () =
   assert.ok(existsSync(join(root, "cedar/may/d.mp4")));
 });
 
+test("a video is watched while it's made, and only what a change is about is made again", async () => {
+  const at = "cedar/live/video.tsx",
+    seen = (last) =>
+      scene(
+        `<div style={{ width: 9, height: 9, background: useFrame()() < 70 ? "red" : "${last}" }} />`,
+        90,
+      );
+  await put("cedar/live/brief.md", "---\n---\nOne to watch.");
+  const nothing = await fetch(new URL("api/cedar/live?project=live", s.url)),
+    first = nothing.body.getReader();
+  assert.match(new TextDecoder().decode((await first.read()).value), /"none":true/);
+  await first.cancel();
+
+  await put(at, seen("green"));
+  const watched = await fetch(new URL("api/cedar/live?project=live", s.url)),
+    lines = watched.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  /** What's heard until it's done: the pieces it's put together from, and those that were made. */
+  const heard = async () => {
+    let film;
+    const there = [];
+    for (;;) {
+      while (!rest.includes("\n\n")) rest += (await lines.read()).value;
+      const one = rest.slice(0, rest.indexOf("\n\n"));
+      rest = rest.slice(one.length + 2);
+      if (!one.startsWith("data: ")) continue;
+      const is = JSON.parse(one.slice(6));
+      assert.ok(!is.wrong, is.wrong);
+      if (is.film) film = is.film;
+      if (is.there) there.push(is.there);
+      if (is.done && film) return { names: film.pieces.map((p) => p.name), there };
+    }
+  };
+  const was = await heard();
+  assert.deepEqual([...was.there].sort(), [...was.names].sort());
+  const piece = await fetch(new URL(`api/cedar/pieces/${was.names[0]}`, s.url));
+  assert.equal(new TextDecoder().decode((await piece.arrayBuffer()).slice(4, 8)), "ftyp");
+  assert.equal((await fetch(new URL("api/cedar/pieces/..%2Fspace.md", s.url))).ok, false);
+  await put(at, seen("blue"));
+  const now = await heard();
+  assert.equal(now.names[0], was.names[0], "what's as it was is the same piece");
+  assert.notEqual(now.names.at(-1), was.names.at(-1));
+  await lines.cancel();
+  // in a space that's as new as can be
+  for (const f of ["space.md", "one/brief.md"]) await put(`fir/${f}`, "---\n---\n");
+  await put("fir/one/video.tsx", seen("green"));
+  const fresh = await fetch(new URL("api/fir/live?project=one", s.url));
+  let said = "";
+  for await (const part of fresh.body.pipeThrough(new TextDecoderStream()))
+    if ((said += part).includes('"there"')) break;
+  const [, name] = /"there":"([^"]+)"/.exec(said);
+  assert.ok(
+    (await fetch(new URL(`api/fir/pieces/${name}`, s.url))).ok,
+    "it's where the page looks",
+  );
+});
+
 test("nothing outside the workspace is read or written, and no other site can ask", async () => {
   symlinkSync(homedir(), join(root, "cedar/way-out"));
   writeFileSync(join(root, "..", "raea-secret"), "x");
@@ -171,7 +232,13 @@ test("nothing outside the workspace is read or written, and no other site can as
   await no(/command/, "files/cedar/raea.db", "x", "PUT");
   await no(/outside/, "api/cedar/add", { args: ["/etc/hosts"] });
   await no(/outside/, "api/cedar/render", { project: "may", args: ["s.tsx", "../../../x.mp4"] });
+  await no(/outside/, "api/cedar/render", {
+    project: "may",
+    args: ["s.tsx"],
+    out: "../../../x.mp4",
+  });
   await no(/outside/, "api/cedar/cut", { project: "../.." });
+  await no(/address/, "files/%E0%A4%A");
   await no(/no space/, "api/nowhere/cut", {});
   await no(/no command/, "api/cedar/toString", {});
   await no(/its own page/, "api", undefined, "GET", { origin: "https://elsewhere.example" });
@@ -194,6 +261,23 @@ test("while work is paused, or this month's limit is spent, nothing new starts",
   assert.equal(await state((await add()).id), "waiting");
   await put("workspace.md", "---\nlimit: 3\n---\n");
   assert.equal((await ends(id)).state, "done", "it starts by itself once it may");
+});
+
+test("a job whose project has gone away fails, and the server goes on", async () => {
+  await put("workspace.md", "---\npaused: yes\n---\n");
+  const jobs = [];
+  for (const project of ["june", "july"]) {
+    await put(`cedar/${project}/brief.md`, "Gone tomorrow.");
+    jobs.push((await ok("api/cedar/render", { project, args: ["s.tsx", "o.png"] })).id);
+    rmSync(join(root, "cedar", project), { recursive: true });
+  }
+  symlinkSync(homedir(), join(root, "cedar/july"));
+  await put("workspace.md", "---\nname: Oak\n---\n");
+  const said = (await Promise.all(jobs.map(ends))).map((j) => `${j.state}: ${j.said}`);
+  assert.deepEqual(said, [
+    "failed: its folder isn’t there any more",
+    "failed: that's outside the workspace",
+  ]);
 });
 
 test("an identity is made from a link, and only from a real one", async () => {

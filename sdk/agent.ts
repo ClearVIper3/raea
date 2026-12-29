@@ -4,8 +4,7 @@
 // it's in, since a scene is code.
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, delimiter, dirname, found, join, real, resolve, sep } from "./path.ts";
+import { basename, delimiter, dirname, found, home, join, real, resolve, sep } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { muddled } from "./edit/learned.ts";
 import { learned, missed, Refused, start } from "./edit/project.ts";
@@ -27,11 +26,11 @@ type Agent = {
   /** its sandbox holds whatever it runs, where there's one, and it only asks to be let out for raea render and check */
   held?: boolean;
   /** what tells the bridge where the program is */
-  env: (program: string) => Record<string, string>;
+  env?: (program: string) => Record<string, string>;
   /** what its session is given: none of the settings of whoever's computer it is, and where it may read and write */
   meta?: (space: string) => object;
 };
-const HOME = process.env.RAEA_HOME ?? join(homedir(), ".raea"),
+const HOME = home(),
   SECRETS = ["~/.ssh", "~/.aws", "~/.claude", "~/.codex", "~/.config"];
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)),
   read = (name: string) => readFileSync(here(`../skills/raea/${name}`), "utf8");
@@ -99,11 +98,10 @@ export const AGENTS: Record<string, Agent> = {
     program: "agy",
     bridge: ["acp"],
     asks: "default",
-    env: () => ({}),
   },
-  kimi: { program: "kimi", bridge: ["acp"], asks: "default", env: () => ({}) },
+  kimi: { program: "kimi", bridge: ["acp"], asks: "default" },
   // on a key of its own, which its program is given
-  qwen: { program: "qwen", bridge: ["--acp"], asks: "default", env: () => ({}) },
+  qwen: { program: "qwen", bridge: ["--acp"], asks: "default" },
 };
 /** What raea can fetch for somebody who has none of them, from whoever makes it. */
 export const FETCHED: Record<string, string> = {
@@ -124,22 +122,27 @@ export function agents() {
   process.env.PATH = at.join(delimiter);
   return Object.keys(AGENTS).filter((a) => found(AGENTS[a].program));
 }
-/** Fetches one. None of what comes with it is run: its program is there as it is. */
-export async function fetched(name: string) {
-  if (!Object.hasOwn(FETCHED, name)) throw new Refused(`raea can't fetch ${name}`);
-  const dir = kept(name),
-    half = `${dir}.${process.pid}`;
-  await Bun.write(join(half, "package.json"), "{}");
-  const add = Bun.spawn([process.execPath, "add", "--ignore-scripts", "--exact", FETCHED[name]], {
-      cwd: half,
+/** Adds a package in a folder of its own, and gives what was said if it couldn't be. */
+async function add(at: string, ...how: string[]): Promise<string | undefined> {
+  await Bun.write(join(at, "package.json"), "{}");
+  const p = Bun.spawn([process.execPath, "add", "--exact", ...how], {
+      cwd: at,
       stdout: "ignore",
       stderr: "pipe",
       timeout: 15 * 60e3,
     }),
-    said = await new Response(add.stderr).text();
-  const program = `${name}${process.platform === "win32" ? ".exe" : ""}`,
+    said = await new Response(p.stderr).text();
+  return (await p.exited) ? said.trim() : undefined;
+}
+/** Fetches one. None of what comes with it is run: its program is there as it is. */
+export async function fetched(name: string) {
+  if (!Object.hasOwn(FETCHED, name)) throw new Refused(`raea can't fetch ${name}`);
+  const dir = kept(name),
+    half = `${dir}.${process.pid}`,
+    program = `${name}${process.platform === "win32" ? ".exe" : ""}`,
+    wrong = await add(half, "--ignore-scripts", FETCHED[name]),
     at =
-      !(await add.exited) &&
+      wrong === undefined &&
       // the plainest of what's there for this kind of computer
       readdirSync(join(half, "node_modules"), { recursive: true })
         .map((f) => `${f}`.replaceAll("\\", "/"))
@@ -149,7 +152,9 @@ export async function fetched(name: string) {
         .sort((a, b) => a.length - b.length)[0];
   if (!at) {
     rmSync(half, { recursive: true, force: true });
-    throw new Refused(`${name} couldn't be fetched: ${said.trim().split("\n").at(-1)}`);
+    throw new Refused(
+      `${name} couldn't be fetched: ${wrong?.split("\n").at(-1) ?? "there's none for this computer"}`,
+    );
   }
   await Bun.write(join(half, "at"), dirname(join(dir, "node_modules", at)));
   rmSync(dir, { recursive: true, force: true });
@@ -158,18 +163,14 @@ export async function fetched(name: string) {
 
 /** The line that has an agent speak ACP. */
 async function bridge(name: string, program: string): Promise<string[]> {
-  const home = join(HOME, "agents"),
-    { bridge } = AGENTS[name];
+  const { bridge } = AGENTS[name];
   if (typeof bridge !== "string") return [program, ...bridge];
-  const dir = join(home, bridge.replace(/\W+/g, "-")),
+  const dir = join(HOME, "agents", bridge.replace(/\W+/g, "-")),
     [, short] = /\/([^@]+)@/.exec(bridge)!;
   if (!existsSync(dir)) {
-    const half = `${dir}.${process.pid}`;
-    await Bun.write(join(half, "package.json"), "{}");
-    const add = Bun.spawnSync([process.execPath, "add", "--omit", "optional", "--exact", bridge], {
-      cwd: half,
-    });
-    if (add.exitCode) throw new Refused(`${name} couldn't be made ready: ${add.stderr}`);
+    const half = `${dir}.${process.pid}`,
+      wrong = await add(half, "--omit", "optional", bridge);
+    if (wrong !== undefined) throw new Refused(`${name} couldn't be made ready: ${wrong}`);
     if (existsSync(dir)) rmSync(half, { recursive: true });
     else renameSync(half, dir);
   }
@@ -311,7 +312,7 @@ export async function work(
     /** what it makes is a report on what others run */
     reports?: boolean;
     /** what isn't done yet, when it says it is */
-    undone?: () => string | undefined;
+    undone?: () => string | undefined | Promise<string | undefined>;
   } = {},
 ) {
   const uses = meter(dir, most);
@@ -349,7 +350,7 @@ export async function work(
     cwd: dir,
     env: {
       ...process.env,
-      ...a.env(program),
+      ...a.env?.(program),
       PATH: `${here("bin")}${delimiter}${process.env.PATH}`,
       ZDOTDIR: here("bin"),
       RAEA_AGENT: name,
@@ -463,7 +464,7 @@ export async function work(
       // Codex takes a refusal as an end to everything, so it's told to go on without
       next =
         stopReason === "cancelled" && refused ? read("refused.md").replace("{it}", refused) : "";
-      const not = stopReason === "end_turn" && undone();
+      const not = stopReason === "end_turn" && (await undone());
       if (not && sent++ < 2) next = read("undone.md").replace("{it}", not);
       else if (not) tell(`It stopped before this was done: ${not}`);
     }

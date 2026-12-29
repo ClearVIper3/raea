@@ -1,9 +1,9 @@
 // The small things every screen is made of.
 import { type Block, type Line, type Inline, marked, report } from "../sdk/edit/report.ts";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import "./pip.js";
-import { file, here, picture, settled } from "./api.ts";
+import { file, here, picture, set, settled } from "./api.ts";
 import type { Axis } from "./arrange.ts";
 import { spoken, tone } from "./arrange.ts";
 import { ICONS } from "./icons.ts";
@@ -71,9 +71,7 @@ export const Button = (p: {
     popovertarget={p.opens}
     onClick={(e) => p.onClick?.(e)}
   >
-    <Show when={p.icon}>
-      <Icon name={p.icon!} />
-    </Show>
+    {p.icon && <Icon name={p.icon} />}
     {p.children}
   </button>
 );
@@ -98,13 +96,11 @@ export const Chip = (p: {
   </button>
 );
 /** Something that goes with what's being made, and can be left out. */
-export const Held = (p: { icon: IconName; name: string; says?: string; onOut: () => void }) => (
+export const Held = (p: { icon?: IconName; name: string; says?: string; onOut: () => void }) => (
   <span class="chip">
-    <Icon name={p.icon} />
+    {p.icon && <Icon name={p.icon} />}
     <span>{p.name}</span>
-    <Show when={p.says}>
-      <small>{p.says}</small>
-    </Show>
+    {p.says && <small>{p.says}</small>}
     <IconButton icon="close" name={`Leave out ${p.name}`} onClick={() => p.onOut()} />
   </span>
 );
@@ -126,7 +122,7 @@ export const Say = (p: {
   onSay: (text: string) => unknown;
 }) => (
   <form
-    class={["say", p.class ?? ""]}
+    class={["say across", p.class ?? ""]}
     style={p.style}
     onSubmit={async (e) => {
       e.preventDefault();
@@ -150,7 +146,7 @@ export const Say = (p: {
         p.onEscape();
       }}
     />
-    <button type="submit" class="go" aria-label={p.does} data-tip={p.does}>
+    <button type="submit" class="go middle" aria-label={p.does} data-tip={p.does}>
       <Icon name={p.icon ?? "send"} />
     </button>
   </form>
@@ -160,11 +156,71 @@ export const Field = (p: { name: string; must?: boolean; children: JSX.Element }
   <label class="field">
     <span>
       {p.name}
-      <Show when={p.must}>
-        <small>Must have</small>
-      </Show>
+      {p.must && <small>Must have</small>}
     </span>
     {p.children}
+  </label>
+);
+/** A field that's written down as soon as it's left. One that `must` have something in it isn't, while it's empty. */
+export const Fill = (p: {
+  name: string;
+  value?: string;
+  must?: boolean;
+  /** how many lines it has, if it's more than one */
+  rows?: number;
+  type?: string;
+  mode?: "decimal";
+  placeholder?: string;
+  fixed?: boolean;
+  onPut: (text: string) => unknown;
+}) => {
+  const put = (e: { currentTarget: { value: string } }) => {
+    const text = e.currentTarget.value;
+    if (text.trim() || !p.must) p.onPut(text);
+  };
+  return (
+    <Field name={p.name}>
+      {p.rows ? (
+        <textarea rows={p.rows} placeholder={p.placeholder} value={p.value ?? ""} onChange={put} />
+      ) : (
+        <input
+          type={p.type}
+          inputmode={p.mode}
+          placeholder={p.placeholder}
+          readonly={p.fixed}
+          value={p.value ?? ""}
+          onChange={put}
+        />
+      )}
+    </Field>
+  );
+};
+/** Something that's either so or not, with a word on what that means. */
+export const Switch = (p: {
+  lead?: JSX.Element;
+  title: JSX.Element;
+  says?: string;
+  on?: boolean;
+  off?: boolean;
+  /** what it's called in the form it's in */
+  name?: string;
+  onSwitch?: (on: boolean) => void;
+}) => (
+  <label class="row across">
+    {p.lead}
+    <div>
+      <b class="across">{p.title}</b>
+      <small>{p.says}</small>
+    </div>
+    <input
+      type="checkbox"
+      role="switch"
+      name={p.name}
+      value={p.name && "yes"}
+      disabled={p.off}
+      checked={p.on}
+      onChange={(e) => p.onSwitch?.(e.currentTarget.checked)}
+    />
   </label>
 );
 /** A search over what's on the page. */
@@ -182,9 +238,7 @@ export const Find = (p: { name: string; placeholder?: string; onText: (text: str
 /** A small picture that stands for a video or a file. */
 export const Thumb = (p: { src?: string; icon?: IconName; says?: string }) => (
   <span class="thumb">
-    <Show when={p.src} fallback={<Icon name={p.icon ?? "clapper"} />}>
-      <img src={p.src} alt={p.says ?? ""} />
-    </Show>
+    {p.src ? <img src={p.src} alt={p.says ?? ""} /> : <Icon name={p.icon ?? "clapper"} />}
   </span>
 );
 /** A part of a page under its own heading, and how many are in it. */
@@ -197,33 +251,66 @@ export const Part = (p: {
   <section class={["part", p.class ?? ""]}>
     <h2>
       {p.title}
-      <Show when={p.n !== undefined}>
-        <small>{p.n}</small>
-      </Show>
+      {p.n !== undefined && <small>{p.n}</small>}
     </h2>
     {p.children}
   </section>
 );
+/** A part of a page that's a list, and isn't there while nothing's in it. */
+export const Listed = <T,>(p: {
+  title: string;
+  of: T[];
+  /** says how many there are */
+  counted?: boolean;
+  /** how they stand: in rows, unless they're pictures of works or bring their own look */
+  class?: "works" | "";
+  most?: number;
+  /** what tells one from another, where they're read anew each time */
+  by?: (x: T) => unknown;
+  children: (x: () => T) => JSX.Element;
+}) => {
+  const All = () => (
+    <For each={p.of.slice(0, p.most)} keyed={p.by ?? ((x) => x)}>
+      {(x) => p.children(x)}
+    </For>
+  );
+  return (
+    <Show when={p.of.length}>
+      <Part title={p.title} n={p.counted ? p.of.length : undefined}>
+        {p.class === "" ? (
+          <All />
+        ) : (
+          <div class={p.class ?? "rows"}>
+            <All />
+          </div>
+        )}
+      </Part>
+    </Show>
+  );
+};
 /** One thing in a list: a picture, its name, a word about it, and what can be done with it. */
 export const Row = (p: {
   lead?: JSX.Element;
   title: JSX.Element;
   says?: JSX.Element;
-  /** what pressing it does, and what that's called */
+  /** what pressing it does, and what that's called where it isn't opening it by its title */
   onOpen?: () => void;
   opens?: string;
   children?: JSX.Element;
 }) => (
-  <div class="row">
-    <Show when={p.onOpen}>
-      <button type="button" class="over" aria-label={p.opens} onClick={() => p.onOpen!()} />
-    </Show>
+  <div class="row across">
+    {p.onOpen && (
+      <button
+        type="button"
+        class="over"
+        aria-label={p.opens ?? `Open ${p.title}`}
+        onClick={() => p.onOpen!()}
+      />
+    )}
     {p.lead}
     <div>
-      <b>{p.title}</b>
-      <Show when={p.says}>
-        <small>{p.says}</small>
-      </Show>
+      <b class="across">{p.title}</b>
+      {p.says && <small>{p.says}</small>}
     </div>
     {p.children}
   </div>
@@ -232,10 +319,10 @@ export const Row = (p: {
 export const Address = (p: { of: string }) => (
   <button
     type="button"
-    class="link"
+    class="link across"
     onClick={() => void act(navigator.clipboard.writeText(p.of), "Copied")}
   >
-    <span>{p.of.replace(/^https?:\/\//, "")}</span>
+    <span class="cut line">{p.of.replace(/^https?:\/\//, "")}</span>
     <Icon name="copy" />
     Copy
   </button>
@@ -283,9 +370,7 @@ export function Tips() {
 /** A space's or an identity's logo, or its first letter until it has one. */
 export const Logo = (p: { src?: string; name: string; class?: string }) => (
   <span class={["logo", p.class ?? ""]}>
-    <Show when={p.src} fallback={p.name[0]?.toUpperCase()}>
-      <Mark src={p.src!} />
-    </Show>
+    {p.src ? <Mark src={p.src!} /> : p.name[0]?.toUpperCase()}
   </span>
 );
 
@@ -299,12 +384,14 @@ export const AppLogo = (p: { of: string }) => {
   const [none, setNone] = createSignal(false);
   return (
     <span class="logo app">
-      <Show when={p.of && !OURS[p.of] && !none()} fallback={<Icon name={OURS[p.of] ?? "plug"} />}>
+      {p.of && !OURS[p.of] && !none() ? (
         <Mark
           src={picture(here().apps?.find((a) => a.id === p.of)?.logo ?? p.of)}
           onNone={() => setNone(true)}
         />
-      </Show>
+      ) : (
+        <Icon name={OURS[p.of] ?? "plug"} />
+      )}
     </span>
   );
 };
@@ -350,11 +437,15 @@ export const person = (who: string): { name: string; photo?: string; client?: bo
 };
 export const Face = (p: { who: string }) => (
   <span class="face">
-    <Show when={person(p.who).photo} fallback={<Icon name="user" />}>
-      <img src={person(p.who).photo} alt="" />
-    </Show>
+    {person(p.who).photo ? <img src={person(p.who).photo} alt="" /> : <Icon name="user" />}
   </span>
 );
+
+/** Hears keys for as long as whatever asks is on the page. */
+export const onKeys = (hear: (e: KeyboardEvent) => void) => {
+  addEventListener("keydown", hear);
+  onCleanup(() => removeEventListener("keydown", hear));
+};
 
 /** What's written in a page: its headings, its lists and its links. */
 export const Words = (p: {
@@ -393,9 +484,7 @@ export const Words = (p: {
         {(x) => (
           <li>
             {line(x.text)}
-            <Show when={x.items.length}>
-              <List of={x.items} numbered={x.items[0]?.numbered} />
-            </Show>
+            {x.items.length > 0 && <List of={x.items} numbered={x.items[0]?.numbered} />}
           </li>
         )}
       </For>
@@ -449,7 +538,7 @@ export const Words = (p: {
 
 /** Nothing's here: why, and what would change that. */
 export const None = (p: { children: JSX.Element; does?: JSX.Element }) => (
-  <div class="none">
+  <div class="none stack">
     <Cat of="nobody" />
     <p>{p.children}</p>
     {p.does}
@@ -457,18 +546,11 @@ export const None = (p: { children: JSX.Element; does?: JSX.Element }) => (
 );
 
 export type Tone = "bad" | "soon" | "you" | "good" | "calm";
-export type Sign = { icon: IconName; tone: Tone; says: string };
-/** How something stands, as a coloured dot with a picture in it. */
-export const Badge = (p: { of: Sign }) => (
-  <span role="img" aria-label={p.of.says} class={["badge", p.of.tone]}>
-    <Icon name={p.of.icon} />
-  </span>
-);
-/** Factors by their values, each in its colour. Two at most, unless there's room. */
 /** How something stands, in a word on its own colour. */
 export const Tag = (p: { tone?: Tone; children: JSX.Element }) => (
   <span class={["pill", p.tone ?? "calm"]}>{p.children}</span>
 );
+/** Factors by their values, each in its colour. Two at most, unless there's room. */
 export const Names = (p: {
   of: { name: string; value: string }[];
   all: Axis[];
@@ -483,6 +565,7 @@ export const Names = (p: {
           {spoken(x.value)}
           <Show when={p.onOut}>
             <button
+              class="middle"
               type="button"
               aria-label={`Take off ${spoken(x.value)}`}
               onClick={() => p.onOut!(x.name)}
@@ -493,9 +576,7 @@ export const Names = (p: {
         </span>
       )}
     </For>
-    <Show when={p.of.length > (p.most ?? 9)}>
-      <small>+{p.of.length - p.most!}</small>
-    </Show>
+    {p.of.length > (p.most ?? 9) && <small>+{p.of.length - p.most!}</small>}
   </>
 );
 /** A choice between two or three things, one of which is so. */
@@ -509,13 +590,9 @@ export const Seg = <T extends string>(p: {
     <For each={p.of} keyed={(o) => o.is}>
       {(o) => (
         <button type="button" aria-pressed={yes(o().is === p.at)} onClick={() => p.onPick(o().is)}>
-          <Show when={o().icon}>
-            <Icon name={o().icon!} />
-          </Show>
+          {o().icon && <Icon name={o().icon!} />}
           <span>{o().says}</span>
-          <Show when={o().n !== undefined}>
-            <small>{o().n}</small>
-          </Show>
+          {o().n !== undefined && <small>{o().n}</small>}
         </button>
       )}
     </For>
@@ -544,21 +621,16 @@ export const Top = (p: {
   );
   return (
     <header class={["top", { tabbed: !!p.tabs }]} onContextMenu={(e) => p.onMenu?.(e)}>
-      <Show when={p.onBack}>
-        <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />
-      </Show>
-      <Show
-        when={p.onTitle}
-        fallback={
-          <span class="who">
-            <Name />
-          </span>
-        }
-      >
+      {p.onBack && <IconButton icon="back" name="Back" onClick={() => p.onBack!()} />}
+      {p.onTitle ? (
         <button type="button" class="who" title={p.about} onClick={() => p.onTitle!()}>
           <Name />
         </button>
-      </Show>
+      ) : (
+        <span class="who">
+          <Name />
+        </span>
+      )}
       {p.by}
       {p.tabs}
       <span class="does">{p.children}</span>
@@ -647,9 +719,11 @@ export const Picture = (p: {
     <label class={["pick", p.class ?? ""]} data-tip={p.name}>
       <Show when={mine() ?? p.src} fallback={p.children ?? <Icon name="image" />}>
         {/* a person's is a photo, and anything else a logo */}
-        <Show when={p.class !== "round"} fallback={<img src={mine() ?? p.src} alt="" />}>
+        {p.class !== "round" ? (
           <Mark src={(mine() ?? p.src)!} />
-        </Show>
+        ) : (
+          <img src={mine() ?? p.src} alt="" />
+        )}
       </Show>
       <input
         type="file"
@@ -722,6 +796,11 @@ export async function act(what: Promise<unknown>, says?: string, undo?: () => vo
     return false;
   }
 }
+/** Writes one of the first lines of a page, or takes it away. */
+export const put = (page: string[], name: string, value?: string) => act(set(name, value, ...page));
+/** Puts what a page is about away, with the way back. */
+export const away = (page: string[], says: string) =>
+  act(set("archived", "yes", ...page), says, () => void put(page, "archived"));
 /** The menu that's open and the word that's being said, if there are any. */
 export const Said = () => (
   <>
@@ -749,9 +828,7 @@ export const Said = () => (
             all.at((i + by) % all.length)!.focus();
           }}
         >
-          <Show when={m.name}>
-            <b>{m.name}</b>
-          </Show>
+          {m.name && <b class="cut">{m.name}</b>}
           <For each={m.groups}>
             {(g) => (
               <div>
@@ -760,21 +837,15 @@ export const Said = () => (
                     <button
                       type="button"
                       role="menuitem"
-                      class={{ danger: !!i.danger }}
+                      class={["across", { danger: !!i.danger }]}
                       onClick={() => {
                         setMenu();
                         i.run();
                       }}
                     >
-                      <Show when={i.logo}>
-                        <Logo src={i.logo!.src} name={i.logo!.name} />
-                      </Show>
-                      <Show when={i.app}>
-                        <AppLogo of={i.app!} />
-                      </Show>
-                      <Show when={i.icon}>
-                        <Icon name={i.icon!} />
-                      </Show>
+                      {i.logo && <Logo src={i.logo!.src} name={i.logo!.name} />}
+                      {i.app && <AppLogo of={i.app!} />}
+                      {i.icon && <Icon name={i.icon!} />}
                       {i.name}
                       <small>{i.hint}</small>
                     </button>
@@ -788,7 +859,7 @@ export const Said = () => (
     </Show>
     <Show when={told()}>
       {(t) => (
-        <div class={["toast", { wrong: !!t().wrong }]} role={t().wrong ? "alert" : "status"}>
+        <div class={["toast across", { wrong: !!t().wrong }]} role={t().wrong ? "alert" : "status"}>
           <span>{t().says}</span>
           <Show when={t().undo}>
             <button

@@ -2,11 +2,11 @@
 // its space.md, into its ads.json. Those are where its ads run and where it posts, and nothing's posted anywhere else. An agency's sign-in sees every client's accounts, so whose is whose is never guessed.
 // An ad is the video its name says, as the file was named, or the one a person said. One that fits two, or none, counts for
 // nothing.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "./path.ts";
 import type { Factors } from "./edit/cut.ts";
 import { COUNTS, type Counts, type Result } from "./edit/learned.ts";
-import { page, Refused } from "./edit/project.ts";
+import { json, page, Refused } from "./edit/project.ts";
 import { type Post, scored } from "./identity.ts";
 import { NETWORKS, posts as social } from "./market.ts";
 import { app as ask } from "./outside.ts";
@@ -35,10 +35,7 @@ type Kept = {
 
 const DAY = 864e5,
   HOUR = 36e5,
-  num = (v: unknown) =>
-    v === undefined || v === null || v === "" || !Number.isFinite(+v) ? 0 : +v,
-  counted = (all: Counts) =>
-    Object.fromEntries(Object.entries(all).filter(([, n]) => n !== undefined)) as Counts;
+  num = (v: any) => +v || 0;
 
 /** One thing somebody did goes by several names, the widest first: one name goes for a whole account, never a sum of them. */
 const NAMES = {
@@ -77,7 +74,7 @@ function counts(rows: any[]): Ad[] {
       id: `${r.platformAdId ?? r.id}`,
       on: nameOf(r.platform).replace(/ Ads$/, ""),
       name: `${r.name ?? ""}`,
-      counts: counted({
+      counts: {
         spend: num(m.spend),
         seen: num(m.impressions),
         clicks: num(m.inlineLinkClicks) || num(m.clicks),
@@ -91,7 +88,7 @@ function counts(rows: any[]): Ad[] {
             : undefined,
         signups: plain && !paid ? num(m.conversions) : none(signups, m),
         installs: none(installs, m),
-      }),
+      },
     };
   });
 }
@@ -126,17 +123,14 @@ const nameOf = (app: string) =>
       ? `${nameOf(app)} isn't connected: somebody who runs the workspace connects it in Settings`
       : `${nameOf(app)} said no: ${e.message}`.slice(0, 300);
 
-const kept = (space: string): Kept => {
-    const file = join(space, "ads.json");
-    return {
-      asked: [],
-      accounts: [],
-      ads: [],
-      posts: [],
-      said: {},
-      ...(existsSync(file) && JSON.parse(readFileSync(file, "utf8"))),
-    };
-  },
+const kept = (space: string): Kept => ({
+    asked: [],
+    accounts: [],
+    ads: [],
+    posts: [],
+    said: {},
+    ...json<Kept>(join(space, "ads.json")),
+  }),
   /** Keeps what changed. It's read again first, since a person may say which video an ad is while an account is read. */
   keep = (space: string, now: (k: Kept) => Partial<Kept>) => {
     const was = kept(space),

@@ -1,18 +1,12 @@
 // The wall between workspaces, and around a scene: somebody's code that looks for what isn't its own finds nothing there.
 // Only on Linux, with Bubblewrap, which is where others' code runs.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after, test } from "node:test";
-import { clear } from "./clear.mjs";
+import { clear, folder } from "./clear.mjs";
 
 const held = process.platform === "linux" && Bun.which("bwrap"),
-  root = mkdtempSync(join(tmpdir(), "raea-walls-")),
-  put = (file, text) => {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  };
+  { root, put } = folder("walls");
 after(() => clear(root));
 
 test("a scene sees its own space, and no other, nor the internet", { skip: !held }, async () => {

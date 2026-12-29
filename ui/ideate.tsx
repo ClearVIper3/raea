@@ -4,10 +4,11 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { ANYTHING, type Draft, filled, lacks, rewritten, wordsOf } from "../sdk/edit/form.ts";
 import type { Need, Told, Turn } from "../sdk/ideate.ts";
 import { apps, ask, begin, ears, here, type Space, talk } from "./api.ts";
-import { spoken } from "./arrange.ts";
+import { joined, spoken } from "./arrange.ts";
 import { AddFiles, Answer, asksWho, Footage, offered, together, Who } from "./form.tsx";
 import { known } from "./library.tsx";
 import { go, logo } from "./main.tsx";
+import { connect } from "./market.tsx";
 import type { Brought } from "./new.tsx";
 import {
   act,
@@ -98,7 +99,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
               {
                 name: "What to go by",
                 text: finds
-                  .map((f) => [`${f.name}: ${spoken(f.value)}`, f.means].filter(Boolean).join(". "))
+                  .map((f) => joined(". ", `${f.name}: ${spoken(f.value)}`, f.means))
                   .join("\n"),
               },
             ]
@@ -314,15 +315,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
           </Button>
         </Show>
       </Top>
-      <Show
-        when={begun()}
-        fallback={
-          <header>
-            <h2>What do you have in mind?</h2>
-            <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
-          </header>
-        }
-      >
+      {begun() ? (
         <article class="page" ref={(el) => (page = el)}>
           <input
             class="title"
@@ -442,8 +435,13 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             )}
           </For>
         </article>
-      </Show>
-      <div class="bar">
+      ) : (
+        <header>
+          <h2>What do you have in mind?</h2>
+          <p>Half an idea is enough. Talk it through, and the brief gets written as you go.</p>
+        </header>
+      )}
+      <div class="bar stack">
         <Show when={needs().length}>
           <div class="rows">
             <For each={needs()}>
@@ -452,9 +450,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                   title={n.app?.name ?? (n.what === "files" ? "Your files" : "A workflow for this")}
                   says={n.why}
                 >
-                  <Show when={n.what === "files"}>
-                    <AddFiles of={d()} space={p.space} onPut={put} />
-                  </Show>
+                  {n.what === "files" && <AddFiles of={d()} space={p.space} onPut={put} />}
                   <Show when={n.what === "workflow"}>
                     <Button
                       onClick={async () => {
@@ -467,23 +463,20 @@ export function Ideate(p: { space: Space; brought: Brought }) {
                     </Button>
                   </Show>
                   <Show when={n.app}>
-                    <Show
-                      when={here().admin}
-                      fallback={<small>Ask whoever runs the workspace</small>}
-                    >
+                    {here().admin ? (
                       <Button
                         onClick={() =>
-                          void act(
-                            apps<{ link: string }>("connect", { app: n.app!.id }).then((r) => {
-                              // in a tab of its own, so the talk goes on
-                              if (!window.open(r.link)) location.href = r.link;
-                            }),
-                          )
+                          // in a tab of its own, so the talk goes on
+                          connect(n.app!.id, (link) => {
+                            if (!window.open(link)) location.href = link;
+                          })
                         }
                       >
                         Connect
                       </Button>
-                    </Show>
+                    ) : (
+                      <small>Ask whoever runs the workspace</small>
+                    )}
                   </Show>
                   <IconButton icon="close" name="Not now" onClick={() => without(n)} />
                 </Row>
@@ -491,13 +484,9 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             </For>
           </div>
         </Show>
-        <div class="last" aria-live="polite">
-          <Show when={line()}>
-            <small>{line()}</small>
-          </Show>
-          <Show when={d().it && !hearing()}>
-            <p>{d().it}</p>
-          </Show>
+        <div class="last stack" aria-live="polite">
+          {line() && <small class="cut">{line()}</small>}
+          {d().it && !hearing() && <p>{d().it}</p>}
         </div>
         <Show when={d().offer.length}>
           <div class="chips">
@@ -505,7 +494,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
           </div>
         </Show>
         <Show when={here().ideates}>
-          <div class="talks">
+          <div class="talks across">
             <button
               type="button"
               ref={orb}
@@ -528,9 +517,7 @@ export function Ideate(p: { space: Space; brought: Brought }) {
             />
           </div>
         </Show>
-        <Show when={why()}>
-          <small role="status">{why()}</small>
-        </Show>
+        {why() && <small role="status">{why()}</small>}
       </div>
     </div>
   );

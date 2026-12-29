@@ -10,7 +10,9 @@ import { accessSync, constants } from "node:fs";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
 
-/** The part of an Intel or AMD chip that reads and writes video, on Linux. RAEA_VIDEO_DEVICE= goes without it. */
+/** The part of the graphics chip that reads and writes video: on a Mac Apple's own, on Linux an Intel's or AMD's.
+ *  RAEA_VIDEO_DEVICE= goes without it. */
+export const APPLE = process.platform === "darwin" && process.env.RAEA_VIDEO_DEVICE !== "";
 export const DEVICE =
   process.env.RAEA_VIDEO_DEVICE ??
   ["/dev/dri/renderD128"].find((d) => {
@@ -40,18 +42,26 @@ export function ffmpegNow(args: string[], input?: Uint8Array): Buffer {
 export const ffmpegPipe = (args: string[], stdio: StdioOptions): ChildProcess =>
   spawn("ffmpeg", args, { stdio });
 
+let writes: string[] | undefined;
 /** What writes video on this computer: its graphics chip's own part where that works, or else whatever this FFmpeg has. Being
  *  on the list says nothing of the chip, so each is tried on a few frames. */
 export function encoder(): string[] {
-  if (DEVICE)
-    return ["-vf", "hwupload", "-c:v", "h264_vaapi", "-compression_level", "1", "-g", "60"];
-  if (process.platform === "darwin") return ["-c:v", "h264_videotoolbox", "-allow_sw", "1"];
-  for (const by of ["h264_nvenc", "libx264", "h264_mf", "libopenh264"])
-    try {
-      const few = "-f rawvideo -pix_fmt nv12 -s 640x360 -i -".split(" ");
-      ffmpegNow([...few, "-c:v", by, "-f", "null", "-"], Buffer.alloc(640 * 360 * 6, 128));
-      return ["-c:v", by];
-    } catch {}
+  if (APPLE) return ["-c:v", "h264_videotoolbox", "-allow_sw", "1"];
+  const vaapi = `-vaapi_device ${DEVICE} -vf hwupload -c:v h264_vaapi -g 60`,
+    all = DEVICE
+      ? // Intel's encoder on its own leaves the chip's cores to the drawing. At this bit rate it looks the same
+        [`${vaapi} -low_power 1 -compression_level 4`, vaapi]
+      : ["h264_nvenc", "libx264", "h264_mf", "libopenh264"].map((by) => `-c:v ${by}`);
+  writes ??= all
+    .map((line) => line.split(" "))
+    .find((line) => {
+      try {
+        const few = "-f rawvideo -pix_fmt nv12 -s 640x360 -i -".split(" ");
+        ffmpegNow([...few, ...line, "-f", "null", "-"], Buffer.alloc(640 * 360 * 6, 128));
+        return true;
+      } catch {}
+    });
+  if (writes) return writes;
   throw new Error("this FFmpeg can't write H.264 video: it needs libx264, or Windows' own encoder");
 }
 
@@ -122,6 +132,19 @@ export async function probe(file: string): Promise<Probed> {
       },
     }),
   };
+}
+
+/** When each frame of a video comes up, in seconds from its first. */
+export async function frameTimes(file: string): Promise<Float64Array> {
+  const { stdout } = await promisify(execFile)(
+      "ffprobe",
+      `-v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0`
+        .split(" ")
+        .concat(file),
+      { maxBuffer: 2 ** 30 },
+    ),
+    at = Float64Array.from(stdout.match(/^-?[\d.]+/gm) ?? [], Number).sort();
+  return at.map((t) => t - at[0]);
 }
 
 /** A file's sound, its channels in turn. One that starts late has silence until then. */

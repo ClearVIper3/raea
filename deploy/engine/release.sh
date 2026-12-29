@@ -19,8 +19,7 @@ bun deploy/engine/pack.mjs deploy/out/ffmpeg
 ditto -c -k --keepParent deploy/out/raea "$from/mac.zip"
 xcrun notarytool submit "$from/mac.zip" --wait --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" | tee "$from/said"
 grep -q "status: Accepted" "$from/said"
-# without what a Mac adds to a file, which a tar elsewhere would leave beside it
-COPYFILE_DISABLE=1 tar -czf "$to/raea-$version-macos-arm64.tar.gz" -C deploy/out raea
+cp deploy/out/raea.tar.gz "$to/raea-$version-macos-arm64.tar.gz"
 cd "$to"
 for f in "raea-$version"-*.zip "raea-$version"-*.tar.gz; do shasum -a 256 "$f" >"$f.sha256"; done
 ls -l

@@ -2,7 +2,17 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 import type { Standing, Video } from "../sdk/edit/review.ts";
-import { type Axis, arrange, called, STANDS, same, spoken, tone, type View } from "./arrange.ts";
+import {
+  type Axis,
+  arrange,
+  called,
+  flipped,
+  STANDS,
+  same,
+  spoken,
+  tone,
+  type View,
+} from "./arrange.ts";
 import { Button, Face, Icon, IconButton, Pop, yes } from "./parts.tsx";
 
 const MARK: Partial<Record<Standing, "check" | "undo">> = { approved: "check", changes: "undo" };
@@ -73,9 +83,7 @@ export function Matrix(p: {
                     onDblClick={() => p.onAlone()}
                     onContextMenu={(e) => p.onMenu(e, of)}
                   >
-                    <Show when={MARK[v.standing]} fallback={p.videos.indexOf(v) + 1}>
-                      <Icon name={MARK[v.standing]!} />
-                    </Show>
+                    {MARK[v.standing] ? <Icon name={MARK[v.standing]!} /> : p.videos.indexOf(v) + 1}
                     <Faces who={faces(of)} />
                   </button>
                 );
@@ -134,20 +142,18 @@ export function Frame(p: {
       }}
     >
       <div class="corner" style={{ "grid-area": `1 / 1 / 2 / ${deep() + 1}` }}>
-        <Show when={p.m.axes.length}>
-          <Filter axes={p.m.axes} view={p.view} onView={p.onView} />
-        </Show>
+        {p.m.axes.length > 0 && <Filter axes={p.m.axes} view={p.view} onView={p.onView} />}
         <Heading where={{}} value="Everything" />
       </div>
       <For each={p.m.columns}>
         {(value, i) => (
-          <div class="column" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
+          <div class="column stack" style={{ "grid-area": `1 / ${deep() + 1 + i()}` }}>
             <Show when={p.looks?.(p.m.column.name, value)}>
               {(src) => <img src={src()} alt="" />}
             </Show>
-            <Show when={value}>
+            {value && (
               <Heading name={p.m.column.name} value={value} where={{ [p.m.column.name]: value }} />
-            </Show>
+            )}
           </div>
         )}
       </For>
@@ -180,29 +186,26 @@ const Faces = (p: { who: string[] }) => (
 );
 
 export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void }) {
-  const less = () => p.view.off.length > 0 || Object.values(p.view.hidden).some((l) => l.length),
-    flip = (l: string[] = [], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
+  const less = () => p.view.off.length > 0 || Object.values(p.view.hidden).some((l) => l.length);
   return (
     <Pop
       class="filter"
       button={(id) => (
         <IconButton icon="filter" name="Filter" class="solid" opens={id}>
-          <Show when={less()}>
-            <i class="dot" />
-          </Show>
+          {less() && <i class="dot" />}
         </IconButton>
       )}
     >
       <For each={p.axes} keyed={(a) => a.name}>
         {(a) => (
-          <fieldset class={tone(p.axes, a().name)}>
-            <label>
+          <fieldset class={`wraps ${tone(p.axes, a().name)}`}>
+            <label class="across">
               {a().name}
               <input
                 type="checkbox"
                 role="switch"
                 checked={!p.view.off.includes(a().name)}
-                onChange={() => p.onView({ ...p.view, off: flip(p.view.off, a().name) })}
+                onChange={() => p.onView({ ...p.view, off: flipped(p.view.off, a().name) })}
               />
             </label>
             <Show when={!p.view.off.includes(a().name)}>
@@ -213,7 +216,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
                     class="tone"
                     aria-pressed={yes(!p.view.hidden[a().name]?.includes(value))}
                     onClick={() => {
-                      const hidden = flip(p.view.hidden[a().name], value);
+                      const hidden = flipped(p.view.hidden[a().name] ?? [], value);
                       if (hidden.length < a().values.length)
                         p.onView({ ...p.view, hidden: { ...p.view.hidden, [a().name]: hidden } });
                     }}
@@ -226,9 +229,7 @@ export function Filter(p: { axes: Axis[]; view: View; onView: (v: View) => void 
           </fieldset>
         )}
       </For>
-      <Show when={less()}>
-        <Button onClick={() => p.onView({ off: [], hidden: {} })}>Reset</Button>
-      </Show>
+      {less() && <Button onClick={() => p.onView({ off: [], hidden: {} })}>Reset</Button>}
     </Pop>
   );
 }

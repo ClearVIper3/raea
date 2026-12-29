@@ -149,6 +149,13 @@ export function named(t: number, now = Date.now()) {
 }
 export const hour = (t: number) =>
   new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+/** A day this week and the time of it, as somebody would say when something was last looked at. */
+export const seenAt = (t: number | string) =>
+  new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+/** What there is of these, with something between them. */
+export const joined = (between: string, ...parts: unknown[]) => parts.filter(Boolean).join(between);
+/** A few of something, with one more of it, or without it if it was one of them. */
+export const flipped = <T>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 /** A day as it's written in a brief, by the clock here. */
 export const day = (due: string) => new Date(`${due}T12:00`).getTime();
 

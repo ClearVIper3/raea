@@ -450,7 +450,7 @@ export async function fromAgent(what: string, args: string[], own: (file: string
 export async function phone(what: string, body?: object, agent = false): Promise<Response> {
   const r = await outside(`phone/${what}`, {
     method: body ? "POST" : "GET",
-    headers: { "content-type": "application/json", ...(agent && { "x-raea-agent": "yes" }) },
+    headers: agent ? { "x-raea-agent": "yes" } : {},
     body: body && JSON.stringify(body),
   });
   if (!r.ok) throw new Refused(((await r.json().catch(() => ({}))) as any).error ?? `${r.status}`);

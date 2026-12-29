@@ -15,19 +15,7 @@ const loaded = new Map<string, GLTF>();
 Object.assign(globalThis, {
   createImageBitmap: async (blob: Blob) => {
     const stdout = await ffmpeg(
-        [
-          "-i",
-          "pipe:0",
-          "-frames:v",
-          "1",
-          "-c:v",
-          "pam",
-          "-pix_fmt",
-          "rgba",
-          "-f",
-          "image2pipe",
-          "-",
-        ],
+        "-i pipe:0 -frames:v 1 -c:v pam -pix_fmt rgba -f image2pipe -".split(" "),
         new Uint8Array(await blob.arrayBuffer()),
       ),
       head = stdout.indexOf("ENDHDR\n") + 7;

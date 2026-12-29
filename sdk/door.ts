@@ -6,27 +6,48 @@
 // of it, on their very next click. WorkOS only says whose email it is.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, real } from "./path.ts";
 import { fileURLToPath } from "node:url";
 import { models, MODELS } from "../zoo/models.ts";
 import { page as told, pages } from "./edit/project.ts";
-import { bucket, keeper } from "./keep.ts";
+import { bucket, keeper, workspacesIn } from "./keep.ts";
 import { gate, has, KINDS } from "./outside.ts";
 import { walled } from "./wall.ts";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url)),
-  DAYS = 30,
-  json = (what: unknown, status = 200) => Response.json(what, { status });
+  DAYS = 30;
+export const json = (what: unknown, status = 200) => Response.json(what ?? null, { status });
+/** Answers at a port of this computer's, or at a socket. What goes wrong is in the log, and none of raea's insides are said
+ *  to whoever asked. */
+export const listen = (
+  { port, socket }: { port: number; socket?: string },
+  fetch: (req: Request) => Promise<Response>,
+) =>
+  Bun.serve({
+    ...((socket ? { unix: socket } : { port, hostname: "127.0.0.1" }) as object),
+    idleTimeout: 0,
+    maxRequestBodySize: 64e9,
+    development: false,
+    fetch,
+    error(e) {
+      if (e instanceof URIError) return json({ error: "that isn't an address" }, 400);
+      console.error(e);
+      return json({ error: "raea went wrong: its own log says how" }, 500);
+    },
+  });
+/** What's said to another site open in the same browser: it can't reach in, by its own name or by one it points here. */
+export function strange(req: Request, address?: string) {
+  const url = new URL(req.url),
+    origin = req.headers.get("origin"),
+    from = address ? new URL(address) : url,
+    here = address
+      ? req.headers.get("host") === from.host
+      : /^(localhost|127\.0\.0\.1)$/.test(url.hostname);
+  if (!here || (origin && origin !== from.origin))
+    return json({ error: "this only answers its own page" }, 403);
+}
 /** What a workspace's own raea is told of the world outside. The door's own keys stay with it. */
 const TOLD = /^(PATH|LANG|TZ|TMPDIR|SDL_AUDIODRIVER|RAEA_(AT_ONCE|VIDEO_DEVICE))$/;
 type Person = { name: string; admin: boolean /** what they signed in by */; email?: string };
@@ -50,10 +71,7 @@ export function door(
       .filter(Boolean);
   if (address && !asks)
     throw new Error("at an address others can reach, it needs WORKOS_API_KEY and WORKOS_CLIENT_ID");
-  const names = () =>
-      readdirSync(root)
-        .filter((d) => !d.startsWith(".") && existsSync(join(root, d, "workspace.md")))
-        .sort(),
+  const names = () => workspacesIn(root),
     own = join(root, ".door"),
     run = mkdtempSync(join(tmpdir(), "raea-door-")),
     turns = join(own, "turns");
@@ -78,11 +96,7 @@ export function door(
       return is.until > Date.now() ? is : undefined;
     },
     kept = (req: Request, name: string) =>
-      req.headers
-        .get("cookie")
-        ?.split(/; */)
-        .find((c) => c.startsWith(`${name}=`))
-        ?.slice(name.length + 1),
+      new Bun.CookieMap(req.headers.get("cookie") ?? "").get(name) ?? undefined,
     cookie = (name: string, value: string, seconds: number) =>
       `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${address?.startsWith("https:") ? "; Secure" : ""}`,
     leave = (to: string, ...cookies: string[]) => {
@@ -90,22 +104,21 @@ export function door(
       for (const c of cookies) headers.append("set-cookie", c);
       return new Response(null, { status: 302, headers });
     };
-  const email = (req: Request): string | undefined => opened(kept(req, "raea"))?.email,
-    /** Who somebody is in a workspace, if they may go in. */
-    within = (name: string, by?: string): Person | undefined => {
-      if (!asks) return { name: person, admin: true };
-      if (!by) return;
-      const them = pages(join(root, name), "people").find(
-        (p) => p.email?.toLowerCase() === by && !p.archived,
-      );
-      if (staff.includes(by))
-        return {
-          name: them?.name ?? by.replace(/@.*/, "").replace(/\W+/g, "-"),
-          admin: true,
-          email: by,
-        };
-      return them && { name: them.name, admin: them.role === "admin", email: by };
-    };
+  /** Who somebody is in a workspace, if they may go in. */
+  const within = (name: string, by?: string): Person | undefined => {
+    if (!asks) return { name: person, admin: true };
+    if (!by) return;
+    const them = pages(join(root, name), "people").find(
+      (p) => p.email?.toLowerCase() === by && !p.archived,
+    );
+    if (staff.includes(by))
+      return {
+        name: them?.name ?? by.replace(/@.*/, "").replace(/\W+/g, "-"),
+        admin: true,
+        email: by,
+      };
+    return them && { name: them.name, admin: them.role === "admin", email: by };
+  };
 
   // whoever has a page here is somebody WorkOS lets in, though it lets nobody sign up. It writes to no one
   const known = new Set<string>();
@@ -279,92 +292,78 @@ export function door(
     return new Response(r.body, { status: r.status, headers: r.headers });
   }
 
-  const listen = socket ? { unix: socket } : { port, hostname: "127.0.0.1" };
-  const server = Bun.serve({
-    ...(listen as { port: number }),
-    idleTimeout: 0,
-    maxRequestBodySize: 64e9,
-    async fetch(req) {
-      const url = new URL(req.url),
-        origin = req.headers.get("origin"),
-        from = address ? new URL(address) : url;
-      // another site open in the same browser can't reach in, by its own name or by one it points here
-      if (
-        (address
-          ? req.headers.get("host") !== from.host
-          : !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) ||
-        (origin && origin !== from.origin)
-      )
-        return json({ error: "this only answers its own page" }, 403);
-      // the way in says how somebody came to it
-      if (from.protocol === "https:" && req.headers.get("x-forwarded-proto") === "http")
-        return leave(`${from.origin}${url.pathname}${url.search}`);
-      if (asks && url.pathname === "/sign-in") return signIn(url, req);
-      if (asks && url.pathname === "/sign-out")
-        return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
-      const by = asks ? email(req) : undefined,
-        guest = /^\/@([^/]+)\/(for\/.*)$/.exec(url.pathname);
-      // somebody with a link to one project has that and nothing else, whoever they are
-      if (guest) {
-        const n = decodeURIComponent(guest[1]);
-        return names().includes(n)
-          ? pass(n, undefined, req, `${guest[2]}${url.search}`)
-          : json({ error: "there’s nothing here" }, 404);
-      }
-      const mine = () => names().filter((n) => within(n, by)),
-        [, at = "", path] = /^\/@([^/]*)\/(.*)$/.exec(url.pathname) ?? [],
-        name = decodeURIComponent(at),
-        page = path === undefined || path === "";
-      if (asks && !by)
-        return page
-          ? leave(`/sign-in?to=${encodeURIComponent(url.pathname)}`)
-          : json({ error: "sign in first" }, 401);
-      const who = names().includes(name) ? within(name, by) : undefined;
-      if (!who) {
-        const [first] = mine();
-        if (!page) return json({ error: "there’s no such workspace" }, 404);
-        return first
-          ? leave(`/@${encodeURIComponent(first)}/`)
-          : plain(
-              `${by ?? "You"} can’t go into any workspace yet. Ask whoever runs yours to add you.`,
-              "Sign in as somebody else",
-              "/sign-in",
-              403,
-            );
-      }
-      if (path === "api/workspaces")
-        return json(
-          mine().map((n) => {
-            const { title, factors } = told(join(root, n, "workspace.md")),
-              at = `/@${encodeURIComponent(n)}/`;
-            return {
-              at,
-              name: title,
-              logo: factors.logo && `${at}files/${factors.logo}`,
-              here: n === name,
-            };
-          }),
-        );
-      if (req.method === "POST" && path === "api/workspace") {
-        if (asks && !staff.includes(by!))
-          return json({ error: "ask raea for another workspace" }, 403);
-        const { name = "" } = (await req.json()) as { name?: string },
-          folder = name
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}]+/gu, "-")
-            .replace(/^-|-$/g, "");
-        if (!folder || existsSync(join(root, folder)))
-          return json({ error: folder ? `there's a ${folder} already` : "it needs a name" }, 400);
-        mkdirSync(join(root, folder));
-        writeFileSync(
-          join(root, folder, "workspace.md"),
-          `---\nname: ${name.replace(/\s+/g, " ").trim()}\n---\n`,
-        );
-        begin(folder);
-        return json({ at: `/@${encodeURIComponent(folder)}/` });
-      }
-      return pass(name, who, req, `${path}${url.search}`);
-    },
+  const server = listen({ port, socket }, async (req) => {
+    const url = new URL(req.url),
+      no = strange(req, address);
+    if (no) return no;
+    // the way in says how somebody came to it
+    if (address?.startsWith("https:") && req.headers.get("x-forwarded-proto") === "http")
+      return leave(`${new URL(address).origin}${url.pathname}${url.search}`);
+    if (asks && url.pathname === "/sign-in") return signIn(url, req);
+    if (asks && url.pathname === "/sign-out")
+      return leave("/sign-in", ...(req.method === "POST" ? [cookie("raea", "", 0)] : []));
+    const by = asks ? (opened(kept(req, "raea"))?.email as string | undefined) : undefined,
+      guest = /^\/@([^/]+)\/(for\/.*)$/.exec(url.pathname);
+    // somebody with a link to one project has that and nothing else, whoever they are
+    if (guest) {
+      const n = decodeURIComponent(guest[1]);
+      return names().includes(n)
+        ? pass(n, undefined, req, `${guest[2]}${url.search}`)
+        : json({ error: "there’s nothing here" }, 404);
+    }
+    const mine = () => names().filter((n) => within(n, by)),
+      [, at = "", path] = /^\/@([^/]*)\/(.*)$/.exec(url.pathname) ?? [],
+      name = decodeURIComponent(at),
+      page = path === undefined || path === "";
+    if (asks && !by)
+      return page
+        ? leave(`/sign-in?to=${encodeURIComponent(url.pathname)}`)
+        : json({ error: "sign in first" }, 401);
+    const who = names().includes(name) ? within(name, by) : undefined;
+    if (!who) {
+      const [first] = mine();
+      if (!page) return json({ error: "there’s no such workspace" }, 404);
+      return first
+        ? leave(`/@${encodeURIComponent(first)}/`)
+        : plain(
+            `${by ?? "You"} can’t go into any workspace yet. Ask whoever runs yours to add you.`,
+            "Sign in as somebody else",
+            "/sign-in",
+            403,
+          );
+    }
+    if (path === "api/workspaces")
+      return json(
+        mine().map((n) => {
+          const { title, factors } = told(join(root, n, "workspace.md")),
+            at = `/@${encodeURIComponent(n)}/`;
+          return {
+            at,
+            name: title,
+            logo: factors.logo && `${at}files/${factors.logo}`,
+            here: n === name,
+          };
+        }),
+      );
+    if (req.method === "POST" && path === "api/workspace") {
+      if (asks && !staff.includes(by!))
+        return json({ error: "ask raea for another workspace" }, 403);
+      const { name = "" } = (await req.json()) as { name?: string },
+        folder = name
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, "-")
+          .replace(/^-|-$/g, "");
+      if (!folder || existsSync(join(root, folder)))
+        return json({ error: folder ? `there's a ${folder} already` : "it needs a name" }, 400);
+      mkdirSync(join(root, folder));
+      writeFileSync(
+        join(root, folder, "workspace.md"),
+        `---\nname: ${name.replace(/\s+/g, " ").trim()}\n---\n`,
+      );
+      begin(folder);
+      return json({ at: `/@${encodeURIComponent(folder)}/` });
+    }
+    return pass(name, who, req, `${path}${url.search}`);
   });
   return {
     url: socket ?? `${server.url}`,

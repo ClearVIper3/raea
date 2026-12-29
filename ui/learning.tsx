@@ -26,7 +26,18 @@ import {
   steady,
   still,
 } from "./api.ts";
-import { arrange, axes, called, many, same, spoken, tone, type View, within } from "./arrange.ts";
+import {
+  joined,
+  arrange,
+  axes,
+  called,
+  many,
+  same,
+  spoken,
+  tone,
+  type View,
+  within,
+} from "./arrange.ts";
 import { Comment } from "./comment.tsx";
 import { go } from "./main.tsx";
 import { Frame, type Group } from "./matrix.tsx";
@@ -34,7 +45,17 @@ import { Accounts, Goal as Aim, looking, Watched } from "./setup.tsx";
 import { Whom } from "./subject.tsx";
 import { Adds } from "./adds.tsx";
 import { suggest } from "./new.tsx";
-import { everyone, Group as Posts, isOut, onPost, pic, Viewer } from "./posts.tsx";
+import {
+  better,
+  everyone,
+  Group as Posts,
+  isOut,
+  onPost,
+  Pic,
+  pic,
+  titled,
+  viewer,
+} from "./posts.tsx";
 import { Kinds, mix, Star } from "./kinds.tsx";
 import {
   AppLogo,
@@ -43,6 +64,7 @@ import {
   Edge,
   Icon,
   IconButton,
+  Listed,
   Names,
   Part,
   Pop,
@@ -85,20 +107,15 @@ export function Learning(p: { space: Space }) {
               Object.entries(at)
                 .filter(([k]) => k !== "size" && k !== "identity")
                 .map(([k, v]) => [k, also.get(`${k}=${v.toLowerCase()}`) ?? v]),
-            );
+            ),
+          on =
+            <L extends Layer>(layer: L) =>
+            <T extends { factors: Group }>(x: T) => ({ ...x, layer, factors: plain(x.factors) });
         return {
           ...known,
           asked: brief.examples.map((e) => ({ ...e, factors: plain(e.for) })),
-          research: known.research.map((r) => ({
-            ...r,
-            layer: "research" as const,
-            factors: plain(r.factors),
-          })),
-          results: known.results.map((r) => ({
-            ...r,
-            layer: "results" as const,
-            factors: plain(r.factors),
-          })),
+          research: known.research.map(on("research")),
+          results: known.results.map(on("results")),
           creative: made.flatMap((from) =>
             from.videos
               .filter((v) => newest(v) && kind(newest(v)!.file) !== "report")
@@ -131,6 +148,7 @@ export function Learning(p: { space: Space }) {
     };
   const every = createMemo(() => [...all().creative, ...all().results, ...all().research]),
     goal = () => goalOf(all().goal, all().ads?.accounts[0]?.currency),
+    aimed = () => `${goal()!.say(goal()!.at)} ${goal()!.short}`,
     guess = createMemo(() => {
       const g = goal();
       return g && judge(all().results, g);
@@ -195,6 +213,8 @@ export function Learning(p: { space: Space }) {
     pick = (g: Group) => setAt(same(at(), g) ? undefined : g);
   const has = (l: Layer, g: Group) =>
       (all()[l] as { factors: Group }[]).filter((x) => within(x.factors, g)),
+    /** what others posted that has something to see, the best first */
+    posts = (g: Group) => (has("research", g) as Research[]).filter((r) => r.picture).sort(better),
     who = (g: Group) => new Set((has("research", g) as Research[]).map((r) => r.who)).size;
   /** Takes a group of factors to Ideate, with what's been said of it or what each of them means. */
   const ideate = (g: Group, said?: string) => {
@@ -221,14 +241,13 @@ export function Learning(p: { space: Space }) {
     suggest([
       {
         name: one.name,
-        value: [one.value, one.usual].filter(Boolean).join(", "),
-        means: [
+        value: joined(", ", one.value, one.usual),
+        means: joined(
+          "\n",
           `Does ${one.value} do better than ${one.usual ?? "what we usually do"} as the ${one.name}? Everything but the ${one.name} stays the same.`,
           all().meanings[one.name]?.[one.value]?.means,
           rest.length && `In all of them, ${rest.join(", ")}.`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        ),
       },
     ]);
     go(p.space.name, "~new");
@@ -298,9 +317,7 @@ export function Learning(p: { space: Space }) {
   /** The picture on a square of a level: the best post of others, or the newest video made here. */
   const shows = (l: Layer, g: Group) => {
     if (l === "research") {
-      const top = (has("research", g) as Research[])
-        .filter((r) => r.picture)
-        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+      const top = posts(g)[0];
       return top && pic(top);
     }
     const x = (has("creative", g) as Made[]).at(-1);
@@ -340,22 +357,18 @@ export function Learning(p: { space: Space }) {
         ]}
         style={{ "grid-area": `${c.row + 2} / ${deep() + 1 + c.col}` }}
         aria-pressed={yes(same(at(), c.where))}
-        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${[x()?.says, says() || "nothing yet"].filter(Boolean).join(" ")}`}
+        aria-label={`${Object.values(c.where).map(spoken).join(", ")}: ${joined(" ", x()?.says, says() || "nothing yet")}`}
         onClick={() => pick(c.where)}
       >
         <Show when={picture()}>{(src) => <img src={src()} alt="" loading="lazy" />}</Show>
         <Show when={x()}>{(d) => <b>{d().says}</b>}</Show>
-        <Show when={on()}>
-          <small>{says()}</small>
-        </Show>
-        <Show when={next()}>
-          <em>Try this</em>
-        </Show>
+        {on() && <small>{says()}</small>}
+        {next() && <em>Try this</em>}
       </button>
     );
   };
   const sorts = createMemo(() => axes(everyone(all()))),
-    [seen, setSeen] = createSignal<Research>(),
+    { look, Viewer } = viewer(p.space, all),
     /** the posts somebody starred, whether or not they're on the matrix */
     references = () => {
       const known = [...everyone(all()), ...all().left.research, ...all().loose];
@@ -376,17 +389,7 @@ export function Learning(p: { space: Space }) {
   return (
     <div class="scroll" onContextMenu={onPost(p.space, all)}>
       <Head space={p.space} tab="~learning" />
-      <Show when={seen()}>
-        <Viewer
-          space={p.space}
-          of={references().some((r) => r.id === seen()!.id) ? references() : [seen()!]}
-          at={seen()!}
-          all={everyone(all())}
-          known={all()}
-          onAt={setSeen}
-          onClose={() => setSeen()}
-        />
-      </Show>
+      <Viewer />
       <div class={["learning", { open: !!at() || liked() }]} style={dragged("close")}>
         <div class="levels">
           <nav aria-label="Levels">
@@ -402,13 +405,11 @@ export function Learning(p: { space: Space }) {
                     setFronts((x) => ({ ...x, [p.space.name]: l }));
                   }}
                 >
-                  <b>
+                  <b class="across">
                     {LAYERS[l]}
-                    <Show when={shut(l)}>
-                      <Icon name="lock" />
-                    </Show>
+                    {shut(l) && <Icon name="lock" />}
                   </b>
-                  <small>{comes(l)}</small>
+                  <small class="cut">{comes(l)}</small>
                 </button>
               )}
             </For>
@@ -417,10 +418,7 @@ export function Learning(p: { space: Space }) {
           <For each={[front()]}>
             {(l) => (
               <section aria-label={LAYERS[l]}>
-                <Show
-                  when={any(l) || l === "creative" ? laid() : false}
-                  fallback={<Begin of={l} />}
-                >
+                {(any(l) || l === "creative" ? laid() : false) ? (
                   <Frame
                     m={m()}
                     view={view()}
@@ -437,18 +435,18 @@ export function Learning(p: { space: Space }) {
                       {(c) => <Square where={c.where} row={c.row} col={c.col} />}
                     </For>
                   </Frame>
-                </Show>
+                ) : (
+                  <Begin of={l} />
+                )}
               </section>
             )}
           </For>
         </div>
-        <Show when={at() || liked()}>
+        {(at() || liked()) && (
           <Edge name="Width of what’s up close" before={2} makes={[undefined, "close"]} />
-        </Show>
+        )}
         <Show when={at()}>{(g) => <Close where={g()} />}</Show>
-        <Show when={liked()}>
-          <Starred />
-        </Show>
+        {liked() && <Starred />}
       </div>
     </div>
   );
@@ -481,7 +479,7 @@ export function Learning(p: { space: Space }) {
               class="aiming"
               button={(id) => (
                 <Button kind="ghost" icon="target" opens={id}>
-                  {goal() ? `${goal()!.say(goal()!.at)} ${goal()!.short}` : "Say what counts"}
+                  {goal() ? aimed() : "Say what counts"}
                 </Button>
               )}
             >
@@ -515,11 +513,9 @@ export function Learning(p: { space: Space }) {
   /** A level with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
   function Begin(b: { of: Layer }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
-      <div class="card">
-        <h2>{c.title}</h2>
-        <Show when={c.says}>
-          <p>{c.says}</p>
-        </Show>
+      <div class="card stack">
+        <h2 class="title">{c.title}</h2>
+        {c.says && <p class="line">{c.says}</p>}
         <Show when={!here().guest}>{c.children}</Show>
       </div>
     );
@@ -533,28 +529,12 @@ export function Learning(p: { space: Space }) {
       return Array.from({ length: 24 }, (_, i) => from[i]);
     };
     return (
-      <div class={["begin", { moving: b.of === "research" && looking(p.space) }]}>
+      <div class={["begin middle", { moving: b.of === "research" && looking(p.space) }]}>
         <div aria-hidden="true">
           <For each={ghosts()}>{(src) => <i>{src && <img src={src} alt="" />}</i>}</For>
         </div>
         <Show when={b.of === "research"}>
-          <Show
-            when={waiting() && !looking(p.space)}
-            fallback={
-              <Card
-                title={
-                  looking(p.space) ? "Reading what they run" : "Who do you want to learn from?"
-                }
-                says={
-                  looking(p.space)
-                    ? undefined
-                    : "Name a competitor, or anyone whose videos you admire. raea reads what they run and sorts it by what it has in common."
-                }
-              >
-                <Watched watch={all().watch} space={p.space} />
-              </Card>
-            }
-          >
+          {waiting() && !looking(p.space) ? (
             <Adds space={p.space}>
               {(says, look, every) => (
                 <Card
@@ -572,7 +552,18 @@ export function Learning(p: { space: Space }) {
                 </Card>
               )}
             </Adds>
-          </Show>
+          ) : (
+            <Card
+              title={looking(p.space) ? "Reading what they run" : "Who do you want to learn from?"}
+              says={
+                looking(p.space)
+                  ? undefined
+                  : "Name a competitor, or anyone whose videos you admire. raea reads what they run and sorts it by what it has in common."
+              }
+            >
+              <Watched watch={all().watch} space={p.space} />
+            </Card>
+          )}
         </Show>
         <Show when={b.of === "creative"}>
           <Card
@@ -593,22 +584,21 @@ export function Learning(p: { space: Space }) {
             title={goal() ? "Where do they run?" : "What does working mean here?"}
             says={
               goal()
-                ? `Then every square is judged by ${goal()!.say(goal()!.at)} ${goal()!.short}.`
+                ? `Then every square is judged by ${aimed()}.`
                 : "Pick the one number that matters most. Every square is judged by it."
             }
           >
-            <Show when={goal()} fallback={<Aim goal={all().goal} space={p.space} />}>
-              <Show
-                when={here().apps}
-                fallback={
-                  <p>
-                    Put what your ads did in <b>results.csv</b>, in this space’s folder.
-                  </p>
-                }
-              >
+            {goal() ? (
+              here().apps ? (
                 <Accounts is={all().ads!} space={p.space} videos={names()} />
-              </Show>
-            </Show>
+              ) : (
+                <p class="line">
+                  Put what your ads did in <b>results.csv</b>, in this space’s folder.
+                </p>
+              )
+            ) : (
+              <Aim goal={all().goal} space={p.space} />
+            )}
           </Card>
         </Show>
       </div>
@@ -617,12 +607,12 @@ export function Learning(p: { space: Space }) {
   /** What people here starred, to make more like it. */
   function Starred() {
     return (
-      <aside class="liked" aria-label="Starred" data-size="close">
+      <aside class="liked stack" aria-label="Starred" data-size="close">
         <header>
           <h2>Starred</h2>
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
-        <div>
+        <div class="stack">
           <For
             each={all().liked.filter((x) => x.kind !== "reference")}
             keyed={(x) => `${x.kind}/${x.project}/${x.title}`}
@@ -639,12 +629,8 @@ export function Learning(p: { space: Space }) {
                   />
                 }
               >
-                <Show when={x().project}>
-                  <h3>{x().title}</h3>
-                </Show>
-                <Show when={x().text}>
-                  <p>{x().text}</p>
-                </Show>
+                {x().project && <h3>{x().title}</h3>}
+                {x().text && <p class="line">{x().text}</p>}
                 <span class="mix">
                   <Names
                     of={called(x().factors, every().length ? m().axes : sorts())}
@@ -662,10 +648,7 @@ export function Learning(p: { space: Space }) {
                   <Button
                     kind="ghost"
                     onClick={() =>
-                      ideate(
-                        x().factors,
-                        x().project && [x().title, x().text].filter(Boolean).join(". "),
-                      )
+                      ideate(x().factors, x().project && joined(". ", x().title, x().text))
                     }
                   >
                     Talk it through
@@ -682,7 +665,7 @@ export function Learning(p: { space: Space }) {
             of={references()}
             all={everyone(all())}
             out={(r) => isOut(all(), r)}
-            onOpen={setSeen}
+            onOpen={(r) => look(references(), r)}
           />
         </Show>
       </aside>
@@ -691,13 +674,10 @@ export function Learning(p: { space: Space }) {
 
   /** One square, a row, or everything, up close: the strongest first. */
   function Close(c: { where: Group }) {
-    const [shown, setShown] = createSignal<Research>(),
+    const { look, Viewer } = viewer(p.space, all, () => all().research),
       g = () => guess()?.(c.where),
       made = () => has("creative", c.where) as Made[],
-      others = () =>
-        (has("research", c.where) as Research[])
-          .filter((r) => r.picture)
-          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)),
+      others = () => posts(c.where),
       asked = () => all().asked.filter((e) => within(e.factors, c.where)),
       /** its videos as ads, the best first; one that has sold nothing says so */
       ads = () =>
@@ -736,9 +716,9 @@ export function Learning(p: { space: Space }) {
         return only && !more && all().meanings[only.name]?.[only.value]?.means;
       };
     return (
-      <aside aria-label="Up close" data-size="close">
+      <aside class="stack" aria-label="Up close" data-size="close">
         <header>
-          <Show when={names().length} fallback={<h2>Everything</h2>}>
+          {names().length ? (
             <span class="mix">
               <Names
                 of={names()}
@@ -750,7 +730,7 @@ export function Learning(p: { space: Space }) {
               />
               <Show when={more().length}>
                 <Pop button={(id) => <IconButton icon="plus" name="Add a factor" opens={id} />}>
-                  <div class="more">
+                  <div class="more stack">
                     <For each={more()}>
                       {(a) => (
                         <section>
@@ -780,19 +760,19 @@ export function Learning(p: { space: Space }) {
                 </Pop>
               </Show>
             </span>
-          </Show>
-          <Show when={names().length}>
+          ) : (
+            <h2>Everything</h2>
+          )}
+          {names().length > 0 && (
             <Star space={p.space} known={all()} is="pattern" what={mix(c.where)} bare />
-          </Show>
+          )}
           <IconButton icon="close" name="Close" onClick={() => setAt()} />
         </header>
-        <Show when={means()}>
-          <p>{means()}</p>
-        </Show>
+        {means() && <p>{means()}</p>}
         <Show when={g()?.ads ? g() : undefined}>
           {(x) => (
             <Part title={`${goal()!.say(x().at)} ${goal()!.short}`}>
-              <Bar goal={goal()!} guess={x()} most={1} />
+              <Bar goal={goal()!} guess={x()} />
               <small>
                 {many(x().ads, "video")}, for a goal of {goal()!.say(goal()!.at)}
               </small>
@@ -805,9 +785,7 @@ export function Learning(p: { space: Space }) {
               {(r) => (
                 <Row
                   title={r.name}
-                  says={[r.runs && many(r.runs, "ad"), r.factors.network]
-                    .filter(Boolean)
-                    .join(" on ")}
+                  says={joined(" on ", r.runs && many(r.runs, "ad"), r.factors.network)}
                 >
                   <span class="did">{r.says}</span>
                 </Row>
@@ -838,61 +816,43 @@ export function Learning(p: { space: Space }) {
             </For>
           </Part>
         </Show>
-        <Show when={made().length}>
-          <Part title="Execution" n={made().length}>
-            <div class="works">
-              <For each={made()}>
-                {(x) => (
-                  <button
-                    type="button"
-                    data-tip={x.from.project.title}
-                    onClick={() => go(p.space.name, x.from.project.name, x.video.id)}
-                  >
-                    <img src={still(x.from, x.video)} alt="" />
-                    <Show when={x.video.standing === "approved"}>
-                      <Icon name="check" />
-                    </Show>
-                  </button>
-                )}
-              </For>
+        <Listed title="Execution" of={made()} counted class="works">
+          {(x) => (
+            <button
+              type="button"
+              data-tip={x().from.project.title}
+              onClick={() => go(p.space.name, x().from.project.name, x().video.id)}
+            >
+              <img src={still(x().from, x().video)} alt="" />
+              {x().video.standing === "approved" && <Icon name="check" />}
+            </button>
+          )}
+        </Listed>
+        <Listed title="What people asked for" of={asked()} counted class="" most={6}>
+          {(e) => (
+            <div class="asked">
+              <Comment who={e().who} text={e().text} />
+              <p>{e().did.at(-1)}</p>
             </div>
-          </Part>
-        </Show>
-        <Show when={asked().length}>
-          <Part title="What people asked for" n={asked().length}>
-            <For each={asked().slice(0, 6)}>
-              {(e) => (
-                <div class="asked">
-                  <Comment who={e.who} text={e.text} />
-                  <p>{e.did.at(-1)}</p>
-                </div>
-              )}
-            </For>
-          </Part>
-        </Show>
-        <Show when={others().length}>
-          <Part title="Research" n={others().length}>
-            <div class="works">
-              <For each={others()}>
-                {(r) => (
-                  <figure>
-                    <button
-                      type="button"
-                      aria-label={`Open ${r.who}: ${r.text.slice(0, 80)}`}
-                      onClick={() => setShown(r)}
-                    >
-                      <img src={pic(r)} alt="" />
-                    </button>
-                    <figcaption>
-                      <b>{r.who}</b>
-                      {r.says}
-                    </figcaption>
-                  </figure>
-                )}
-              </For>
-            </div>
-          </Part>
-        </Show>
+          )}
+        </Listed>
+        <Listed title="Research" of={others()} counted class="works">
+          {(r) => (
+            <figure>
+              <button
+                type="button"
+                aria-label={`Open ${titled(r())}`}
+                onClick={() => look(others(), r())}
+              >
+                <Pic of={r()} />
+              </button>
+              <figcaption>
+                <b class="cut">{r().who}</b>
+                {r().says}
+              </figcaption>
+            </figure>
+          )}
+        </Listed>
         <For each={m().axes.filter((a) => !(a.name in c.where))}>
           {(a) => {
             const lines = () =>
@@ -914,7 +874,8 @@ export function Learning(p: { space: Space }) {
                       y.made - x.made ||
                       y.others - x.others,
                   ),
-              most = () => Math.max(1, ...lines().map((l) => Math.max(l.made, l.others)));
+              most = () => Math.max(1, ...lines().map((l) => Math.max(l.made, l.others))),
+              wide = (n: number) => ({ width: `${(n / most()) * 100}%` });
             return (
               <Show when={lines().length > 1 && (most() > 1 || lines()[0].g?.ads)}>
                 <Part title={a.name} class={`split ${tone(m().axes, a.name)}`}>
@@ -922,36 +883,28 @@ export function Learning(p: { space: Space }) {
                     {(l) => (
                       <button
                         type="button"
-                        title={[
+                        title={joined(
+                          ", ",
                           l.made && `${l.made} made here`,
                           l.others &&
                             `${l.others} ${l.others === 1 ? "company runs" : "companies run"} it`,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
+                        )}
                         onClick={() => setAt(l.where)}
                       >
-                        <span>{spoken(l.v)}</span>
+                        <span class="cut">{spoken(l.v)}</span>
                         <Show
                           when={l.g?.ads}
                           fallback={
                             <>
-                              <span class="many">
-                                <Show when={l.made}>
-                                  <i style={{ width: `${(l.made / most()) * 100}%` }} />
-                                </Show>
-                                <Show when={l.others}>
-                                  <i
-                                    class="others"
-                                    style={{ width: `${(l.others / most()) * 100}%` }}
-                                  />
-                                </Show>
+                              <span class="many stack">
+                                {!!l.made && <i style={wide(l.made)} />}
+                                {!!l.others && <i class="others" style={wide(l.others)} />}
                               </span>
                               <small>{l.made || l.others}</small>
                             </>
                           }
                         >
-                          <Bar goal={goal()!} guess={l.g!} most={1} />
+                          <Bar goal={goal()!} guess={l.g!} />
                           <small>{goal()!.say(l.g!.at)}</small>
                         </Show>
                       </button>
@@ -962,17 +915,7 @@ export function Learning(p: { space: Space }) {
             );
           }}
         </For>
-        <Show when={shown()}>
-          <Viewer
-            space={p.space}
-            of={others()}
-            at={shown()!}
-            all={all().research}
-            known={all()}
-            onAt={setShown}
-            onClose={() => setShown()}
-          />
-        </Show>
+        <Viewer />
         <Show when={names().length}>
           <span class="does">
             <Button kind="main" onClick={() => test(c.where)}>
@@ -988,9 +931,9 @@ export function Learning(p: { space: Space }) {
   }
 }
 /** Against the goal, which is the line in the middle: to the right of it is better, and gray isn't certain yet. */
-const Bar = (p: { goal: Goal; guess: Guess; most: number }) => {
+const Bar = (p: { goal: Goal; guess: Guess }) => {
   const far = () => {
-    const x = Math.log(p.goal.low ? p.goal.at / p.guess.at : p.guess.at / p.goal.at) / p.most;
+    const x = Math.log(p.goal.low ? p.goal.at / p.guess.at : p.guess.at / p.goal.at);
     return Math.max(-1, Math.min(1, x)) * 50;
   };
   return (

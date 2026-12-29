@@ -10,3 +10,10 @@ command brings a newer raea. To go back, move `/opt/raea.NUMBER` to `/opt/raea` 
 - **A phone** for filming apps from Google Play: `deploy/phone.sh NAME`, for a workspace. Its owner signs it in, in Settings.
 - **If the server is lost**, `raea restore /var/lib/raea/workspaces` on another one has everything back but the agents'
   sign-ins, which are never copied. `--at` gives any time in the last month.
+
+## What people install
+
+`deploy/engine/pack.mjs` puts raea in one folder and one download, with its own Bun and, but for Linux, the FFmpeg that
+`deploy/engine/ffmpeg.sh` builds. It leaves out what nobody runs, tries what's left, and stops if the download has grown.
+With `render` it's only what makes a film into a video, for a server that does nothing else: no page, no window, and
+no models that look or listen. `deploy/engine/release.sh` makes a release of it.

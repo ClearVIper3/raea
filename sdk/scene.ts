@@ -170,7 +170,7 @@ function set(node: any, name: string, value: any, was?: any) {
   else node[name] = value;
 }
 
-const under = new Map<any, any>();
+const under = new WeakMap<any, any>();
 const kids = (n: any): any[] => (n.el ? n.children : ((n.userData ??= {}).kids ??= []));
 /** Enters the film with everything it holds, from this frame. */
 function enter(node: any) {
@@ -319,19 +319,20 @@ const pair = (v: any, or: number): [number, number] => {
   const [a, b = a] = `${v ?? or}`.split(" ").map(parseFloat);
   return [a, b];
 };
-/** Paints what changed, sharp at the size it's shown. */
+/** How large a surface is painted, to be sharp at the largest it has been shown. One that has grown is painted again. */
+export function sharp(s: Surface) {
+  const zoom = s.clip ? 1 : Math.ceil(Math.max(...pair(s.el.props.style?.scale, 1)) * 2) / 2;
+  if (Math.min(zoom, 4) <= s.scale) return;
+  s.scale = Math.min(zoom, 4);
+  s.stale = true;
+}
+/** Paints what changed. */
 export const repaint = () =>
   Promise.all(
     [...world.surfaces].map(async (s) => {
-      const zoom = s.clip
-        ? 1
-        : Math.min(
-            Math.max(Math.ceil(Math.max(...pair(s.el.props.style?.scale, 1)) * 2) / 2, 1),
-            4,
-          );
-      if (!s.stale && zoom <= s.scale) return;
+      sharp(s);
+      if (!s.stale) return;
       s.stale = false;
-      s.scale = Math.max(zoom, s.scale);
       const { box, at, pixels, width, height } = await paint(s.el, s.scale, !s.clip);
       s.box = box;
       s.at = at;

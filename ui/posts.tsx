@@ -1,7 +1,7 @@
 // The posts research found: each one's picture, whose it is and how it did, a group of them to go through, and one up close.
 // Their videos are kept here, so nothing leads out of the page to be seen.
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Loading, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { chosen, type Heard, type Learned, type Research } from "../sdk/edit/learned.ts";
 import { act as change, ask, changed, file, here, of, type Space, steady } from "./api.ts";
 import { fared, stat } from "../sdk/edit/report.ts";
@@ -15,6 +15,7 @@ import {
   IconButton,
   Logo,
   Names,
+  onKeys,
   Sheet,
   Tag,
 } from "./parts.tsx";
@@ -98,6 +99,16 @@ export const onPost = (space: Space, known: () => Found) => (e: MouseEvent) => {
 export const place = (r: Research) => r.id.split("-")[0];
 export const beside = (r: Research, f: string) => file(r.from, f);
 export const pic = (r: Research) => r.picture && beside(r, r.picture);
+/** Its picture, or what's there for one without. */
+export const Pic = (p: { of?: Research; children?: JSX.Element }) => (
+  <Show when={p.of && pic(p.of)} fallback={p.children}>
+    {(src) => <img src={src()} alt="" loading="lazy" />}
+  </Show>
+);
+/** What a post is called by whoever can't see it. */
+export const titled = (r: Research) => `${r.who}: ${r.text.slice(0, 80)}`;
+/** Those that did best first. */
+export const better = (a: Research, b: Research) => (b.score ?? 0) - (a.score ?? 0);
 export const film = (r: Research) => r.files?.find((f) => f.endsWith(".mp4"));
 /** The player of whoever has it, for one that isn't kept here. */
 function player(r: Research) {
@@ -154,7 +165,7 @@ export const Said = (p: { of: Heard[]; under?: (h: Heard) => JSX.Element }) => (
         {(h) => (
           <div>
             <p>{h.text}</p>
-            <small>
+            <small class="across">
               {p.under?.(h)}
               <Show when={h.likes}>
                 <Icon name="heart" /> {h.likes}
@@ -182,43 +193,41 @@ export function Post(p: {
   const [over, setOver] = createSignal(false);
   return (
     <figure
-      class={["post", { out: !!p.out }]}
+      class={["post stack", { out: !!p.out }]}
       data-post={p.of.id}
       onPointerEnter={(e) => e.pointerType === "mouse" && setOver(true)}
       onPointerLeave={() => setOver(false)}
     >
       <span class="face-of">
-        <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
-          {(src) => <img src={src()} alt="" loading="lazy" />}
-        </Show>
+        <Pic of={p.of}>
+          <q>{p.of.text}</q>
+        </Pic>
         <Show when={over() && film(p.of)}>
           {(f) => <video src={beside(p.of, f())} muted autoplay loop playsinline />}
         </Show>
-        <Show when={film(p.of) || (player(p.of) && place(p.of) !== "instagram")}>
-          <Icon name="play" />
-        </Show>
+        {(film(p.of) || (player(p.of) && place(p.of) !== "instagram")) && <Icon name="play" />}
       </span>
       <button
         type="button"
         class="over"
-        aria-label={`Open ${p.of.who}: ${p.of.text.slice(0, 80)}`}
+        aria-label={`Open ${titled(p.of)}`}
         onClick={() => p.onOpen()}
       />
       <Show when={p.onKeep}>
         <button
           type="button"
-          class="tick"
-          aria-label={`${p.out ? "Put back" : "Leave out"} ${p.of.who}: ${p.of.text.slice(0, 80)}`}
+          class="tick middle"
+          aria-label={`${p.out ? "Put back" : "Leave out"} ${titled(p.of)}`}
           data-tip={p.out ? "Put it back" : "Leave it out"}
           onClick={() => p.onKeep!(!!p.out)}
         >
           <Icon name={p.out ? "plus" : "minus"} />
         </button>
       </Show>
-      <figcaption>
-        <span>
+      <figcaption class="stack">
+        <span class="across">
           <Who space={p.space} of={p.of} />
-          <b>{p.of.who}</b>
+          <b class="cut">{p.of.who}</b>
         </span>
         <small class={fared([p.of])}>
           <Show when={FARED[fared([p.of]) ?? ""]}>{(name) => <Icon name={name()} />}</Show>
@@ -257,7 +266,7 @@ export function Group(p: {
   const along = (way: number) =>
     row.scrollBy({ left: way * row.clientWidth * 0.8, behavior: "smooth" });
   return (
-    <section class={["group", { wall: !!p.wall }]} aria-label={p.title || "Posts"}>
+    <section class={["group stack", { wall: !!p.wall }]} aria-label={p.title || "Posts"}>
       <Show when={p.title || p.of.length > 4}>
         <header>
           <h3>{p.title}</h3>
@@ -312,8 +321,33 @@ function Alike(p: {
     </Loading>
   );
 }
+/** Posts to be seen up close: what opens one among others, and what shows it. */
+export function viewer(
+  space: Space,
+  known: () => Found,
+  all: () => Research[] = () => everyone(known()),
+) {
+  const [open, setOpen] = createSignal<{ of: Research[]; at: Research }>();
+  return {
+    look: (of: Research[], at: Research) => void setOpen({ of, at }),
+    Viewer: () => (
+      <Show when={open()}>
+        {(x) => (
+          <Viewer
+            space={space}
+            {...x()}
+            all={all()}
+            known={known()}
+            onAt={(at) => setOpen({ of: x().of, at })}
+            onClose={() => setOpen()}
+          />
+        )}
+      </Show>
+    ),
+  };
+}
 /** One of them up close, with the others it was among on either side. */
-export function Viewer(p: {
+function Viewer(p: {
   space: Space;
   of: Research[];
   at: Research;
@@ -324,25 +358,23 @@ export function Viewer(p: {
 }) {
   const i = () => p.of.findIndex((r) => r.id === p.at.id),
     talk = () => p.known.heard.filter((h) => h.on === p.at.id),
-    turn = (by: number) => p.of[i() + by] && p.onAt(p.of[i() + by]),
-    keys = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") turn(-1);
-      if (e.key === "ArrowRight") turn(1);
-    };
-  addEventListener("keydown", keys);
-  onCleanup(() => removeEventListener("keydown", keys));
+    turn = (by: number) => p.of[i() + by] && p.onAt(p.of[i() + by]);
+  onKeys((e) => {
+    if (e.key === "ArrowLeft") turn(-1);
+    if (e.key === "ArrowRight") turn(1);
+  });
   return (
     <Sheet
       name={p.at.who}
       class={`wide seen${talk().length ? " heard-too" : ""}`}
       onClose={p.onClose}
     >
-      <div class="reel">
+      <div class="reel middle">
         <Show when={p.at.id} keyed>
           <Shown space={p.space} of={p.at} />
         </Show>
       </div>
-      <div>
+      <div class="stack">
         <header>
           <Who space={p.space} of={p.at} />
           <h2>{p.at.who}</h2>
@@ -367,7 +399,7 @@ export function Viewer(p: {
         <p>{p.at.text}</p>
         <Show when={p.at.said}>
           <details class="more-of-it">
-            <summary>
+            <summary class="across">
               <Icon name="chevron" />
               What’s said
             </summary>
@@ -410,7 +442,7 @@ export function Viewer(p: {
         </footer>
       </div>
       <Show when={talk().length}>
-        <section class="heard" aria-label="Comments">
+        <section class="heard stack" aria-label="Comments">
           <h3>
             Comments{" "}
             <small>
@@ -430,33 +462,30 @@ const Shown = (p: { space: Space; of: Research }) => (
   <Show
     when={film(p.of)}
     fallback={
-      <Show
-        when={p.of.files?.length}
-        fallback={
-          <Show
-            when={player(p.of)}
-            fallback={
-              <Show when={pic(p.of)} fallback={<q>{p.of.text}</q>}>
-                {(src) => <img src={src()} alt="" />}
-              </Show>
-            }
-          >
-            {(src) => (
-              <iframe
-                title={`${p.of.who}’s post`}
-                src={src()}
-                sandbox="allow-scripts allow-same-origin allow-presentation"
-                allow="fullscreen; encrypted-media"
-                referrerpolicy="strict-origin-when-cross-origin"
-              />
-            )}
-          </Show>
-        }
-      >
+      p.of.files?.length ? (
         <div class="slides">
           <For each={p.of.files}>{(f) => <img src={beside(p.of, f)} alt="" />}</For>
         </div>
-      </Show>
+      ) : (
+        <Show
+          when={player(p.of)}
+          fallback={
+            <Pic of={p.of}>
+              <q>{p.of.text}</q>
+            </Pic>
+          }
+        >
+          {(src) => (
+            <iframe
+              title={`${p.of.who}’s post`}
+              src={src()}
+              sandbox="allow-scripts allow-same-origin allow-presentation"
+              allow="fullscreen; encrypted-media"
+              referrerpolicy="strict-origin-when-cross-origin"
+            />
+          )}
+        </Show>
+      )
     }
   >
     {(f) => <video src={beside(p.of, f())} poster={pic(p.of)} controls autoplay loop playsinline />}

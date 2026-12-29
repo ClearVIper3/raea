@@ -2,7 +2,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
 import { type Draft, type Picked, type Question, SIZES } from "../sdk/edit/form.ts";
-import { here, type Space, whose } from "./api.ts";
+import { here, type Space, there, whose } from "./api.ts";
 import { many } from "./arrange.ts";
 import { bring, Picker } from "./files.tsx";
 import { known } from "./library.tsx";
@@ -11,7 +11,7 @@ import { ByLink, bytes } from "./share.tsx";
 import { inOrder } from "./tree.ts";
 
 /** The things made here, in the order they're shown everywhere. */
-export const offered = () => inOrder(here().products.filter((x) => !x.archived));
+export const offered = () => inOrder(there(here().products));
 
 /** What's been answered so far, and what changes it. */
 export type Given = Pick<Draft, "said" | "files" | "links" | "identity">;
@@ -153,28 +153,23 @@ export function Answer(p: Of & { q: Question; form: Question[]; guest?: boolean 
       <fieldset class="chips">
         <legend>
           {q.name}
-          <Show when={q.needed}>
-            <small>Must have</small>
-          </Show>
+          {q.needed && <small>Must have</small>}
         </legend>
-        <Show
-          when={q.kind === "one"}
-          fallback={q.kind === "briefs" ? <Briefs {...p} /> : <Footage {...p} />}
-        >
+        {q.kind === "one" ? (
           <For each={q.of}>
             {(v) => (
               <Chip on={is() === v} onPick={() => put(is() === v ? (q.usual ?? "") : v)}>
-                <Show when={SIZES[v]}>
-                  <i style={{ "aspect-ratio": v.replace(":", " / ") }} />
-                </Show>
+                {SIZES[v] && <i style={{ "aspect-ratio": v.replace(":", " / ") }} />}
                 {v}
               </Chip>
             )}
           </For>
-        </Show>
-        <Show when={q.says}>
-          <small>{q.says}</small>
-        </Show>
+        ) : q.kind === "briefs" ? (
+          <Briefs {...p} />
+        ) : (
+          <Footage {...p} />
+        )}
+        {q.says && <small>{q.says}</small>}
       </fieldset>
     );
   return (

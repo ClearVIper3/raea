@@ -1,10 +1,11 @@
 // Pictures, film, voices, music and sounds that a model makes: raea generate. made.app has the models, behind a key that's
 // raea's own, so a workspace has nothing to connect: what it used is a line in its spent.csv, at the price made.app asked.
 // Each is priced before it's made, and never costs more than that.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, real, resolve, sep } from "./path.ts";
 import { Spent } from "./budget.ts";
 import { Refused } from "./edit/project.ts";
+import { ffmpeg } from "./ffmpeg.ts";
 import { ledger, purse } from "./identity.ts";
 import { has, outside } from "./outside.ts";
 
@@ -34,6 +35,13 @@ const ONE = 5,
     ".mp3": "audio",
     ".wav": "audio",
   },
+  /** how each kind of file begins */
+  MADE: [kind: string, begins: RegExp][] = [
+    [".jpg", /^\xff\xd8/],
+    [".png", /^\x89/],
+    [".wav", /^RIFF[^]{4}WA/],
+    [".webp", /^RIFF/],
+  ],
   dollars = (n: number) => `$${n.toFixed(2)}`;
 
 const ask = async (path: string, body?: object, method = body ? "POST" : "GET") => {
@@ -53,10 +61,16 @@ const ask = async (path: string, body?: object, method = body ? "POST" : "GET") 
 /** A file of the project's own, and nowhere else, whatever a link in it points at. */
 export const own = (dir: string, f: string) => {
   const at = resolve(dir, f),
-    inside = existsSync(dirname(at)) && join(real(dirname(at)), basename(at));
-  if (!inside || !inside.startsWith(real(dir) + sep))
-    throw new Refused(`${f} isn't in this project`);
-  if (existsSync(at) && !real(at).startsWith(real(dir) + sep))
+    folder = dirname(at),
+    inside = (x: string) => x.startsWith(real(dir) + sep),
+    link = lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink();
+  // where it is and where it leads, both: a link outside that comes back in isn't the project's, and one that leads to
+  // nothing yet would have what's written land there
+  if (
+    !existsSync(folder) ||
+    !inside(join(real(folder), basename(at))) ||
+    (existsSync(at) ? !inside(real(at)) : link)
+  )
     throw new Refused(`${f} isn't in this project`);
   return at;
 };
@@ -82,25 +96,12 @@ function role(m: any, f: string): [role: string, file: string] {
 }
 /** What was made, as the kind of file that was asked for: a model may give another. */
 async function put(out: string, bytes: Uint8Array) {
-  const [a, b, c, d] = bytes,
-    is =
-      a === 0xff && b === 0xd8
-        ? ".jpg"
-        : a === 0x89
-          ? ".png"
-          : a === 0x52 && b === 0x49 && c === 0x46 && d === 0x46
-            ? bytes[8] === 0x41
-              ? ".wav"
-              : ".webp"
-            : undefined;
+  const head = Buffer.from(bytes.subarray(0, 12)).toString("latin1"),
+    is = MADE.find(([, begins]) => begins.test(head))?.[0];
   if (!is || is === extname(out).toLowerCase()) return void writeFileSync(out, bytes);
-  const p = Bun.spawn(["ffmpeg", "-v", "error", "-i", "-", out], {
-    stdin: bytes,
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  if (await p.exited)
+  await ffmpeg(["-i", "-", out], bytes).catch(() => {
     throw new Refused(`it was made, and couldn't be turned into ${basename(out)}`);
+  });
 }
 /** What there is to make things with, by kind or by a word in its name. */
 async function models(like: string) {
