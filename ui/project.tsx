@@ -1182,7 +1182,7 @@ export function Project(p: {
                       <Show when={withTime()}>{clock(now())}</Show>
                     </button>
                   </Show>
-                  <span class={["meant wraps", { lots: wide() }]}>
+                  <span class={["whom wraps", { lots: wide() }]}>
                     {wide() ? (
                       Object.keys(group()!).length ? (
                         <Whole />

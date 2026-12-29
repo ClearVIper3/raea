@@ -205,7 +205,7 @@ const Meter = () => {
 };
 const Limit = (p: { name: string; says: string; is?: number; key: string }) => (
   <label class="row across">
-    <div class="stack">
+    <div>
       <b class="across">{p.name}</b>
       <small>{p.says}</small>
     </div>

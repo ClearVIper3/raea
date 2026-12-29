@@ -514,7 +514,7 @@ export function Learning(p: { space: Space }) {
   function Begin(b: { of: Layer }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
       <div class="card stack">
-        <h2>{c.title}</h2>
+        <h2 class="title">{c.title}</h2>
         {c.says && <p class="line">{c.says}</p>}
         <Show when={!here().guest}>{c.children}</Show>
       </div>

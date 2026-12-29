@@ -208,7 +208,7 @@ export const Switch = (p: {
 }) => (
   <label class="row across">
     {p.lead}
-    <div class="stack">
+    <div>
       <b class="across">{p.title}</b>
       <small>{p.says}</small>
     </div>
@@ -308,7 +308,7 @@ export const Row = (p: {
       />
     )}
     {p.lead}
-    <div class="stack">
+    <div>
       <b class="across">{p.title}</b>
       {p.says && <small>{p.says}</small>}
     </div>
