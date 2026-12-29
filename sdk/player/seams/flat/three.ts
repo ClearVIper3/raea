@@ -1,6 +1,6 @@
 // What's left of Three.js for a film of footage, words and pictures: every surface is a flat picture before the camera, so
 // where scene.ts puts each one is all there is to know, and gpu.ts draws them. Anything more needs the whole player.
-import { type Surface, world } from "../../../sdk/scene";
+import { type Surface, world } from "../../../scene";
 import { draw, forget } from "./gpu";
 
 const more = (): never => {

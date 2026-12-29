@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { bundle } from "../../player/build.ts";
-import { CHROME, chrome } from "../../player/chrome.ts";
-import { serve } from "../../player/try.ts";
+import { bundle } from "../../sdk/player/build.ts";
+import { CHROME, chrome } from "./chrome.ts";
+import { serve } from "../../sdk/player/page.ts";
 import { clear } from "./clear.mjs";
 
 const here = (n) => fileURLToPath(new URL(n, import.meta.url)),
@@ -124,15 +124,11 @@ test("a bundle is a film's own code, and says nothing of this computer", async (
   );
 });
 
-const packages = process.env.RAEA_PLAYER_PACKAGES ?? here("../../node_modules"),
-  missing =
-    (!CHROME && "there's no Chrome") ||
-    (!existsSync(join(packages, "mediabunny")) && "Mediabunny isn't among raea's packages yet");
-describe("in Chrome", { skip: missing || false }, () => {
+describe("in Chrome", { skip: !CHROME && "there's no Chrome" }, () => {
   /** A film in the player, and what can be asked of it. */
   const playing = async (film, options, use) => {
-    const s = await serve(film, options),
-      c = await chrome(`${s.url}?empty`);
+    const s = await serve(film, { strange: true, ...options }),
+      c = await chrome(s.url);
     const picture = async () =>
       Buffer.from(
         await c.run(`(async () => {
@@ -144,7 +140,7 @@ describe("in Chrome", { skip: missing || false }, () => {
       );
     try {
       await c.run(
-        `(async () => { while (!window.bundle) await new Promise((go) => setTimeout(go, 20)); await player.load(window.made = await bundle()); })()`,
+        `(async () => { while (!window.raea) await new Promise((go) => setTimeout(go, 20)); Object.assign(window, raea, { made: (await raea.site()).film }); })()`,
       );
       await use(c, picture);
     } finally {
@@ -180,7 +176,8 @@ describe("in Chrome", { skip: missing || false }, () => {
           return player.state();
         })()`);
         assert.equal(s.frame, 89);
-        assert.ok(s.shown > s.due * 0.8, `${s.shown} frames shown of ${s.due}`);
+        // a computer with no graphics chip, as GitHub's are, shows what it can
+        assert.ok(s.shown > s.due * (process.env.CI ? 0.3 : 0.9), `${s.shown} of ${s.due} shown`);
         assert.ok(s.apart < 60, `${s.apart} ms from the sound`);
       }));
 
@@ -214,7 +211,7 @@ describe("in Chrome", { skip: missing || false }, () => {
     playing(shapes, {}, async (c) => {
       const tried = await c.run(`(async () => {
         const code = \`const out = {}, go = async (k, f) => { try { out[k] = "reached " + await f(); } catch (e) { out[k] = "refused"; } };
-          await go("network", () => fetch("\${location.origin}/bundle"));
+          await go("network", () => fetch("\${location.origin}/film.json"));
           await go("page", () => parent.document.title);
           await go("cookies", () => document.cookie);
           await go("calls", () => new RTCPeerConnection());
@@ -222,9 +219,7 @@ describe("in Chrome", { skip: missing || false }, () => {
         return player.swap({ ...made, code }).catch((e) => e.message);
       })()`);
       assert.equal(tried.match(/refused/g)?.length, 4, tried);
-      const file = await c.run(
-        `fetch("/file?name=" + encodeURIComponent(${JSON.stringify(shapes)})).then((r) => r.status)`,
-      );
+      const file = await c.run(`fetch("/files" + ${JSON.stringify(shapes)}).then((r) => r.status)`);
       assert.equal(file, 404);
     }));
 });

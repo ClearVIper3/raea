@@ -1,10 +1,10 @@
 // raea in a browser: the same scene, stepped the same way, a little ahead of a clock that's the sound's own. It runs in a
 // frame with no way out but files.ts, and does what the page around it asks: load, play, pause, seek.
-import type { Film } from "../sdk/index";
-import type { Event } from "../sdk/input";
-import { world } from "../sdk/scene";
-import { limiter, load as hear, mixer, RATE, ready } from "../sdk/sound";
-import { prepare, rehearse, stage } from "../sdk/stage";
+import type { Film } from "../index";
+import type { Event } from "../input";
+import { world } from "../scene";
+import { limiter, load as hear, mixer, RATE, ready } from "../sound";
+import { prepare, rehearse, stage } from "../stage";
 import type { Bundle } from "./build";
 import { samples } from "./seams/ffmpeg";
 import { answers, bring, read, tell } from "./seams/files";
@@ -14,7 +14,7 @@ import { spent } from "./seams/paint";
 
 /** Browsers read a model's pictures themselves; model.ts brings its own way for where there's none. */
 const { createImageBitmap } = globalThis;
-void import("../sdk/model").then(() => Object.assign(globalThis, { createImageBitmap }));
+void import("../model").then(() => Object.assign(globalThis, { createImageBitmap }));
 
 type Playing = {
   film: Film;

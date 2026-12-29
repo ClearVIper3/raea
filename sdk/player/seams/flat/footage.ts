@@ -1,5 +1,5 @@
 // Footage for the flat player: each clip has the picture that's on now, and the part of it that shows.
-import type { Style, VideoProps } from "../../../sdk/scene";
+import type { Style, VideoProps } from "../../../scene";
 import { type Clip as Read, current, living } from "../clips";
 import type { Shot } from "./gpu";
 

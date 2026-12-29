@@ -1,6 +1,6 @@
 // A film's whole sound, mixed on a thread of its own: it takes most of a second, and the picture goes on meanwhile.
-import { type Heard } from "../sdk/scene";
-import { mix } from "../sdk/sound";
+import { type Heard } from "../scene";
+import { mix } from "../sound";
 import { got } from "./seams/mixed";
 
 type Mixing = { heard: Heard[]; fps: number; frames: number; lufs?: number };

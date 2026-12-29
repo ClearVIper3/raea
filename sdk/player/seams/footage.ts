@@ -1,9 +1,9 @@
 // Footage as textures for Three.js.
 import * as THREE from "three/webgpu";
 import { texture, uniform, uv, vec2 } from "three/tsl";
-import { type Clip as Native, lit } from "../../sdk/footage.ts";
-import type { Style, VideoProps } from "../../sdk/scene";
-import { nodes, type Picture } from "../../sdk/shader";
+import { type Clip as Native, lit } from "../../footage.ts";
+import type { Style, VideoProps } from "../../scene";
+import { nodes, type Picture } from "../../shader";
 import { type Clip as Read, current, living } from "./clips";
 import { blank, copy, give, type Shot } from "./gpu";
 

@@ -1,7 +1,7 @@
 // The clips of a film, read ahead of the frames that show them by the browser's own decoder: only the part of each that's
 // drawn, at the size it's drawn. Unlike FFmpeg's, a reader can go back.
-import { type Clip as Native, type Part, shown } from "../../sdk/footage.ts";
-import { world } from "../../sdk/scene";
+import { type Clip as Native, type Part, shown } from "../../footage.ts";
+import { world } from "../../scene";
 import { give, type Shot, taken } from "./gpu";
 import { opened } from "./media";
 

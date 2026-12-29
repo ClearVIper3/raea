@@ -1,6 +1,6 @@
 // What the engine asks of FFmpeg, answered by the browser: a file's sound. Footage has its own way in (footage.ts), and what
 // writes files isn't in a player.
-import { RATE } from "../../sdk/edit/cut.ts";
+import { RATE } from "../../edit/cut.ts";
 import { opened } from "./media";
 
 /** A file's sound, left and right in turn. One that starts late has silence until then. */

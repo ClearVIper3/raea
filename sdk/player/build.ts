@@ -3,21 +3,18 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { transform } from "@solidjs/compiler";
+import { normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BuildConfig, BunPlugin } from "bun";
-import { basename, dirname, join, resolve } from "../sdk/path.ts";
-import type { Loaded } from "../sdk/edit/timeline";
+import { basename, dirname, join, resolve } from "../path.ts";
+import type { Loaded } from "../edit/timeline";
 
 const here = dirname(fileURLToPath(import.meta.url)),
-  sdk = join(here, "../sdk"),
-  modules = join(here, "../node_modules"),
-  /** where Mediabunny and Takumi's WebAssembly are, until they're among raea's own packages */
-  packages = [
-    modules,
-    ...(process.env.RAEA_PLAYER_PACKAGES ? [process.env.RAEA_PLAYER_PACKAGES] : []),
-  ],
-  three = (name: string) => join(modules, "three/build", name),
-  seam = (name: string) => join(here, "seams", `${name}.ts`);
+  sdk = dirname(here),
+  modules = join(sdk, "../node_modules"),
+  // written as the system writes them: a file by two names is two modules, each with a state of its own
+  three = (name: string) => normalize(join(modules, "three/build", name)),
+  seam = (name: string) => normalize(join(here, "seams", `${name}.ts`));
 
 /** The parts of the engine that know they're on a computer, and what stands in for each. */
 const SEAMS: Record<string, string> = {
@@ -26,7 +23,7 @@ const SEAMS: Record<string, string> = {
   [join(sdk, "footage")]: seam("footage"),
   [join(sdk, "paint")]: seam("paint"),
   [join(sdk, "pieces")]: seam("pieces"),
-  [join(here, "../zoo/models")]: seam("models"),
+  [join(sdk, "../zoo/models")]: seam("models"),
 };
 /** The names a film's code has for the engine, and what each is. */
 const NAMES: Record<string, string> = {
@@ -68,6 +65,7 @@ const seams = (flat: boolean): BunPlugin => ({
       if (
         same(a.importer).startsWith(join(here, "seams")) &&
         at.startsWith(sdk) &&
+        !at.startsWith(here) &&
         at !== join(sdk, "scene")
       )
         return;
@@ -77,7 +75,7 @@ const seams = (flat: boolean): BunPlugin => ({
     b.onResolve({ filter: /^node:/ }, () => ({ path: seam("node") }));
     b.onResolve({ filter: /^@takumi-rs\/core$/ }, () => ({ path: seam("takumi") }));
     b.onResolve({ filter: /^standardized-audio-context$/ }, () => ({
-      path: join(sdk, "tone-host.ts"),
+      path: normalize(join(sdk, "tone-host.ts")),
     }));
     b.onResolve({ filter: /^node-web-audio-api$/ }, () => ({ path: seam("webaudio") }));
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, (a) => ({
@@ -89,9 +87,6 @@ const seams = (flat: boolean): BunPlugin => ({
     }));
     b.onResolve({ filter: /^three\/addons\// }, (a) => ({
       path: flat ? seam("flat/three") : three(a.path.replace("three/addons", "../examples/jsm")),
-    }));
-    b.onResolve({ filter: /^(mediabunny|@takumi-rs\/wasm)$/ }, (a) => ({
-      path: Bun.resolveSync(a.path, packages.find((p) => existsSync(join(p, a.path))) ?? here),
     }));
   },
 });
@@ -137,11 +132,7 @@ export async function engine(flat = false) {
     }),
   ]);
   const files = new Map<string, Uint8Array>([...all, ...thread]);
-  const wasm = packages
-    .map((p) => join(p, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm"))
-    .find((p) => existsSync(p));
-  if (!wasm) throw new Error("the player needs the package @takumi-rs/wasm");
-  files.set("takumi.wasm", readFileSync(wasm));
+  files.set("takumi.wasm", readFileSync(join(modules, "@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm")));
   return { files, names };
 }
 
@@ -183,21 +174,17 @@ export async function bundle(
     factors,
     env = {},
     memory,
-    instead = (path) => path,
   }: {
     project?: Loaded;
     factors?: Record<string, string>;
     env?: Record<string, string>;
     memory?: number;
-    /** a lighter file to play in place of one, the same picture and length: H.264, for a browser that has no HEVC */
-    instead?: (path: string) => string;
   } = {},
 ): Promise<{ bundle: Bundle; files: Map<string, string> }> {
   const files = new Map<string, string>(),
     media: string[] = [];
   /** A changed file has another name, so nothing old is kept. */
-  const name = (own: string) => {
-    const path = instead(own);
+  const name = (path: string) => {
     if (!existsSync(path)) throw new Error(`there's no file ${path}`);
     const { mtimeMs, size } = statSync(path),
       id = `${createHash("md5").update(`${path} ${mtimeMs} ${size}`).digest("hex").slice(0, 12)}/${basename(path)}`;
@@ -218,6 +205,13 @@ export async function bundle(
           b.onResolve({ filter: /^three\/addons\// }, (a) => ({
             path: three(a.path.replace("three/addons", "../examples/jsm")),
           }));
+          // a scene is anywhere, and has raea's packages as if it were here
+          b.onResolve({ filter: /^[@\w][^:]*$/ }, (a) => {
+            if (NAMES[a.path] || a.importer.includes("node_modules")) return;
+            try {
+              return { path: Bun.resolveSync(a.path, sdk) };
+            } catch {}
+          });
           b.onResolve(
             {
               filter:

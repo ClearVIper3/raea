@@ -55,6 +55,8 @@ raea render SCENE.tsx OUT.mp4 --all      every video there is: each name's value
 raea render SCENE.tsx OUT.png --at TIME  one moment of it, as 0:14.5
 raea render GAME.tsx OUT.mp4 --input KEYS  a game, as it was played
 raea play SCENE.tsx [--record KEYS]      a film or a game in a window
+raea page SCENE.tsx [--port 4200]        a film or a game in a browser, which follows every change to it
+raea page SCENE.tsx FOLDER               the same as a folder, for any place that serves files: nothing is rendered
 raea work [claude|codex|opencode]        has an agent do what the project needs: its brief, or the notes to answer
 raea send                                does a step that only sends something, to where the step says
 raea generate MODEL TEXT OUT.png         a picture, film, voice or music, made by a model (raea generate video lists them)
@@ -234,6 +236,18 @@ const ALONE = {
       );
     const at = v.at && { at: new Date(v.at) };
     console.log(`${await restore(resolve(file), from, { only: out, ...at })} files are back`);
+  },
+  async page() {
+    if (!file) throw new Refused("raea page SCENE.tsx [FOLDER]");
+    if (!existsSync(file)) throw new Refused(`there's no file ${file}`);
+    const { serve, write } = await import("./player/page.ts"),
+      how = { which: v.in, port: v.port && +v.port };
+    if (out) {
+      await write(file, resolve(out), how);
+      return console.log(`${out}/index.html, for any place that serves files`);
+    }
+    console.log((await serve(file, how)).url);
+    await new Promise(() => {});
   },
   async serve() {
     const s = (await import("./serve.ts")).serve(file ?? ".", {

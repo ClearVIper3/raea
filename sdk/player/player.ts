@@ -30,10 +30,13 @@ export function mount(
     read,
     size,
     told,
+    own,
   }: {
     /** where the engine's files are, as a whole address ending in "/" */
     engine: string;
     names: string[];
+    /** the film is the page's own, as everything else on it is; one of anybody's is kept away from it */
+    own?: boolean;
     told?: (what: string, more: any) => void;
   } & Read,
 ) {
@@ -48,7 +51,7 @@ export function mount(
     cannot = no;
   });
   ready.catch(() => {}); // whoever asks for something is told
-  frame.sandbox.add("allow-scripts");
+  frame.sandbox.add("allow-scripts", ...(own ? ["allow-same-origin"] : []));
   frame.allow = "autoplay";
   frame.style.cssText = "border:0;width:100%;height:100%;display:block";
   const imports = JSON.stringify({
