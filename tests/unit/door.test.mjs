@@ -85,6 +85,19 @@ test("nobody goes in without signing in, and then only where there's a page for 
     (await (await get("@oak/api/workspaces", bo.cookie)).json()).map((w) => w.name),
     ["Oak"],
   );
+  // a film to draw comes through as it was packed
+  put("oak/cedar/ad/brief.md", "---\n---\nOne to watch.");
+  put(
+    "oak/cedar/ad/video.tsx",
+    `import { film } from "raea"; export default film({ width: 96, height: 160, frames: 9, view: () => <div /> });`,
+  );
+  const watched = await get("@oak/api/cedar/live?project=ad", bo.cookie),
+    lines = watched.body.pipeThrough(new TextDecoderStream()).getReader();
+  let said = "";
+  while (!/"site"|"wrong"/.test(said)) said += (await lines.read()).value;
+  const film = await (await get("@oak/api/cedar/live/film?project=ad", bo.cookie)).text();
+  assert.equal(JSON.parse(film).engine, `/${at}`, said);
+  await lines.cancel();
   const nobody = await signIn("nobody@nowhere.example");
   assert.equal((await get("@oak/", nobody.cookie)).status, 403);
   // saying who you are doesn't make you them

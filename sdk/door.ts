@@ -289,6 +289,8 @@ export function door(
       body: req.body,
       signal: req.signal,
       redirect: "manual",
+      // it goes on as it came, and says itself how it's packed
+      decompress: false,
     } as RequestInit);
     return new Response(r.body, { status: r.status, headers: r.headers });
   }
