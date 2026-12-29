@@ -1,0 +1,49 @@
+# raea on every system it's for: what's tested on a Mac and a server is tried on GitHub's own Windows, Mac and Linux too.
+name: systems
+on:
+  push:
+    branches: [mini-raea]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: systems-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: FFmpeg, and something to draw with
+        run: |
+          case "$RUNNER_OS" in
+            Windows) choco install ffmpeg -y --no-progress | tail -2 ;;
+            macOS) brew install ffmpeg ;;
+            Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers libasound2-dev bubblewrap ;;
+          esac
+      - run: bun install --frozen-lockfile
+      - name: types
+        run: bunx tsc -p . && bunx tsc -p ui
+      - name: a picture, then a film
+        if: always()
+        run: |
+          ls tests/unit/films
+          bun sdk/cli.mjs help | head -3
+          printf '%s\n' 'import { film, useFrame } from "raea";' 'export default film({ width: 640, height: 360, frames: 30, view: () => { const f = useFrame(); return <div style={{ position: "absolute", left: 40, top: 40 + f(), fontSize: 60, color: "white" }}>Hello</div>; } });' > hello.tsx
+          bun sdk/cli.mjs render hello.tsx hello.png --at 0:00
+          bun sdk/cli.mjs render hello.tsx hello.mp4
+          ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv hello.mp4
+      - name: tests
+        if: always()
+        run: bun test --parallel=2 --timeout 120000 tests/unit
