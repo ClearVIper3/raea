@@ -5171,28 +5171,44 @@ footer.columns {
   }
 }
 
-/* the three sheets, one behind another: a sheet that's further back is smaller, dimmer, and only its top edge is seen */
+/* the three layers, each standing on the wider one below. The open one takes the room, and none of them changes place */
 .sheets {
   --edge-size: 52px;
-  display: grid;
+  --step: 16px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   > section {
+    position: relative;
+    z-index: calc(3 - var(--down));
     display: flex;
-    grid-area: 1 / 1;
+    flex: 0 0 var(--edge-size);
     flex-direction: column;
-    z-index: calc(3 - var(--back));
     min-width: 0;
     min-height: 0;
-    margin: calc((2 - var(--back)) * var(--edge-size)) calc(var(--back) * 20px)
-      calc(var(--back) * 24px);
+    margin-inline: calc((2 - var(--down)) * var(--step));
     overflow: hidden;
     border-radius: var(--large);
-    background: color-mix(in oklab, var(--card), var(--frame) calc(var(--back) * 34%));
+    background: color-mix(in oklab, var(--card), var(--frame) 34%);
     box-shadow: var(--rise);
-    transition: margin 0.5s var(--ease);
+    transition:
+      flex-grow 0.5s var(--ease),
+      background 0.5s var(--ease);
+    /* the one below comes out from under it */
+    + section {
+      flex-basis: calc(var(--edge-size) + 12px);
+      margin-top: -12px;
+      padding-top: 12px;
+    }
     &.front {
+      flex-grow: 1;
+      background: var(--card);
       box-shadow: var(--float);
+    }
+    &.shut:not(.front) {
+      background: var(--frame);
+      box-shadow: inset 0 0 0 1px var(--line);
     }
     > :is(header, button) {
       display: flex;
@@ -5241,6 +5257,7 @@ footer.columns {
   }
   /* on a phone, what it comes to has a line of its own */
   @media (width < 640px) {
+    --step: 6px;
     > .front > header {
       flex-wrap: wrap;
       gap: 0 12px;
@@ -5277,7 +5294,7 @@ footer.columns {
     translate: 0 8px;
   }
 }
-/* a sheet that's asking for what it needs, over the grid it'll be */
+/* a layer that's asking for what it needs, over the grid it'll be */
 .begin {
   position: relative;
   display: grid;

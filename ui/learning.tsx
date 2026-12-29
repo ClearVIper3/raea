@@ -1,6 +1,7 @@
-// What a space has learned: one matrix of its factors on three sheets, one behind another. The first is what others run,
-// the next what's been made here, and the last what worked. They're all the same grid, so a square is in the same place on
-// each, and one that's empty shows what's on the sheet beneath. A sheet that has nothing yet asks for what it needs.
+// What a space has learned: one matrix of its factors in three layers, each standing on the one below. Research is the
+// base, execution is what's been made from it, and performance is how that did: the higher, the surer. They're all the
+// same grid, so a square is in the same place on each, and one that's empty shows what's in the layer below. A layer
+// keeps its place whichever is open, and one that can't be filled yet is only an outline.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import {
@@ -51,12 +52,8 @@ import {
 } from "./parts.tsx";
 import { Head } from "./space.tsx";
 
-/** The sheets, from the one everything starts on. */
-const LAYERS = {
-  research: "What others run",
-  creative: "What we’ve made",
-  results: "What worked",
-} as const;
+/** The layers, from the top down to the one everything stands on. */
+const LAYERS = { results: "Performance", creative: "Execution", research: "Research" } as const;
 const ORDER = Object.keys(LAYERS) as Layer[];
 /** How a call looks. */
 const LOOKS = { works: "wins", not: "fails", early: "early" } as const;
@@ -270,24 +267,16 @@ export function Learning(p: { space: Space }) {
     );
   };
   const waiting = () => all().proposed.research.length,
-    /** whether a sheet has something to show */
+    /** whether a layer has something to show */
     any = (l: Layer) =>
       l === "results" ? all().results.length + (all().posts?.length ?? 0) > 0 : all()[l].length > 0,
     /** and whether what's on it can be told apart by anything yet */
     laid = () => m().column !== undefined,
-    /** the furthest sheet with something on it that's worth looking at first */
+    /** the highest layer with something on it that's worth looking at first */
     front = (): Layer =>
       fronts()[p.space.name] ??
       (any("results") ? "results" : any("creative") && laid() ? "creative" : "research"),
-    behind = () => {
-      const l = front();
-      return l === "research"
-        ? ORDER
-        : l === "creative"
-          ? (["creative", "research", "results"] as Layer[])
-          : [...ORDER].reverse();
-    },
-    /** what a sheet comes to, in a line */
+    /** what a layer comes to, in a line */
     comes = (l: Layer): string => {
       if (l === "research") {
         if (looking(p.space)) return "Looking now";
@@ -313,7 +302,7 @@ export function Learning(p: { space: Space }) {
     },
     shut = (l: Layer) =>
       !any(l) && (l === "creative" ? !any("research") : l === "results" && !any("creative"));
-  /** The picture on a square of a sheet: the best post of others, or the newest video made here. */
+  /** The picture on a square of a layer: the best post of others, or the newest video made here. */
   const shows = (l: Layer, g: Group) => {
     if (l === "research") {
       const top = (has("research", g) as Research[])
@@ -329,7 +318,7 @@ export function Learning(p: { space: Space }) {
       x = () => (l === "results" ? did(c.where) : undefined),
       n = () => (l === "research" ? who(c.where) : has(l, c.where).length),
       on = () => (l === "results" ? !!x() : n() > 0),
-      /** what's on it, or else what's on the sheet beneath, faintly */
+      /** what's on it, or else what's in the layer below, faintly */
       picture = () =>
         l !== "results" && on()
           ? shows(l, c.where)
@@ -411,7 +400,7 @@ export function Learning(p: { space: Space }) {
             {(l) => (
               <section
                 class={{ front: front() === l, shut: shut(l) }}
-                style={{ "--back": behind().indexOf(l) }}
+                style={{ "--down": ORDER.indexOf(l) }}
                 aria-label={LAYERS[l]}
               >
                 <Show
@@ -469,7 +458,7 @@ export function Learning(p: { space: Space }) {
     </div>
   );
 
-  /** A sheet's name, what it comes to, and how much of the grid is filled on it. */
+  /** A layer's name, what it comes to, and how much of the grid is filled on it. */
   function Name(n: { of: Layer }) {
     const full = (g: Group) => (n.of === "results" ? !!did(g) : has(n.of, g).length > 0);
     return (
@@ -491,7 +480,7 @@ export function Learning(p: { space: Space }) {
       </>
     );
   }
-  /** What a sheet goes by, to look at or change. While it's still asked for on the sheet, it isn't here too. */
+  /** What a layer goes by, to look at or change. While it's still asked for on the layer, it isn't here too. */
   function Tools(t: { of: Layer }) {
     return (
       <span class="does">
@@ -550,7 +539,7 @@ export function Learning(p: { space: Space }) {
       </span>
     );
   }
-  /** A sheet with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
+  /** A layer with nothing to lay out yet: what it's for, over the grid it'll be, and the one thing it needs. */
   function Begin(b: { of: Layer }) {
     const Card = (c: { title: string; says?: JSX.Element; children?: JSX.Element }) => (
       <div class="card">
@@ -561,7 +550,7 @@ export function Learning(p: { space: Space }) {
         <Show when={!here().guest}>{c.children}</Show>
       </div>
     );
-    /** the grid as it'll be: with what's waiting to go on it, where there is any, or what's on the sheet beneath */
+    /** the grid as it'll be: with what's waiting to go on it, where there is any, or what's in the layer below */
     const ghosts = (): (string | undefined)[] => {
       const from =
         b.of === "research"
@@ -838,7 +827,7 @@ export function Learning(p: { space: Space }) {
           )}
         </Show>
         <Show when={goal() && has("results", c.where).length}>
-          <Part title="How each did" n={has("results", c.where).length}>
+          <Part title="Performance" n={has("results", c.where).length}>
             <For each={ads()}>
               {(r) => (
                 <Row
@@ -854,7 +843,7 @@ export function Learning(p: { space: Space }) {
           </Part>
         </Show>
         <Show when={posted().length}>
-          <Part title="How each did as a post" n={posted().length}>
+          <Part title="Performance as posts" n={posted().length}>
             <Show when={!g()?.ads && did(c.where)}>
               {(x) => (
                 <p>
@@ -877,7 +866,7 @@ export function Learning(p: { space: Space }) {
           </Part>
         </Show>
         <Show when={made().length}>
-          <Part title="What we’ve made" n={made().length}>
+          <Part title="Execution" n={made().length}>
             <div class="works">
               <For each={made()}>
                 {(x) => (
@@ -909,7 +898,7 @@ export function Learning(p: { space: Space }) {
           </Part>
         </Show>
         <Show when={others().length}>
-          <Part title="What others run" n={others().length}>
+          <Part title="Research" n={others().length}>
             <div class="works">
               <For each={others()}>
                 {(r) => (
