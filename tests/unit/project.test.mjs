@@ -561,7 +561,7 @@ const BAD = {
   ],
   overwords: ["return [remove({ after: 1, before: 2, from: 0, to: 5 })]", /words in it/],
   leaves: ["process.exit(0)", /without an answer|process/],
-  eats: ["const a = []; for (;;) a.push(new Array(1e6).fill(1))", /memory/],
+  eats: ["const a = []; for (;;) a.push(new Array(1e7).fill(1))", /memory/],
   unwritten: ["return [", /Unexpected|Expected/],
 };
 test("an automation that breaks keeps its last answer and stops nobody", async () => {
