@@ -1,7 +1,7 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
 import type { ChildProcess } from "node:child_process";
-import { chip, ffmpegPipe, frameTimes, offChip, probe, type Probed } from "./ffmpeg.ts";
+import { APPLE, chip, ffmpegPipe, frameTimes, offChip, probe, type Probed } from "./ffmpeg.ts";
 import * as THREE from "three/webgpu";
 import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
@@ -186,7 +186,7 @@ function open(
   const scale = onChip
     ? `${crop},${offChip(w, h)}`
     : `${crop},scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`;
-  const hw = onChip ?? (process.platform === "darwin" ? ["-hwaccel", "videotoolbox"] : []);
+  const hw = onChip ?? (APPLE ? ["-hwaccel", "videotoolbox"] : []);
   const early = Math.ceil(world.fps / 4) / world.fps;
   const child = ffmpegPipe(
     [

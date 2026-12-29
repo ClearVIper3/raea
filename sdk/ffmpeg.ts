@@ -10,7 +10,9 @@ import { accessSync, constants } from "node:fs";
 import { promisify } from "node:util";
 import { RATE } from "./edit/cut.ts";
 
-/** The part of an Intel or AMD chip that reads and writes video, on Linux. RAEA_VIDEO_DEVICE= goes without it. */
+/** The part of the graphics chip that reads and writes video: on a Mac Apple's own, on Linux an Intel's or AMD's.
+ *  RAEA_VIDEO_DEVICE= goes without it. */
+export const APPLE = process.platform === "darwin" && process.env.RAEA_VIDEO_DEVICE !== "";
 export const DEVICE =
   process.env.RAEA_VIDEO_DEVICE ??
   ["/dev/dri/renderD128"].find((d) => {
@@ -44,7 +46,7 @@ let writes: string[] | undefined;
 /** What writes video on this computer: its graphics chip's own part where that works, or else whatever this FFmpeg has. Being
  *  on the list says nothing of the chip, so each is tried on a few frames. */
 export function encoder(): string[] {
-  if (process.platform === "darwin") return ["-c:v", "h264_videotoolbox", "-allow_sw", "1"];
+  if (APPLE) return ["-c:v", "h264_videotoolbox", "-allow_sw", "1"];
   const vaapi = `-vaapi_device ${DEVICE} -vf hwupload -c:v h264_vaapi -g 60`,
     all = DEVICE
       ? // Intel's encoder on its own leaves the chip's cores to the drawing. At this bit rate it looks the same
