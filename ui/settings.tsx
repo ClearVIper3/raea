@@ -5,7 +5,7 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Ai, agent, signedIn, works } from "./ai.tsx";
 import { file, here, picture, set, whose, write } from "./api.ts";
 import { many } from "./arrange.ts";
-import { Desktop } from "./desktop.tsx";
+import { Desktop, Olds } from "./desktop.tsx";
 import { mark } from "./library.tsx";
 import { go, logo } from "./main.tsx";
 import { Market } from "./market.tsx";
@@ -40,6 +40,9 @@ export function Settings(p: { at?: string; of?: string }) {
       </Match>
       <Match when={p.at === "people"}>
         <People />
+      </Match>
+      <Match when={p.at === "raea-1" && here().account}>
+        <Olds />
       </Match>
       <Match when={p.at === "spending"}>
         <Spending />

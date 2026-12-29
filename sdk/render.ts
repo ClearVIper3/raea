@@ -17,7 +17,13 @@ export const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
 
 /** A scene run through with nothing drawn, for what's wrong with it. */
 export async function tried(film: Film) {
-  if (!film.frames) return [];
+  if (!film.frames)
+    return [
+      {
+        level: "look",
+        what: "it doesn't say how long it is, so nothing in it was tried: a film with no <Cut> has frames, as in film({ fps: 30, frames: 120 }); a game needs none",
+      },
+    ];
   await prepare(film, []);
   const { frame, found } = layout((globalThis as any).raea?.project?.files);
   try {
@@ -62,7 +68,7 @@ export async function write(
     );
   if (!frames)
     throw new Error(
-      "a game has no length of its own: play it with --record, then render it with --input",
+      "it doesn't say how long it is: a film with no <Cut> has frames, as in film({ fps: 30, frames: 120 }), and a game is played with --record, then rendered with --input",
     );
   const at = Math.min(when.frame ?? Math.round((when.seconds ?? 0) * fps), frames - 1);
   await prepare(film, models);

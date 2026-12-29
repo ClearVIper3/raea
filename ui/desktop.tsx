@@ -1,8 +1,10 @@
 // What there is only in the app (deploy/app): the folder it works in, and the raea that's ready to go in.
-import { createSignal, For, Show } from "solid-js";
-import { account, here, set } from "./api.ts";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { account, give, here, oldVideo, raea1, set } from "./api.ts";
+import { agent } from "./ai.tsx";
 import { many, named } from "./arrange.ts";
-import { act, Button, choices, Icon, IconButton, Part, tell } from "./parts.tsx";
+import { go } from "./main.tsx";
+import { act, Button, choices, Icon, IconButton, Part, tell, Top } from "./parts.tsx";
 import { bytes } from "./share.tsx";
 
 type Tauri = {
@@ -145,7 +147,7 @@ function Mine() {
                         (is().copied.at
                           ? `Last made ${named(is().copied.at!).toLowerCase()}. `
                           : "Once a day. ") +
-                          `${bytes(has()!.used)} of ${bytes(has()!.bytes)} is taken`)}
+                          `${has()!.used ? bytes(has()!.used) : "Nothing"} of ${Math.round(has()!.bytes / 2 ** 30)} GB is taken`)}
                   </small>
                 </div>
                 <Button onClick={(e) => void act(back(e))}>Bring back</Button>
@@ -171,27 +173,111 @@ function Mine() {
     </Part>
   );
 }
+/** What was made in raea 1, to watch: it stays where it is, as it was. */
+export function Olds() {
+  const olds = createMemo(() => raea1());
+  return (
+    <div class="scroll">
+      <Top title="Made in raea 1" onBack={() => go("~settings")}>
+        <Button onClick={() => window.open(olds().at, "_blank")}>Get raea 1</Button>
+      </Top>
+      <div class="page">
+        <For each={olds().projects}>
+          {(p) => (
+            <Part title={p.name}>
+              <div class="olds">
+                <For each={p.videos}>
+                  {(v) => (
+                    <figure>
+                      <video
+                        src={`${oldVideo(v.id)}#t=0.5`}
+                        controls
+                        playsinline
+                        preload="metadata"
+                      />
+                      <figcaption>{v.name}</figcaption>
+                    </figure>
+                  )}
+                </For>
+              </div>
+            </Part>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
 /** What the settings have only in the app. */
 export const Desktop = () => (
   <Show when={here().account}>
-    <Mine />
-    <Show when={app}>
+    <Its />
+  </Show>
+);
+function Its() {
+  const olds = createMemo(() => raea1());
+  return (
+    <>
+      <Mine />
       <Part title="This computer">
         <div class="rows">
           <div class="row">
             <span class="round">
-              <Icon name="folder" />
+              <Icon name="plug" />
             </span>
             <div>
-              <b>Everything is kept in</b>
-              <small>{folder()}</small>
+              <b>Work on it from elsewhere</b>
+              <small>Claude Code, Codex or Cursor can edit here, and you watch it happen</small>
             </div>
-            <Button onClick={() => void act(app!.core.invoke("folder", { pick: true }))}>
-              Change
-            </Button>
+            <For each={here().agents.filter((a) => a === "claude" || a === "codex")}>
+              {(a) => (
+                <Button
+                  onClick={() =>
+                    void act(give(a), `${agent(a).name} has raea, the next time it starts`)
+                  }
+                >
+                  Add to {a === "claude" ? "Claude Code" : "Codex"}
+                </Button>
+              )}
+            </For>
+            <IconButton
+              icon="copy"
+              name="Copy it for another"
+              onClick={() =>
+                void act(
+                  give("config").then((is) => navigator.clipboard.writeText(is!)),
+                  "Copied. Paste it where the other keeps its MCP servers",
+                )
+              }
+            />
           </div>
+          <Show when={olds().projects.length}>
+            <button type="button" class="row" onClick={() => go("~settings", "raea-1")}>
+              <span class="round">
+                <Icon name="play" />
+              </span>
+              <div>
+                <b>Made in raea 1</b>
+                <small>{many(olds().projects.length, "project")}, as you left them</small>
+              </div>
+              <Icon name="next" />
+            </button>
+          </Show>
+          <Show when={app}>
+            <div class="row">
+              <span class="round">
+                <Icon name="folder" />
+              </span>
+              <div>
+                <b>Everything is kept in</b>
+                <small>{folder()}</small>
+              </div>
+              <Button onClick={() => void act(app!.core.invoke("folder", { pick: true }))}>
+                Change
+              </Button>
+            </div>
+          </Show>
         </div>
       </Part>
-    </Show>
-  </Show>
-);
+    </>
+  );
+}

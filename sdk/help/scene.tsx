@@ -16,6 +16,7 @@ import {
   useLoudness,
 } from "raea";
 
+// It's as long as its <Cut>. One with no footage says so itself: film({ fps: 30, frames: 120, ... }) is four seconds.
 // <Cut> frames the footage on whoever is talking. To frame it another way, say so once or for each moment: on: "dog" is a thing raea find --seen
 // shows, and follow: true stays on it as it moves; position is what part of
 // a picture larger than the frame shows (0 is left or top, 1 right or bottom), and zoom goes in on the face, or on origin.

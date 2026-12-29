@@ -51,7 +51,7 @@ const HOW: Record<
   },
 };
 /** Its line, as it's started here: on Windows a script needs something to run it. */
-function line([program, ...rest]: string[]) {
+export function line([program, ...rest]: string[]) {
   const at = found(program) ?? program;
   return [...(/\.cmd$/i.test(at) ? ["cmd.exe", "/d", "/c"] : []), at, ...rest];
 }

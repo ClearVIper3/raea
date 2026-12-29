@@ -24,6 +24,7 @@ export type Film = {
   width: number;
   height: number;
   fps?: number;
+  /** how long it is, where no <Cut> says so */
   frames?: number;
   fonts?: string[];
   lufs?: number /** what it's made in, as "1080x1080" */;

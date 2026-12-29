@@ -32,6 +32,8 @@ import {
   spacesIn,
   start,
 } from "./edit/project.ts";
+import { config, give, opened } from "./mcp.ts";
+import { old, olds, RAEA1 } from "./raea1.ts";
 import { PAGE, page } from "../ui/page.ts";
 import { ffmpeg } from "./ffmpeg.ts";
 import { flow, left, now, stage } from "./edit/steps.ts";
@@ -1096,6 +1098,11 @@ function workspace(root: string, socket = false) {
       if (space === "workspaces") return json([]);
       if (space === "events") return hearing();
       if (space === "logos") return picture(`${rest[0]}`);
+      if (space === "raea1" && account.own()) {
+        if (!rest[0]) return json({ projects: olds(), at: RAEA1 });
+        const file = old(rest[0]);
+        return file ? new Response(Bun.file(file)) : json({ error: "no such file" }, 404);
+      }
       // the phone's screen, and what somebody does on it
       if (space === "phone") {
         if (!who.admin) throw new Refused("ask somebody who runs the workspace to do that");
@@ -1121,6 +1128,15 @@ function workspace(root: string, socket = false) {
           }),
         );
       if (space === "stop") return json(stop(+rest[0]));
+      // for the agents outside raea, on somebody's own computer
+      if (space === "show" && account.own()) {
+        const { at } = await req.json();
+        inside(`${at}`);
+        tell({ show: `${at}` });
+        return json(null);
+      }
+      if (space === "give" && account.own())
+        return json(rest[0] === "config" ? config() : await give(rest[0]));
       if (space === "apps")
         return json(
           await other(rest[0], await req.json(), who, process.env.RAEA_AT ?? `${url.origin}/`),
@@ -1194,6 +1210,7 @@ export function serve(
       return w.answer(req, url, path, { person, admin: true });
     },
   });
+  if (account.own()) opened({ url: `${server.url}`, root });
   return {
     url: socket ?? `${server.url}`,
     stop() {

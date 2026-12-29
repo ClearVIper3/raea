@@ -45,6 +45,7 @@ export default film({
 ```
 
 - `raea help scene` shows everything a scene can do. `<Cut>` frames the footage on whoever is talking, unless `frame` says otherwise.
+- A film with no `<Cut>` says how long it is: `frames: 120` beside `fps: 30` is four seconds. Its words are in raea's own font until you import one: `import face from "./its-file.woff2"`, and `fonts: [face]`.
 - Tie things to words, never to a time: `<During of="230-240">`. They move with the edit, and `raea check` says when their words have been cut.
 - Inside `<During>`, `useFrame()()` counts from 0. Draw from that alone, so a frame is the same every time.
 - Before you change a cut, see why it is so: `raea why 0:14`. What a person decided stays, unless their note asks for it.

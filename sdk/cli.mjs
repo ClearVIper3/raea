@@ -61,6 +61,8 @@ raea research [AGENT]                    in a space: what those it watches run, 
 raea workflow TEXT [AGENT]               in a workspace: changes what it makes, and the steps that goes through, as you say
 raea identity LINK [AGENT]               who a brand, an app or a channel is, from its site, store page or channel: identities/NAME
 raea restore FOLDER [WORKSPACE] [--at T] what was kept in the bucket, as it was then
+raea mcp [FOLDER]                        a workspace, for an agent outside raea: Claude Code, Codex, Cursor
+raea skill [FOLDER]                      how raea is used, put where those agents look, or in a folder's own
 raea serve [FOLDER] [--port 4100]        a workspace: a folder of spaces, for its page and for others to ask of
 
 On the project this folder is in, in its space (raea.db):
@@ -112,6 +114,16 @@ if (!command || command === "help") {
           ? `raea ${COMMANDS[on]}`
           : HELP,
   );
+  process.exit(0);
+}
+if (command === "mcp" || command === "skill") {
+  const { mcp, skill } = await import("./mcp.ts");
+  try {
+    if (command === "mcp") await mcp(args[0]);
+    else console.log(skill(args[0]).join("\n"));
+  } catch (e) {
+    fail(e.message);
+  }
   process.exit(0);
 }
 if (command === "work") {

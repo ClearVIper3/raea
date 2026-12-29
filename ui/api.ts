@@ -208,6 +208,16 @@ export const fetchAgent = (agent: string) =>
     method: "POST",
     body: JSON.stringify({ fetch: true }),
   }).then(answer);
+export type Olds = {
+  at: string;
+  projects: { name: string; at: number; videos: { id: string; name: string }[] }[];
+};
+/** What was made in raea 1 on this computer. */
+export const raea1 = (): Promise<Olds> => fetch(`${HOME}api/raea1`).then(answer);
+export const oldVideo = (id: string) => `${HOME}api/raea1/${id}`;
+/** Gives raea to an agent outside it, or says what any other is to be told. */
+export const give = (agent: string): Promise<string | null> =>
+  fetch(`${HOME}api/give/${agent}`, { method: "POST", body: "{}" }).then(answer);
 export const signOut = (agent: string) =>
   fetch(`${HOME}api/signin/${agent}`, { method: "POST", body: JSON.stringify({ out: true }) }).then(
     answer,
@@ -383,6 +393,8 @@ export const [unsigned, setUnsigned] = createSignal<{ signin: string; wrong: str
 events.onmessage = (e) => {
   const is = JSON.parse(e.data);
   if (is.signin) setUnsigned(is);
+  // an agent outside raea has something for them to see
+  else if (is.show) location.hash = `#/${is.show.split("/").map(encodeURIComponent).join("/")}`;
   else bump(is.changed);
 };
 let was = false;

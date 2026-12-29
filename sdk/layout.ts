@@ -84,8 +84,9 @@ export function layout(files?: Loaded["files"]) {
           H > W * 1.5 &&
           runs.some(
             ({ at: [x, y, w, h] }) =>
-              y < H * CLEAR.top ||
-              y + h > H * CLEAR.bottom ||
+              // there's room over and under the letters themselves
+              y + h * 0.15 < H * CLEAR.top ||
+              y + h * 0.85 > H * CLEAR.bottom ||
               x < W * CLEAR.side ||
               x + w > W * (1 - CLEAR.side),
           ),

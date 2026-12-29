@@ -19,5 +19,7 @@ cp -a "$aside/raea/." "$(dirname "$(find raea.AppDir -type d -name node_modules 
 cp -a "$aside/raea/." ../../../../raea/
 made=$(ls ./*.AppImage)
 rm -f "${made:?}"
-LDAI_OUTPUT=$made tools/linuxdeploy-plugin-appimage-*.AppImage --appdir raea.AppDir
+pack=$(find .. "$HOME/.cache/tauri" -name 'linuxdeploy-plugin-appimage*.AppImage' 2>/dev/null | head -1)
+chmod +x "$pack"
+LDAI_OUTPUT=$made "$pack" --appdir raea.AppDir
 ls -l
