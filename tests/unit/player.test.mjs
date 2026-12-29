@@ -2,7 +2,7 @@
 // last one was, and gives a film's code nothing but the files it was bundled with.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -15,7 +15,8 @@ import { clear } from "./clear.mjs";
 const here = (n) => fileURLToPath(new URL(n, import.meta.url)),
   dir = realpathSync(mkdtempSync(join(tmpdir(), "raea-player-test-"))),
   at = (n) => join(dir, n),
-  shapes = here("films/shapes.tsx"),
+  // in the test's own folder: a film can only be rendered to where it is
+  shapes = at("shapes.tsx"),
   ffmpeg = (...a) =>
     execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", ...a], { maxBuffer: 1 << 28 });
 /** Every pixel of a film's frame, as a render has it. */
@@ -47,6 +48,7 @@ const footage = at("footage.tsx"),
   HEVC = !process.env.CI;
 
 before(() => {
+  copyFileSync(here("films/shapes.tsx"), shapes);
   const from = ["-f", "lavfi", "-i"],
     colours = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_trc", "bt709"];
   ffmpeg(

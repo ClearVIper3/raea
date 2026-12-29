@@ -30,7 +30,7 @@ trap 'rm -rf "${work:?}"' EXIT
 cd "$work"
 # fetch NAME HASH URL
 fetch() {
-  curl -fsSL --retry 5 -o "$1.tar.xz" "$3"
+  curl -fsSL --retry 5 --retry-all-errors -o "$1.tar.xz" "$3"
   echo "$2  $1.tar.xz" | shasum -a 256 -c - >/dev/null || { echo "$1 isn't the file it was" >&2; exit 1; }
   mkdir "$1" && tar -xJf "$1.tar.xz" -C "$1" --strip-components 1
 }
