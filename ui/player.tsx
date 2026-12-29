@@ -1,6 +1,6 @@
 // The one player. It keeps playing, or stays paused, as you go from video to video, and while the one that's on is changed.
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { live, type State } from "./live.ts";
 import { clock, Face, Icon, IconButton } from "./parts.tsx";
 
@@ -64,14 +64,13 @@ export function Player(p: {
       requestAnimationFrame(tick);
     };
   p.ref({ seek, toggle, pause });
-  createEffect(
-    () => p.live && JSON.stringify(p.live),
-    (is) => {
-      setMade();
-      if (!is) return;
-      return live(video, JSON.parse(is), setMade);
-    },
-  );
+  // the same one however often the page reads its project again
+  const watched = createMemo(() => p.live && JSON.stringify(p.live));
+  createEffect(watched, (is) => {
+    setMade();
+    if (!is) return;
+    return live(video, JSON.parse(is), setMade);
+  });
   const share = (s: number) => `${Math.min(1, s / (length() || 1)) * 100}%`,
     wide = () => shape() ?? p.wide,
     drag = (e: PointerEvent, first = false) => {
