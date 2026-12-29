@@ -523,7 +523,7 @@ function workspace(root: string, socket = false) {
   // whatever changes a space, here or on the command line, says so to every page that's open
   const later = new Map<string, ReturnType<typeof setTimeout>>(),
     watcher = watch(root, { recursive: true }, (_, file) => {
-      const [space] = `${file ?? ""}`.split(sep);
+      const [space] = `${file ?? ""}`.split(/[\\/]/); // Windows says it its own way
       if (!space || /^jobs\.db|(^|[\\/])\.|-(journal|wal|shm)$/.test(`${file}`)) return;
       if (space === "workspace.md") next(); // it may not be paused any more
       clearTimeout(later.get(space));

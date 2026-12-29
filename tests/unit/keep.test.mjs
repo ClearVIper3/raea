@@ -119,7 +119,7 @@ test("one that can't be kept doesn't hold up the rest, whatever its date", async
   put("oak/ash/tomorrow.md", "dated ahead", -86400);
   await assert.rejects(keeper(root, to).round(), /^Error: oak\/ash\/broken\.db: /);
   assert.ok([...objects.keys()].some((k) => k.startsWith("oak/ash/tomorrow.md/")));
-  rmSync(join(root, "oak/ash"), { recursive: true });
+  clear(join(root, "oak/ash"));
 });
 
 test("a big old file can be only in the bucket, and is back whole when it's asked for", {
