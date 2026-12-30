@@ -70,7 +70,7 @@ test("light goes where it would, among the film's own pages", () => {
   if (!chip) return;
   const own = draw("own", { RAYS: "24" });
   // GitHub's Macs are virtual, and have none to ask
-  if (/followed by WebGPU/.test(own.said)) return;
+  if (process.env.CI && /followed by WebGPU/.test(own.said)) return;
   assert.match(own.said, /the chip's own ray tracing/);
   assert.ok(apart(own, any) < 2, `the same picture both ways: ${apart(own, any)}`);
 });
