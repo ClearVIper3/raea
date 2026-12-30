@@ -7,7 +7,8 @@ import pip from "./pip.svg";
 /** The middle of each tool's runs, in seconds: all twelve ads, then all twelve again with a new price. */
 const TIMES: [name: string, all: number, price: number][] = [
   ["Render Anything", 36.5, 7.9],
-  ["Next fastest tool", 174.6, 175.3],
+  ["Remotion", 728.2, 729.2],
+  ["HyperFrames", 861.6, 813],
 ];
 const INK = "#121213",
   GREY = "#5d5e63",
@@ -75,7 +76,7 @@ function Bars(p: { top: number; title: string; times: number[] }) {
 
 export default film({
   width: 1600,
-  height: 660,
+  height: 800,
   fps: 30,
   frames: 1,
   fonts: [geist, serif],
@@ -115,7 +116,7 @@ export default film({
         in one go.
       </div>
       <Bars top={218} title="Make all 12" times={TIMES.map((t) => t[1])} />
-      <Bars top={424} title="Change the price in all 12" times={TIMES.map((t) => t[2])} />
+      <Bars top={490} title="Change the price in all 12" times={TIMES.map((t) => t[2])} />
     </div>
   ),
 });

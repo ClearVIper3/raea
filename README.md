@@ -47,11 +47,11 @@ Linux uses the system's FFmpeg, and its sound for music: `sudo apt install ffmpe
 
 ## Fast where campaigns are slow
 
-<p align="center"><img src=".github/readme/speed.png" width="100%" alt="Making all 12 ads: Render Anything 36.5 seconds, the next fastest tool 2 minutes 55. Changing the price in all 12: 7.9 seconds, and 2 minutes 55."></p>
+<p align="center"><img src=".github/readme/speed.png" width="100%" alt="Making all 12 ads: Render Anything 36.5 seconds, Remotion 12 minutes 8, HyperFrames 14 minutes 22. Changing the price in all 12: 7.9 seconds, 12 minutes 9 and 13 minutes 33."></p>
 
-Campaigns repeat themselves: the same footage under a different opening or price. Render Anything makes each part once and uses it in every ad that has it, so it draws 2,062 of the campaign's 12,084 frames. For one ad on its own there's nothing to share, and it ties with the next fastest at about 15.5 seconds.
+Campaigns repeat themselves: the same footage under a different opening or price. Render Anything makes each part once and uses it in every ad that has it, so it draws 2,062 of the campaign's 12,084 frames. You don't set anything up.
 
-These are from an M5 Pro. Ours are the middle of three runs, and the other tool's are from one. [The full benchmark](https://renderanything.ai/4k-render-benchmark) has all four tools and how they were measured.
+These are each tool's own render command on an M5 Pro. A script made for one campaign could have the others share parts too. [The benchmark](https://renderanything.ai/4k-render-benchmark) says how it was measured and where it won't help.
 
 ## A film is code
 
