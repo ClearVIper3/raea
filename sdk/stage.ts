@@ -121,6 +121,14 @@ const measure = (o: any) => {
   const of = o.boundingSphere === undefined ? o.geometry : o;
   if (o.frustumCulled && of?.boundingSphere === null) of.computeBoundingSphere();
 };
+/** What Three.js looks a flat lamp's light up in. */
+let tables: Promise<void> | undefined;
+const panels = () =>
+  (tables ??= import("three/addons/lights/RectAreaLightTexturesLib.js").then(
+    ({ RectAreaLightTexturesLib }) => {
+      (THREE as any).RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
+    },
+  ));
 /** `cuts` are a film's clips as it was rehearsed, and `runs` the frames that will be drawn of it, from one up to another. */
 export async function stage(
   film: Film,
@@ -134,11 +142,20 @@ export async function stage(
     { scene, go, end } = start(film, false);
   const gl = new THREE.WebGPURenderer({ canvas: target, device, antialias: depth } as any);
   await gl.init();
+  const light = film.rays
+    ? await (await import("./rays")).rays(
+        W,
+        H,
+        film.rays === true ? (film.frames ? 16 : 1) : film.rays,
+        !film.frames,
+      )
+    : undefined;
+  if (light) scene.add(light.laid);
   gl.setPixelRatio(1);
   gl.setSize(W, H, false);
   gl.outputColorSpace = THREE.LinearSRGBColorSpace;
   gl.setClearColor(0, 1);
-  gl.shadowMap.enabled = true;
+  gl.shadowMap.enabled = !light;
   const plain = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
   plain.position.z = 5;
   // every stretch of a clip that will be shown, and how many frames are drawn before it
@@ -212,6 +229,8 @@ export async function stage(
     await repaint();
     place(scene, camera);
     scene.updateMatrixWorld();
+    if (world.panels && !light) await panels();
+    await light?.trace(scene, camera);
   };
   const show = (f: number) => {
     const camera = world.camera!,
@@ -241,8 +260,18 @@ export async function stage(
   const draw = (f: number) => {
     const lent = [...world.clips].flatMap((c) => c.lent ?? []);
     for (const l of lent) l.enter();
-    show(f);
+    light ? light.draw(scene, () => show(f)) : show(f);
     for (const l of lent) l.leave();
   };
-  return { target, skip, step, draw, end };
+  return {
+    target,
+    skip,
+    step,
+    draw,
+    end: () => {
+      light?.end();
+      end();
+    },
+    by: light?.by,
+  };
 }

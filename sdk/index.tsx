@@ -26,6 +26,8 @@ export type Film = {
   fps?: number;
   /** how long it is, where no <Cut> says so */
   frames?: number;
+  /** its 3D drawn by following its light. A number is how many ways light could have come are tried for each dot */
+  rays?: boolean | number;
   fonts?: string[];
   lufs?: number /** what it's made in, as "1080x1080" */;
   sizes?: string[];

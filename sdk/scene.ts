@@ -61,7 +61,7 @@ export type Heard = {
   sound?: Float32Array;
   even?: number;
 };
-/** A shader on everything drawn so far. */
+/** A shader on the whole picture. */
 export type Effect = { props: Shaded; effect: true; values?: ReturnType<typeof nodes>; n?: number };
 
 /** The film being drawn. `dry` runs it for its cuts and sounds, painting nothing. */
@@ -72,6 +72,8 @@ export const world = {
   dry: false,
   frame: 0,
   depth: false,
+  /** whether a flat lamp has been in it, which Three.js needs tables for */
+  panels: false,
   camera: undefined as THREE.PerspectiveCamera | undefined,
   surfaces: new Set<Surface>(),
   clips: new Set<Clip>(),
@@ -285,6 +287,7 @@ export const {
     } else if (!node.el) {
       parent.add(node);
       world.depth ||= !!node.isObject3D;
+      world.panels ||= !!node.isRectAreaLight;
       if (node.pose) enter(node);
     } else if (!parent.el) {
       if (node.text?.trim() === "") return;

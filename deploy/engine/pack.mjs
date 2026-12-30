@@ -117,6 +117,8 @@ writeFileSync(
 const headers = join(resolve(ffmpeg), "include");
 if (platform !== "linux")
   cpSync(ffmpeg, join(to, "bin"), { recursive: true, filter: (f) => resolve(f) !== headers });
+// a Mac's own ray tracing
+if (platform === "darwin") run(["bash", join(here, "rays.sh"), "library", join(to, "bin")]);
 // what draws on a video's own frames, for the FFmpeg beside it or a Linux's own. Windows' go by way of FFmpeg
 if (platform !== "win32")
   run(["bash", join(here, "frames.sh"), join(to, "bin")], {
@@ -136,7 +138,12 @@ if (env.APPLE_SIGNING_IDENTITY)
 // what it can't do without is missed here, and not by whoever installs it
 const tried = mkdtempSync(join(tmpdir(), "raea-tried-"));
 cpSync(join(here, "try.tsx"), join(tried, "try.tsx"));
+cpSync(join(here, "../../tests/unit/films/light.tsx"), join(tried, "light.tsx"));
 run([join(out, `bin/raea${exe}`), "render", "try.tsx", "try.mp4"], { cwd: tried });
+run([join(out, `bin/raea${exe}`), "render", "light.tsx", "light.png", "--at", "0:00"], {
+  cwd: tried,
+  env: { ...env, RAYS: "4" },
+});
 if (!only) {
   run([join(out, `bin/raea${exe}`), "page", "try.tsx", "page"], { cwd: tried });
   run([join(to, `bin/bun${exe}`), join(here, "try.mjs"), to, join(tried, "try.mp4")], {

@@ -1,4 +1,4 @@
-// Shaders of the film's own, written in TSL, on footage or on everything drawn so far. And what grading is made of.
+// Shaders of the film's own, written in TSL, on footage or on the whole picture. And what grading is made of.
 import { readFileSync } from "node:fs";
 import { LUTCubeLoader } from "three/addons/loaders/LUTCubeLoader.js";
 import {

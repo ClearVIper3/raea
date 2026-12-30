@@ -129,7 +129,7 @@ export async function write(film: Film, out: string, how: How) {
     events = (f: number) => played?.events.filter((e) => e[0] === f);
   if (out.endsWith(".png")) {
     const at = Math.min(how.frame ?? Math.round((how.seconds ?? 0) * fps), frames - 1),
-      { target, skip, step, draw } = await stage(film, known?.cuts, known?.depth, [
+      { target, skip, step, draw, by } = await stage(film, known?.cuts, known?.depth, [
         { from: at, to: at + 1 },
       ]);
     // what a game shows comes of every frame before
@@ -140,7 +140,7 @@ export async function write(film: Film, out: string, how: How) {
       ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "pipe:0", out],
       await still(target),
     );
-    return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}`;
+    return `frame ${at}, at ${(at / fps).toFixed(2)} s, on ${chip}${by ? `, its light followed by ${by}` : ""}`;
   }
 
   const kept = shelf(how.pieces),

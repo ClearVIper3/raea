@@ -41,6 +41,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx biome format . && bunx tsc -p . && bunx tsc -p ui
       - run: bun test tests/unit/style.test.mjs
+      - run: deploy/engine/rays.sh same
   engine:
     strategy:
       fail-fast: false
@@ -64,6 +65,10 @@ jobs:
             Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg mesa-vulkan-drivers libpipewire-0.3-0 libasound2-dev bubblewrap xvfb ;;
           esac
       - run: bun install --frozen-lockfile
+      - if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/rays" && deploy/engine/rays.sh library "$RUNNER_TEMP/rays"
+          echo "$RUNNER_TEMP/rays" >> "$GITHUB_PATH"
       # Ubuntu lets nobody build a wall unless it's told to: a film is made as on anyone's computer, then the rest with walls
       - name: a picture, then a film
         run: |

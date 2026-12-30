@@ -22,6 +22,7 @@ const SEAMS: Record<string, string> = {
   [join(sdk, "ffmpeg")]: seam("ffmpeg"),
   [join(sdk, "frames")]: seam("ffmpeg"),
   [join(sdk, "footage")]: seam("footage"),
+  [join(sdk, "rays/chip")]: seam("rays"),
   [join(sdk, "paint")]: seam("paint"),
   [join(sdk, "pieces")]: seam("pieces"),
   [join(sdk, "../zoo/models")]: seam("models"),
@@ -41,6 +42,7 @@ const FLAT: Record<string, string> = {
   [join(here, "seams/gpu")]: seam("flat/gpu"),
   [join(sdk, "footage")]: seam("flat/footage"),
   [join(sdk, "model")]: seam("flat/model"),
+  [join(sdk, "rays")]: seam("flat/rays"),
 };
 /** Windows says who asks for a module its own way. */
 const same = (path: string) => path.replaceAll("\\", "/");

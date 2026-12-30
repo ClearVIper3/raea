@@ -455,7 +455,8 @@ function placed(e) {
     if (file && existsSync(file) && !file.startsWith(join(sdk, "..") + sep))
       return `${relative(process.cwd(), file)}${name && name !== "<anonymous>" ? `, in ${name}` : ""}: ${e.message}`;
   }
-  return e.stack ?? e;
+  // sometimes a stack has only where, and not what
+  return e.stack?.includes(e.message) ? e.stack : `${e.message ?? e}\n${e.stack ?? ""}`;
 }
 
 try {

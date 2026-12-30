@@ -69,13 +69,19 @@ const Tag = () => {
 };
 
 // Shaders are TSL, Three.js's own, from "three/tsl". On <Cut>, <video> or a material's <video> one is on the footage alone;
-// <effect shader={...} /> is on everything drawn so far. `picture` has rgb, uv (0,0 is the top left) and sample(uv).
+// <effect shader={...} /> is on the whole picture. `picture` has rgb, uv (0,0 is the top left) and sample(uv).
 // grade() is for footage put right shot by shot, or given a feel; lut(file) reads the colours of a .cube.
 const shader: Shader = (picture, values) => grade(picture.rgb, values);
 const values = (now: Now) =>
   now.source === 2
     ? { exposure: 0.4, temperature: -0.1, contrast: 0 }
     : { exposure: 0, temperature: 0, contrast: 0.08 };
+
+// 3D is Three.js in tags: <perspectiveCamera>, lights, <mesh><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial /></mesh>, and
+// <model src={robot} play="walk" /> of an imported .glb. `rays: true` beside width follows its light instead: real reflections,
+// glass (<meshPhysicalMaterial transmission={1} ior={1.5} />), soft shadows and colour that spills. It's slower, so try one frame
+// first; `rays: 8` is a quick look and `rays: 64` a fine one. A mirror needs something around it to show, and a page isn't: give it
+// walls, or a sky with <hemisphereLight>. Footage on something in 3D and shaders on materials can't be in it. In a game too.
 
 // a song: const song = await beats(file), and <music src={file} start={song.start} />. Then song.at (every beat) and song.bars are in
 // seconds of the film, to move things by. `raea use beats --set song=song.mp3` ends every shot on one.

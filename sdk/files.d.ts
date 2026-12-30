@@ -1,3 +1,11 @@
+declare module "*.metal" {
+  const code: string;
+  export default code;
+}
+declare module "*.wgsl" {
+  const code: string;
+  export default code;
+}
 declare module "*.mp4" {
   const file: string;
   export default file;

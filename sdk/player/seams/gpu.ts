@@ -6,7 +6,11 @@ import { done, numbers, page, told } from "./planes";
 const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
 if (!adapter) throw new Error("this browser has no WebGPU, which this film needs");
 export const chip = adapter.info.description || adapter.info.device || adapter.info.vendor;
-export const device = await adapter.requestDevice();
+// the usual most a buffer may be is too little for a 4K frame's rays
+const { maxBufferSize, maxStorageBufferBindingSize } = adapter.limits;
+export const device = await adapter.requestDevice({
+  requiredLimits: { maxBufferSize, maxStorageBufferBindingSize },
+});
 /** A browser hands its frames over itself. */
 export const inPlace = false;
 
