@@ -17,8 +17,8 @@ cp "$(find "$from" -name '*.tar.gz')" "$to/raea-$version-linux-x86_64.tar.gz"
 [ -x deploy/out/ffmpeg/ffmpeg ] || deploy/engine/ffmpeg.sh deploy/out/ffmpeg
 bun deploy/engine/pack.mjs deploy/out/ffmpeg
 # GitHub's Macs can't try these: a video drawn on where it lies looks as it does the other way, and so does light
-# followed by the chip's own ray tracing
-PATH=$PWD/deploy/out/raea/share/raea/bin:$PATH bun test --timeout 120000 tests/unit/place.test.mjs tests/unit/rays.test.mjs
+# followed by the chip's own ray tracing. By this Mac's Bun: the signed one opens only what's signed with it
+PATH=$PWD/deploy/out/raea/share/raea/bin:$PATH "$(command -v bun)" test --timeout 120000 tests/unit/place.test.mjs tests/unit/rays.test.mjs
 ditto -c -k --keepParent deploy/out/raea "$from/mac.zip"
 xcrun notarytool submit "$from/mac.zip" --wait --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" | tee "$from/said"
 grep -q "status: Accepted" "$from/said"
