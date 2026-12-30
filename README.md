@@ -100,6 +100,14 @@ raea play game.tsx                    # a game, in a window
 
 It draws with your graphics chip and needs no browser. On a Mac, and on Linux with Intel graphics, video stays on the chip from the footage to the finished file. Elsewhere it goes by way of FFmpeg, which is slower.
 
+### Real light, when you want it
+
+<p align="center"><img src=".github/readme/light.webp" width="100%" alt="Oranges, a glass ball and a mirror ball, twice. On the left the mirror is black and nothing has a shadow. On the right the mirror has the room in it, the glass bends what's behind it and throws light on the floor, and the oranges colour the ground."></p>
+
+It's [the same scene](.github/readme/light.tsx) twice. On the right it has `rays: true`, so raea follows the light: reflections, glass, soft shadows, and colour that spills from one thing to the next.
+
+It's written once, in [Slang](https://shader-slang.org), and raea asks your computer what it has. A Mac traces on its own ray tracing hardware. Anything else that can draw does it with WebGPU, and the picture is the same. It's slower than normal drawing: at 1080p, a scene that takes 0.01 seconds a frame takes about 0.2 on an M5 Pro, 0.5 there with WebGPU, and several on a server's Intel chip.
+
 ## Use it with an agent, or in your product
 
 For an agent that speaks MCP:
