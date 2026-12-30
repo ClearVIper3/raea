@@ -42,12 +42,12 @@ export function skill(folder = homedir()): string[] {
     const at = join(folder, of, "skills", "raea"),
       mark = join(at, ".raea");
     if (existsSync(at) && !existsSync(mark)) {
-      // raea 1's would have an agent write for raea 1, so it's put by, whole
+      // one from before 0.3 would have an agent write for that, so it's put by, whole
       const was = join(at, "SKILL.md");
       if (!existsSync(was) || !/Render Anything Engine/.test(readFileSync(was, "utf8")))
         // and one that came from somewhere else is somebody's
         throw new Refused(`there's a skill called raea in ${at} already: move it away first`);
-      const by = join(folder, ".raea", "skills-of-raea-1", of);
+      const by = join(folder, ".raea", "skills-before-0.3", of);
       mkdirSync(dirname(by), { recursive: true });
       renameSync(at, existsSync(by) ? `${by}-${Date.now()}` : by);
     }

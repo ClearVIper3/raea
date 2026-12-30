@@ -94,9 +94,9 @@ test("how raea is used is put where agents look, and never over somebody's own",
   skill(join(top, "first"));
   assert.match(readFileSync(join(first, "SKILL.md"), "utf8"), /name: raea/);
   assert.match(
-    readFileSync(join(top, "first/.raea/skills-of-raea-1/.codex/SKILL.md"), "utf8"),
+    readFileSync(join(top, "first/.raea/skills-before-0.3/.codex/SKILL.md"), "utf8"),
     /Engine/,
-    "raea 1's is kept",
+    "the old one is kept",
   );
   const own = join(top, "other", ".claude/skills/raea");
   mkdirSync(own, { recursive: true });

@@ -32,7 +32,7 @@ It's free and needs no account. Claude Code, Codex and other agents that can run
 
 > Cut these clips into a 15-second ad with captions. Try three openings, in 9:16 and 1:1.
 
-Linux uses the system's FFmpeg, and its sound for music: `sudo apt install ffmpeg libasound2t64 libpipewire-0.3-0`. Used raea before? [See what changed](#coming-from-raea-1).
+Linux uses the system's FFmpeg, and its sound for music: `sudo apt install ffmpeg libasound2t64 libpipewire-0.3-0`. Used raea before? [See what changed](#coming-from-02).
 
 ## Every version, in one place
 
@@ -113,17 +113,17 @@ In your own product, call `raea render`. A scene can read its text, prices and s
 
 Teams who want to make, compare and approve together in the cloud can [ask for access](https://renderanything.ai).
 
-## Coming from raea 1
+## Coming from 0.2
 
-raea 2 is written again from the start, and it's smaller and faster: the Mac download is 55 MB instead of 328, and the same 10-second ad takes 2.1 seconds instead of 5.3.
+0.3 is written again from the start, and it's smaller and faster: the Mac download is 55 MB instead of 328, and the same 10-second ad takes 2.1 seconds instead of 5.3.
 
-It can't run raea 1 projects, which are written in React. The installer puts raea 2 in raea 1's place and leaves your projects alone. To go back:
+It can't run projects made with 0.2 or earlier, which are written in React. The installer puts 0.3 in the old one's place and leaves your projects alone. To go back:
 
 ```sh
 curl -fsSL https://raea.io/install | RAEA_VERSION=0.2.0 sh
 ```
 
-Some things are only in raea 1: the desktop app, moving parts of a 3D scene by hand, the drag-and-drop timeline, Bevy plugins and Blender, playable ad exports, and searching your own folders and Apple Photos by picture. Its code is on the [`raea-1`](https://github.com/shinyobjectz/raea/tree/raea-1) branch.
+Some things are only in 0.2: the desktop app, moving parts of a 3D scene by hand, the drag-and-drop timeline, Bevy plugins and Blender, playable ad exports, and searching your own folders and Apple Photos by picture. Its code is on the [`raea-0.2`](https://github.com/shinyobjectz/raea/tree/raea-0.2) branch.
 
 ## Work on it
 

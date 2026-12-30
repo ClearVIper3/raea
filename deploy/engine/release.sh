@@ -5,7 +5,7 @@
 #   deploy/engine/release.sh VERSION RUN FOLDER
 # It wants APPLE_SIGNING_IDENTITY, APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_PATH.
 set -euo pipefail
-version=${1:?version, as 2.0.0} run=${2:?the run of release.yml} to=${3:?a folder}
+version=${1:?version, as 0.3.0} run=${2:?the run of release.yml} to=${3:?a folder}
 cd "$(dirname "$0")/../.."
 : "${APPLE_SIGNING_IDENTITY:?}" "${APPLE_API_KEY_PATH:?}"
 mkdir -p "$to" && to=$(cd "$to" && pwd)
