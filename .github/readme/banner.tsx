@@ -113,6 +113,18 @@ export default film({
       <div
         style={{
           ...line,
+          top: 112,
+          fontFamily: "Geist",
+          fontWeight: 600,
+          fontSize: 36,
+          letterSpacing: "-0.035em",
+        }}
+      >
+        Render Anything
+      </div>
+      <div
+        style={{
+          ...line,
           top: 218,
           fontFamily: "Geist",
           fontWeight: 600,
