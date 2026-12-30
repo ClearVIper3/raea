@@ -75,7 +75,7 @@ const WORK = "work",
 /** Pictures of videos, kept while there's room: a page of projects asks for the same ones over and over. */
 const stills = new Map<string, Promise<Buffer>>();
 let drawing = Promise.resolve<unknown>(0);
-function still(file: string, at: number) {
+export function still(file: string, at: number) {
   const key = `${file} ${at} ${statSync(file).mtimeMs}`,
     had = stills.get(key);
   if (had) return had;

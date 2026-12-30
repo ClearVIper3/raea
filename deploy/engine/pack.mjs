@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 const [ffmpeg, only] = process.argv.slice(2),
   { platform, execPath, env } = process,
@@ -139,7 +139,9 @@ cpSync(join(here, "try.tsx"), join(tried, "try.tsx"));
 run([join(out, `bin/raea${exe}`), "render", "try.tsx", "try.mp4"], { cwd: tried });
 if (!only) {
   run([join(out, `bin/raea${exe}`), "page", "try.tsx", "page"], { cwd: tried });
-  run([join(to, `bin/bun${exe}`), join(here, "try.mjs"), to]);
+  run([join(to, `bin/bun${exe}`), join(here, "try.mjs"), to, join(tried, "try.mp4")], {
+    env: { ...env, PATH: `${join(to, "bin")}${delimiter}${env.PATH}` },
+  });
 }
 rmSync(tried, { recursive: true });
 

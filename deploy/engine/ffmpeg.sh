@@ -21,7 +21,7 @@ files="mov matroska avi mpegts mpegps mpegvideo asf flv ogg wav w64 mp3 aac ac3 
   image_*_pipe yuv4mpegpipe rawvideo pcm_* nut concat ffmetadata srt ass webvtt"
 writes="*_videotoolbox *_at h264_mf hevc_mf aac_mf mp3_mf mpeg4 mjpeg ffv1 qtrle prores prores_ks rawvideo
   wrapped_avframe png apng gif bmp tiff ppm pgm pam aac opus vorbis flac alac pcm_* ass ssa subrip srt webvtt movtext text"
-into="mov mp4 ipod matroska webm avi mpegts mp3 adts flac wav aiff caf ogg oga ogv opus gif apng image2 image2pipe
+into="mov mp4 ipod matroska webm avi mpegts mp3 adts flac wav aiff caf ogg oga ogv opus gif apng mjpeg image2 image2pipe
   rawvideo pcm_* null yuv4mpegpipe nut srt ass webvtt segment tee ffmetadata framemd5 framehash md5 hash streamhash"
 
 to=$(mkdir -p "${1:?FOLDER}" && cd "$1" && pwd)
