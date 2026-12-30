@@ -50,7 +50,7 @@ export function encoder(): string[] {
   const vaapi = `-vaapi_device ${DEVICE} -vf hwupload -c:v h264_vaapi -g 60`,
     all = DEVICE
       ? // Intel's encoder on its own leaves the chip's cores to the drawing. At this bit rate it looks the same
-        [`${vaapi} -low_power 1 -compression_level 4`, vaapi]
+        [`${vaapi} -low_power 1 -compression_level 7`, vaapi]
       : ["h264_nvenc", "libx264", "h264_mf", "libopenh264"].map((by) => `-c:v ${by}`);
   writes ??= all
     .map((line) => line.split(" "))
@@ -81,20 +81,21 @@ export type Probed = {
     space?: string;
   };
 };
-/** The chip's video part, for what's done on it. */
-export const onChip = () => ["-init_hw_device", `vaapi=va:${DEVICE}`];
-/** How a chip's video part reads a file, if it can: one held as it was filmed, in the kinds it knows. Its frames stay with it
- *  until `toChip` has made them small, so only what's wanted is copied out. */
+/** Whether a chip's video part reads a file: one held as it was filmed, in the kinds it knows. */
+export const fits = (v: NonNullable<Probed["video"]>) =>
+  !v.turned && v.range !== "pc" && /^yuv420p/.test(v.format) && /^(h264|hevc)$/.test(v.codec);
+/** How FFmpeg has it read, if it can. Its frames stay with the chip until `offChip` has made them small, so only what's
+ *  wanted is copied out. */
 export const chip = (v: NonNullable<Probed["video"]>) =>
-  DEVICE &&
-  !v.turned &&
-  v.range !== "pc" &&
-  /^yuv420p/.test(v.format) &&
-  /^(h264|hevc)$/.test(v.codec)
-    ? [...onChip(), "-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi"]
+  DEVICE && fits(v)
+    ? `-init_hw_device vaapi=va:${DEVICE} -hwaccel vaapi -hwaccel_device va -hwaccel_output_format vaapi`.split(
+        " ",
+      )
     : undefined;
-export const offChip = (w: number, h: number) =>
-  `scale_vaapi=w=${w}:h=${h}:format=nv12,hwdownload,format=nv12`;
+/** Its frames at this size, still the chip's. */
+export const sized = (w: number, h: number) =>
+  APPLE ? `scale_vt=w=${w}:h=${h}` : `scale_vaapi=w=${w}:h=${h}:format=nv12`;
+export const offChip = (w: number, h: number) => `${sized(w, h)},hwdownload,format=nv12`;
 export async function probe(file: string): Promise<Probed> {
   const { stdout } = await promisify(execFile)("ffprobe", [
       "-v",

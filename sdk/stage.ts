@@ -5,7 +5,6 @@ import { convertToTexture, pass, screenUV, vec4 } from "three/tsl";
 import { advance, type Clip, info, openWhole, type Planned, plan } from "./footage";
 import { canvas, device } from "./gpu";
 import { Clock, type Film } from "./index";
-import type { Box } from "./lane";
 import { type Event, forget, take } from "./input";
 import { loadModel } from "./model";
 import { font } from "./paint";
@@ -97,7 +96,7 @@ export class Lost extends Error {
 /** Runs a film once with nothing painted, for its cuts, its sounds and its pieces. */
 export async function rehearse(film: Film, each?: () => Promise<void>) {
   const dry = start(film, true),
-    looks: ReturnType<typeof look>[] = [];
+    looks: Awaited<ReturnType<typeof look>>[] = [];
   for (let f = 0; f < film.frames!; f++) {
     dry.go(f);
     for (const { props, parts } of world.clips) {
@@ -105,7 +104,7 @@ export async function rehearse(film: Film, each?: () => Promise<void>) {
       // what the file is gets asked meanwhile, and what's wrong with it is said by `plan`
       info(props.src).catch(() => {});
     }
-    looks.push(look(dry.scene));
+    looks.push(await look(dry.scene));
     await each?.();
   }
   const lost = world.ties.filter((t) => t.lost);
@@ -214,7 +213,7 @@ export async function stage(
     place(scene, camera);
     scene.updateMatrixWorld();
   };
-  const draw = (f: number) => {
+  const show = (f: number) => {
     const camera = world.camera!,
       now = [...world.effects];
     Object.assign((gl as any)._nodes.nodeFrame, {
@@ -238,50 +237,12 @@ export async function stage(
     }
     pipeline.render();
   };
-  /** The pages alone, over nothing: where each of them is, by what it is and how it's shown, and what draws them. */
-  const pages = async (f: number) => {
-    const camera = run(f);
-    await repaint();
-    place(scene, camera);
-    const on = [...world.surfaces].filter((s) => !s.clip && s.mesh.visible);
-    return {
-      on: on
-        .map((s) => ({
-          box: spread(s.mesh, camera),
-          is: [
-            s.texture!.id,
-            s.texture!.version,
-            s.opacity.value,
-            ...s.mesh.matrix.elements,
-          ].join(),
-        }))
-        .filter(({ box: [l, t, r, b] }) => r > l && b > t),
-      draw: () => {
-        for (const s of world.surfaces) if (s.clip) s.mesh.visible = false;
-        gl.setClearColor(0, 0);
-        gl.render(scene, camera);
-        gl.setClearColor(0, 1);
-      },
-    };
+  /** Footage's frames are the chip's own while they're drawn, and its video part's again after. */
+  const draw = (f: number) => {
+    const lent = [...world.clips].flatMap((c) => c.lent ?? []);
+    for (const l of lent) l.enter();
+    show(f);
+    for (const l of lent) l.leave();
   };
-  /** The dots a page reaches: its corners', and one more all round for what's between two. */
-  const spread = (mesh: THREE.Mesh, camera: THREE.Camera): Box => {
-    mesh.updateMatrix();
-    mesh.updateMatrixWorld();
-    const all = [-0.5, 0.5].flatMap((x) =>
-        [-0.5, 0.5].map((y) => {
-          const p = new THREE.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(camera);
-          return [((p.x + 1) * W) / 2, ((1 - p.y) * H) / 2];
-        }),
-      ),
-      [x, y] = [0, 1].map((k) => all.map((p) => p[k])),
-      held = (n: number, most: number) => Math.min(most, Math.max(0, n));
-    return [
-      held(Math.floor(Math.min(...x)) - 1, W),
-      held(Math.floor(Math.min(...y)) - 1, H),
-      held(Math.ceil(Math.max(...x)) + 1, W),
-      held(Math.ceil(Math.max(...y)) + 1, H),
-    ];
-  };
-  return { target, skip, step, draw, pages, end };
+  return { target, skip, step, draw, end };
 }

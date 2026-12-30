@@ -10,7 +10,7 @@ set -euo pipefail
 
 video="h264 hevc libdav1d vp8 vp9 apv prores prores_raw dnxhd cfhd mjpeg mjpegb mpeg1video mpeg2video mpegvideo mpeg4
   h263 h263p h263i flv msmpeg4* wmv1 wmv2 wmv3 vc1 dvvideo theora svq1 svq3 cinepak rpza qtrle ffv1 ffvhuff huffyuv
-  utvideo magicyuv hap rawvideo v210 v308 v408 v410 r210 r10k yuv4 bitpacked"
+  utvideo magicyuv hap rawvideo v210 v308 v408 v410 r210 r10k yuv4 bitpacked wrapped_avframe"
 pictures="png apng gif webp webp_anim bmp tiff targa exr hdr dpx qoi psd jpeg2000 jpegls ppm pgm pbm pam"
 sound="aac aac_at aac_latm mp1 mp2 mp3float ac3 eac3 dca truehd mlp alac flac opus vorbis speex wavpack ape tta
   wmav1 wmav2 wmapro wmalossless amrnb amrwb gsm gsm_ms nellymoser qdm2 mace3 mace6 s302m pcm_* adpcm_ima_qt
@@ -74,6 +74,7 @@ if [ "$(uname -s)" = Darwin ]; then
   # each library is there by three names, and this is the one they're asked for by
   (cd lib && cp -L $(otool -L ../bin/ffmpeg | sed -n 's|.*@loader_path/\([^ ]*\).*|\1|p') "$to/")
   strip -x "$to"/ff* "$to"/*.dylib
+  cp -R include "$to/" # frames.sh is made with them, and pack.mjs leaves them out
 else
   cp bin/*.exe bin/*.dll "$to/"
   $mingw-strip "$to"/*.exe "$to"/*.dll

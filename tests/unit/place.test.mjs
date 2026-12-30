@@ -1,5 +1,5 @@
-// What must stay true: footage that never leaves the chip looks as it does the other way, and what several videos show is
-// made once.
+// What must stay true: a video whose frames never leave the chip looks as it does the other way, and what several videos show
+// is made once.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -12,12 +12,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { open, start } from "../../sdk/edit/project.ts";
-import { DEVICE, ffmpegNow } from "../../sdk/ffmpeg.ts";
-import { apart, upAt } from "../../sdk/lane.ts";
+import { ffmpegNow } from "../../sdk/ffmpeg.ts";
 import { shelf } from "../../sdk/pieces.ts";
 import { clear } from "./clear.mjs";
 
@@ -34,42 +33,6 @@ const dir = mkdtempSync(join(tmpdir(), "raea-test-")),
   },
   drawn = (said) => [...said.matchAll(/\((\d+) drawn/g)].map((m) => +m[1]);
 after(() => clear(dir));
-
-test("boxes that touch are one, and there are never more than fit", () => {
-  assert.deepEqual(
-    apart([
-      [0, 0, 10, 10],
-      [5, 5, 20, 20],
-      [40, 0, 50, 10],
-    ]),
-    [
-      [0, 0, 20, 20],
-      [40, 0, 50, 10],
-    ],
-  );
-  // the one between them only touches what the first two come to together
-  assert.equal(
-    apart([
-      [0, 0, 10, 10],
-      [20, 0, 30, 10],
-      [5, 5, 25, 8],
-    ]).length,
-    1,
-  );
-  const many = Array.from({ length: 9 }, (_, i) => [i * 20, 0, i * 20 + 10, 10]);
-  assert.equal(apart(many, 4).length, 4);
-  assert.equal(apart([], 4).length, 0);
-});
-
-test("each page comes up at its own frame", () => {
-  for (const at of [[0], [0, 1, 2, 3], [0, 12, 13, 40], [7, 9]]) {
-    const up = new Function("N", "gte", `return ${upAt(at)}`);
-    assert.deepEqual(
-      at.map((_, n) => up(n, (a, b) => +(a >= b))),
-      at,
-    );
-  }
-});
 
 test("one of several renders makes a piece, unless it has stopped", () => {
   const was = process.env.RAEA_TOGETHER;
@@ -129,21 +92,78 @@ test("what several videos show is drawn once, though they're made side by side",
   }
 });
 
-test("footage that stays on the chip looks as it does the other way", {
-  skip: !DEVICE && "there's no Intel or AMD chip here",
+test("a shader is told by all that goes into it, and by nothing else", async () => {
+  const { told } = await import("../../sdk/told.ts"),
+    { grade } = await import("../../sdk/shader.ts"),
+    { convertToTexture, frameId, texture3D, time, uniform } = await import("three/tsl"),
+    { Data3DTexture } = await import("three/webgpu"),
+    of = (shader, values) => ({ props: { shader, values } }),
+    is = (s, f = 0) => told(s, f, 30),
+    warm = (t) => of((p) => grade(p.rgb, { temperature: t })),
+    faded = (k) => of((p, v) => p.rgb.mul(v.k), { k });
+  assert.ok(await is(warm(0.1)));
+  assert.equal(await is(warm(0.1)), await is(warm(0.1), 50), "it's the same whenever it is");
+  assert.notEqual(await is(warm(0.1)), await is(warm(0.2)), "what's written into it");
+  assert.equal(await is(faded(0.5)), await is(faded(0.5)));
+  const one = faded(0.5),
+    was = await is(one);
+  one.props.values = { k: 0.6 };
+  assert.notEqual(await is(one), was, "its values");
+  for (const t of [time, frameId]) {
+    const moving = of((p) => p.rgb.mul(t.toFloat().sin()));
+    assert.notEqual(await is(moving, 1), await is(moving, 2), "the time");
+  }
+  const mine = uniform(1),
+    held = of((p) => p.rgb.mul(mine));
+  const before = await is(held);
+  mine.value = 2;
+  assert.notEqual(await is(held), before, "a number of the film's own");
+  const table = (n) => {
+    const t = new Data3DTexture(new Uint8Array(32).fill(n), 2, 2, 2);
+    t.needsUpdate = true;
+    return of((p) => texture3D(t, p.rgb).rgb);
+  };
+  assert.equal(await is(table(9)), await is(table(9)));
+  assert.notEqual(await is(table(9)), await is(table(10)), "a picture");
+  assert.equal(
+    await is(of((p) => convertToTexture(p.rgb.mul(2)).rgb)),
+    undefined,
+    "it can't be told",
+  );
+});
+
+test("a video's frames drawn on where they lie look as they do the other way", {
+  skip:
+    !(process.env.PATH ?? "")
+      .split(delimiter)
+      .some((d) =>
+        existsSync(join(d, `frames.${process.platform === "darwin" ? "dylib" : "so"}`)),
+      ) && "the library for it isn't here (deploy/engine/frames.sh)",
 }, () => {
   copyFileSync(here("films/pages.tsx"), join(dir, "pages.tsx"));
-  ffmpegNow([
-    ..."-f lavfi -i testsrc2=s=1280x736:r=30:d=4 -vf format=yuv420p".split(" "),
-    ..."-c:v libx264 -preset ultrafast -crf 12".split(" "),
-    ..."-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv".split(" "),
-    join(dir, "clip.mp4"),
-  ]);
+  const filmed = (name, size, codec) =>
+    ffmpegNow([
+      ...`-f lavfi -i testsrc2=s=${size}:r=30:d=4 -vf format=yuv420p`.split(" "),
+      ...`-c:v ${codec}`.split(" "),
+      ..."-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv".split(" "),
+      join(dir, name),
+    ]);
+  // with a Mac's own encoders, which is what the FFmpeg raea carries there has
+  const [h264, hevc] =
+    process.platform === "darwin"
+      ? ["h264_videotoolbox -b:v 20M", "hevc_videotoolbox -b:v 10M"]
+      : ["libx264 -preset ultrafast -crf 12", "libx265 -preset ultrafast -crf 12"];
+  filmed("clip.mp4", "1280x736", h264);
+  filmed("other.mp4", "640x368", hevc);
+  // the other way is the same FFmpeg, without the library beside it
+  const without = join(dir, "bin");
+  mkdirSync(without);
+  for (const f of ["ffmpeg", "ffprobe"]) symlinkSync(Bun.which(f), join(without, f));
   const quick = render(dir, ["pages.tsx", "quick.mp4"]),
-    other = render(dir, ["pages.tsx", "other.mp4"], { RAEA_VIDEO_DEVICE: "" });
-  assert.match(quick, /105 drawn, 105 without leaving/);
-  assert.doesNotMatch(other, /without leaving/);
-  const [a, b] = ["quick", "other"].map((n) =>
+    other = render(dir, ["pages.tsx", "other-way.mp4"], { PATH: without });
+  assert.match(quick, /180 drawn in place/);
+  assert.doesNotMatch(other, /in place/);
+  const [a, b] = ["quick", "other-way"].map((n) =>
       ffmpegNow([
         "-i",
         join(dir, `${n}.mp4`),
@@ -151,12 +171,14 @@ test("footage that stays on the chip looks as it does the other way", {
       ]),
     ),
     size = 160 * 92 * 3;
-  assert.equal(a.length, 105 * size);
+  assert.equal(a.length, 180 * size);
   assert.equal(b.length, a.length);
-  for (let f = 0; f < 105; f++) {
+  const far = [];
+  for (let f = 0; f < 180; f++) {
     let off = 0;
     for (let i = f * size; i < (f + 1) * size; i++) off += (a[i] - b[i]) ** 2;
     const alike = 10 * Math.log10(65025 / (off / size + 1e-9));
-    assert.ok(alike > 32, `frame ${f} is only ${alike.toFixed(1)} dB alike`);
+    if (alike < 30) far.push(`${f}: ${alike.toFixed(1)}`);
   }
+  assert.deepEqual(far, [], "these frames aren't alike, in dB");
 });

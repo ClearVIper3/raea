@@ -20,6 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url)),
 const SEAMS: Record<string, string> = {
   [join(sdk, "gpu")]: seam("gpu"),
   [join(sdk, "ffmpeg")]: seam("ffmpeg"),
+  [join(sdk, "frames")]: seam("ffmpeg"),
   [join(sdk, "footage")]: seam("footage"),
   [join(sdk, "paint")]: seam("paint"),
   [join(sdk, "pieces")]: seam("pieces"),

@@ -16,17 +16,14 @@ import type { Film } from "./index";
 import type { Piece } from "./live";
 import { join } from "./path.ts";
 import { type El, type Heard, sharp, world } from "./scene";
+import { told } from "./told";
 
 /** One frame, before it's known what of each clip is read: its pages in words, and which frame of which clips it has. */
 type Look = {
   pages: string;
   clips: [clip: number, frame: number][];
   plain: boolean;
-  /** it's pages, over nothing or over one clip that's all of the frame */
-  over: boolean;
 };
-/** `over`: only pages change in it, over a clip from one of its frames on, or over nothing. */
-export type Made = Piece & { over?: { clip?: number; first: number } };
 
 const hash = (...of: unknown[]) =>
   createHash("md5")
@@ -52,9 +49,12 @@ const painted = ({ el, text, props, children }: El): unknown => [
   children.map(painted),
 ];
 const said = new WeakMap<object, string>();
-/** What the frame that's been run shows. It isn't plain where there's more in it than pages and footage: what a shader or
- *  something in 3D looks like can't be told without drawing it. */
-export function look(scene: any): Look {
+/** What the frame that's been run shows. It isn't plain where there's more in it than pages, footage and shaders that can be
+ *  told: what something in 3D looks like can't be without drawing it. */
+export async function look(scene: any): Promise<Look> {
+  const { frame, fps } = world,
+    shaded = [...world.effects, ...[...world.clips].filter((c) => c.props.shader)],
+    shades = await Promise.all(shaded.map((s) => told(s, frame, fps)));
   const written: any[] = scene.userData.kids ?? [],
     media: string[] = (globalThis as any).raea?.media ?? [];
   const pages = [...world.surfaces].map((s) => {
@@ -79,26 +79,13 @@ export function look(scene: any): Look {
       translate,
     ];
   });
-  const [only] = world.clips,
-    s = only?.box ?? {};
   return {
-    over:
-      !world.clips.size ||
-      (world.clips.size === 1 &&
-        [...world.surfaces].every(
-          (p) =>
-            p.clip || written.indexOf(p.el) > written.findIndex((n) => n.surface?.clip === only),
-        ) &&
-        s.width === world.W &&
-        s.height === world.H &&
-        ![s.left, s.top, s.borderRadius, s.translate, s.rotate].some(Boolean) &&
-        [s.opacity, s.scale].every((n) => Number(n ?? 1) === 1)),
-    pages: hash(pages),
+    pages: hash(pages, shades),
     clips: [...world.clips].map((c) => [world.filmed.indexOf(c), world.frame - c.from]),
     plain:
-      !world.effects.size &&
+      shades.every(Boolean) &&
       written.every((n) => n.el || !n.isObject3D) &&
-      [...world.clips].every((c) => c.box && !c.props.shader),
+      [...world.clips].every((c) => c.box),
   };
 }
 
@@ -127,7 +114,7 @@ export const soundName = (film: Film, heard: Heard[]) =>
     ]),
   )}.m4a`;
 /** Where the pieces are: a new one wherever footage comes in or goes, so what moves in time as a whole keeps its pieces. */
-export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boolean): Made[] {
+export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boolean): Piece[] {
   const { fps = 30 } = film,
     { code, project } = (globalThis as any).raea ?? {},
     all = hash(base(film), depth),
@@ -147,7 +134,7 @@ export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boole
         }),
       ),
     ),
-    out: Made[] = [];
+    out: Piece[] = [];
   for (let from = 0, to = 1; from < looks.length; from = to++) {
     while (
       to < looks.length &&
@@ -156,18 +143,8 @@ export function pieces(film: Film, looks: Look[], clips: Planned[], depth: boole
       looks[to].clips.length === looks[from].clips.length
     )
       to++;
-    const plain = looks.slice(from, to).every((l) => l.plain),
-      [[clip, first] = [undefined, 0]] = looks[from].clips,
-      held = (k: number) => `${clips[clip!].shown[first + k]}` === `${clips[clip!].shown[first]}`;
+    const plain = looks.slice(from, to).every((l) => l.plain);
     out.push({
-      ...(plain &&
-        looks
-          .slice(from, to)
-          .every(
-            (l, k) => l.over && l.clips[0]?.[0] === clip && (clip === undefined || held(k)),
-          ) && {
-          over: { clip, first },
-        }),
       from,
       to,
       name: `${hash(all, plain ? "" : [whole, from], ...names.slice(from, to))}.mp4`,

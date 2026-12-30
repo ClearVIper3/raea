@@ -7,6 +7,8 @@ const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-per
 if (!adapter) throw new Error("this browser has no WebGPU, which this film needs");
 export const chip = adapter.info.description || adapter.info.device || adapter.info.vendor;
 export const device = await adapter.requestDevice();
+/** A browser hands its frames over itself. */
+export const inPlace = false;
 
 export type Shot = GPUTexture;
 /** A frame, and when the chip was done with it: until then there's nothing to show. */

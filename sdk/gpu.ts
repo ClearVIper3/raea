@@ -1,6 +1,8 @@
 // What Three.js needs of a browser: a GPU, and a canvas that hands out one texture. And the way out: a frame as the two
 // planes a video codec takes, or as RGBA for a still.
 import gpu from "@kmamal/gpu";
+import { begin, works } from "./frames";
+const shares = begin();
 const { create, renderGPUDeviceToWindow, getWindowCapabilities, ...globals } = gpu as any;
 Object.assign(globalThis, globals);
 Object.defineProperty(globalThis, "navigator", {
@@ -20,9 +22,18 @@ if (!adapter)
   );
 export const chip = adapter.info.description || adapter.info.device;
 export const device = await adapter.requestDevice();
+/** Whether the chip's video part and WebGPU have a video's frames between them. */
+export const inPlace = shares && (await works(device));
 
 export function canvas(width: number, height: number) {
-  let texture: GPUTexture;
+  const texture = device.createTexture({
+    size: [width, height],
+    format: navigator.gpu.getPreferredCanvasFormat(),
+    usage:
+      GPUTextureUsage.RENDER_ATTACHMENT |
+      GPUTextureUsage.COPY_SRC |
+      GPUTextureUsage.TEXTURE_BINDING,
+  });
   const c: any = {
     width,
     height,
@@ -36,18 +47,9 @@ export function canvas(width: number, height: number) {
   };
   const context = {
     canvas: c,
+    configure() {},
     unconfigure() {},
     getCurrentTexture: () => texture,
-    configure: (o: any) => {
-      texture ??= device.createTexture({
-        size: [width, height],
-        format: o.format,
-        usage:
-          GPUTextureUsage.RENDER_ATTACHMENT |
-          GPUTextureUsage.COPY_SRC |
-          GPUTextureUsage.TEXTURE_BINDING,
-      });
-    },
   };
   c.getContext = () => context;
   return c;
@@ -119,7 +121,10 @@ export function video(source: any, take: (planes: Buffer) => Promise<void> | voi
         await take(bytes);
       });
     },
-    done: () => last,
+    done: async () => {
+      await last;
+      for (const s of slots) for (const b of [s.made, s.read]) b.destroy();
+    },
   };
 }
 /** What's drawn in a box of it, from its left and top to its right and bottom, as the chip has it: blue comes first. It's

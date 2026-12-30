@@ -66,9 +66,13 @@ const none = (): never => {
 export {
   none as APPLE,
   none as chip,
+  none as DEVICE,
   none as ffmpeg,
   none as ffmpegPipe,
+  none as fits,
   none as frameTimes,
   none as offChip,
   none as probe,
+  none as read,
+  none as sized,
 };

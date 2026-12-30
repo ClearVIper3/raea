@@ -114,7 +114,14 @@ writeFileSync(
   "raea, the Render Anything Engine. Start with: raea help\nhttps://github.com/shinyobjectz/raea\n",
 );
 // a Linux has a package for it
-if (platform !== "linux") cpSync(ffmpeg, join(to, "bin"), { recursive: true });
+const headers = join(resolve(ffmpeg), "include");
+if (platform !== "linux")
+  cpSync(ffmpeg, join(to, "bin"), { recursive: true, filter: (f) => resolve(f) !== headers });
+// what draws on a video's own frames, for the FFmpeg beside it or a Linux's own. Windows' go by way of FFmpeg
+if (platform !== "win32")
+  run(["bash", join(here, "frames.sh"), join(to, "bin")], {
+    env: { ...env, FFMPEG_HEADERS: headers },
+  });
 cpSync(execPath, join(to, `bin/bun${exe}`), { dereference: true });
 /** A program or library of a Mac's, which Apple wants signed one by one. */
 const runs = (f) => readFileSync(f).subarray(0, 4).toString("hex") === "cffaedfe";

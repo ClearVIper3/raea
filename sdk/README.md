@@ -61,6 +61,7 @@ A folder is made when there's something to go in it.
 | `sdk/stage.ts`, `sdk/input.ts` | One frame at a time, with what the player did in it |
 | `sdk/render.ts`, `sdk/play.ts` | The same stage to a file, or to a window and a speaker |
 | `sdk/gpu.ts` | The graphics chip |
-| `sdk/pieces.ts`, `sdk/lane.ts` | A film in pieces, each made once, and the quick way for footage with pages over it: on an Intel or AMD chip its frames never leave the chip |
+| `sdk/pieces.ts`, `sdk/told.ts` | A film in pieces, each made once, and how two pieces with an effect are known to be the same |
+| `sdk/frames.ts`, `deploy/engine/frames.cpp` | Footage and the finished film stay on the chip: Three.js draws straight on the video decoder's and encoder's own frames |
 
 raea runs on [Bun](https://bun.sh). `bun install` is the whole setup, with FFmpeg on the path; `bun run check` checks the format, the types and every test, and `bun run format` puts the format right. A server needs no screen or speaker; `RAEA_VIDEO_DEVICE=/dev/dri/renderD128` reads and writes video on an Intel chip, with `intel-media-va-driver-non-free` and `libmfx-gen1.2` installed.

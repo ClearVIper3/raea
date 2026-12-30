@@ -3,7 +3,15 @@ import { transform } from "@solidjs/compiler";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "./path.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -412,8 +420,9 @@ const made = async (scene, run) => {
         .join("\n"),
     ),
   );
-  // raea's own files aren't part of it: going back to how a film was would put them back too
-  const ours = ["sdk/", "zoo/", "node_modules/"].map((d) => join(sdk, "..", d)),
+  // raea's own files aren't part of it: going back to how a film was would put them back too. They're told by where they
+  // really are, which is how they were found
+  const ours = ["sdk", "zoo", "node_modules"].map((d) => `${realpathSync(join(sdk, "..", d))}/`),
     // in an order of their own: a bundler's is another each time
     all = Object.keys(metafile.inputs)
       .filter((f) => existsSync(f))
@@ -527,7 +536,7 @@ const { files, ...by } = await made(
 );
 if (command === "render" && !v.all && v.at === undefined) await mine();
 setInterval(() => {}, 1e3); // work on other threads doesn't keep Node running
-/** Renders each video on its own, three at a time, named for what it is. True when that was asked for. */
+/** Renders each video on its own, five at a time, named for what it is. True when that was asked for. */
 const all = (p) => async (film) => {
   if (!v.all) return false;
   // in every size the film has, though the cut may only name one of them
@@ -569,7 +578,7 @@ const all = (p) => async (film) => {
       if (status) process.exit(status);
     }
   };
-  await Promise.all([next(), next(), next()]);
+  await Promise.all(Array.from({ length: 5 }, next));
   return true;
 };
 try {

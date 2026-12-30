@@ -1,9 +1,22 @@
 // Footage as textures. FFmpeg is the door: a clip comes in as the two planes its codec has, only the part that's drawn,
 // read ahead of the frame that shows it.
 import type { ChildProcess } from "node:child_process";
-import { APPLE, chip, ffmpegPipe, frameTimes, offChip, probe, type Probed } from "./ffmpeg.ts";
+import {
+  APPLE,
+  DEVICE,
+  chip,
+  ffmpegPipe,
+  fits,
+  frameTimes,
+  offChip,
+  probe,
+  sized,
+  type Probed,
+} from "./ffmpeg.ts";
+import { type Held, read as readInPlace } from "./frames";
+import { inPlace } from "./gpu";
 import * as THREE from "three/webgpu";
-import { sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, If, sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Style, VideoProps } from "./scene";
 import { nodes, type Picture } from "./shader";
 import { world } from "./scene";
@@ -12,19 +25,26 @@ export type Part = [x: number, y: number, w: number, h: number];
 export type Clip = {
   props: VideoProps;
   box?: Style;
-  luma: THREE.DataTexture;
-  chroma: THREE.DataTexture;
+  /** its brightness and its colour: nodes, for what they show changes with each frame */
+  luma: any;
+  chroma: any;
   part: any;
+  /** how many times its own size it's shown at */
+  larger: any;
   values?: ReturnType<typeof nodes> /** gives its colour to whatever it's on */;
   show?: (rgb: any) => void;
   from: number;
   parts: Part[];
   reader?: Reader;
+  /** the frame it shows, where that's the chip's own */
+  lent?: Held;
 };
 type Reader = {
   part: Part;
+  /** it's all shown, as it is */
+  whole?: boolean;
   size: [number, number];
-  next: () => Promise<Buffer | undefined>;
+  next: () => Promise<Buffer | Held | undefined>;
   stop: () => void;
 };
 /** `times` is when each of its frames comes up, in seconds. */
@@ -33,7 +53,7 @@ export type Info = NonNullable<Probed["video"]> & { times: Float64Array };
 const plane = (format: any) => {
   const t = new THREE.DataTexture(new Uint8Array(format === THREE.RGFormat ? 2 : 1), 1, 1, format);
   t.minFilter = t.magFilter = THREE.LinearFilter;
-  return t;
+  return texture(t);
 };
 export const clip = (props: VideoProps, box?: Style): Clip => ({
   props,
@@ -41,26 +61,57 @@ export const clip = (props: VideoProps, box?: Style): Clip => ({
   luma: plane(THREE.RedFormat),
   chroma: plane(THREE.RGFormat),
   part: uniform(new THREE.Vector4(0, 0, 1, 1)),
+  larger: uniform(1),
   from: 0,
   parts: [],
 });
 
-/** BT.709 as the file has it, to the colours a page uses. */
-function filmed(c: Clip, on: any) {
-  const at = on.mul(c.part.zw).add(c.part.xy);
-  const y = texture(c.luma, at).r.mul(255).sub(16).div(219),
-    b = texture(c.chroma, at).r.mul(255).sub(128).div(224),
-    r = texture(c.chroma, at).g.mul(255).sub(128).div(224);
-  return vec3(
-    y.add(r.mul(1.5748)),
-    y.sub(b.mul(0.1873)).sub(r.mul(0.4681)),
-    y.add(b.mul(1.8556)),
-  ).clamp(0, 1);
-}
+/** How bright a picture is somewhere, made larger with its edges kept: Catmull-Rom, in five looks at it. */
+const enlarged = (t: any, at: any) => {
+  const size = vec2(t.size()),
+    p = at.mul(size),
+    middle = p.sub(0.5).floor().add(0.5).toVar(),
+    f = p.sub(middle).toVar(),
+    ff = f.mul(f).toVar(),
+    fff = ff.mul(f).toVar();
+  const before = ff.sub(fff.add(f).mul(0.5)).toVar(),
+    after = fff.sub(ff).mul(0.5).toVar(),
+    here = before.add(after).oneMinus().toVar(),
+    next = f.mul(0.5).add(ff.mul(2)).sub(fff.mul(1.5));
+  const [a, b, d] = [middle.sub(1), middle.add(next.div(here)), middle.add(2)].map((v) =>
+      v.div(size).toVar(),
+    ),
+    parts = [
+      [vec2(b.x, a.y), here.x.mul(before.y)],
+      [vec2(a.x, b.y), before.x.mul(here.y)],
+      [b, here.x.mul(here.y)],
+      [vec2(d.x, b.y), after.x.mul(here.y)],
+      [vec2(b.x, d.y), here.x.mul(after.y)],
+    ],
+    sum = (of: any[]) => of.reduce((x, y) => x.add(y));
+  return sum(parts.map(([q, w]) => t.sample(q).r.mul(w))).div(sum(parts.map(([, w]) => w)));
+};
+/** BT.709 as the file has it, to the colours a page uses. `own` is for the picture as it lies, which may be enlarged. */
+const filmed = (c: Clip, on: any, own = false) =>
+  Fn(() => {
+    const at = on.mul(c.part.zw).add(c.part.xy).toVar(),
+      light = c.luma.sample(at).r.toVar(),
+      colour = c.chroma.sample(at).rg.mul(255).sub(128).div(224).toVar();
+    if (own)
+      If(c.larger.greaterThan(1.01), () => {
+        light.assign(enlarged(c.luma, at));
+      });
+    const y = light.mul(255).sub(16).div(219);
+    return vec3(
+      y.add(colour.y.mul(1.5748)),
+      y.sub(colour.x.mul(0.1873)).sub(colour.y.mul(0.4681)),
+      y.add(colour.x.mul(1.8556)),
+    ).clamp(0, 1);
+  })();
 /** A clip's colour once its own shader has been at it. */
 function developed(c: Clip) {
   const here = vec2(uv().x, uv().y.oneMinus()),
-    picture: Picture = { uv: here, sample: (p) => filmed(c, p), rgb: filmed(c, here) };
+    picture: Picture = { uv: here, sample: (p) => filmed(c, p), rgb: filmed(c, here, true) };
   c.values = nodes(c.props.values);
   return c.props.shader ? c.props.shader(picture, c.values.all) : picture.rgb;
 }
@@ -118,7 +169,7 @@ export async function plan(clips: Clip[]) {
         y = Math.min(...all.map((p) => p[1])),
         r = Math.max(...all.map((p) => p[0] + p[2])),
         b = Math.max(...all.map((p) => p[1] + p[3]));
-      const [W] = boxOf(c),
+      const [W, H] = boxOf(c),
         k = Math.min(1, W / Math.min(...all.map((p) => p[2]))),
         even = (n: number) => Math.round(n / 2) * 2;
       const part: Part = [
@@ -128,6 +179,11 @@ export async function plan(clips: Clip[]) {
         Math.min(even(b - y), i.height - even(y)),
       ];
       const size: [number, number] = [even(part[2] * k), even(part[3] * k)],
+        // one that's held where it is and shown larger is made so by the chip's own part for it, which has nothing else to do
+        large: [number, number] | undefined =
+          !APPLE && W > part[2] * 1.01 && all.every((p) => `${p}` === `${all[0]}`)
+            ? [even(W), even(H)]
+            : undefined,
         { src, start = 0 } = c.props,
         last = Math.max(start, i.times.at(-1) ?? Infinity),
         at = (first: number) => Math.min(start + first / world.fps, last);
@@ -139,12 +195,9 @@ export async function plan(clips: Clip[]) {
         part,
         size,
         shown: all,
-        onChip: onChip(i),
-        /** how the chip reads it from one of its frames on */
-        cue: (first: number) => cue(at(first), i, part),
         /** so many of its frames, from one on: past the file's end, that's its last picture, which stays up */
         open: (first: number, frames: number) =>
-          open({ src, start: at(first) }, i, part, size, frames),
+          open({ src, start: at(first) }, i, part, size, frames, large),
       };
     }),
   );
@@ -167,24 +220,27 @@ export async function openWhole(c: Clip) {
  *  shows other colours. */
 const spaceOf = (i: Info) => i.space ?? (Math.min(i.width, i.height) < 720 ? "smpte170m" : "bt709");
 /** The chip hands colours on as they're written, so it has only those that need nothing done. */
-const onChip = (i: Info) => (spaceOf(i) === "bt709" ? chip(i) : undefined);
+const bt709 = (i: Info) => spaceOf(i) === "bt709",
+  onChip = (i: Info) => (bt709(i) ? chip(i) : undefined);
 // Every frame of it is the picture that was up at that moment, whatever the file's own rate: it reads from the keyframe
 // before, and nothing is rounded to the nearest. A seek can land just past where it was sent,
 // so it's sent a little early. The millisecond is what a file's clock can be out by.
-function cue(start: number, i: Info, [x, y, w, h]: Part) {
+function cue(start: number, i: Info, part?: Part) {
   const early = Math.ceil(world.fps / 4) / world.fps,
     says = i.format.startsWith("yuv") ? `setparams=colorspace=${spaceOf(i)},` : "";
   return {
-    seek: ["-noaccurate_seek", "-ss", `${(start + 0.001 - early).toFixed(6)}`],
-    picture: `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${says}crop=${w}:${h}:${x}:${y}:exact=1`,
+    seek: +(start + 0.001 - early).toFixed(6),
+    picture: `tpad=stop_mode=clone:stop_duration=1,fps=${world.fps}:start_time=${early}:round=up,${says}${part ? cropped(part) : "null"}`,
   };
 }
+const cropped = ([x, y, w, h]: Part) => `crop=${w}:${h}:${x}:${y}:exact=1`;
 function open(
   p: VideoProps,
   i: Info,
   part: Part,
   [w, h]: [number, number],
   frames?: number,
+  large?: [number, number],
 ): Reader {
   const chip = onChip(i),
     { seek, picture } = cue(p.start ?? 0, i, part),
@@ -192,12 +248,31 @@ function open(
       ? offChip(w, h)
       : `scale=${w}:${h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=nv12`,
     hw = chip ?? (APPLE ? ["-hwaccel", "videotoolbox"] : []);
+  if (inPlace && bt709(i) && fits(i) && (DEVICE || i.format === "yuv420p")) {
+    // one that isn't made smaller is drawn from the file's own frame, all of which is there. A Mac's makes all of it smaller
+    const own = !large && w === part[2] && h === part[3] && i.format === "yuv420p",
+      whole = own || APPLE,
+      even = (n: number) => Math.round(n / 2) * 2,
+      size: [number, number] = own
+        ? [i.width, i.height]
+        : APPLE
+          ? [even((i.width * w) / part[2]), even((i.height * h) / part[3])]
+          : (large ?? [w, h]),
+      { picture: line } = cue(0, i, whole ? undefined : part);
+    return {
+      part: whole ? [0, 0, i.width, i.height] : part,
+      whole: !!large,
+      size,
+      ...readInPlace(p.src, seek, own ? line : `${line},${sized(...size)}`, size, frames),
+    };
+  }
   const child = ffmpegPipe(
     [
       "-v",
       "error",
       ...hw,
-      ...seek,
+      ..."-noaccurate_seek -ss".split(" "),
+      `${seek}`,
       "-i",
       p.src,
       "-an",
@@ -267,8 +342,11 @@ export async function advance(c: Clip) {
   const r = c.reader!,
     f = await r.next(),
     [w, h] = r.size;
-  if (f)
-    for (const [t, data, tw, th] of [
+  if (f && "textures" in f) {
+    c.lent = f;
+    [c.luma.value, c.chroma.value] = f.textures;
+  } else if (f)
+    for (const [{ value: t }, data, tw, th] of [
       [c.luma, f.subarray(0, w * h), w, h],
       [c.chroma, f.subarray(w * h), w / 2, h / 2],
     ] as const) {
@@ -276,7 +354,8 @@ export async function advance(c: Clip) {
       Object.assign(t.image, { data, width: tw, height: th });
       t.needsUpdate = true;
     }
-  const now = shown(c, await info(c.props.src));
+  const now = r.whole ? r.part : shown(c, await info(c.props.src));
+  c.larger.value = (boxOf(c)[0] / now[2]) * (r.part[2] / r.size[0]);
   c.part.value.set(
     (now[0] - r.part[0]) / r.part[2],
     (now[1] - r.part[1]) / r.part[3],
